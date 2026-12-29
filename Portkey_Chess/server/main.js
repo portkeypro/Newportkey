@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.0.1: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.1.0: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.0.1";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -132,7 +132,7 @@ function pay(p, n, why) {
   try { const r = b.addMoney(p, n, why); return r && r.ok === false ? String(r.msg || "เงินไม่พอ") : ""; } catch (e) { console.error(`[${RES}] money failed: ${e && e.message}`); return "ระบบกระเป๋าเงินมีปัญหา"; }
 }
 
-const RATES = { "pkchess:move": [30, 10000], "pkchess:look": [15, 10000], "pkchess:hello": [6, 10000], "pkchess:sat": [15, 10000] };
+const RATES = { "pkchess:cam": [120, 10000], "pkchess:move": [30, 10000], "pkchess:look": [15, 10000], "pkchess:hello": [6, 10000], "pkchess:sat": [15, 10000] };
 const rateSeen = new Map();
 function onClient(name, fn) {
   const [max, ms] = RATES[name] || [15, 10000];
@@ -247,7 +247,9 @@ function squareAt(t, sq, turn) {
   const a = rad(turn), c = cellOf(t), f = ((sq & 7) - 3.5) * c, r = ((sq >> 3) - 3.5) * c;
   return { x: t.x + Math.cos(a) * r - Math.sin(a) * f, y: t.y + Math.sin(a) * r + Math.cos(a) * f, z: topOf(t) };
 }
-const whiteYaw = (t, rt) => wrap(t.yaw + (rt.white === 1 ? 180 : 0));
+/** กระดานถูกหมุนจนกลับหัวเทียบกับเก้าอี้ = สลับฝั่งวาง หมากขาวจะได้อยู่หน้าคนถือขาวเสมอ */
+const turnedOver = (t) => apart(t.yaw, lineYaw(t)) > 90;
+const whiteYaw = (t, rt) => wrap(t.yaw + ((rt.white === 1) !== (!rt.edit && turnedOver(t)) ? 180 : 0));
 const geo = (t) => ({ x: r2(t.x), y: r2(t.y), z: r2(topOf(t)), yaw: t.yaw, cell: r2(cellOf(t)), dist: S.camDist, pitch: S.camPitch });
 
 let objSeq = 0;
@@ -339,12 +341,10 @@ function pairsOf(t) {
   }
   return out.sort((a, b) => b.face - a.face || a.d - b.d);
 }
-/** กระดานหันตามเก้าอี้: ตรงข้าม = แนวระหว่างสองคน · ไม่ตรงข้าม = หันหาคนแรก */
-function turnToPair(t) {
-  const [a, b] = [seatOf(t, 0), seatOf(t, 1)], inward = bearing(t, a) + 180;
-  if (apart(bearing(t, a), bearing(t, b)) >= 140) t.yaw = wrap((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI);
-  else t.yaw = wrap(apart(a.yaw, inward) < 60 ? a.yaw : inward);
-}
+/** แนวจากเก้าอี้ตัวที่ 1 ไปตัวที่ 2 */
+const lineYaw = (t) => { const a = seatOf(t, 0), b = seatOf(t, 1); return wrap((Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI); };
+/** กระดานหันตรงเก้าอี้ทั้งสองตัว ไม่ว่าตรงข้ามกันพอดีหรือเยื้องกัน */
+function turnToPair(t) { t.yaw = lineYaw(t); }
 /** มีใครนั่งหรือยืนทับเก้าอี้อยู่ไหม */
 const seatTaken = (t, s, me) => online().some((p) => { if (p.id === me) return false; const at = posOf(p); return at && sameArea(t, at) && Math.hypot(at.x - s.x, at.y - s.y) < 60 && Math.abs(at.z - s.z) < 200; });
 /** จุดยืนข้างเก้าอี้ (หน้าเก้าอี้เป็นโต๊ะ เดินเข้าไม่ได้) ฝั่งที่ใกล้ผู้เล่นกว่า */
@@ -717,12 +717,32 @@ function relay(t) { const rt = rtOf(t); if (rt.edit) { rt.white = 0; rt.setup = 
 function changed(t) { save("config"); relay(t); pushTablesAll(); }
 function stopEdit(pid) {
   const id = editing.get(pid); if (!id) return;
-  editing.delete(pid); if (peeks.delete(pid)) send(byId(pid), "pkchess:peek", { on: false });
+  editing.delete(pid); undos.delete(pid); cams.delete(pid); send(byId(pid), "pkchess:edit", { on: false }); if (peeks.delete(pid)) send(byId(pid), "pkchess:peek", { on: false });
   send(byId(pid), "pkchess:trysit", { on: false });
   const t = tableById(id), rt = t && live.get(id); if (!rt || [...editing.values()].includes(id)) return;
   rt.edit = false; clearTable(rt); pushTablesAll();
 }
-function startEdit(p, t) { stopEdit(p.id); editing.set(p.id, t.id); rtOf(t).edit = true; relay(t); pushTablesAll(); }
+function startEdit(p, t) { stopEdit(p.id); editing.set(p.id, t.id); undos.set(p.id, { list: [], first: { t: tableNow(t), s: tuneNow() } }); send(p, "pkchess:edit", { on: true }); rtOf(t).edit = true; relay(t); pushTablesAll(); }
+// ย้อนกลับ: จำค่าก่อนกดแต่ละครั้ง (หายเมื่อกดบันทึก)
+const undos = new Map(), cams = new Map(), MAX_UNDO = 30;   // player.id -> { list, first } · player.id -> ทิศกล้อง
+const TUNES = ["cell", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch"];
+const tableNow = (t) => JSON.stringify({ x: t.x, y: t.y, z: t.z, yaw: t.yaw, scale: t.scale || 1, pair: t.pair, seats: t.seats });
+const tuneNow = () => JSON.stringify(Object.fromEntries(TUNES.map((k) => [k, S[k]])));
+/** ทำแล้วจำค่าเดิมไว้ เฉพาะส่วนที่เปลี่ยนจริง */
+function remember(p, t, fn) {
+  const before = { t: tableNow(t), s: tuneNow() }, r = fn(), u = undos.get(p.id), step = {};
+  if (before.t !== tableNow(t)) step.t = before.t; if (before.s !== tuneNow()) step.s = before.s;
+  if (u && (step.t || step.s)) { u.list.push(step); if (u.list.length > MAX_UNDO) u.list.shift(); }
+  return r;
+}
+function restore(p, t, step) {
+  if (step.t) Object.assign(t, JSON.parse(step.t));
+  if (step.s) Object.assign(S, JSON.parse(step.s));
+  save("config"); for (const x of step.s ? cfg.tables : [t]) relay(x); pushTablesAll(); tryPush(p, t);
+}
+/** ทิศที่ปุ่มเลื่อนใช้: ตามกล้องของแอดมิน ถ้ายังไม่รู้ใช้ทิศของสิ่งที่เลื่อน */
+const pushYaw = (p, own) => cams.get(p.id) ?? own;
+onClient("pkchess:cam", (player, d) => { if (editing.has(player.id) && fin(d.yaw)) cams.set(player.id, wrap(d.yaw)); });
 /** โต๊ะที่กำลังจัดอยู่ */
 const edited = (p) => tableById(editing.get(p.id));
 
@@ -748,7 +768,7 @@ onClient("pkchess:scan", (player, d) => {
   toast(player, `เพิ่ม${t.name}แล้ว ${t.native.length ? "เจอกระดานเดิม" : "โต๊ะเปล่า"} เก้าอี้ ${t.seats.length} ตัว ปรับให้ตรงแล้วกดบันทึก`, true); refreshPage();
 });
 const DIRS = { l: [0, -1, 0], r: [0, 1, 0], u: [0, 0, 1], d: [0, 0, -1], f: [1, 0, 0], b: [-1, 0, 0] };
-/** เลื่อนตามทิศที่กระดาน/เก้าอี้หัน */
+/** เลื่อนตามทิศ yaw (หน้า = ออกห่างจากกล้อง) */
 function shift(o, yaw, dir, cm) { const v = Object.hasOwn(DIRS, dir) ? DIRS[dir] : null; if (!v) return false; const a = rad(yaw), n = clamp(Number(cm) || 1, 0.1, 50); o.x = r2(o.x + (Math.cos(a) * v[0] - Math.sin(a) * v[1]) * n); o.y = r2(o.y + (Math.sin(a) * v[0] + Math.cos(a) * v[1]) * n); o.z = r2(o.z + v[2] * n); return true; }
 const trying = new Map();                 // player.id -> ฝั่งที่แอดมินลองนั่ง
 const tryPush = (p, t) => { if (trying.has(p.id)) send(p, "pkchess:trysit", { on: true, ...sitData(t, trying.get(p.id), posOf(p)) }); };
@@ -763,14 +783,20 @@ const ACT = {
   },
   edit(p, d) { const t = tableById(d.id); if (!t) return err("ไม่พบโต๊ะนี้"); if (busy(live.get(t.id))) return err("มีคนเล่นอยู่ รอให้จบหรือกดหยุดเกมก่อน"); startEdit(p, t); return null; },
   done(p) { trying.delete(p.id); stopEdit(p.id); saveNow("config"); return "บันทึกแล้ว"; },
-  nudge(p, d) { const t = edited(p); if (!t || !shift(t, t.yaw, d.dir, d.cm)) return null; changed(t); return null; },
-  turn(p, d) { const t = edited(p); if (!t) return null; t.yaw = wrap(t.yaw + clamp(Number(d.deg) || 0, -180, 180)); changed(t); return null; },
-  scale(p, d) { const t = edited(p); if (!t) return null; t.scale = clamp(r2((t.scale || 1) + (Number(d.by) || 0)), 0.2, 5); changed(t); return null; },
+  nudge(p, d) { const t = edited(p); if (!t || !remember(p, t, () => shift(t, pushYaw(p, t.yaw), d.dir, d.cm))) return null; changed(t); return null; },
+  turn(p, d) { const t = edited(p); if (!t) return null; remember(p, t, () => { t.yaw = wrap(t.yaw + clamp(Number(d.deg) || 0, -180, 180)); }); changed(t); return null; },
+  align(p) { const t = edited(p); if (!t) return null; remember(p, t, () => turnToPair(t)); changed(t); return "หันกระดานตรงเก้าอี้แล้ว"; },
+  undo(p) { const t = edited(p), u = undos.get(p.id); if (!t || !u) return null; const step = u.list.pop(); if (!step) return err("ไม่มีอะไรให้ย้อนแล้ว"); restore(p, t, step); return null; },
+  reset(p) {
+    const t = edited(p), u = undos.get(p.id); if (!t || !u) return null;
+    remember(p, t, () => restore(p, t, u.first)); return "กลับไปเหมือนตอนเริ่มแล้ว กดย้อน 1 ขั้นได้ถ้าเปลี่ยนใจ";
+  },
+  scale(p, d) { const t = edited(p); if (!t) return null; remember(p, t, () => { t.scale = clamp(r2((t.scale || 1) + (Number(d.by) || 0)), 0.2, 5); }); changed(t); return null; },
   pair(p) {
     const t = edited(p); if (!t) return null;
     const list = pairsOf(t), i = list.findIndex((x) => x.pair.join() === t.pair.join()), next = list[(i + 1) % list.length];
     if (list.length < 2) return err("โต๊ะนี้มีเก้าอี้คู่เดียว");
-    t.pair = next.pair.slice(); turnToPair(t); changed(t); tryPush(p, t);
+    remember(p, t, () => { t.pair = next.pair.slice(); turnToPair(t); }); changed(t); tryPush(p, t);
     return `ใช้เก้าอี้คู่ที่ ${((i + 1) % list.length) + 1} จาก ${list.length} (${next.face ? "ตรงข้ามกัน" : "ไม่ได้ตรงข้ามกัน"})`;
   },
   trySit(p, d) { const t = edited(p); if (!t) return null; trying.set(p.id, Number(d.side) === 1 ? 1 : 0); tryPush(p, t); return null; },
@@ -778,15 +804,15 @@ const ACT = {
   seat(p, d) {
     const t = edited(p), side = trying.get(p.id); if (!t || side === undefined) return err("กดลองนั่งก่อน");
     const s = seatOf(t, side);
-    if (d.deg) s.yaw = wrap(s.yaw + clamp(Number(d.deg) || 0, -180, 180)); else if (!shift(s, s.yaw, d.dir, d.cm)) return null;
+    if (!remember(p, t, () => { if (!d.deg) return shift(s, pushYaw(p, s.yaw), d.dir, d.cm); s.yaw = wrap(s.yaw + clamp(Number(d.deg) || 0, -180, 180)); return true; })) return null;
     save("config"); tryPush(p, t); return null;
   },
   peek(p) { const t = edited(p); if (!t) return null; const on = !peeks.has(p.id); if (on) peeks.add(p.id); else peeks.delete(p.id); send(p, "pkchess:peek", { on, geo: geo(t) }); return null; },
   /** ค่ากลางของกระดานและหมาก ใช้กับทุกโต๊ะ */
   tune(p, d) {
-    if (!["cell", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch"].includes(d.k)) return null;
+    const t0 = edited(p); if (!t0 || !TUNES.includes(d.k)) return null;
     const [, lo, hi] = LIMITS[d.k], v = S[d.k] + (Number(d.by) || 0);
-    S[d.k] = /Turn$/.test(d.k) ? ((Math.round(v / 90) * 90) % 360 + 360) % 360 : clamp(r2(v), lo, hi); S.tuned = true;
+    remember(p, t0, () => { S[d.k] = /Turn$/.test(d.k) ? ((Math.round(v / 90) * 90) % 360 + 360) % 360 : clamp(r2(v), lo, hi); }); S.tuned = true;
     save("config"); for (const t of cfg.tables) relay(t); pushTablesAll(); return null;
   },
   set(p, d) {
@@ -818,7 +844,7 @@ function adminState(p) {
   const at = posOf(p), t = edited(p), list = t ? pairsOf(t) : [];
   return {
     v: VERSION, coin: coin(), poses: POSES.map(([k, n]) => [k, n]), set: { ...S },
-    edit: t ? { id: t.id, name: t.name, scale: t.scale || 1, native: t.native.length, chairs: t.seats.length, pairs: list.length, pairAt: list.findIndex((x) => x.pair.join() === t.pair.join()) + 1, face: !!(list.find((x) => x.pair.join() === t.pair.join()) || {}).face, trying: trying.has(p.id) ? trying.get(p.id) : null, peek: peeks.has(p.id) } : null,
+    edit: t ? { id: t.id, name: t.name, scale: t.scale || 1, native: t.native.length, chairs: t.seats.length, pairs: list.length, pairAt: list.findIndex((x) => x.pair.join() === t.pair.join()) + 1, face: !!(list.find((x) => x.pair.join() === t.pair.join()) || {}).face, trying: trying.has(p.id) ? trying.get(p.id) : null, peek: peeks.has(p.id), undo: (undos.get(p.id) || { list: [] }).list.length, moved: !!undos.get(p.id) && (undos.get(p.id).first.t !== tableNow(t) || undos.get(p.id).first.s !== tuneNow()) } : null,
     tables: cfg.tables.map((x) => { const rt = live.get(x.id), m = distTo(x, at); return { id: x.id, name: x.name, native: x.native.length > 0, away: Number.isFinite(m) ? Math.round(m / 10) / 10 : null, phase: rt ? (rt.edit ? "edit" : rt.phase) : "idle", names: rt ? rt.sides.filter(Boolean).map((s) => s.name) : [], bet: rt ? rt.bet : 0 }; }),
     log: history.slice(-200).reverse(),
   };

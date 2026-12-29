@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.0.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+// Portkey_Chess v1.1.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
 //   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน รางวัล) · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -14,12 +14,14 @@
   const WHY = { mate: "รุกฆาต", resign: "ยอมแพ้", left: "ลุกจากโต๊ะ", time: "หมดเวลา", timebare: "หมดเวลา เสมอ", stalemate: "อับ", material: "หมากไม่พอ", repeat: "ซ้ำ 3 ครั้ง", fifty: "ครบ 50 ตา", agree: "ตกลงเสมอ", drop: "หลุดหรือแอดมินหยุด คืนเงิน", restart: "เซิร์ฟปิดกลางเกม คืนเงิน" };
 
   const pad = (kind) => `<div class="ch-pad">${[["", ""], ["f", "ไปหน้า"], ["u", "▲ สูงขึ้น"], ["l", "◀ ซ้าย"], ["", ""], ["r", "ขวา ▶"], ["", ""], ["b", "ถอยหลัง"], ["d", "▼ ต่ำลง"]].map(([k, l]) => (k ? b(kind, l, "sm", `data-dir="${k}"`) : "<span></span>")).join("")}</div>
+    <div class="ch-mu" style="text-align:center">ทิศตามที่เห็นบนจอ</div>
     <div class="ch-row ch-mid"><span class="ch-mu">เลื่อนทีละ</span>${[0.5, 1, 5, 20].map((n) => b("cm", `${n} ซม.`, n === cm ? "sm p" : "sm", `data-v="${n}"`)).join("")}</div>`;
   const tune = (k, label, step, unit = "") => `<div class="ch-row"><span class="ch-lb">${label}</span>${b("tune", "−", "sm", `data-k="${k}" data-by="${-step}"`)}<b class="ch-v">${X.set[k]}${unit}</b>${b("tune", "+", "sm", `data-k="${k}" data-by="${step}"`)}</div>`;
   function editCard() {
     const e = X.edit, tabs = [["board", "กระดาน"], ["seat", "เก้าอี้"], ["size", "ขนาดหมาก"]];
     const body = part === "board" ? `<div class="ch-mu">${e.native ? `เจอกระดานเดิม ซ่อนไว้ ${e.native} ชิ้น จบเกมแล้วคืนให้` : "โต๊ะเปล่า กระดานขึ้นตอนมีคนเปิดโต๊ะ"}</div>${pad("nudge")}
-        <div class="ch-row ch-mid"><span class="ch-mu">หมุน</span>${[-5, -1, 1, 5].map((n) => b("turn", `${n > 0 ? "+" : ""}${n}°`, "sm", `data-v="${n}"`)).join("")}</div>
+        <div class="ch-row ch-mid"><span class="ch-mu">หมุน</span>${b("align", "หันตรงเก้าอี้", "sm")}</div>
+        <div class="ch-turn">${[-45, -15, -5, -1, 45, 15, 5, 1].map((n) => b("turn", `${n > 0 ? "+" : ""}${n}°`, "sm", `data-v="${n}"`)).join("")}</div>
         <div class="ch-row ch-mid"><span class="ch-mu">ขนาดทั้งชุด ${e.scale}</span>${b("scale", "−", "sm", `data-v="-0.05"`)}${b("scale", "+", "sm", `data-v="0.05"`)}</div>`
       : part === "seat" ? `<div class="ch-mu">เจอเก้าอี้ ${e.chairs} ตัว ใช้คู่ที่ ${e.pairAt} จาก ${e.pairs} (${e.face ? "ตรงข้ามกัน" : "ไม่ได้ตรงข้ามกัน"})</div>
         <div class="ch-row ch-mid">${b("pair", "สลับไปคู่ถัดไป", "sm", e.pairs < 2 ? "disabled" : "")}${b("trySit", "ลองนั่งตัวที่ 1", e.trying === 0 ? "sm p" : "sm", `data-v="0"`)}${b("trySit", "ลองนั่งตัวที่ 2", e.trying === 1 ? "sm p" : "sm", `data-v="1"`)}</div>
@@ -28,7 +30,8 @@
         ${tune("cell", "ขนาดช่อง", 0.1, " ซม.")}${tune("top", "ความสูงหมาก", 0.25, " ซม.")}${tune("pieceScale", "ขนาดตัวหมาก", 0.05)}${tune("boardTurn", "หมุนลายกระดาน", 90, "°")}${tune("pieceTurn", "หมุนตัวหมาก", 90, "°")}${tune("camDist", "กล้องใกล้ไกล", 0.1)}${tune("camPitch", "กล้องก้ม", 2, "°")}`;
     return `<div class="ch-card"><div class="ch-row"><div class="ch-h" style="flex:1">จัด${esc(e.name)}</div>${b("peek", "ดูมุมกล้อง", e.peek ? "sm p" : "sm")}</div>
       <div class="tabs">${tabs.map(([k, l]) => `<button class="${part === k ? "on" : ""}" data-ch="part" data-v="${k}">${l}</button>`).join("")}</div>${body}
-      <div class="ch-row" style="justify-content:flex-end">${b("done", "บันทึก", "p")}</div></div>`;
+      ${part === "size" ? `<div class="ch-mu">ย้อนค่าในแท็บนี้ โต๊ะอื่นเปลี่ยนตามด้วย</div>` : ""}
+      <div class="ch-row">${b("undo", `ย้อน 1 ขั้น${e.undo ? ` (${e.undo})` : ""}`, "sm", e.undo ? "" : "disabled")}${b("reset", "กลับไปตอนเริ่ม", "sm", e.moved ? "" : "disabled")}<span style="flex:1"></span>${b("done", "บันทึก", "p")}</div></div>`;
   }
   function tablesTab() {
     const rows = X.tables.map((t) => `<div class="ch-card"><div class="ch-row"><b style="flex:1">${esc(t.name)}</b><span class="ch-tag">${t.native ? "มีกระดานเดิม" : "โต๊ะเปล่า"}</span><span class="ch-tag">${PHASE[t.phase] || ""}</span><span class="ch-tag">${t.away === null ? "อยู่คนละที่กับคุณ" : `ห่าง ${t.away} ม.`}</span></div>
