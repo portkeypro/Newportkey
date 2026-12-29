@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.0.0: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.0.1: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.0.0";
+const VERSION = "1.0.1";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -179,6 +179,11 @@ const sameArea = (t, at) => !!at && t.areaId === at.areaId && (t.world || 0) ===
 /** ห่างจากจุดกี่ ซม. (แนวราบ) · คนละแผนที่หรือคนละชั้น = ไกลมาก */
 const distTo = (t, at) => (!sameArea(t, at) || Math.abs(at.z - t.z) > FLOOR_CM ? Infinity : Math.hypot(at.x - t.x, at.y - t.y));
 const vec = (x, y, z) => (typeof Vector3 === "function" ? new Vector3(x, y, z) : { x, y, z });
+/** มุมหัน + เอียงข้าง (องศา) เป็น Quaternion: ส่งเป็น Vector3 แล้วเกมหมุนผิดแกน กระดานตั้งขึ้น (v1.0.1) */
+function turned(yaw, roll = 0) {
+  const y = rad(yaw) / 2, r = rad(roll) / 2, w = Math.cos(r) * Math.cos(y), x = -Math.sin(r) * Math.cos(y), j = -Math.sin(r) * Math.sin(y), z = Math.cos(r) * Math.sin(y);
+  return typeof Quaternion === "function" ? new Quaternion(w, x, j, z) : { w, x, y: j, z };
+}
 
 // ---------------------------------------------------------------------
 // เงินที่พักไว้
@@ -295,7 +300,7 @@ function layTable(t, rt, board) {
 }
 /** แอดมินกำลังจัด: ขยับของเดิม ไม่สร้างใหม่ทุกครั้งที่กด */
 function moveAll(t, rt) {
-  const turn = whiteYaw(t, rt), put = (o, at, yaw, scale) => { o.position = vec(r2(at.x), r2(at.y), r2(at.z)); o.rotation = vec(0, wrap(yaw), 0); o.setScale(scale); };
+  const turn = whiteYaw(t, rt), put = (o, at, yaw, scale) => { o.position = vec(r2(at.x), r2(at.y), r2(at.z)); o.rotation = turned(yaw); o.setScale(scale); };
   try {
     put(rt.board.obj, t, t.yaw + S.boardTurn, t.scale || 1);
     for (const [sq, o] of rt.objs) put(o.obj, squareAt(t, sq, turn), pieceYaw(rt.setup[sq], turn), r2(S.pieceScale * (t.scale || 1)));
@@ -319,7 +324,7 @@ function showMove(t, rt, m) {
 function fellKing(t, rt, color) {
   const sq = R.kingAt(rt.g.board, color), o = rt.objs.get(sq); if (!o || !o.obj) return;
   const at = squareAt(t, sq, whiteYaw(t, rt));
-  try { o.obj.position = vec(r2(at.x), r2(at.y), r2(at.z + cellOf(t) * 0.25)); o.obj.rotation = vec(0, wrap(pieceYaw(color === "w" ? "K" : "k", whiteYaw(t, rt))), 90); } catch { /* ไม่ล้มก็ไม่เป็นไร */ }
+  try { o.obj.position = vec(r2(at.x), r2(at.y), r2(at.z + cellOf(t) * 0.25)); o.obj.rotation = turned(pieceYaw(color === "w" ? "K" : "k", whiteYaw(t, rt)), 90); } catch { /* ไม่ล้มก็ไม่เป็นไร */ }
 }
 
 // ---- เก้าอี้ ----
