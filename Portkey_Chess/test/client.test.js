@@ -64,6 +64,10 @@ ok("เบี้ยถึงแถวสุดท้าย: ถามก่อ�
 });
 ok("คนดู: กดเดินไม่ได้ สลับฝั่งดูได้", () => { srv("state", { ...ST, gid: "s", side: null, legal: [] }); const y = spot(0).y; say("click", spot(sq("e2"))); assert.equal(marks("sel").length, 0); say("flip"); assert(spot(0).y < y); });
 ok("ระบบอื่นดึงกล้องไป = เอากลับมา · หลุดจากเก้าอี้ = นั่งใหม่ · จบแล้วคืนทุกอย่าง", () => { step(2000); cam = null; step(400); assert(cam); anchor = null; step(1500); assert(anchor); srv("end"); assert.equal(cam, null); assert.equal(anchor, null); assert(!page()); assert.equal(local.at(-1)[1], false); });
+ok("จัดโต๊ะ: บอกทิศกล้องเฉพาะตอนจัด และเฉพาะตอนหัน", () => {
+  const was = cam; cam = { ...FREE, rotation: { pitch: -60, yaw: 120 } }; step(300); assert.equal(sent("cam").length, 0); srv("edit", { on: true }); step(500); assert.deepEqual(sent("cam"), [["cam", { yaw: 120 }]]);
+  cam = { ...FREE, rotation: { pitch: 40, yaw: -179 } }; step(300); assert.equal(sent("cam").at(-1)[1].yaw, -179); srv("edit", { on: false }); cam = { ...FREE, rotation: { pitch: 0, yaw: 5 } }; step(300); assert.equal(sent("cam").length, 2); cam = was;
+});
 ok("แอดมินดูตารางเทียบกระดาน", () => { srv("peek", { on: true, geo: G }); step(200); assert.equal(lastOv().grid.l.length, 18); assert.equal(lastOv().grid.a1.length, 4); srv("peek", { on: false }); assert.equal(cam, null); assert.equal(lastOv().grid, null); });
 const box = (mesh, x, y, lo, hi, e) => ({ key: `L:${mesh}`, mesh: `/G/${mesh}.${mesh}`, class: "StaticMeshActor", actor: "A", position: { x: 9999, y: 0, z: 0 }, bounds: { center: { x, y, z: (lo + hi) / 2 }, extent: { x: e, y: e, z: (hi - lo) / 2 } } });
 ok("หาโต๊ะ: เจอกระดานเดิม ส่งชิ้นที่ต้องซ่อน ไม่ซ่อนโต๊ะ", () => {

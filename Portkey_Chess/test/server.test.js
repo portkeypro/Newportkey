@@ -72,6 +72,25 @@ ok("a1 อยู่ใกล้คนถือขาว ซ้ายมือข
   const p = M.squareAt({ ...T, x: 0, y: 0 }, 0, 0), h = M.squareAt({ ...T, x: 0, y: 0 }, 7, 0); assert(p.x < 0 && p.y < 0 && h.x < 0 && h.y > 0);   // หันหน้า +X ขวามือคือ +Y
   const k = [...wos.values()].filter((w) => /King/.test(w.modelPath)); assert.equal(Math.abs(k[0].yaw - k[1].yaw), 180); assert(k.every((w) => w.modelPath.startsWith("/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WizardingChessKing")));
 });
+/** ย้อนกลับ หันตรงเก้าอี้ และเลื่อนตามกล้อง (เรียกตอนกำลังจัดโต๊ะ) */
+function undoTest() {
+  const st = () => M.adminState(adm).edit, snap = () => JSON.stringify([T, M.S.cell, M.S.top]), near = (p, q) => assert(Math.abs(p - q) < 0.06, `${p} != ${q}`);
+  act(adm, "done"); act(adm, "edit", { id: T.id }); assert.equal(last(adm, "edit").on, true); assert.deepEqual([st().undo, st().moved], [0, false]); assert.match(act(adm, "undo").error, /ไม่มีอะไร/);
+  const s0 = snap(), steps = [s0];
+  from("cam", adm, { yaw: 90 }); let x = T.x, y = T.y; act(adm, "nudge", { dir: "r", cm: 5 }); near(T.x, x - 5); near(T.y, y); steps.push(snap());
+  act(adm, "nudge", { dir: "f", cm: 5 }); near(T.y, y + 5); steps.push(snap());
+  from("cam", adm, { yaw: "x" }); from("cam", a, { yaw: 0 });
+  act(adm, "turn", { deg: 45 }); steps.push(snap()); act(adm, "scale", { by: 0.1 }); steps.push(snap()); act(adm, "tune", { k: "cell", by: 0.1 }); steps.push(snap());
+  act(adm, "trySit", { side: 1 }); act(adm, "seat", { dir: "r", cm: 5 }); steps.push(snap()); act(adm, "seat", { deg: 15 }); steps.push(snap()); act(adm, "pair"); const end = snap();
+  assert.equal(st().undo, 8); for (const want of steps.slice().reverse()) { assert.equal(act(adm, "undo"), null); assert.equal(snap(), want); flat(); }
+  assert.deepEqual([st().undo, st().moved], [0, false]); near(last(adm, "trysit").x, M.seatOf(T, 1).x);
+  act(adm, "turn", { deg: 45 }); act(adm, "tune", { k: "top", by: 1 }); const mid = snap(); assert.equal(st().moved, true); act(adm, "reset"); assert.equal(snap(), s0); assert.equal(st().moved, false); act(adm, "undo"); assert.equal(snap(), mid); act(adm, "reset");
+  const n = st().undo; act(adm, "scale", { by: 0 }); assert.equal(st().undo, n); for (let i = 0; i < 40; i++) act(adm, "turn", { deg: 1 }); assert.equal(st().undo, 30); act(adm, "reset"); assert.equal(snap(), s0);
+  // เก้าอี้เยื้องกัน: กระดานตรงแนวเก้าอี้ทั้งสอง · หมุนกลับหัว = ขาวยังอยู่ฝั่งเก้าอี้คนถือขาว
+  const [p, q] = T.pair.map((i) => T.seats[i]); act(adm, "seat", { dir: "f", cm: 50 }); act(adm, "align"); near(T.yaw, Math.atan2(q.y - p.y, q.x - p.x) * 180 / Math.PI);
+  const w = (extra) => M.whiteYaw({ ...T, yaw: T.yaw + extra }, { white: 0 }); near(((w(0) - T.yaw) % 360 + 360) % 360, 0); near(((w(180) - T.yaw) % 360 + 360) % 360, 0); near(((w(170) - T.yaw + 10) % 360 + 360) % 360, 0);
+  act(adm, "reset"); assert.equal(snap(), s0); act(adm, "tryStop"); act(adm, "peek"); for (let i = 0; i < 60; i++) from("cam", adm, { yaw: i }); from("cam", adm, { yaw: 180 }); { const x0 = T.x; act(adm, "nudge", { dir: "f", cm: 5 }); near(T.x, x0 - 5); act(adm, "undo"); } assert.notEqual(end, s0);
+}
 ok("จัดโต๊ะ: เลื่อนแล้วของขยับไม่สร้างใหม่ สลับคู่เก้าอี้กระดานหมุน ลองนั่ง ดูกล้อง", () => {
   const keys = [...wos.keys()].join(), y = T.yaw, x = T.x; act(adm, "nudge", { dir: "f", cm: 5 }); assert.notEqual(T.x + T.y, x); act(adm, "nudge", { dir: "b", cm: 5 }); assert.equal([...wos.keys()].join(), keys); flat();
   for (const d of [30, -30]) { act(adm, "turn", { deg: d }); flat(); const b = [...wos.values()][0], k = [...wos.values()].filter((w) => /KnightBLACK/.test(w.modelPath))[0], off = (p, q) => Math.abs(((p - q) % 360 + 540) % 360 - 180); assert(off(facing(b).yaw, T.yaw) < 0.1); assert(off(facing(k).yaw, T.yaw + 180) < 0.1); }
@@ -82,6 +101,7 @@ ok("จัดโต๊ะ: เลื่อนแล้วของขยับ�
   act(adm, "peek"); act(adm, "tune", { k: "cell", by: 0.1 }); assert.equal(last(adm, "peek").geo.cell, 6.55); act(adm, "tune", { k: "boardTurn", by: 90 }); assert.equal(M.S.boardTurn, 90); act(adm, "tune", { k: "boardTurn", by: -90 }); assert.equal(act(adm, "tune", { k: "__proto__", by: 1 }), null);
   a = join("1", { x: -100, y: 200 }); b = join("2", { x: 200, y: 50 }); c = join("3", { x: 0, y: 220 }); go(5000);
   from("look", a, { id: T.id }); assert.match(last(a, "msg").msg, /แอดมินกำลังจัด/);
+  undoTest();
   act(adm, "done"); assert.equal(wos.size, 0); assert.equal(hidden.size, 0); assert.equal(last(adm, "peek").on, false); assert.equal(last(adm, "trysit").on, false); adm.at.x = 900;
   assert.equal(last(a, "tables").list.length, 1); assert.equal(last(a, "tables").list[0].off, false);
 });
@@ -165,7 +185,7 @@ ok("โต๊ะเปล่า + เก้าอี้พร็อพ · กร
 });
 ok("ตั้งค่า: ตัวเลขผิดไม่รับ ปิดเดิมพันแล้ววางไม่ได้", () => { assert(act(adm, "set", { k: "betMax", v: "" }).error); assert(act(adm, "set", { k: "reward", v: "-1" }).error); act(adm, "set", { k: "betMax", v: "80" }); assert.equal(M.S.betMax, 80); act(adm, "set", { k: "betOn", v: false }); adm.at.x = 900; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "setup").noBet, /ปิดเดิมพัน/); JSON.stringify(pages.get("chess").state(adm)); });
 ok("/chesscheck และไฟล์เสียไม่ล้ม", () => {
-  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.0\.1/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
+  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.1\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
   M.flushAll(); fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
 });
 fs.rmSync(DATA, { recursive: true, force: true });

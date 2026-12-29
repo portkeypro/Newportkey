@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งผู้เล่น)  v1.0.0
+// Portkey_Chess (ฝั่งผู้เล่น)  v1.1.0
 // - กด Alt ค้างใกล้โต๊ะ = เพชรขึ้นบนกระดาน มองแล้วเต็มสี ปล่อย = เลือก (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งเกม รับคำท้า เล่น จบเกม อันดับ (ui/chess.html รับเมาส์)
 // - นั่งเก้าอี้ กล้องมองกระดาน และแปลงคลิกบนจอเป็นช่องบนกระดานจริง
@@ -202,6 +202,16 @@
   on("pkchess:trysit", (raw) => { const d = parse(raw); if (!d.on) { if (chair && chair.test) stand(); return; } if (chair && !chair.test) return; sit({ ...d, test: true }, 3, ++sitSeq); });
   on("pkchess:peek", (raw) => { const d = parse(raw); if (!d.on) { grid = null; peek = null; if (!game) camOff(); return draw(); } if (game) return; peek = d.geo; look(d.geo, d.geo.yaw, 0.4); });
   let peek = null;
+  // แอดมินกำลังจัดโต๊ะ: บอกเซิร์ฟว่ากล้องหันทางไหน ปุ่มเลื่อนจะได้ตรงกับที่ตาเห็น
+  let editing = false, camSent = null;
+  on("pkchess:edit", (raw) => { editing = !!parse(raw).on; camSent = null; });
+  function tellCam() {
+    if (!editing) return;
+    const ray = quiet(() => Camera.screenToRay(0.5, 0.5)), d = ray && ray.dir; if (!d || !(Math.hypot(d.x, d.y) > 0.02)) return;
+    const yaw = Math.round((Math.atan2(d.y, d.x) * 1800) / Math.PI) / 10;
+    if (camSent !== null && Math.abs(((yaw - camSent + 540) % 360) - 180) < 1) return;
+    camSent = yaw; tell("cam", { yaw });
+  }
   /** ตาราง 8x8 ทับกระดานจริง ให้แอดมินเทียบว่าตรงไหม */
   function drawGrid() {
     if (!peek) return;
@@ -254,7 +264,7 @@
   every(250, "scan", scan);
   every(16, "aim", () => { if (hold || near.length || swallowed) aim(); });
   every(120, "watch", watch);
-  every(120, "marks", () => { camGuard(); if (game) marks(); drawGrid(); });
+  every(120, "marks", () => { camGuard(); if (game) marks(); drawGrid(); tellCam(); });
   on("resourceStop", (name) => { if (name !== RES) return; swallow(false); closePage(); camOff(); stand(); if (ov !== null) quiet(() => Web.destroyView(ov)); ov = null; });
   tell("hello");
  } catch (e) { try { console.error("[Portkey_Chess] client disabled:", e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } }
