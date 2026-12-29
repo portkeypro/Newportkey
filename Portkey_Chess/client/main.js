@@ -1,0 +1,261 @@
+// =====================================================================
+// Portkey_Chess (ฝั่งผู้เล่น)  v1.0.0
+// - กด Alt ค้างใกล้โต๊ะ = เพชรขึ้นบนกระดาน มองแล้วเต็มสี ปล่อย = เลือก (ui/overlay.html ไม่รับเมาส์)
+// - หน้าต่างตั้งเกม รับคำท้า เล่น จบเกม อันดับ (ui/chess.html รับเมาส์)
+// - นั่งเก้าอี้ กล้องมองกระดาน และแปลงคลิกบนจอเป็นช่องบนกระดานจริง
+// แสดงผลและส่งปุ่มอย่างเดียว กติกา เงิน และเวลาตัดสินที่เซิร์ฟ
+// =====================================================================
+(() => {
+ try {
+  const RES = "Portkey_Chess", FEET = 95, FOV = 50, PICK_R = 0.42, FLOOR_CM = 200;
+  const UI = (p) => `fw://resources/${RES}/ui/${p}.html`;
+  const warn = (what, e) => console.warn(`[${RES}] ${what}:`, e && e.message ? e.message : e);
+  const quiet = (fn) => { try { return fn(); } catch { return undefined; } };
+  const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label, e); return undefined; } };
+  const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
+  const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { warn(`listen ${name}`, e); } };
+  const tell = (name, d) => quiet(() => Events.emitServer(`pkchess:${name}`, d || {}));
+  const every = (ms, label, fn) => setInterval(safe(label, fn), ms);
+  const rad = (a) => (a * Math.PI) / 180, r4 = (v) => Math.round(v * 1e4) / 1e4;
+  const myPos = () => quiet(() => LocalPlayer.getPosition()) || null;
+  const project = (p) => { const s = quiet(() => Camera.worldToScreen(p)); return s && Number.isFinite(s.x) ? s : null; };
+  function notify(text, ok) {
+    if (quiet(() => Events.listenerCount("portkey:note") > 0) && quiet(() => { Events.emit("portkey:note", JSON.stringify({ res: RES, text: String(text), ok })); return true; })) return;
+    quiet(() => Game.notify(String(text)));
+  }
+
+  let tables = [], nearCm = 250, near = [];
+  let otherUi = false, hudHid = false, walking = false;
+  let page = null;      // { id, ready, queue }
+  let chair = null;     // นั่งอยู่: { x, y, z, yaw, pose, exit, wait, test, at }
+  let game = null;      // สถานะเกมล่าสุดจากเซิร์ฟ
+  let sel = -1, promo = null, flip = false;
+  on("portkey:uiOpen", (v) => { if (!page) otherUi = v === true || v === "true" || !!(v && v.open === true); });
+  on("portkey:adminOpen", (v) => { otherUi = v === true || v === "true"; });
+
+  // ---------------- จอใส: เพชร ป้ายรอคู่แข่ง ตารางของแอดมิน ----------------
+  let ov = null, ovReady = false, ovLast = "";
+  function overlay() {
+    if (ov !== null) return;
+    try { ov = Web.createView(UI("overlay"), { focus: false, zIndex: 7 }); } catch (e) { warn("overlay", e); ov = null; return; }
+    const id = ov;
+    Web.on(id, "ov:ready", (raw) => { if (ov !== id) return; const a = Number(parse(raw).aspect); if (a > 0) aspect = a; ovReady = true; ovLast = ""; draw(); });
+  }
+  let aspect = 16 / 9, wait = null, grid = null;
+  function draw() {
+    if (!ovReady) return;
+    const st = { pts: hold ? pts : [], on: hold ? target : null, wait: hudHid || page ? null : wait, grid }, j = JSON.stringify(st);
+    if (j !== ovLast) { ovLast = j; quiet(() => Web.emit(ov, "ov:set", st)); }
+  }
+
+  // ---------------- กด Alt มองโต๊ะ ----------------
+  let hold = false, target = null, pts = [], upSince = 0, swallowed = false, altOk = false, lookAt = 0;
+  const isDown = () => !!quiet(() => Key.isDown("alt"));
+  const why = () => (page ? "มีหน้าต่างหมากรุกเปิดอยู่" : chair ? "กำลังนั่งอยู่ที่โต๊ะ" : walking ? "กำลังเดินไปนั่ง" : otherUi ? "มีหน้าต่างอื่นเปิดอยู่" : hudHid ? "ซ่อนหน้าจออยู่" : "");
+  function swallow(v) { if (swallowed === v) return; if (quiet(() => { Game.setKeySwallowed("alt", v); return true; })) swallowed = v; }
+  function scan() {
+    const at = why() ? null : myPos();
+    near = at ? tables.filter((t) => !t.off && Math.hypot(t.x - at.x, t.y - at.y) <= nearCm && Math.abs(t.z - at.z) < FLOOR_CM) : [];
+  }
+  function aim() {
+    if (hold && !isDown()) { const t = Date.now(); if (!upSince) upSince = t; else if (t - upSince > 200) hold = false; } else upSince = 0;   // สลับจอระหว่างกด = ยกเลิก
+    if (why()) { hold = false; near = []; }
+    pts = []; target = null; let best = PICK_R;
+    for (const t of near) {
+      const p = project({ x: t.x, y: t.y, z: t.z + 14 }); if (!p) continue;
+      pts.push({ id: t.id, x: r4(p.x), y: r4(p.y) });
+      const d = Math.hypot((p.x - 0.5) * aspect, p.y - 0.5); if (d < best) { best = d; target = t.id; }
+    }
+    if (!isDown()) swallow(!!target);
+    draw();
+  }
+  function onAlt(down) {
+    if (down) { scan(); if (!near.length) return; hold = true; upSince = 0; return aim(); }
+    if (!hold) return;
+    aim(); const id = target, ok = hold; hold = false; draw();
+    if (ok && id && !why() && Date.now() - lookAt > 500) { lookAt = Date.now(); tell("look", { id }); }
+  }
+
+  // ---------------- หน้าต่าง ----------------
+  function toPage(ev, d) { if (!page) return; if (page.ready) quiet(() => Web.emit(page.id, ev, d)); else page.queue.push([ev, d]); }
+  function openPage(ev, d) {
+    if (page) return toPage(ev, d);
+    let id = null; try { id = Web.createView(UI("chess"), { focus: true, zIndex: 118 }); } catch (e) { warn("page", e); }
+    if (id === null || id === undefined) { notify("เปิดหน้าต่างหมากรุกไม่ได้ ลองใหม่อีกครั้ง", false); return; }
+    page = { id, ready: false, queue: [[ev, d]] };
+    quiet(() => Web.focusView(id, true)); quiet(() => Events.emit("portkey:uiOpen", true));
+    const hear = (n, fn) => Web.on(id, `c:${n}`, safe(n, (raw) => { if (page && page.id === id) fn(parse(raw)); }));
+    hear("ready", () => { page.ready = true; for (const [e, x] of page.queue.splice(0)) quiet(() => Web.emit(id, e, x)); hiLast = ""; });
+    hear("close", () => { if (!game) closePage(); });
+    hear("open", (x) => tell("open", x)); hear("accept", (x) => tell("accept", x));
+    hear("decline", (x) => { tell("decline", x); closePage(); });
+    for (const n of ["top", "draw", "answer", "resign", "rematch", "leave"]) hear(n, (x) => tell(n, x));
+    hear("flip", () => { if (!game || game.side) return; flip = !flip; camera(); });
+    hear("click", (x) => click(Number(x.x), Number(x.y)));
+    hear("clear", () => { sel = -1; promo = null; marks(); });
+    hear("promo", (x) => { const m = promo; promo = null; if (m && "qrbn".includes(String(x.p)) && String(x.p).length === 1) play(m[0], m[1], x.p); });
+  }
+  function closePage() {
+    if (!page) return;
+    const p = page; page = null; hiLast = "";
+    quiet(() => Web.focusView(p.id, false)); quiet(() => Web.destroyView(p.id)); quiet(() => Events.emit("portkey:uiOpen", false));
+  }
+
+  // ---------------- กล้องมองกระดาน ----------------
+  let cam = null;       // { geo, yaw, at }
+  function camPose(g, yaw) {
+    const D = g.cell * 8 * g.dist, p = rad(g.pitch), a = rad(yaw);
+    return { position: { x: g.x - Math.cos(a) * D * Math.cos(p), y: g.y - Math.sin(a) * D * Math.cos(p), z: g.z + D * Math.sin(p) }, rotation: { pitch: -g.pitch, yaw, roll: 0 } };
+  }
+  function look(g, yaw, ms) {
+    const pose = camPose(g, yaw), j = JSON.stringify(pose); if (cam && cam.j === j) return;
+    const first = !cam; cam = { g, yaw, j, at: Date.now(), bad: 0 };
+    try { if (first) Camera.activate({ ...pose, lens: { fov: FOV } }, { duration: ms }); else if (Camera.setPose(pose) === false) Camera.activate({ ...pose, lens: { fov: FOV } }, { duration: 0 }); } catch (e) { warn("camera", e); }
+  }
+  function camOff() { if (!cam) return; cam = null; quiet(() => Camera.restore({ duration: 0.4 })); }
+  const viewYaw = () => game.geo.yaw + ((game.side || (flip ? "b" : "w")) === "b" ? 180 : 0);
+  function camera() { if (game) look(game.geo, viewYaw(), 0.8); }
+  /** กล้องไม่ขึ้นจอ (ระบบอื่นดึงไป): ปิดแล้วเปิดใหม่ */
+  function camGuard() {
+    if (!cam || Date.now() - cam.at < 1500 || cam.bad >= 5) return;
+    // กลางกระดานและจุดครึ่งทางถึงกล้อง ต้องอยู่กลางจอทั้งคู่
+    const c = camPose(cam.g, cam.yaw).position, half = { x: (cam.g.x + c.x) / 2, y: (cam.g.y + c.y) / 2, z: (cam.g.z + c.z) / 2 };
+    if ([cam.g, half].every((q) => { const s = project(q); return s && Math.abs(s.x - 0.5) < 0.06 && Math.abs(s.y - 0.5) < 0.08; })) { cam.bad = 0; return; }
+    const { g, yaw, bad } = cam; quiet(() => Camera.restore({ duration: 0 })); cam = null; look(g, yaw, 0); cam.bad = bad + 1;
+  }
+
+  // ---------------- ช่องบนกระดาน ----------------
+  const axes = (g) => { const a = rad(g.yaw); return { fx: Math.cos(a), fy: Math.sin(a), rx: -Math.sin(a), ry: Math.cos(a) }; };
+  /** มุมกระดาน: f, r นับเป็นช่องจากมุม a1 (0-8) */
+  const point = (g, f, r) => { const v = axes(g), a = (r - 4) * g.cell, b = (f - 4) * g.cell; return { x: g.x + v.fx * a + v.rx * b, y: g.y + v.fy * a + v.ry * b, z: g.z }; };
+  const ringOf = (g, sq) => { const f = sq & 7, r = sq >> 3, l = [[f, r], [f + 1, r], [f + 1, r + 1], [f, r + 1]].map(([a, b]) => project(point(g, a, b))); return l.every(Boolean) ? l.map((p) => [r4(p.x), r4(p.y)]) : null; };
+  const TALL = { k: 1.6, q: 1.45, b: 1.25, n: 1.15, r: 1.05, p: 0.95 };
+  const mineAt = (sq) => { const p = game.board[sq]; return !!p && p !== "." && (p < "a" ? "w" : "b") === game.side; };
+  /** คลิกโดนอะไร: { ground: ช่องใต้เมาส์, piece: ช่องของตัวหมากที่เมาส์ชี้โดน } */
+  function hitAt(x, y) {
+    const ray = quiet(() => Camera.screenToRay(x, y)), g = game.geo, v = axes(g); if (!ray || !(ray.dir.z < -0.01)) return null;
+    const at = (h) => { const t = (g.z + h - ray.origin.z) / ray.dir.z; if (t < 0) return null; const dx = ray.origin.x + ray.dir.x * t - g.x, dy = ray.origin.y + ray.dir.y * t - g.y, r = (dx * v.fx + dy * v.fy) / g.cell + 4, f = (dx * v.rx + dy * v.ry) / g.cell + 4; return f >= 0 && f < 8 && r >= 0 && r < 8 ? { sq: Math.floor(r) * 8 + Math.floor(f), off: Math.hypot((f % 1) - 0.5, (r % 1) - 0.5) } : null; };
+    const ground = at(0); let piece = -1;
+    for (let h = 1.6; h > 0 && piece < 0; h -= 0.1) { const q = at(h * g.cell), p = q && game.board[q.sq]; if (p && p !== "." && q.off < 0.33 && h <= TALL[p.toLowerCase()]) piece = q.sq; }
+    return { ground: ground ? ground.sq : -1, piece };
+  }
+  const canGo = (from, to) => game.legal.find((m) => m[0] === from && m[1] === to);
+  function click(x, y) {
+    if (!game || !game.side || game.phase !== "play" || promo || !game.legal.length) return;
+    const h = hitAt(x, y); if (!h) return;
+    if (sel >= 0) { const to = [h.ground, h.piece].find((q) => q >= 0 && canGo(sel, q)); if (to !== undefined) { const m = canGo(sel, to); if (m[2]) { promo = [sel, to]; toPage("c:promo", { side: game.side }); return marks(); } return play(sel, to); } }
+    const pick = [h.piece, h.ground].find((q) => q >= 0 && mineAt(q));
+    sel = pick === undefined || pick === sel ? -1 : pick; marks();
+  }
+  function play(from, to, p) { tell("move", { from, to, promo: p || null }); sel = -1; game.legal = []; marks(); }
+  let hiLast = "";
+  /** ไฮไลต์: ส่งตำแหน่งช่องบนจอให้หน้าต่างวาด */
+  function marks() {
+    if (!page || !game) return;
+    const out = [], add = (k, sq) => { const p = sq >= 0 && ringOf(game.geo, sq); if (p) out.push({ k, p }); };
+    if (game.phase === "play" || game.last) for (const s of game.last || []) add("last", s);
+    if (game.phase === "play") {
+      add("check", game.check); add("sel", sel);
+      if (sel >= 0) for (const m of game.legal) if (m[0] === sel) add(game.board[m[1]] !== "." || (game.board[sel].toLowerCase() === "p" && (m[0] & 7) !== (m[1] & 7)) ? "take" : "go", m[1]);
+    }
+    const j = JSON.stringify(out); if (j !== hiLast) { hiLast = j; toPage("c:marks", { list: out }); }
+  }
+
+  // ---------------- นั่ง / ลุก ----------------
+  function hold1(c) { const o = { x: c.x, y: c.y, z: c.z, yaw: c.yaw, camera: false, seated: true }; try { return LocalPlayer.anchor(o) !== false; } catch (e) { warn("anchor", e); return false; } }
+  function pose(c) { quiet(() => Events.emit("portkey:clipStart", JSON.stringify({ by: RES }))); try { LocalPlayer.playClip(c.pose, { loop: true }); } catch (e) { warn("clip", e); } }
+  function release(exit) { quiet(() => LocalPlayer.stopEmote()); try { LocalPlayer.releaseAnchor(exit); } catch { quiet(() => LocalPlayer.releaseAnchor()); } }
+  function stand() { sitSeq++; if (!chair) return; const c = chair; chair = null; if (quiet(() => LocalPlayer.getAnchor()) !== null) release(c.exit); else quiet(() => LocalPlayer.stopEmote()); }
+  let sitSeq = 0;
+  function sit(d, tries, seq) {
+    if (seq !== sitSeq) return;
+    if (!hold1(d)) { if (tries > 0) setTimeout(safe("sit", () => sit(d, tries - 1, seq)), 400); else { walking = false; if (!d.test) tell("sat", { ok: false }); } return; }
+    walking = false; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair);
+    if (!d.test) tell("sat", { ok: true });
+  }
+  /** โดนดึงออกจากเก้าอี้: ลองนั่งใหม่ · ตอนรอคู่แข่ง กด E หรือเดิน = ลุก */
+  function watch() {
+    if (!chair || Date.now() - chair.at < 800) return;
+    if (wait && !otherUi && ["w", "a", "s", "d"].some((k) => quiet(() => Key.isDown(k)))) { chair.at = Date.now(); return tell("leave"); }
+    if (quiet(() => LocalPlayer.getAnchor()) !== null) { chair.lost = 0; return; }
+    if (chair.test) { chair = null; return; }
+    const at = myPos(); if (!at || Math.hypot(at.x - chair.x, at.y - chair.y) > 300) return;   // ไปไกลแล้ว เซิร์ฟตัดสิน
+    if (Date.now() - chair.lost > 1000) { chair.lost = Date.now(); if (hold1(chair)) pose(chair); }
+  }
+
+  // ---------------- จากเซิร์ฟ ----------------
+  on("pkchess:tables", (raw) => { const d = parse(raw); tables = (Array.isArray(d.list) ? d.list : []).filter((t) => t && [t.x, t.y, t.z].every(Number.isFinite)); nearCm = Number(d.near) || 250; });
+  on("pkchess:setup", (raw) => { if (!chair && !game) openPage("c:setup", parse(raw)); });
+  on("pkchess:challenge", (raw) => { if (!chair && !game) openPage("c:challenge", parse(raw)); });
+  on("pkchess:top", (raw) => toPage("c:top", parse(raw)));
+  on("pkchess:msg", (raw) => { const d = parse(raw); if (!d.msg) return; if (page) toPage("c:msg", d); else notify(d.msg, d.ok); });
+  on("pkchess:go", () => { sitSeq++; closePage(); walking = true; chair = null; if (quiet(() => LocalPlayer.getAnchor())) release(); });
+  on("pkchess:sit", (raw) => { closePage(); sit(parse(raw), 7, ++sitSeq); });
+  on("pkchess:wait", (raw) => { wait = parse(raw); draw(); });
+  on("pkchess:state", (raw) => {
+    const d = parse(raw), fresh = !game || game.gid !== d.gid; if (!d.geo) return;
+    if (fresh) { flip = false; promo = null; }
+    if (fresh || game.ply !== d.ply || game.phase !== d.phase) { sel = -1; if (promo) { promo = null; toPage("c:nopromo", {}); } }
+    game = d; wait = null; openPage("c:state", d); camera(); marks(); draw();
+  });
+  on("pkchess:end", () => { game = null; wait = null; walking = false; sel = -1; promo = null; closePage(); camOff(); stand(); draw(); });
+  on("pkchess:trysit", (raw) => { const d = parse(raw); if (!d.on) { if (chair && chair.test) stand(); return; } if (chair && !chair.test) return; sit({ ...d, test: true }, 3, ++sitSeq); });
+  on("pkchess:peek", (raw) => { const d = parse(raw); if (!d.on) { grid = null; peek = null; if (!game) camOff(); return draw(); } if (game) return; peek = d.geo; look(d.geo, d.geo.yaw, 0.4); });
+  let peek = null;
+  /** ตาราง 8x8 ทับกระดานจริง ให้แอดมินเทียบว่าตรงไหม */
+  function drawGrid() {
+    if (!peek) return;
+    const line = (a, b) => { const p = project(a), q = project(b); return p && q ? [r4(p.x), r4(p.y), r4(q.x), r4(q.y)] : null; };
+    const l = []; for (let i = 0; i <= 8; i++) l.push(line(point(peek, i, 0), point(peek, i, 8)), line(point(peek, 0, i), point(peek, 8, i)));
+    grid = { l: l.filter(Boolean), a1: ringOf(peek, 0) }; draw();
+  }
+  on("pkchess:check", () => { scan(); tell("check", { tables: tables.length, near: near.length, view: ovReady, alt: altOk, why: why() }); });
+  on("portkey:hudHide", (raw) => { hudHid = raw === true || raw === "true"; draw(); });
+
+  // ---------------- แอดมินเพิ่มโต๊ะ: หาโต๊ะ กระดานเดิม และเก้าอี้รอบตัว ----------------
+  const label = (o) => [o.mesh, o.class, o.actor, o.component].map((v) => String(v || "").split(".").pop()).join(" ");
+  const drop = (x, y, top, bottom) => { const h = quiet(() => World.lineTrace({ x, y, z: top }, { x, y, z: bottom })); const p = h && (h.location || h.position); return p && Number.isFinite(p.z) ? p.z : null; };
+  function findTable(props) {
+    const at = myPos(); if (!at) return null;
+    const feet = at.z - FEET, yaw = rad((quiet(() => LocalPlayer.getRotation()) || {}).yaw || 0), front = { x: at.x + Math.cos(yaw) * 70, y: at.y + Math.sin(yaw) * 70 };
+    const okTop = (z) => z !== null && z > feet + 30 && z < feet + 140;
+    let all = []; try { all = LevelObjects.near({ radius: 300, instances: true, hidden: false, limit: 500 }) || []; } catch (e) { warn("near", e); }
+    const box = (o) => { const b = o.bounds; return b && b.center && b.extent ? { x: b.center.x, y: b.center.y, lo: b.center.z - b.extent.z, hi: b.center.z + b.extent.z, ex: b.extent.x, ey: b.extent.y } : { x: o.position.x, y: o.position.y, lo: o.position.z, hi: o.position.z, ex: 0, ey: 0 }; };
+    const chess = all.filter((o) => o.position && /chess/i.test(label(o))).map((o) => ({ o, b: box(o) })).filter((x) => okTop(x.b.lo) || okTop(x.b.hi));
+    if (chess.length) {
+      const near1 = (l) => l.sort((a, b) => Math.hypot(a.b.x - front.x, a.b.y - front.y) - Math.hypot(b.b.x - front.x, b.b.y - front.y))[0];
+      const main = near1(chess.filter((x) => /chess_?board/i.test(label(x.o)))) || chess.slice().sort((a, b) => b.b.ex * b.b.ey - a.b.ex * a.b.ey)[0], flat = main.b.hi - main.b.lo <= 35, exact = /WizardingChessBoard_01A/i.test(label(main.o)) && main.b.ex > 0;
+      return { x: main.b.x, y: main.b.y, z: flat ? main.b.lo : drop(main.b.x, main.b.y, main.b.hi + 40, feet) ?? main.b.hi, side: exact ? main.b.ex + main.b.ey : null, high: exact ? main.b.hi - main.b.lo : null,
+        native: chess.filter((x) => Math.hypot(x.b.x - main.b.x, x.b.y - main.b.y) < 70 && x.b.hi - x.b.lo <= 35).map((x) => x.o.key).filter(Boolean) };
+    }
+    const mine = (Array.isArray(props) ? props : []).filter((p) => p && [p.x, p.y, p.z].every(Number.isFinite)).sort((a, b) => (b.chess ? 1 : 0) - (a.chess ? 1 : 0) || Math.hypot(a.x - front.x, a.y - front.y) - Math.hypot(b.x - front.x, b.y - front.y));
+    if (mine[0] && mine[0].chess && okTop(mine[0].z)) return { x: mine[0].x, y: mine[0].y, z: mine[0].z, native: [] };
+    const gap = (b) => Math.hypot(Math.max(0, Math.abs(b.x - front.x) - b.ex), Math.max(0, Math.abs(b.y - front.y) - b.ey));
+    const t = all.filter((o) => o.bounds && /table|desk/i.test(label(o)) && !/cloth|lamp|chair|bench|stool|tabletop|book|food|plate/i.test(label(o))).map(box).filter((b) => okTop(b.hi) && b.ex >= 20 && b.ey >= 20 && gap(b) < 120).sort((a, b) => gap(a) - gap(b))[0];
+    if (t) {
+      // โต๊ะยาว: ใช้จุดตรงหน้าแทนกลางโต๊ะ
+      const mid = (c, e, f) => (e > 90 ? Math.min(c + e - 40, Math.max(c - e + 40, f)) : c), x = mid(t.x, t.ex, front.x), y = mid(t.y, t.ey, front.y), z = drop(x, y, t.hi + 60, feet);
+      return { x, y, z: okTop(z) ? z : t.hi, native: [] };
+    }
+    for (const p of mine) { const z = drop(p.x, p.y, p.z + 150, feet); if (okTop(z)) return { x: p.x, y: p.y, z, native: [] }; }
+    for (const d of [70, 90, 50, 110]) { const x = at.x + Math.cos(yaw) * d, y = at.y + Math.sin(yaw) * d, z = drop(x, y, at.z + 40, feet); if (okTop(z)) return { x, y, z, native: [] }; }
+    return null;
+  }
+  on("pkchess:scan", (raw) => {
+    const d = parse(raw), found = quiet(() => findTable(d.props)) || null; let seats = [];
+    if (found) try { seats = LevelObjects.seats({ radius: 350, center: { x: found.x, y: found.y, z: found.z }, limit: 40 }).filter((s) => !s.bed && s.position).map((s) => [s.position.x, s.position.y, s.position.z, Number(s.yaw) || 0]); } catch (e) { warn("seats", e); }
+    tell("scan", { tok: d.tok, found, seats });
+  });
+
+  // ---------------- เริ่ม / หยุด ----------------
+  overlay();
+  for (const [dir, v] of [["down", true], ["up", false]]) { try { altOk = Key.bind("alt", dir, safe("alt", () => onAlt(v))) !== false; } catch (e) { altOk = false; warn("bind alt", e); } }
+  try { Key.bind("e", "down", safe("e", () => { if (wait && chair && !page && !otherUi && Date.now() - chair.at > 800) tell("leave"); })); } catch (e) { warn("bind e", e); }
+  every(250, "scan", scan);
+  every(16, "aim", () => { if (hold || near.length || swallowed) aim(); });
+  every(120, "watch", watch);
+  every(120, "marks", () => { camGuard(); if (game) marks(); drawGrid(); });
+  on("resourceStop", (name) => { if (name !== RES) return; swallow(false); closePage(); camOff(); stand(); if (ov !== null) quiet(() => Web.destroyView(ov)); ov = null; });
+  tell("hello");
+ } catch (e) { try { console.error("[Portkey_Chess] client disabled:", e && e.message ? e.message : e); } catch { /* ไม่เป็นไร */ } }
+})();
