@@ -2,7 +2,8 @@
 // Portkey_Shop v1.5.0: หน้า 🏪 ร้านค้า ในเมนู ADMIN (sixski-admin v1.9.1+)
 // v1.1.0 ประเภทร้าน: 🛒 ร้านขายของ / 👗 ร้านชุด (ชุดที่ขายตั้งที่หน้า 👗 ร้านชุด ของ Portkey_Clothes)
 // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + 🪄 ร้านไม้กายสิทธิ์ (ตั้งราคา/คำถามที่ Home › ร้านไม้กายสิทธิ์ ของ Portkey_School)
-// เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚙️ ตั้งค่าร้าน
+// v1.11.0 ⚖️ ตลาดกลาง: ผู้เล่นลงขายของให้กันเอง · กฎอยู่ที่ ⚙️ ตั้งค่าร้าน · ดู/ถอดของที่ ⚖️ ของในตลาด
+// เมนูทางซ้าย: 🏪 ร้านค้า · 📦 เติมสต็อก · ⚖️ ของในตลาด · ⚙️ ตั้งค่าร้าน
 // ทุกคำสั่งส่งไปให้เซิร์ฟเวอร์ Portkey_Shop ตรวจสิทธิ์อีกครั้ง
 // =====================================================================
 (() => {
@@ -15,7 +16,7 @@
   const act = (type, data) => SX.act(ID, type, data || {});
   let X = null;                         // ข้อมูลจากเซิร์ฟ
   let sub = "shops", draft = null, reload = false, pending = false, newKind = "", newName = "ร้านค้าป้าแมว";
-  const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"], ["wand", "🪄 ร้านไม้กายสิทธิ์"]];
+  const KINDS = [["", "🛒 ร้านขายของ"], ["clothes", "👗 ร้านชุด"], ["wand", "🪄 ร้านไม้กายสิทธิ์"], ["market", "⚖️ ตลาดกลาง"]];
   // v1.7.0 ร้านของระบบอื่น: สร้าง ย้าย ลบ เปลี่ยนชื่อที่หน้านี้ · ร้านยังเป็นของระบบเดิม คำสั่งและสิทธิ์ตรวจที่ระบบนั้น · ราคาตั้งที่หน้าของระบบนั้น
   SX.shopCenter = true;
   const OTHER = [
@@ -32,7 +33,9 @@
   const farText = (d) => (d == null ? "คนละแผนที่" : `${Math.round(d)} ม.`);
   const kindOk = (v) => (KINDS.some(([k]) => k === v) ? v : "");
   const kindSel = (cur, attr, dis) => `<select ${attr} ${dis}>${KINDS.map(([k, l]) => `<option value="${k}" ${cur === k ? "selected" : ""}>${l}</option>`).join("")}</select>`;
-  const kindNote = (k) => (k === "clothes" ? clothesNote() : k === "wand" ? wandNote() : "");
+  const kindNote = (k) => (k === "clothes" ? clothesNote() : k === "wand" ? wandNote() : k === "market" ? marketNote() : "");
+  const marketNote = () => `<div class="muted">ตลาดกลาง: ผู้เล่นกด E ที่ NPC แล้วซื้อ ลงขาย และรับเงินได้ · ทุกจุดเห็นของชุดเดียวกัน · ค่าธรรมเนียมและกฎตั้งที่ <b>⚙️ ตั้งค่าร้าน</b></div>${bagOld()}`;
+  const bagOld = () => (X.market && !X.market.bagOk ? `<div class="dupx">⚠ ตลาดยังเปิดไม่ได้ ต้องใช้ Portkey_Bag 2.19.0 (พิมพ์ restart Portkey_Bag ที่หน้าต่างเซิร์ฟ)</div>` : "");
   const wandNote = () => `<div class="muted">ร้านไม้กายสิทธิ์: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าไม้เลือกเจ้าของ (ตอบคำถาม › ได้ไม้) · มีไม้แล้วเปิดร้านสกินไม้ · ราคา คำถาม ทรงไม้ ด้าม ตั้งที่ Home › <b>🪄 ร้านไม้กายสิทธิ์</b>${X.schoolOk ? "" : ` · <span style="color:var(--te06b6b, #e06b6b)">ยังไม่พบ Portkey_School 1.4.0 (พิมพ์ restart Portkey_School)</span>`}</div>`;
   const clothesNote = () => `<div class="muted">ร้านชุด: ผู้เล่นกด E ที่ NPC แล้วเปิดหน้าร้านชุด (ลองใส่ได้) · เลือกชุดที่ขายและราคาที่เมนูซ้าย <b>👗 ร้านชุด</b>${X.clothesOk ? "" : ` · <span style="color:var(--te06b6b, #e06b6b)">ยังไม่พบ Portkey_Clothes (พิมพ์ ensure Portkey_Clothes)</span>`}</div>`;
   const P = (k) => !!(X && X.perms && X.perms[k]);
@@ -115,7 +118,7 @@
   }
   function shopsPage() {
     if (draft) return shopPanel();
-    const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
+    const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "market" ? "⚖️ ตลาดกลาง" : s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
       <td class="shop-oa"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button> <button class="btn alt" data-shop-goto="${esc(s.id)}" title="วาร์ปไปหน้าร้าน">ไปที่ร้าน</button></td></tr>`).join("");
     return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
         <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list + otherRows() || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
@@ -151,7 +154,7 @@
       <div class="two"><div class="col"><label>ชื่อร้าน (หน้าต่างร้าน)</label><input id="shop-name" value="${esc(d.name)}" ${dis}></div>
         <div class="col"><label>NPC คนขาย</label>${npcField("shop-npc", d.npc, d.kind || "", !manage, d.npcNow || "")}</div></div>
       <div class="col"><label>ระบบร้าน</label>${kindSel(d.kind || "", 'id="shop-kind" data-shop-kind="1"', dis)}</div>${kindNote(d.kind || "")}</div>
-      ${d.kind === "clothes" || d.kind === "wand" ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>${catChips("stock")}
+      ${d.kind ? "" : `<div class="box"><h3>🛒 สินค้าในร้าน</h3>${catChips("stock")}
       <table><tr><th></th><th>สินค้า</th><th>ราคา</th><th>จำกัด</th><th>เหลือ</th><th></th></tr>${lines || `<tr><td colspan="6" class="muted">ยังไม่มีสินค้า</td></tr>`}</table>
       ${manage ? addBtn("addline", "+ เพิ่มสินค้าเข้าร้าน", d.stock, catF.stock) : ""}
       <div class="muted">ต้องการเติมของที่จำกัดจำนวน ใช้เมนู "เติมสต็อก" ทางซ้าย</div></div>
@@ -176,11 +179,53 @@
     return `<div class="box"><h3>⚙️ ตั้งค่าร้าน</h3>
       <div class="two"><div class="col"><label>ปุ่มเปิดร้าน (ยืนใกล้ NPC แล้วกด)</label><input id="shop-set-key" value="${esc(s.key)}" maxlength="10"></div>
         <div class="col"><label>ระยะซื้อของที่ร้าน (เมตร)</label><input id="shop-set-range" type="number" min="1" max="30" step="0.5" value="${esc(s.shopRangeM)}"></div></div>
-      <div class="row"><button class="btn" data-shop-setsave="1">บันทึก</button></div></div>`;
+      <div class="row"><button class="btn" data-shop-setsave="1">บันทึก</button></div></div>${marketBox()}`;
+  }
+  // ---------------- v1.11.0 ⚖️ ตลาดกลาง ----------------
+  let mkt = null;   // ร่างที่กำลังแก้ (ไม่หายตอนข้อมูลใหม่เข้ามา)
+  const mktOf = () => { if (!mkt) { const { bagOk, ...m } = X.market; mkt = clone(m); } return mkt; };
+  const MKF = [["fee", "ค่าวาง (% ของราคารวม ไม่คืน)", 0, 50, .1], ["feeMin", "ค่าวางขั้นต่ำ", 0, 1000000, 1], ["cut", "หักตอนขายได้ (%)", 0, 50, .1], ["days", "วางขายได้ (วัน)", 1, 30, 1], ["slots", "ลงขายได้คนละ (รายการ)", 1, 50, 1]];
+  function mkExample() {
+    const m = mktOf(), t = 1000, fee = Math.max(Number(m.feeMin) || 0, Math.ceil(t * (Number(m.fee) || 0) / 100)), cut = Math.floor(t * (Number(m.cut) || 0) / 100);
+    return `ตัวอย่าง ขาย 10 ชิ้น ชิ้นละ 100: จ่ายค่าวาง ${fee} · หักตอนขายได้ ${cut} · คนขายเหลือ ${t - fee - cut} ${esc(X.currency)}`;
+  }
+  function marketBox() {
+    if (!X.market) return "";
+    const m = mktOf(), c = cat(), dup = dupRows(m.rules);
+    const rows = m.rules.map((r, i) => `<tr${dup.has(i) ? ' class="dup"' : ""}><td>${thumb(c[r.itemId]?.image, c[r.itemId]?.icon, 28)}</td><td><select data-shop-mr="${i}:itemId">${itemOptions(r.itemId, usedBy(m.rules, i))}</select></td>
+      <td><input type="number" min="0" data-shop-mr="${i}:lo" value="${r.lo || ""}" placeholder="ไม่กำหนด" ${r.ban ? "disabled" : ""}></td><td><input type="number" min="0" data-shop-mr="${i}:hi" value="${r.hi || ""}" placeholder="ไม่กำหนด" ${r.ban ? "disabled" : ""}></td>
+      <td><input type="checkbox" data-shop-mr="${i}:ban" ${r.ban ? "checked" : ""}></td><td><button class="btn bad" data-shop-mrdel="${i}">×</button></td></tr>`).join("");
+    return `<div class="box"><h3>⚖️ ตลาดกลาง</h3>${bagOld()}
+      <div class="row"><button class="pill ${m.on ? "on" : ""}" data-shop-mkon="1">${m.on ? "เปิดตลาดอยู่" : "ปิดตลาดอยู่"}</button><span class="muted">ปิด = ลงขายและซื้อไม่ได้ แต่ยังรับเงินและรับของคืนได้</span></div>
+      <div class="two">${MKF.map(([k, l, lo, hi, st]) => `<div class="col"><label>${l}</label><input type="number" min="${lo}" max="${hi}" step="${st}" data-shop-mf="${k}" value="${esc(m[k])}"></div>`).join("")}</div>
+      <div class="muted" id="shop-mk-ex">${mkExample()}</div>
+      <h3>ราคาและของห้ามขาย</h3><div class="muted">ไอเท็มที่ไม่อยู่ในตารางขายได้ทุกราคา · ของที่ตั้งว่าให้คนอื่นไม่ได้ ห้ามขายให้เอง</div>
+      <table><tr><th></th><th>ไอเท็ม</th><th>ต่ำสุดต่อชิ้น</th><th>สูงสุดต่อชิ้น</th><th>ห้ามขาย</th><th></th></tr>${rows || `<tr><td colspan="6" class="muted">ยังไม่ได้กำหนด</td></tr>`}</table>
+      ${addBtn("mradd", "+ เพิ่มไอเท็ม", m.rules)}
+      <div class="row"><button class="btn" data-shop-mksave="1">บันทึกตลาดกลาง</button></div></div>`;
+  }
+  let mkSaved = false, mkTab = "live", mkQ = "";
+  const mkLeft = (ms) => { const m = Math.ceil(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return m <= 0 ? "หมดเวลา" : d ? `เหลือ ${d} วัน ${h} ชม.` : h ? `เหลือ ${h} ชม.` : `เหลือ ${m} นาที`; };
+  const mkTime = (t) => { const d = new Date(t), z = (n) => String(n).padStart(2, "0"); return `${d.getDate()}/${d.getMonth() + 1} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  const MKL = { list: ["ลงขาย", (x) => `${x.who} จ่ายค่าวาง`], sale: ["ขายได้", (x) => `${x.who} ขายให้ ${x.to || "?"}`], expire: ["หมดเวลา", (x) => `รอ ${x.who} รับคืน`], back: ["รับของคืน", (x) => x.who], down: ["ถอดออก", (x) => `ของ ${x.who} โดย ${x.to || "?"}`], claim: ["รับเงิน", (x) => x.who] };
+  function marketRows() {
+    const c = cat(), q = mkQ.trim().toLowerCase(), hit = (...a) => !q || a.some((x) => String(x || "").toLowerCase().includes(q));
+    const none = `<tr><td colspan="5" class="muted">ไม่เจอรายการ</td></tr>`;
+    if (mkTab === "log") return `<tr><th>เวลา</th><th>รายการ</th><th>ผู้เล่น</th><th>เงิน</th></tr>` + ((X.marketLog || []).filter((x) => hit(x.label, x.who, x.to)).map((x) => `<tr><td>${mkTime(x.t)}</td><td>${(MKL[x.type] || [x.type])[0]} ${esc(x.label)}${x.n ? ` ×${x.n}` : ""}</td><td>${esc(MKL[x.type] ? MKL[x.type][1](x) : x.who)}</td><td>${x.v || "-"}</td></tr>`).join("") || none);
+    return `<tr><th></th><th>ของ</th><th>ราคา / เหลือ</th><th>เวลา</th><th></th></tr>` + ((X.marketList || []).filter((l) => hit((c[l.itemId] || {}).label, l.who)).map((l) => `<tr><td>${thumb(c[l.itemId]?.image, c[l.itemId]?.icon, 32)}</td><td><b>${esc(c[l.itemId]?.label || l.itemId)}</b><div class="muted">${esc(l.who)}</div></td><td>${l.p} / ชิ้น<div class="muted">เหลือ ${l.n} ชิ้น</div></td><td>${l.down ? "ถอดออกแล้ว" : mkLeft(l.left)}</td>
+      <td class="shop-oa">${l.down ? "" : `<button class="btn bad" data-shop-mkdown="${l.id}">ถอดออก</button>`}</td></tr>`).join("") || none);
+  }
+  function marketPage() {
+    return `<div class="box"><h3>⚖️ ของในตลาด</h3>
+      <div class="row"><button class="pill ${mkTab === "live" ? "on" : ""}" data-shop-mktab="live">วางขายอยู่ (${(X.marketList || []).length})</button><button class="pill ${mkTab === "log" ? "on" : ""}" data-shop-mktab="log">ประวัติ</button>
+        <input id="shop-mk-q" placeholder="ค้นหาชื่อของหรือผู้เล่น" value="${esc(mkQ)}" style="flex:1"></div>
+      <table id="shop-mk-rows">${marketRows()}</table>
+      <div class="muted">ถอดออกแล้วของรอคนขายรับคืนที่แท็บของฉัน ค่าวางไม่คืน · ประวัติเก็บ 100 รายการล่าสุด</div></div>`;
   }
   const SUBS = [
     { id: "shops", label: "🏪 ร้านค้า", show: () => P("shopManage") || P("restock"), render: shopsPage },
     { id: "stock", label: "📦 เติมสต็อก", show: () => P("restock"), render: stockPage },
+    { id: "market", label: "⚖️ ของในตลาด", show: () => P("shopManage") && !!X.market, render: marketPage },
     { id: "settings", label: "⚙️ ตั้งค่าร้าน", show: () => P("shopSettings"), render: settingsPage },
   ];
   function pageHtml() {
@@ -215,7 +260,13 @@
     if (!b) return false;
     const d = b.dataset;
     if (!Object.keys(d).some((k) => k.startsWith("shop"))) return false;
-    if (d.shopSub) { sub = d.shopSub; draft = null; render(); return true; }
+    if (d.shopSub) { sub = d.shopSub; draft = null; mkt = null; render(); if (sub === "market") act("marketView"); return true; }
+    if (d.shopMkon) { mktOf().on = !mktOf().on; render(); return true; }
+    if (d.shopMradd) { const m = mktOf(), first = freeItem(m.rules); if (first) m.rules.push({ itemId: first, lo: 0, hi: 0, ban: false }); render(); return true; }
+    if (d.shopMrdel) { mktOf().rules.splice(Number(d.shopMrdel), 1); render(); return true; }
+    if (d.shopMksave) { mkSaved = true; act("marketSave", mktOf()); return true; }
+    if (d.shopMktab) { mkTab = d.shopMktab; render(); act("marketView"); return true; }
+    if (d.shopMkdown) { const l = (X.marketList || []).find((x) => x.id === Number(d.shopMkdown)); if (l && await confirmBox(`ถอด ${(cat()[l.itemId] || {}).label || l.itemId} ของ ${l.who} ออกจากตลาด? ของจะรอคนขายรับคืน`)) act("marketDown", { id: l.id }); return true; }
     if (d.shopEdit) { const s = X.shops.find((x) => x.id === d.shopEdit); if (s) { draft = clone(s); catF.stock = catF.buy = ""; render(); } return true; }
     if (d.shopGoto) { act("shopGoto", { id: d.shopGoto }); return true; }
     if (d.shopBack) { draft = null; render(); return true; }
@@ -264,12 +315,16 @@
   function onInput(e) {
     const el = e.target;
     if (el.id === "shop-new-name") newName = el.value;
+    if (el.id === "shop-mk-q") { mkQ = el.value; const t = $("shop-mk-rows"); if (t) t.innerHTML = marketRows(); return; }
+    if (el.dataset.shopMf) { mktOf()[el.dataset.shopMf] = el.value === "" ? "" : Number(el.value); const x = $("shop-mk-ex"); if (x) x.innerHTML = mkExample(); return; }
+    if (el.dataset.shopMr && el.type === "number") { const [i, k] = el.dataset.shopMr.split(":"); const r = mktOf().rules[Number(i)]; if (r) r[k] = Number(el.value) || 0; return; }
     if (!draft) return;
     if (el.id === "shop-name") draft.name = el.value;
     if (el.id === "shop-npc-custom") draft.npc = el.value.trim();
   }
   function onChange(e) {
     const el = e.target;
+    if (el.dataset.shopMr && el.type !== "number") { const [i, k] = el.dataset.shopMr.split(":"); const r = mktOf().rules[Number(i)]; if (r) r[k] = k === "ban" ? el.checked : el.value; el.blur(); render(); return; }
     if (draft && el.dataset.shopKind) { draft.kind = kindOk(el.value); el.blur(); render(); return; }
     if (el.dataset.shopNewkind) { newName = val("shop-new-name") || newName; newKind = newKindOk(el.value); el.blur(); render(); return; }
     if (draft && el.dataset.shopSl) {
@@ -298,6 +353,7 @@
     data(d) {
       const first = !X;
       X = d;
+      if (mkSaved) { mkSaved = false; mkt = null; }   // บันทึกแล้ว = ใช้ค่าที่เซิร์ฟเก็บจริง
       if (draft) {
         const s = (X.shops || []).find((x) => x.id === draft.id);
         if (!s) draft = null; else if (reload) draft = clone(s);
