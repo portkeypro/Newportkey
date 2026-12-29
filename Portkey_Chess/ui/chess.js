@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.2.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
+// Portkey_Chess v1.3.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
 // แสดงผลและส่งปุ่มอย่างเดียว
 // =====================================================================
 (() => {
@@ -8,7 +8,7 @@
   const int = (v) => Math.max(0, Math.floor(Number(v) || 0)), num = (v) => int(v).toLocaleString("en-US");
   const mmss = (ms) => { const s = Math.ceil(Math.max(0, ms) / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
   const SYM = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-  let setup = null, dare = null, G = null, at = 0, top = null, help = "", ask = false, promo = null, pick = { bet: false, n: 50, mins: 10 }, sent = 0;
+  let setup = null, dare = null, G = null, at = 0, top = null, help = "", ask = false, promo = null, pick = { mode: "free", n: 50, mins: 10, lv: "easy" }, sent = 0;
   const head = (t, x, chip) => `<header><h1>${t}</h1>${chip ? `<span class="chip gold">${chip}</span>` : ""}${x ? `<button class="x" data-a="${x}">✕</button>` : ""}</header>`;
   const btn = (a, l, cls = "", more = "") => `<button class="btn ${cls}" data-a="${a}" ${more}>${l}</button>`;
 
@@ -35,14 +35,15 @@
 
   // ---------------- ตั้งเกม / รับคำท้า ----------------
   function setupBox() {
-    const s = setup, bad = pick.bet && (s.noBet || (pick.n < 1 || pick.n > s.betMax ? `วางได้ 1 ถึง ${num(s.betMax)}` : pick.n > s.money ? `${esc(s.coin)}ไม่พอ` : ""));
+    const s = setup, bad = pick.mode === "bet" && (s.noBet || (pick.n < 1 || pick.n > s.betMax ? `วางได้ 1 ถึง ${num(s.betMax)}` : pick.n > s.money ? `${esc(s.coin)}ไม่พอ` : ""));
     const quick = [...new Set([50, 100, 500].filter((n) => n < s.betMax).concat(s.betMax))].slice(0, 4);
     return `<div class="panel mid" style="width:600px">${head("หมากรุกพ่อมด", "close", `มี ${num(s.money)} ${esc(s.coin)}`)}<div class="body">
-      <div class="lb">เล่นแบบไหน</div><div class="row" style="align-items:stretch">${btn("mode", `<b>เล่นเฉยๆ</b><span>${s.reward ? `ชนะได้ ${num(s.reward)} ${esc(s.coin)}จากระบบ` : "เล่นสนุก ไม่มีเงิน"}</span>`, `opt ${pick.bet ? "" : "gold"}`)}${btn("mode", `<b>เดิมพัน</b><span>${s.noBet ? esc(s.noBet) : "ผู้ชนะได้เงินทั้งกอง"}</span>`, `opt ${pick.bet ? "gold" : ""}`, `data-v="1" ${s.noBet ? "disabled" : ""}`)}</div>
-      ${pick.bet ? `<div class="lb">วางเงินคนละ (สูงสุด ${num(s.betMax)} ${esc(s.coin)})</div><div class="row">${btn("add", "−10", "fix", `data-v="-10"`)}<input id="n" inputmode="numeric" maxlength="9" value="${pick.n}">${btn("add", "+10", "fix", `data-v="10"`)}${quick.map((n) => btn("bet", num(n), "", `data-v="${n}"`)).join("")}</div>` : ""}
+      <div class="lb">เล่นแบบไหน</div><div class="row" style="align-items:stretch">${btn("mode", `<b>เล่นเฉยๆ</b><span>${s.reward ? `ชนะได้ ${num(s.reward)} ${esc(s.coin)}จากระบบ` : "เล่นสนุก ไม่มีเงิน"}</span>`, `opt ${pick.mode === "free" ? "gold" : ""}`, `data-v="free"`)}${btn("mode", `<b>เดิมพัน</b><span>${s.noBet ? esc(s.noBet) : "ผู้ชนะได้เงินทั้งกอง"}</span>`, `opt ${pick.mode === "bet" ? "gold" : ""}`, `data-v="bet" ${s.noBet ? "disabled" : ""}`)}${(s.bots || []).length ? btn("mode", "<b>เล่นกับบอท</b><span>เริ่มได้เลย ไม่มีเงิน ไม่นับอันดับ</span>", `opt ${pick.mode === "bot" ? "gold" : ""}`, `data-v="bot"`) : ""}</div>
+      ${pick.mode === "bot" ? `<div class="lb">ระดับบอท</div><div class="row">${s.bots.map(([k, n]) => btn("lv", esc(n), k === pick.lv ? "gold" : "", `data-v="${esc(k)}"`)).join("")}</div>` : ""}
+      ${pick.mode === "bet" ? `<div class="lb">วางเงินคนละ (สูงสุด ${num(s.betMax)} ${esc(s.coin)})</div><div class="row">${btn("add", "−10", "fix", `data-v="-10"`)}<input id="n" inputmode="numeric" maxlength="9" value="${pick.n}">${btn("add", "+10", "fix", `data-v="10"`)}${quick.map((n) => btn("bet", num(n), "", `data-v="${n}"`)).join("")}</div>` : ""}
       <div class="lb">เวลาต่อคน</div><div class="row">${s.mins.map((m) => btn("mins", `${int(m)} นาที`, m === pick.mins ? "gold" : "", `data-v="${int(m)}"`)).join("")}</div>
       <div class="mu bad-t" id="bad" style="min-height:20px;margin-top:8px">${bad || ""}</div>
-      <div class="row" style="margin-top:6px">${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเดินหมาก", "fix", `data-v="p"`)}${btn("open", "เปิดโต๊ะ รอคู่แข่ง", "gold", `id="go" ${bad ? "disabled" : ""}`)}</div></div></div>`;
+      <div class="row" style="margin-top:6px">${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเดินหมาก", "fix", `data-v="p"`)}${btn("open", pick.mode === "bot" ? "เริ่มเล่นกับบอท" : "เปิดโต๊ะ รอคู่แข่ง", "gold", `id="go" ${bad ? "disabled" : ""}`)}</div></div></div>`;
   }
   function dareBox() {
     const d = dare, c = esc(d.coin);
@@ -60,7 +61,7 @@
   function hud() {
     const near = G.side || (flip ? "b" : "w"), far = near === "w" ? "b" : "w", on = G.phase === "play";
     const tag = (c) => `<div class="panel hs ${on && G.turn === c ? "turn" : ""}"><span class="pc ${c}">♚</span><b>${esc(G.names[c])}</b><span class="time" data-c="${c}">${mmss(clock(c))}</span></div>`;
-    const strip = `<div class="panel hs auto"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
+    const strip = `<div class="panel hs auto"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : G.bot ? "เล่นกับบอท" : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
     const btns = !G.side ? btn("flip", "สลับฝั่งดู") + btn("leave", "เลิกดู") : on ? btn("help", "วิธีเดิน", "", `data-v="p"`) + btn("draw", G.offer === "me" ? "ขอเสมอแล้ว" : "ขอเสมอ", "", G.offer ? "disabled" : "") + btn("ask", "ยอมแพ้", "bad") : "";
     let n = "";
     if (on && G.away) n = `<div class="panel note"><div class="who"><div><b>${G.away.me ? "กำลังกลับไปนั่ง" : `รอ ${esc(G.away.name)} กลับเข้ามา`}</b><span class="mu">ถ้าไม่กลับ จบเกม${G.bet ? "และคืนเงินทั้งคู่" : " ไม่นับผล"}</span></div><span class="time" data-away>${mmss(G.away.left - (Date.now() - at))}</span></div></div>`;
@@ -85,7 +86,7 @@
       <div style="font-size:17px;margin:4px 0 12px">${sub}</div>${money}
       <div class="st three" style="margin-top:12px"><div class="card"><b>${num(Math.ceil(o.plies / 2))}</b>จำนวนตา</div><div class="card"><b>${mmss(o.ms)}</b>เวลาที่เล่น</div><div class="card"><b>${o.rank ? `#${int(o.rank)}` : "-"}</b>${G.side ? "อันดับของคุณ" : "อันดับ"}</div></div>
       <div class="row" style="margin-top:16px">${btn("leave", G.side ? "ลุกจากโต๊ะ" : "เลิกดู")}${G.side ? btn("top", "อันดับ", "fix") + btn("rematch", o.asked ? "รออีกฝั่งกด" : o.other ? "อีกฝั่งชวนเล่นอีกตา" : "เล่นอีกตา สลับสี", "gold", `style="flex:2" ${!o.can || o.asked ? "disabled" : ""}`) : ""}</div>
-      ${G.side ? `<div class="mu" style="margin-top:8px">${o.can ? `${G.bet ? `เดิมพันเท่าเดิม ${num(G.bet)} ${esc(G.coin)} ` : ""}เริ่มเมื่อกดทั้งคู่` : "คู่แข่งลุกไปแล้ว"}</div>` : ""}</div></div>`;
+      ${G.side ? `<div class="mu" style="margin-top:8px">${o.can ? `${G.bet ? `เดิมพันเท่าเดิม ${num(G.bet)} ${esc(G.coin)} ` : ""}${G.bot ? "เล่นกับบอทไม่นับสถิติและอันดับ" : "เริ่มเมื่อกดทั้งคู่"}` : "คู่แข่งลุกไปแล้ว"}</div>` : ""}</div></div>`;
   }
   let flip = false, flat = false, hi = [];
   function render() {
@@ -97,7 +98,7 @@
 
   // ---------------- จากเกม ----------------
   const hear = (n, fn) => addEventListener(`c:${n}`, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
-  hear("setup", (d) => { setup = d; dare = null; if (d.noBet) pick.bet = false; pick.n = Math.min(pick.n, d.betMax); if (!d.mins.includes(pick.mins)) pick.mins = d.mins[0]; render(); });
+  hear("setup", (d) => { setup = d; dare = null; if ((d.noBet && pick.mode === "bet") || (!(d.bots || []).length && pick.mode === "bot")) pick.mode = "free"; pick.n = Math.min(pick.n, d.betMax); if (!d.mins.includes(pick.mins)) pick.mins = d.mins[0]; render(); });
   hear("challenge", (d) => { dare = d; setup = null; render(); });
   hear("top", (d) => { top = d; render(); });
   hear("state", (d) => {
@@ -118,8 +119,8 @@
   const once = () => { const t = Date.now(); if (t - sent < 700) return false; sent = t; return true; };   // กันกดซ้ำ
   const DO = {
     close: () => send("close"), decline: () => send("decline", { id: dare.id }),
-    mode: (v) => { pick.bet = !!v; }, mins: (v) => { pick.mins = Number(v); }, bet: (v) => { pick.n = Number(v); }, add: (v) => { pick.n = Math.min(setup.betMax, Math.max(1, pick.n + Number(v))); },
-    open: () => { if (once()) send("open", { id: setup.id, bet: pick.bet ? pick.n : 0, mins: pick.mins }); }, accept: () => { if (once()) send("accept", { id: dare.id, bet: dare.bet, mins: dare.mins }); },
+    mode: (v) => { pick.mode = v; }, lv: (v) => { pick.lv = v; }, mins: (v) => { pick.mins = Number(v); }, bet: (v) => { pick.n = Number(v); }, add: (v) => { pick.n = Math.min(setup.betMax, Math.max(1, pick.n + Number(v))); },
+    open: () => { if (once()) send("open", { id: setup.id, bet: pick.mode === "bet" ? pick.n : 0, mins: pick.mins, bot: pick.mode === "bot" ? pick.lv : null }); }, accept: () => { if (once()) send("accept", { id: dare.id, bet: dare.bet, mins: dare.mins }); },
     top: () => send("top"), notop: () => { top = null; }, help: (v) => { help = v; }, nohelp: () => { help = ""; },
     draw: () => send("draw"), yes: () => send("answer", { ok: true }), no: () => send("answer", { ok: false }), ask: () => { ask = true; }, noask: () => { ask = false; }, resign: () => { ask = false; send("resign", { gid: G.gid }); },
     promo: (v) => { promo = null; send("promo", { p: v }); }, rematch: () => { if (once()) send("rematch"); }, leave: () => { if (once()) send("leave"); }, flip: () => { flip = !flip; send("flip"); },

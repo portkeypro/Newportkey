@@ -1,8 +1,9 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.2.1: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.3.0: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
+// - เล่นกับบอทได้ 3 ระดับ (server/bot.js) ตัวละครของเกมมานั่งแทน ไม่มีเงิน ไม่นับสถิติ
 // - กติกาและเวลาตัดสินที่เซิร์ฟทั้งหมด (server/rules.js) · /chesscheck ตรวจ
 // ข้อมูล: data/Portkey_Chess/ (config, ledger, stats, daily, log .json) ผูกกับเลขตัวละคร
 // =====================================================================
@@ -11,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.2.1";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -43,6 +44,8 @@ const SOUNDS = [
 ];
 const MOMENTS = [["move", "เดินหมาก"], ["take", "กินหมาก"], ["turn", "ถึงตาเรา"], ["start", "เริ่มเกม"], ["end", "จบเกม"]];
 const soundOf = (id) => SOUNDS.find(([k]) => k === id) || null;
+// ตัวละครที่มานั่งแทนบอทได้ (ของเกม)
+const BOT_BODIES = [["AlbieWeekes", "Albie Weekes"], ["GerboldOllivander", "Gerbold Ollivander"], ["PercivalPippin", "Percival Pippin"], ["NearlyHeadlessNick", "Nearly Headless Nick (ผี)"], ...Array.from({ length: 14 }, (_, i) => [`T3TownspersonMale${i + 1}`, `ชาวบ้านชาย ${i + 1}`]), ...Array.from({ length: 13 }, (_, i) => [`T3TownspersonFemale${i + 1}`, `ชาวบ้านหญิง ${i + 1}`])];
 const HEAR_CM = 1200;                     // คนรอบโต๊ะได้ยินไกลแค่นี้
 
 // ---------------------------------------------------------------------
@@ -57,6 +60,7 @@ function findResDir() {
 }
 const RES_DIR = findResDir();
 const R = require(path.join(RES_DIR, "server", "rules.js"));
+const BOT = require(path.join(RES_DIR, "server", "bot.js"));
 const DATA_DIR = process.env.PKCHESS_DATA_DIR || path.join(path.resolve(RES_DIR, "..", ".."), "data", RES);
 const stores = {};
 function writeJson(file, value) {
@@ -98,7 +102,7 @@ const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
 const LIMITS = {
   betMax: [500, 1, 1000000], reward: [20, 0, 100000], rewardMax: [3, 0, 100],
   cell: [7.05, 1, 100], cellY: [6.85, 1, 100], top: [2.5, -50, 100], pieceScale: [1, 0.05, 20], boardTurn: [0, 0, 270], pieceTurn: [0, 0, 270],
-  camDist: [2.4, 1, 6], camPitch: [66, 35, 88], boardX: [-0.8, -20, 20], boardY: [0, -20, 20], near: [250, 100, USE_CM],
+  camDist: [2.4, 1, 6], camPitch: [66, 35, 88], boardX: [-0.8, -20, 20], boardY: [0, -20, 20], botZ: [0, -80, 80], near: [250, 100, USE_CM],
 };
 const cfg = store("config", { settings: {}, tables: [] });
 if (!plain(cfg.settings)) cfg.settings = {};
@@ -107,6 +111,8 @@ const S = cfg.settings;
 if (!fin(S.cellY)) S.cell = LIMITS.cell[0];
 for (const [k, [d, lo, hi]] of Object.entries(LIMITS)) S[k] = fin(S[k]) ? clamp(S[k], lo, hi) : d;
 if (typeof S.betOn !== "boolean") S.betOn = true;
+if (typeof S.botOn !== "boolean") S.botOn = true;
+if (!BOT_BODIES.some(([k]) => k === S.bot)) S.bot = "PercivalPippin";
 if (!isPose(S.pose)) S.pose = POSES[0][0];
 // "" = ปิดเสียงจังหวะนั้น · ยังไม่เคยเลือก = เสียงแรกที่แนะนำ
 if (!plain(S.snd)) S.snd = {};
@@ -306,7 +312,25 @@ function clearTable(rt, keep) {
   if (keep) return;
   for (const k of rt.hid) { try { LevelObjects.show(k); } catch { /* ไม่เป็นไร */ } }
   for (const [o, s] of rt.shrunk) { try { o.setScale(s); } catch { /* ถูกลบไปแล้ว */ } }
-  rt.hid = []; rt.shrunk = [];
+  rt.hid = []; rt.shrunk = []; dropBot(rt);
+}
+// ---- ตัวละครบอท ----
+const botKey = (rt) => `${RES}-bot-${rt.id}`;
+function dropBot(rt) { if (!rt.body) return; rt.body = null; try { Character.destroy(botKey(rt)); } catch { /* ไม่มีแล้ว */ } }
+/** วางตัวละครบอทที่เก้าอี้ · สร้างไม่ได้ก็ยังเล่นได้ แค่เก้าอี้ว่าง */
+function putBot(t, rt, side, label) {
+  dropBot(rt); const s = seatOf(t, side);
+  for (const id of new Set([S.bot, "PercivalPippin", "T3TownspersonMale3"])) {
+    try {
+      if (typeof Character.isAllowed === "function" && !Character.isAllowed(id)) continue;
+      const c = Character.create(botKey(rt), id, { x: s.x, y: s.y, z: r2(s.z + FEET + S.botZ), yaw: s.yaw, ...(label ? { label } : {}) }); if (!c) continue;
+      rt.body = { c, side };
+      try { c.setVirtualWorld(t.world || 0, t.areaId); } catch { /* โลกปกติ */ }
+      try { c.playClip(posePath(isPose(s.pose) ? s.pose : S.pose), { loop: true }); } catch (e) { console.warn(`[${RES}] bot pose: ${e && e.message}`); }
+      return true;
+    } catch (e) { console.warn(`[${RES}] bot body ${id}: ${e && e.message}`); }
+  }
+  return false;
 }
 function objectsNear(at, cm, re) {
   let list = []; try { list = [...(WorldObjectManager.getAll() || [])]; } catch { return []; }
@@ -418,7 +442,7 @@ function stateFor(t, rt, side) {
     board: g.board.map((p) => p || ".").join(""), turn: g.turn, last: rt.last || null, taken: rt.took || false, ply: rt.ply, check: R.inCheck(g) ? R.kingAt(g.board, g.turn) : -1,
     legal: mine ? R.legal(g).map((m) => [m.from, m.to, m.promo ? 1 : 0]).filter((m) => { const k = m.join(); return !seen.has(k) && seen.add(k); }) : [],
     names: { w: nameAt(rt, "w"), b: nameAt(rt, "b") }, clock: { w: c[colorSide(rt, "w")], b: c[colorSide(rt, "b")] }, run: running(rt),
-    bet: rt.bet, coin: coin(), watchers: rt.watchers.size,
+    bet: rt.bet, bot: !!rt.bot, coin: coin(), watchers: rt.watchers.size,
     away: a ? { me: side !== null && rt.sides[side] === a, name: a.name, left: Math.max(0, AWAY_MS - (Date.now() - a.awayAt)) } : null,
     offer: rt.offer === null || rt.phase !== "play" ? null : side === null ? null : rt.offer === side ? "me" : "them",
     over: rt.over ? overFor(rt, side) : null,
@@ -428,7 +452,7 @@ const nameAt = (rt, c) => rt.names[colorSide(rt, c)];
 function overFor(rt, side) {
   const o = rt.over, w = o.win;
   return { why: o.why, win: w === null ? null : sideColor(rt, w), you: side === null ? null : o.why === "drop" ? "void" : w === null ? "draw" : w === side ? "win" : "lose", gain: side === null ? 0 : o.gain[side], pot: o.pot, plies: rt.ply, ms: o.ms,
-    rank: side === null ? 0 : ranking().findIndex(([k]) => k === o.keys[side]) + 1, bet: rt.bet, can: !!(rt.sides[0] && rt.sides[1]), asked: side !== null && rt.rematch.has(side), other: side !== null && rt.rematch.has(1 - side) };
+    rank: side === null || rt.bot ? 0 : ranking().findIndex(([k]) => k === o.keys[side]) + 1, bet: rt.bet, can: !!(rt.sides[0] && rt.sides[1]), asked: side !== null && rt.rematch.has(side), other: side !== null && rt.rematch.has(1 - side) };
 }
 function push(t, rt) {
   if (!rt.g) return;
@@ -506,7 +530,7 @@ onClient("pkchess:sat", (player, d) => {
   for (const h of s.timers) clearTimeout(h);
   Object.assign(s, { timers: [], phase: "sit", sent: false, farAt: 0 });
   if (rt.phase === "open") { if (rt.sides.every((q) => q && q.phase === "sit")) return begin(t, rt); return send(player, "pkchess:wait", { bet: rt.bet, mins: rt.mins, coin: coin() }); }
-  push(t, rt);
+  push(t, rt); botTurn(t, rt);
 });
 
 // ---------------------------------------------------------------------
@@ -533,11 +557,11 @@ onClient("pkchess:look", (player, d) => {
   const { key, t, rt } = x;
   if (rt.phase === "idle") {
     if (freeSide(player, t) < 0) return toast(player, "โต๊ะไม่ว่าง มีคนอยู่ที่เก้าอี้");
-    return send(player, "pkchess:setup", { id: t.id, money: moneyOf(player), coin: coin(), noBet: betWhy(key), betMax: S.betMax, reward: S.reward, mins: MINUTES });
+    return send(player, "pkchess:setup", { id: t.id, money: moneyOf(player), coin: coin(), noBet: betWhy(key), betMax: S.betMax, reward: S.reward, mins: MINUTES, bots: S.botOn ? Object.entries(BOT.LEVELS).map(([k, l]) => [k, l.name]) : [] });
   }
   if (rt.phase === "open") {
     const i = rt.sides.findIndex(Boolean), host = rt.sides[i];
-    if (rt.sides[1 - i]) return toast(player, "สองคนนี้กำลังจะเริ่มเล่น รอสักครู่แล้วมองใหม่เพื่อดู", true);
+    if (rt.sides[1 - i]) return toast(player, "โต๊ะนี้กำลังจะเริ่มเล่น รอสักครู่แล้วมองใหม่เพื่อดู", true);
     const st = statOf(host.key), money = moneyOf(player);
     return send(player, "pkchess:challenge", { id: t.id, name: host.name, w: st.w, l: st.l, d: st.d, drop: st.drop, bet: rt.bet, mins: rt.mins, money, coin: coin(), no: !rt.bet ? "" : betWhy(key) || (money < rt.bet ? "เงินไม่พอรับคำท้านี้" : "") });
   }
@@ -545,14 +569,17 @@ onClient("pkchess:look", (player, d) => {
 });
 onClient("pkchess:open", (player, d) => {
   const x = gate(player, d.id); if (!x) return;
-  const { key, t, rt } = x, mins = Number(d.mins), bet = d.bet === undefined || d.bet === null ? 0 : Number(d.bet);
+  const { key, t, rt } = x, mins = Number(d.mins), bot = d.bot ? String(d.bot) : null, bet = bot || d.bet === undefined || d.bet === null ? 0 : Number(d.bet);
+  if (bot && (!S.botOn || !Object.hasOwn(BOT.LEVELS, bot))) return toast(player, "ตอนนี้เล่นกับบอทไม่ได้");
   if (rt.phase !== "idle") return toast(player, "มีคนเปิดโต๊ะนี้ไปก่อนแล้ว มองใหม่อีกครั้ง");
   if (!MINUTES.includes(mins) || !Number.isInteger(bet) || bet < 0) return toast(player, "ใส่จำนวนเงินเป็นตัวเลขเต็ม");
   if (bet) { const no = betWhy(key); if (no) return toast(player, no); if (bet > S.betMax) return toast(player, `วางได้ไม่เกิน ${S.betMax} ${coin()}`); if (moneyOf(player) < bet) return toast(player, `${coin()}ไม่พอ`); }
   const side = freeSide(player, t); if (side < 0) return toast(player, "โต๊ะไม่ว่าง มีคนอยู่ที่เก้าอี้");
   endWatch(player.id);
-  Object.assign(rt, { phase: "open", bet, mins, over: null, white: Math.random() < 0.5 ? 0 : 1 });
-  layTable(t, rt, R.create().board); seat(rt, side, player).host = true; goSit(t, rt, side); refreshPage();
+  Object.assign(rt, { phase: "open", bet, bot, mins, over: null, white: Math.random() < 0.5 ? 0 : 1 });
+  layTable(t, rt, R.create().board); seat(rt, side, player).host = true;
+  if (bot) { const name = `บอท (${BOT.LEVELS[bot].name})`; rt.sides[1 - side] = { bot: true, key: "bot", pid: null, name, phase: "sit", timers: [], awayAt: 0 }; putBot(t, rt, 1 - side, name); }
+  goSit(t, rt, side); refreshPage();
 });
 onClient("pkchess:accept", (player, d) => {
   const x = gate(player, d.id); if (!x) return;
@@ -592,7 +619,7 @@ function begin(t, rt, swap) {
   rt.white = swap ? 1 - rt.white : Math.random() < 0.5 ? 0 : 1;
   Object.assign(rt, { phase: "play", g: R.create(), clock: [rt.mins * 60000, rt.mins * 60000], turnAt: Date.now(), startAt: Date.now(), offer: null, offered: [-1, -1], last: null, took: false, ply: 0, over: null, names: rt.sides.map((s) => s.name) });
   rt.rematch.clear();
-  layTable(t, rt, rt.g.board); playAt(t, "start"); push(t, rt); refreshPage();
+  layTable(t, rt, rt.g.board); playAt(t, "start"); push(t, rt); refreshPage(); botTurn(t, rt);
 }
 /** จบเกม: win = ฝั่งที่ชนะ (0/1) หรือ null */
 function finish(t, rt, win, why) {
@@ -600,7 +627,7 @@ function finish(t, rt, win, why) {
   stampClock(rt);
   const keys = rt.sides.map((s) => s.key), pot = rt.bet * 2, gain = [0, 0], pair = keys.slice().sort().join("|"), D = day();
   rt.phase = "over"; rt.offer = null;
-  if (why !== "drop") {
+  if (why !== "drop" && !rt.bot) {
     const ranked = !D.rank[pair], f = (i) => (win === null ? "d" : win === i ? "w" : "l");
     D.rank[pair] = 1; save("daily");
     keys.forEach((k, i) => addStat(k, rt.names[i], f(i), ...(ranked ? ["r" + f(i)] : [])));
@@ -610,7 +637,7 @@ function finish(t, rt, win, why) {
     if (win === null) keys.forEach((k, i) => { gain[i] = rt.bet; owe(k, rt.bet, "คืนเงินเดิมพัน"); });
     else { gain[win] = pot; owe(keys[win], pot, `ชนะเดิมพัน ${rt.names[1 - win]}`); }
     saveNow("ledger");
-  } else if (win !== null && S.reward > 0 && !D.pair[pair] && (D.win[keys[win]] || 0) < S.rewardMax) {
+  } else if (!rt.bot && win !== null && S.reward > 0 && !D.pair[pair] && (D.win[keys[win]] || 0) < S.rewardMax) {
     D.pair[pair] = 1; D.win[keys[win]] = (D.win[keys[win]] || 0) + 1; saveNow("daily");
     gain[win] = S.reward; owe(keys[win], S.reward, "รางวัลชนะ"); saveNow("ledger");
   }
@@ -622,7 +649,7 @@ function finish(t, rt, win, why) {
   // คนที่ไม่อยู่ตอนจบไม่ต้องรอ
   rt.sides.forEach((s, i) => { if (s && s.phase !== "sit") { stopWalk(s); rt.sides[i] = null; const p = playerOf(s); if (p) send(p, "pkchess:end", {}); } });
   push(t, rt); refreshPage();
-  if (!rt.sides.some(Boolean)) closeTable(t, rt);
+  if (!rt.sides.some((s) => s && !s.bot)) closeTable(t, rt);
 }
 /** ลุก / ออก */
 function leave(t, rt, side, why) {
@@ -631,7 +658,7 @@ function leave(t, rt, side, why) {
   stopWalk(s); rt.sides[side] = null; rt.rematch.clear();
   send(playerOf(s), "pkchess:end", {});
   const rest = rt.sides[1 - side];
-  if (!rest) return closeTable(t, rt);
+  if (!rest || rest.bot) return closeTable(t, rt);
   if (rt.phase === "open") {
     // คนเปิดโต๊ะลุก = ปิดโต๊ะ · คนรับคำท้าลุก = กลับไปรอคนใหม่
     if (rest.host) toast(playerOf(rest), `${s.name} ไม่ได้มานั่ง รอคนใหม่ต่อได้เลย`); else { toast(playerOf(rest), `${s.name} ลุกไปแล้ว`); return closeTable(t, rt); }
@@ -643,7 +670,7 @@ function closeTable(t, rt) {
   for (const s of rt.sides) if (s) { stopWalk(s); send(playerOf(s), "pkchess:end", {}); }
   for (const id of rt.watchers) send(byId(id), "pkchess:end", {});
   rt.watchers.clear(); rt.rematch.clear();
-  Object.assign(rt, { phase: "idle", sides: [null, null], g: null, over: null, bet: 0, offer: null });
+  Object.assign(rt, { phase: "idle", sides: [null, null], g: null, over: null, bet: 0, bot: null, offer: null });
   clearTable(rt); refreshPage();
 }
 /** ยกเลิกเกมกลางทาง (แอดมิน / ปิด resource): คืนเงิน ไม่นับผล */
@@ -666,6 +693,10 @@ onClient("pkchess:move", (player, d) => {
   if (!running(rt) || sideColor(rt, side) !== rt.g.turn || flag(t, rt)) return push(t, rt);
   const left = clocks(rt), m = R.move(rt.g, Number(d.from), Number(d.to), d.promo ? String(d.promo) : null);
   if (!m) return push(t, rt);
+  moved(t, rt, side, m, left);
+});
+/** เดินแล้ว (คนหรือบอท): ขยับหมากจริง ตรวจจบเกม แล้วส่งต่อให้อีกฝั่ง */
+function moved(t, rt, side, m, left) {
   rt.clock = left; rt.turnAt = Date.now(); rt.ply++;
   if (rt.offer === 1 - side) rt.offer = null;
   rt.last = [m.from, m.to]; rt.took = m.taken >= 0;
@@ -675,13 +706,36 @@ onClient("pkchess:move", (player, d) => {
   else {
     push(t, rt);
     const { gid, ply } = rt; later(rt, 800, () => { if (rt.gid === gid && rt.ply === ply && rt.phase === "play") playFor(playerOf(rt.sides[1 - side]), S.snd.turn); });
+    botTurn(t, rt);
   }
-});
+}
+/** ถึงตาบอท: คิดแล้วรอให้ครบ 1-3 วินาทีก่อนเดิน · คนหลุดระหว่างคิด = รอเขากลับมาแล้วคิดใหม่ */
+function botTurn(t, rt) {
+  if (!rt.bot || !running(rt)) return;
+  const side = rt.sides.findIndex((s) => s && s.bot), id = `${rt.gid}|${rt.ply}`;
+  if (side < 0 || sideColor(rt, side) !== rt.g.turn || rt.thinking === id) return;
+  rt.thinking = id;
+  const from = Date.now(), wait = Math.min(1000 + Math.random() * 2000, clocks(rt)[side] / 30), same = () => rt.phase === "play" && rt.thinking === id && `${rt.gid}|${rt.ply}` === id;
+  BOT.think(rt.g, rt.bot, () => !same(), (b) => later(rt, Math.max(0, wait - (Date.now() - from)), () => {
+    if (!same()) return;
+    rt.thinking = null;
+    if (!running(rt) || flag(t, rt)) return;
+    const left = clocks(rt), m = b && R.move(rt.g, b.from, b.to, b.promo || null);
+    if (!m) return console.error(`[${RES}] bot has no move`);
+    moved(t, rt, side, m, left);
+  }));
+}
 onClient("pkchess:draw", (player) => {
   const x = playing(player); if (!x || x.rt.offer !== null) return;
   // ขอได้ครั้งเดียวต่อตาที่เดิน กันกดกวน
   if (x.rt.ply - x.rt.offered[x.side] < 2 && x.rt.offered[x.side] >= 0) return toast(player, "เพิ่งขอไป เดินต่อก่อนแล้วขอใหม่ได้");
   x.rt.offer = x.side; x.rt.offered[x.side] = x.rt.ply; push(x.t, x.rt);
+  // บอทรับเสมอเฉพาะตอนไม่ได้เปรียบ และเล่นไปพอสมควรแล้ว
+  if (x.rt.bot) { const { t, rt, side } = x, gid = rt.gid; later(rt, 1200, () => {
+    if (rt.gid !== gid || rt.phase !== "play" || rt.offer !== side) return;
+    if (rt.ply >= 20 && BOT.evalFor(rt.g, sideColor(rt, 1 - side)) <= 0) return finish(t, rt, null, "agree");
+    rt.offer = null; toast(playerOf(rt.sides[side]), "บอทขอเล่นต่อ"); push(t, rt);
+  }); }
 });
 onClient("pkchess:answer", (player, d) => {
   const x = playing(player); if (!x || x.rt.offer !== 1 - x.side) return;
@@ -691,7 +745,7 @@ onClient("pkchess:answer", (player, d) => {
 onClient("pkchess:resign", (player, d) => { const x = playing(player); if (x && d.gid === x.rt.gid) finish(x.t, x.rt, 1 - x.side, "resign"); });
 onClient("pkchess:rematch", (player) => {
   const x = mine(player); if (!x || x.rt.phase !== "over" || !x.rt.sides[1 - x.side] || x.rt.rematch.has(x.side)) return;
-  x.rt.rematch.add(x.side);
+  x.rt.rematch.add(x.side); if (x.rt.bot) x.rt.rematch.add(1 - x.side);
   if (x.rt.rematch.size === 2) return begin(x.t, x.rt, true);
   push(x.t, x.rt);
 });
@@ -709,7 +763,7 @@ function tick() {
       if (flag(t, rt)) continue;
       const out = rt.sides.filter((s) => s.phase !== "sit" && now - s.awayAt >= AWAY_MS);
       if (out.length) {
-        for (const s of rt.sides) if (s.phase !== "sit") { const i = rt.sides.indexOf(s); addStat(s.key, rt.names[i], "drop"); if (rt.bet) { const D = day(); D.drops[s.key] = (D.drops[s.key] || 0) + 1; save("daily"); } }
+        for (const s of rt.sides) if (s.phase !== "sit") { const i = rt.sides.indexOf(s); if (rt.bot) continue; addStat(s.key, rt.names[i], "drop"); if (rt.bet) { const D = day(); D.drops[s.key] = (D.drops[s.key] || 0) + 1; save("daily"); } }
         finish(t, rt, null, "drop"); continue;
       }
     }
@@ -750,7 +804,7 @@ onClient("pkchess:hello", (player) => { pushTables(player); payLate(player); com
 const err = (error) => ({ error });
 const scans = new Map(), editing = new Map(), peeks = new Set();   // player.id -> ...
 const busy = (rt) => rt && rt.phase !== "idle";
-function relay(t) { const rt = rtOf(t); if (rt.edit) { rt.white = 0; rt.setup = R.create().board; if (rt.all.size) moveAll(t, rt); else layTable(t, rt, rt.setup); for (const id of peeks) if (editing.get(id) === t.id) send(byId(id), "pkchess:peek", { on: true, geo: geo(t) }); } }
+function relay(t) { const rt = rtOf(t); if (rt.edit) { rt.white = 0; rt.setup = R.create().board; if (rt.all.size) moveAll(t, rt); else layTable(t, rt, rt.setup); if (rt.body) putBot(t, rt, rt.body.side, "บอท"); for (const id of peeks) if (editing.get(id) === t.id) send(byId(id), "pkchess:peek", { on: true, geo: geo(t) }); } }
 function changed(t) { save("config"); relay(t); pushTablesAll(); }
 function stopEdit(pid) {
   const id = editing.get(pid); if (!id) return;
@@ -762,7 +816,7 @@ function stopEdit(pid) {
 function startEdit(p, t) { stopEdit(p.id); editing.set(p.id, t.id); undos.set(p.id, { list: [], first: { t: tableNow(t), s: tuneNow() } }); send(p, "pkchess:edit", { on: true }); rtOf(t).edit = true; relay(t); pushTablesAll(); }
 // ย้อนกลับ: จำค่าก่อนกดแต่ละครั้ง (หายเมื่อกดบันทึก)
 const undos = new Map(), cams = new Map(), MAX_UNDO = 30;   // player.id -> { list, first } · player.id -> ทิศกล้อง
-const TUNES = ["cell", "cellY", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch", "boardX", "boardY"];
+const TUNES = ["cell", "cellY", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch", "boardX", "boardY", "botZ"];
 const tableNow = (t) => JSON.stringify({ x: t.x, y: t.y, z: t.z, yaw: t.yaw, scale: t.scale || 1, pair: t.pair, seats: t.seats });
 const tuneNow = () => JSON.stringify(Object.fromEntries(TUNES.map((k) => [k, S[k]])));
 /** ทำแล้วจำค่าเดิมไว้ เฉพาะส่วนที่เปลี่ยนจริง */
@@ -836,21 +890,27 @@ const ACT = {
     remember(p, t, () => { t.pair = next.pair.slice(); turnToPair(t); }); changed(t); tryPush(p, t);
     return `ใช้เก้าอี้คู่ที่ ${((i + 1) % list.length) + 1} จาก ${list.length} (${next.face ? "ตรงข้ามกัน" : "ไม่ได้ตรงข้ามกัน"})`;
   },
-  trySit(p, d) { const t = edited(p); if (!t) return null; trying.set(p.id, Number(d.side) === 1 ? 1 : 0); tryPush(p, t); return null; },
+  trySit(p, d) { const t = edited(p); if (!t) return null; { const side = Number(d.side) === 1 ? 1 : 0, rt = rtOf(t); trying.set(p.id, side); if (rt.body && rt.body.side === side) putBot(t, rt, 1 - side, "บอท"); } tryPush(p, t); return null; },
   tryStop(p) { trying.delete(p.id); send(p, "pkchess:trysit", { on: false }); return null; },
   seat(p, d) {
     const t = edited(p), side = trying.get(p.id); if (!t || side === undefined) return err("กดลองนั่งก่อน");
     const s = seatOf(t, side);
     if (!remember(p, t, () => { if (!d.deg) return shift(s, pushYaw(p, s.yaw), d.dir, d.cm); s.yaw = wrap(s.yaw + clamp(Number(d.deg) || 0, -180, 180)); return true; })) return null;
-    save("config"); tryPush(p, t); return null;
+    save("config"); relay(t); tryPush(p, t); return null;
   },
   peek(p) { const t = edited(p); if (!t) return null; const on = !peeks.has(p.id); if (on) peeks.add(p.id); else peeks.delete(p.id); send(p, "pkchess:peek", { on, geo: geo(t) }); return null; },
+  /** ลองวางบอทที่เก้าอี้อีกตัว (ตัวที่แอดมินไม่ได้นั่ง) */
+  tryBot(p) {
+    const t = edited(p); if (!t) return null;
+    const rt = rtOf(t); if (rt.body) { dropBot(rt); return null; }
+    return putBot(t, rt, trying.get(p.id) === 1 ? 0 : 1, "บอท") ? null : err("วางตัวละครบอทไม่ได้ ลองเลือกตัวอื่นในแท็บตั้งค่า");
+  },
   /** ท่านั่งของเก้าอี้ตัวที่ลองนั่งอยู่ · ว่าง = ใช้ท่าปกติ */
   pose(p, d) {
     const t = edited(p), side = trying.get(p.id); if (!t || side === undefined) return err("กดลองนั่งก่อน");
     if (d.v && !isPose(d.v)) return err("ไม่มีท่านี้");
     remember(p, t, () => { const s = seatOf(t, side); if (d.v) s.pose = d.v; else delete s.pose; });
-    save("config"); tryPush(p, t); return null;
+    save("config"); relay(t); tryPush(p, t); return null;
   },
   /** เลื่อนเฉพาะลายกระดาน หมากและเส้นอยู่ที่เดิม (ใช้กับทุกโต๊ะ) */
   board(p, d) {
@@ -873,7 +933,8 @@ const ACT = {
     save("config"); for (const t of cfg.tables) relay(t); pushTablesAll(); return null;
   },
   set(p, d) {
-    if (d.k === "betOn") S.betOn = !!d.v;
+    if (d.k === "betOn" || d.k === "botOn") S[d.k] = !!d.v;
+    else if (d.k === "bot") { if (!BOT_BODIES.some(([k]) => k === d.v)) return err("ไม่มีตัวละครนี้"); S.bot = d.v; const t = edited(p); if (t) relay(t); }
     else if (d.k === "pose") { if (!isPose(d.v)) return err("ไม่มีท่านี้"); S.pose = d.v; const t = edited(p); if (t) tryPush(p, t); }
     else if (["betMax", "reward", "rewardMax", "near"].includes(d.k)) { const v = Number(d.v), [, lo, hi] = LIMITS[d.k]; if (d.v === "" || !Number.isInteger(v) || v < lo || v > hi) return err(`ใส่ตัวเลข ${lo} ถึง ${hi}`); S[d.k] = v; }
     else return null;
@@ -900,8 +961,8 @@ const ACT = {
 function adminState(p) {
   const at = posOf(p), t = edited(p), list = t ? pairsOf(t) : [];
   return {
-    v: VERSION, coin: coin(), poses: POSES.map(([k, n]) => [k, n]), sounds: SOUNDS.map(([k, n, , m]) => [k, n, m]), moments: MOMENTS, set: { ...S },
-    edit: t ? { id: t.id, name: t.name, scale: t.scale || 1, native: t.native.length, chairs: t.seats.length, pairs: list.length, pairAt: list.findIndex((x) => x.pair.join() === t.pair.join()) + 1, face: !!(list.find((x) => x.pair.join() === t.pair.join()) || {}).face, trying: trying.has(p.id) ? trying.get(p.id) : null, pose: trying.has(p.id) ? seatOf(t, trying.get(p.id)).pose || "" : "", peek: peeks.has(p.id), undo: (undos.get(p.id) || { list: [] }).list.length, moved: !!undos.get(p.id) && (undos.get(p.id).first.t !== tableNow(t) || undos.get(p.id).first.s !== tuneNow()) } : null,
+    v: VERSION, coin: coin(), poses: POSES.map(([k, n]) => [k, n]), sounds: SOUNDS.map(([k, n, , m]) => [k, n, m]), moments: MOMENTS, bodies: BOT_BODIES.filter(([k]) => { try { return Character.isAllowed(k); } catch { return true; } }), set: { ...S },
+    edit: t ? { id: t.id, name: t.name, scale: t.scale || 1, native: t.native.length, chairs: t.seats.length, pairs: list.length, pairAt: list.findIndex((x) => x.pair.join() === t.pair.join()) + 1, face: !!(list.find((x) => x.pair.join() === t.pair.join()) || {}).face, trying: trying.has(p.id) ? trying.get(p.id) : null, pose: trying.has(p.id) ? seatOf(t, trying.get(p.id)).pose || "" : "", peek: peeks.has(p.id), bot: !!(live.get(t.id) || {}).body, undo: (undos.get(p.id) || { list: [] }).list.length, moved: !!undos.get(p.id) && (undos.get(p.id).first.t !== tableNow(t) || undos.get(p.id).first.s !== tuneNow()) } : null,
     tables: cfg.tables.map((x) => { const rt = live.get(x.id), m = distTo(x, at); return { id: x.id, name: x.name, native: x.native.length > 0, away: Number.isFinite(m) ? Math.round(m / 10) / 10 : null, phase: rt ? (rt.edit ? "edit" : rt.phase) : "idle", names: rt ? rt.sides.filter(Boolean).map((s) => s.name) : [], bet: rt ? rt.bet : 0 }; }),
     log: history.slice(-200).reverse(),
   };
@@ -943,6 +1004,7 @@ function checkLines(p, c) {
     out.push(`ใกล้สุด: ${n.t.name} ห่าง ${(n.d / 100).toFixed(1)} ม. (ใช้ได้ใน ${S.near / 100} ม. ${yn(n.d <= S.near)}) · ${rt && rt.edit ? "แอดมินกำลังจัด" : PHASE[rt ? rt.phase : "idle"]} · เก้าอี้มีคน ${taken}/2`);
     if (rt && rt.all.size) { const all = [...rt.objs.values()]; out.push(`ของบนโต๊ะ: หมาก ${all.filter((o) => o.obj).length}/${all.length} ${yn(all.every((o) => o.obj))} · ซ่อนของเดิม ${rt.hid.length}/${n.t.native.length} ชิ้น`); }
   }
+  { const rt = n && live.get(n.t.id); out.push(`เล่นกับบอท: ${S.botOn ? "เปิดอยู่" : "ปิดอยู่"} · ตัวละคร ${(BOT_BODIES.find(([k]) => k === S.bot) || ["", S.bot])[1]}${rt && rt.bot ? ` · โต๊ะนี้บอทนั่งอยู่ ${yn(rt.body)}` : ""}`); }
   if (c) out.push(`เครื่องคุณ: เห็นโต๊ะ ${Number(c.tables) || 0} · ใกล้ตัว ${Number(c.near) || 0} · จอเพชร ${yn(c.view)} · ปุ่ม Alt ${yn(c.alt)}${c.why ? ` · ตอนนี้กดไม่ได้เพราะ${String(c.why).slice(0, 80)}` : ""}`);
   if (c && plain(c.cam)) {
     const m = c.cam, k = (v) => Number(v) || 0;
