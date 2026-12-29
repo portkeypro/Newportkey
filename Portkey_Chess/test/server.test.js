@@ -1,0 +1,166 @@
+// เทสจำลองเซิร์ฟ ArcaneMP: node test/server.test.js (ไม่ต้องเข้าเกม) · เวลาในเทสเดินเอง ไม่ต้องรอจริง
+"use strict";
+const assert = require("node:assert"), fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkchess-")); process.env.PKCHESS_DATA_DIR = DATA;
+let now = Date.parse("2026-12-29T05:00:00Z"), seq = 0; const jobs = new Map();
+Date.now = () => now;
+global.setTimeout = (f, ms = 0) => { jobs.set(++seq, { f, at: now + ms }); return seq; };
+global.setInterval = (f, ms) => { jobs.set(++seq, { f, at: now + ms, every: ms }); return seq; };
+global.clearTimeout = global.clearInterval = (h) => { jobs.delete(h); };
+function go(ms) { const end = now + ms; for (;;) { let k = null, j = null; for (const [a, b] of jobs) if (b.at <= end && (!j || b.at < j.at)) { k = a; j = b; } if (!j) break; now = Math.max(now, j.at); if (j.every) j.at += j.every; else jobs.delete(k); j.f(); } now = end; }
+const errors = []; console.error = (...a) => errors.push(a.join(" ")); console.log = () => {}; console.warn = (...a) => { if (!/broken/.test(a.join(" "))) errors.push(a.join(" ")); };
+
+const on = new Map(), client = new Map(), pages = new Map(), chat = [], money = new Map(), wos = new Map(), hidden = new Set(), fx = [];
+let players = [], bagOn = true, payFail = null, seatOk = true;
+const add = (m, n, f) => { if (!m.has(n)) m.set(n, []); m.get(n).push(f); };
+const fire = (n, ...a) => (on.get(n) || []).forEach((f) => f(...a));
+global.Events = { on: (n, f) => add(on, n, f), onClient: (n, f) => add(client, n, f) };
+global.PlayerManager = { getAll: () => players };
+global.Chat = { sendToPlayer: (p, t) => chat.push([p.id, t]) };
+global.Imports = { get: () => null };
+global.Vector3 = class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } };
+global.WorldObject = { create: (k, m, o) => { const w = { key: k, modelPath: m, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(v, a) { this.virtualWorld = v; this.area = a; }, setScale(s) { this.scale = s; return true; }, getScale() { return this.scale; } }; wos.set(k, w); return w; }, destroy: (k) => wos.delete(k) };
+global.WorldObjectManager = { getAll: () => [...wos.values()] };
+global.LevelObjects = { hide: (k) => { hidden.add(k); return true; }, show: (k) => hidden.delete(k), isHidden: (k) => hidden.has(k) };
+global.Fx = { create: (k, p, o) => { fx.push(o); return null; } };
+const sx = { registerPerms: () => 1, registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (id) => pages.delete(id), can: (p) => !!p.admin, log() {}, refreshPage() {}, charName: (p) => p.nickname };
+const bag = { addMoney: (p, n) => { if (payFail === p.id) return { ok: false, msg: "กระเป๋าเสีย" }; const m = money.get(p.char) || 0; if (n < 0 && m < -n) return { ok: false, msg: "ไม่พอ" }; money.set(p.char, m + n); return { ok: true }; }, money: (p) => money.get(p.char) || 0, currency: () => "ซิกเกิล" };
+global.Exports = { register() {}, get: (r) => (r === "sixski-admin" ? sx : r === "Portkey_Bag" && bagOn ? bag : null) };
+let pid = 0;
+/** เครื่องผู้เล่นจำลอง: เดินถึงทันทีที่สั่ง แล้วตอบว่านั่งได้ */
+function join(char, at, more = {}) {
+  const p = { id: ++pid, char, nickname: `คน${char}`, virtualWorld: 0, at: { x: 0, y: 0, z: 95, ...at }, sent: [], moves: [], walkEnd: "arrived", location() { return { ...this.at, areaId: "Overland" }; },
+    emit(n, j) { const d = JSON.parse(j); this.sent.push([n, d]); if (n === "pkchess:sit" && !this.mute) setTimeout(() => from("sat", p, { ok: seatOk }), 100); },
+    moveTo(x, y, z, o) { this.moves.push({ x, y, z, o }); if (this.walkEnd) { const w = this.walkEnd; setTimeout(() => { if (w === "arrived") p.at = { ...p.at, x, y, z }; fire("playerMoveEnded", p, "pkchess", w); }, 500); } return true; }, stopMoving() {}, teleport(x, y, z) { this.at = { ...this.at, x, y, z }; }, ...more };
+  players.push(p); fire("hmp:character:loaded", { player: p, character: { id: char, firstName: "คน", lastName: char } }); return p;
+}
+const quit = (p) => { players = players.filter((x) => x !== p); fire("playerDisconnect", p); fire("playerDisconnected", p); };
+const from = (n, p, d = {}) => client.get(`pkchess:${n}`).forEach((f) => f(p, JSON.stringify(d)));
+const last = (p, n) => { const l = p.sent.filter((x) => x[0] === `pkchess:${n}`); return l.length ? l.at(-1)[1] : null; };
+const act = (p, t, d) => pages.get("chess").act(p, t, d);
+let n = 0; const ok = (name, f) => { try { f(); assert.deepEqual(errors, []); n++; } catch (e) { process.stdout.write(`ไม่ผ่าน: ${name}\n`); throw e; } };
+
+let M = require("../server/main.js"); fire("resourceStart", "Portkey_Chess");
+const sq = (x) => "abcdefgh".indexOf(x[0]) + (Number(x[1]) - 1) * 8;
+const adm = join("9", { x: 0, y: -80 }, { admin: true, mute: true }); let a, b, c, T;
+const SEATS = [[-90, 0, 0, 0], [0, 90, 0, -90], [90, 0, 0, 180], [0, -90, 0, 90]];
+const scan = (found, seats = SEATS) => { act(adm, "add", {}); const q = last(adm, "scan"); from("scan", adm, { tok: q.tok, found, seats }); return last(adm, "msg"); };
+const RT = () => M.live.get(T.id);
+/** เปิดโต๊ะ a แล้ว b รับ จนเริ่มเกม */
+function start(p, q, bet = 0, mins = 10) { go(11000); from("look", p, { id: T.id }); from("open", p, { id: T.id, bet, mins }); go(2000); from("look", q, { id: T.id }); from("accept", q, { id: T.id, bet, mins }); go(2000); assert.equal(RT().phase, "play", JSON.stringify([last(p, "msg"), last(q, "msg")])); }
+const who = (col) => players.find((p) => p.id === RT().sides[col === "w" ? RT().white : 1 - RT().white].pid);
+const mv = (m) => { go(400); const st = RT().g.turn; from("move", who(st), { from: sq(m), to: sq(m.slice(2)), promo: m[4] }); };
+const MATE = ["f2f3", "e7e5", "g2g4", "d8h4"];
+const stand = () => { for (const p of [a, b]) { from("leave", p); go(800); } assert.equal(RT().phase, "idle"); };
+
+ok("เพิ่มโต๊ะ: หาไม่เจอ เก้าอี้ไม่พอ คนไม่มีสิทธิ์ และข้อมูลเก่า", () => {
+  go(2000); assert.match(scan(null).msg, /หาโต๊ะไม่เจอ/); assert.match(scan({ x: 5000, y: 0, z: 75 }).msg, /หาโต๊ะไม่เจอ/); go(11000);
+  assert.match(scan({ x: 0, y: 0, z: 75 }, [SEATS[0]]).msg, /เก้าอี้ 1 ตัว/); from("scan", adm, { tok: "x", found: { x: 0, y: 0, z: 75 }, seats: SEATS }); assert.equal(M.cfg.tables.length, 0);
+  const u = join("50", {}); assert(act(u, "add", {}).error); quit(u);
+});
+ok("เพิ่มโต๊ะที่มีกระดาน: เลือกเก้าอี้ตรงข้าม ซ่อนของเดิม วางครบ 32 ตัว", () => {
+  go(11000); assert.equal(scan({ x: 0, y: 0, z: 75, native: ["L:board", "L:king"], side: 60, high: 3 }).ok, true); T = M.cfg.tables[0];
+  assert.deepEqual([T.seats.length, M.pairsOf(T)[0].face], [4, true]); assert.equal(wos.size, 33); assert.deepEqual([...hidden], ["L:board", "L:king"]);
+  assert.equal(M.S.cell, 6.45); assert.equal(M.S.top, 3);
+  assert.match(scan({ x: 5, y: 0, z: 75 }).msg, /เพิ่มไว้แล้ว/);
+});
+ok("a1 อยู่ใกล้คนถือขาว ซ้ายมือของเขา · หมากหันหาอีกฝั่ง", () => {
+  const p = M.squareAt({ ...T, x: 0, y: 0 }, 0, 0), h = M.squareAt({ ...T, x: 0, y: 0 }, 7, 0); assert(p.x < 0 && p.y < 0 && h.x < 0 && h.y > 0);   // หันหน้า +X ขวามือคือ +Y
+  const k = [...wos.values()].filter((w) => /King/.test(w.modelPath)); assert.equal(Math.abs(k[0].yaw - k[1].yaw), 180); assert(k.every((w) => w.modelPath.startsWith("/Game/Gameplay/Sanctuary/Meshes/Props/SM_Sanc_WizardingChessKing")));
+});
+ok("จัดโต๊ะ: เลื่อนแล้วของขยับไม่สร้างใหม่ สลับคู่เก้าอี้กระดานหมุน ลองนั่ง ดูกล้อง", () => {
+  const keys = [...wos.keys()].join(), y = T.yaw, x = T.x; act(adm, "nudge", { dir: "f", cm: 5 }); assert.notEqual(T.x + T.y, x); act(adm, "nudge", { dir: "b", cm: 5 }); assert.equal([...wos.keys()].join(), keys);
+  assert.equal(act(adm, "nudge", { dir: "constructor", cm: 5 }), null);
+  assert.match(act(adm, "pair"), /คู่ที่ 2 จาก 6/); assert.equal(Math.abs(((T.yaw - y) % 180 + 180) % 180), 90); for (let i = 0; i < 5; i++) act(adm, "pair"); assert.equal(T.yaw, y);
+  act(adm, "trySit", { side: 0 }); assert.equal(last(adm, "trysit").on, true); const s = M.seatOf(T, 0), z = s.z; act(adm, "seat", { dir: "u", cm: 5 }); assert.equal(s.z, z + 5); act(adm, "seat", { dir: "d", cm: 5 });
+  act(adm, "peek"); act(adm, "tune", { k: "cell", by: 0.1 }); assert.equal(last(adm, "peek").geo.cell, 6.55); act(adm, "tune", { k: "boardTurn", by: 90 }); assert.equal(M.S.boardTurn, 90); act(adm, "tune", { k: "boardTurn", by: -90 }); assert.equal(act(adm, "tune", { k: "__proto__", by: 1 }), null);
+  a = join("1", { x: -100, y: 200 }); b = join("2", { x: 200, y: 50 }); c = join("3", { x: 0, y: 220 }); go(5000);
+  from("look", a, { id: T.id }); assert.match(last(a, "msg").msg, /แอดมินกำลังจัด/);
+  act(adm, "done"); assert.equal(wos.size, 0); assert.equal(hidden.size, 0); assert.equal(last(adm, "peek").on, false); assert.equal(last(adm, "trysit").on, false); adm.at.x = 900;
+  assert.equal(last(a, "tables").list.length, 1); assert.equal(last(a, "tables").list[0].off, false);
+});
+ok("เล่นเฉยๆ: ตั้งเกม เดินไปนั่งเก้าอี้ใกล้ตัว รอ คนที่สองรับ แล้วเริ่ม", () => {
+  go(11000); money.set("1", 200); money.set("2", 100); money.set("3", 1000); from("look", a, { id: T.id }); assert.deepEqual([last(a, "setup").money, last(a, "setup").noBet], [200, ""]);
+  from("open", a, { id: T.id, bet: 0, mins: 7 }); assert.equal(RT().phase, "idle"); from("open", a, { id: T.id, bet: 0, mins: 10 }); assert.equal(wos.size, 33); assert.equal(hidden.size, 2);
+  assert.equal(a.moves.length, 1); assert.equal(a.moves[0].o.lockInput, true); go(1500); assert(last(a, "wait")); assert.equal(RT().phase, "open");
+  from("look", b, { id: T.id }); assert.equal(last(b, "challenge").name, "คน 1"); from("accept", b, { id: T.id, bet: 5, mins: 10 }); assert.match(last(b, "msg").msg, /เปลี่ยนไป/);
+  from("accept", b, { id: T.id, bet: 0, mins: 10 }); from("accept", c, { id: T.id, bet: 0, mins: 10 }); assert.match(last(c, "msg").msg, /ไม่ว่าง/); go(1500);
+  assert.equal(RT().phase, "play"); const s = [last(a, "state"), last(b, "state")]; assert.deepEqual(s.map((x) => x.side).sort(), ["b", "w"]); assert.deepEqual(s.map((x) => x.legal.length).sort((x, y) => x - y), [0, 20]);
+  const d = (p) => { const i = RT().sides.findIndex((x) => x.pid === p.id), z = M.seatOf(T, i); return Math.hypot(p.at.x - z.x, p.at.y - z.y); }; assert(d(a) < 75 && d(b) < 75);
+});
+ok("เดินผิดตา ผิดกติกา หรือคนนอกเดิน ไม่มีผล", () => { const f = RT().g.board.join(); from("move", who("b"), { from: sq("e7"), to: sq("e5") }); from("move", who("w"), { from: sq("e2"), to: sq("e5") }); from("move", c, { from: sq("e2"), to: sq("e4") }); from("move", who("w"), { from: "constructor" }); assert.equal(RT().g.board.join(), f); });
+ok("คนดู: เห็นกระดาน แต่ไม่ได้ช่องที่เดินได้ เดินไกลแล้วหลุด", () => { from("look", c, { id: T.id }); const s = last(c, "state"); assert.deepEqual([s.side, s.legal, s.watchers], [null, [], 1]); from("resign", c, { gid: RT().gid }); from("draw", c); assert.equal(RT().phase, "play"); c.at.x = 2000; go(600); assert.equal(RT().watchers.size, 0); assert(last(c, "end")); c.at.x = 0; });
+ok("หมากจริงขยับ กินแล้วหายพร้อมฝุ่น · รุกฆาต คิงล้ม ได้รางวัล", () => {
+  const k = RT().objs.get(sq("f2")).key; for (const m of MATE) mv(m); assert.equal(RT().objs.get(sq("f3")).key, k); const at = M.squareAt(T, sq("f3"), M.whiteYaw(T, RT())); assert(Math.abs(wos.get(k).position.x - at.x) < 0.1);
+  assert.equal(RT().phase, "over"); const w = who("b"), l = who("w"); assert.equal(last(w, "state").over.you, "win"); assert.equal(last(w, "state").over.gain, 20); assert.equal(last(l, "state").over.you, "lose"); assert.equal(last(w, "state").over.rank, 1);
+  assert.equal(money.get(w.char), (w === a ? 200 : 100) + 20); assert.equal(RT().objs.get(sq("e1")).obj.rotation.z, 90); assert.equal(Object.keys(M.ledger.owed).length, 0);
+});
+ok("เล่นอีกตา: สลับสี กระดานเรียงใหม่ · คู่เดิมได้รางวัลและอันดับวันละครั้ง", () => {
+  const w = who("w"), sum = money.get("1") + money.get("2"); from("rematch", a); assert.equal(last(a, "state").over.asked, true); assert.equal(last(b, "state").over.other, true); from("rematch", b); assert.equal(RT().phase, "play"); assert.equal(who("b"), w); assert.equal(wos.size, 33);
+  for (const m of MATE) mv(m); assert.equal(money.get("1") + money.get("2"), sum); assert.deepEqual([M.stats.c1.w + M.stats.c2.w, M.stats.c1.rw + M.stats.c2.rw], [2, 1]);
+  stand(); assert.equal(wos.size, 0); assert.equal(hidden.size, 0);
+});
+ok("กินหมาก: ตัวที่โดนกินหายหลังตัวเดินมาถึง", () => { start(a, b); for (const m of ["e2e4", "d7d5", "e4d5"]) mv(m); const f = fx.length; assert.equal(wos.size, 33); go(400); assert.equal(wos.size, 32); assert.equal(fx.length, f + 1); from("resign", a, { gid: "เก่า" }); assert.equal(RT().phase, "play"); from("resign", a, { gid: RT().gid }); assert.equal(last(b, "state").over.why, "resign"); stand(); });
+ok("เลื่อนขั้น: เปลี่ยนตัวหมากจริงตามที่เลือก", () => { start(a, b); RT().g = M.R.create("7k/P7/8/8/8/8/8/7K w - - 0 1"); RT().objs.set(sq("a7"), RT().objs.get(sq("a2"))); mv("a7a8n"); go(600); assert.match(RT().objs.get(sq("a8")).obj.modelPath, /KnightWHITE/); assert.equal(RT().over.why, "material"); stand(); });
+ok("เดิมพัน: หักสองฝั่ง คนชนะได้ทั้งกอง · เกินสูงสุดหรือเงินไม่พอวางไม่ได้", () => {
+  money.set("1", 200); money.set("2", 100); go(11000);
+  for (const [bet, re] of [[501, /ไม่เกิน 500/], [300, /ไม่พอ/], [1.5, /ตัวเลขเต็ม/], [-5, /ตัวเลขเต็ม/], ["x", /ตัวเลขเต็ม/]]) { from("open", a, { id: T.id, bet, mins: 3 }); assert.match(last(a, "msg").msg, re); assert.equal(RT().phase, "idle"); }
+  start(a, b, 50, 3); assert.deepEqual([money.get("1"), money.get("2")], [150, 50]); const e = JSON.parse(fs.readFileSync(path.join(DATA, "ledger.json"))).escrow; assert.deepEqual(Object.values(e)[0].keys.slice().sort(), ["c1", "c2"]);
+  from("resign", b, { gid: RT().gid }); assert.deepEqual([money.get("1"), money.get("2")], [250, 50]); assert.equal(last(a, "state").over.gain, 100); assert.deepEqual(M.ledger, { escrow: {}, owed: {} });
+});
+ok("เล่นอีกตาแบบเดิมพัน: เงินไม่พอ = ไม่เริ่ม ไม่มีใครเสียเงิน", () => { money.set("2", 10); from("rematch", a); from("rematch", b); assert.equal(RT().phase, "over"); assert.match(last(a, "msg").msg, /เงินไม่พอ/); assert.deepEqual([money.get("1"), money.get("2")], [250, 10]); stand(); money.set("2", 100); });
+ok("หักเงินคนที่สองไม่สำเร็จ = คืนคนแรก และเลิกโต๊ะ", () => { money.set("1", 200); go(11000); from("open", a, { id: T.id, bet: 50, mins: 3 }); go(2000); from("accept", b, { id: T.id, bet: 50, mins: 3 }); payFail = RT().sides[1].pid; go(2000); payFail = null; assert.equal(RT().phase, "idle"); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); assert.deepEqual(M.ledger.escrow, {}); });
+ok("เสมอ: ขอ ปฏิเสธ รับ · คืนเงินทั้งคู่", () => {
+  start(a, b, 50); from("draw", a); assert.equal(last(b, "state").offer, "them"); from("answer", a, { ok: true }); assert.equal(RT().phase, "play"); from("answer", b, { ok: false }); assert.equal(RT().offer, null);
+  from("draw", a); assert.match(last(a, "msg").msg, /เพิ่งขอไป/); from("draw", b); from("answer", a, { ok: true }); assert.equal(RT().over.why, "agree"); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); stand();
+});
+ok("หมดเวลาแพ้ · อีกฝั่งเหลือคิงตัวเดียว = เสมอ", () => {
+  start(a, b, 10, 3); const w = who("w"); go(181000); assert.equal(RT().over.why, "time"); assert.equal(last(w, "state").over.you, "lose"); stand();
+  start(a, b, 0, 3); RT().g = M.R.create("7k/8/8/8/8/8/8/R6K w - - 0 1"); go(181000); assert.equal(RT().over.why, "timebare"); stand(); money.set("1", 200); money.set("2", 100);
+});
+ok("หลุดแล้วกลับมาใน 2 นาที: เวลาหยุดรอ กลับมานั่งเล่นต่อฝั่งเดิม", () => {
+  start(a, b, 50); go(10000); const side = RT().sides.findIndex((s) => s.key === "c2"); quit(b); const clk = RT().clock.slice(); assert.equal(last(a, "state").away.name, "คน 2"); go(60000); assert.deepEqual(RT().clock, clk); from("move", who("w") || a, { from: 12, to: 28 }); assert.equal(RT().ply, 0);
+  b = join("2", { x: 9000, y: 0 }); go(9000); assert.equal(RT().sides[side].phase, "sit"); assert.equal(last(b, "state").away, null); assert(Math.hypot(b.at.x, b.at.y) < 200); assert.deepEqual([money.get("1"), money.get("2")], [150, 50]);
+});
+ok("หลุดเกิน 2 นาที: คืนเงินทั้งคู่ ไม่นับแพ้ชนะ จำว่าหลุด · เงินรอจนเจ้าตัวกลับมา ไม่จ่ายซ้ำ", () => {
+  const was = { ...M.stats.c2 }; quit(b); go(121000); assert.equal(last(a, "state").over.why, "drop"); assert.equal(money.get("1"), 200); assert.equal(money.get("2"), 50); assert.deepEqual([M.stats.c2.w, M.stats.c2.l, M.stats.c2.drop], [was.w, was.l, was.drop + 1]);
+  from("leave", a); assert.equal(RT().phase, "idle"); b = join("2", { x: 200, y: 50 }); go(5000); assert.equal(money.get("2"), 100); from("hello", b); go(20000); assert.equal(money.get("2"), 100);
+});
+ok("หลุดครบ 2 ครั้งในวันเดียว: เดิมพันไม่ได้ เล่นเฉยๆ ได้ พรุ่งนี้เดิมพันได้", () => {
+  start(a, b, 50); quit(b); go(121000); from("leave", a); b = join("2", { x: 200, y: 50 }); go(11000); from("look", b, { id: T.id }); assert.match(last(b, "setup").noBet, /ครบ 2 ครั้ง/); from("open", b, { id: T.id, bet: 10, mins: 3 }); assert.equal(RT().phase, "idle");
+  start(b, a, 0); from("resign", b, { gid: RT().gid }); stand(); go(86400000); go(11000); from("look", b, { id: T.id }); assert.equal(last(b, "setup").noBet, "");
+});
+ok("วาร์ปหนีกลางเกม = แพ้ ไม่ได้เงินคืน", () => { start(a, b, 50); b.at.x = 5000; go(6000); assert.equal(last(a, "state").over.why, "left"); assert.deepEqual([money.get("1"), money.get("2")], [250, 50]); assert(last(b, "end")); from("leave", a); assert.equal(RT().phase, "idle"); b.at = { x: 200, y: 50, z: 95 }; money.set("1", 200); money.set("2", 100); });
+ok("resource ปิดกลางเกม และเซิร์ฟดับกลางเกม: คืนเงินทั้งคู่", () => {
+  start(a, b, 50); fire("resourceStop", "Portkey_Chess"); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); assert.equal(wos.size, 0); assert.equal(hidden.size, 0); assert(!pages.has("chess"));
+  fire("resourceStart", "Portkey_Chess"); start(a, b, 50); const file = fs.readFileSync(path.join(DATA, "ledger.json")); players = []; fire("resourceStop", "Portkey_Chess");
+  // ดับกะทันหัน: ไฟล์ค้างอยู่แบบตอนกำลังเล่น
+  fs.writeFileSync(path.join(DATA, "ledger.json"), file); money.set("1", 150); money.set("2", 50); on.clear(); client.clear(); jobs.clear(); wos.clear(); hidden.clear(); delete require.cache[require.resolve("../server/main.js")]; M = require("../server/main.js"); T = M.cfg.tables[0];
+  fire("resourceStart", "Portkey_Chess"); assert.deepEqual(M.ledger.escrow, {}); a = join("1", { x: -100, y: 200 }); b = join("2", { x: 200, y: 50 }); go(5000); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); assert.equal(M.history.at(-1).why, "restart"); players.push(adm, c); fire("hmp:character:loaded", { player: c, character: { id: "3" } });
+});
+ok("เดินติดของ: ลองใหม่แล้วพานั่งให้เอง · นั่งไม่ได้ = โต๊ะกลับมาว่าง", () => {
+  go(11000); a.at = { x: -100, y: 200, z: 95 }; a.walkEnd = "blocked"; from("open", a, { id: T.id, bet: 0, mins: 3 }); go(4000); assert.equal(a.moves.slice(-2).length, 2); assert.equal(RT().sides.find(Boolean).phase, "sit"); from("leave", a); assert.equal(RT().phase, "idle");
+  seatOk = false; go(11000); a.at = { x: -100, y: 200, z: 95 }; from("open", a, { id: T.id, bet: 0, mins: 3 }); go(4000); assert.equal(RT().phase, "idle"); assert.equal(wos.size, 0); seatOk = true; a.walkEnd = "arrived";
+  a.mute = true; from("open", a, { id: T.id, bet: 0, mins: 3 }); go(10000); assert.equal(RT().phase, "idle"); a.mute = false;
+});
+ok("คนรับคำท้าลุกหรือหลุดก่อนถึงเก้าอี้ คนเปิดรอต่อ · คนเปิดหลุด = ปิดโต๊ะ", () => {
+  go(11000); from("open", a, { id: T.id, bet: 0, mins: 3 }); go(2000); b.at = { x: 200, y: 50, z: 95 }; b.walkEnd = null; from("accept", b, { id: T.id, bet: 0, mins: 3 }); go(300); quit(b); assert.equal(RT().phase, "open"); assert.equal(RT().sides.filter(Boolean).length, 1);
+  b = join("2", { x: 200, y: 50 }); go(5000); from("look", b, { id: T.id }); assert(last(b, "challenge")); from("decline", b, { id: T.id }); assert.match(last(a, "msg").msg, /ไม่รับคำท้า/); quit(a); assert.equal(RT().phase, "idle"); a = join("1", { x: -100, y: 200 }); go(5000);
+});
+ok("เก้าอี้มีคนยืนทับ = โต๊ะไม่ว่าง · อยู่ไกลกดไม่ได้ · คนละโลกไม่เห็นโต๊ะ", () => {
+  const s = M.seatOf(T, 0); c.at = { x: s.x, y: s.y, z: 95 }; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "msg").msg, /โต๊ะไม่ว่าง/); c.at = { x: 0, y: 220, z: 95 };
+  a.sent = []; a.at.x = 4000; from("look", a, { id: T.id }); assert.equal(a.sent.length, 0); a.at.x = -100; a.virtualWorld = 7; go(2500); assert.equal(last(a, "tables").list.length, 0); a.virtualWorld = 0; go(2500);
+});
+ok("เปลี่ยนตัวละครกลางเกม = ตัวเก่าหลุด · กลับมาเป็นตัวเดิมเล่นต่อได้", () => { start(a, b); fire("hmp:character:loaded", { player: b, character: { id: "77" } }); assert.equal(RT().sides.find((s) => s.key === "c2").phase, "away"); fire("hmp:character:loaded", { player: b, character: { id: "2" } }); go(8000); assert.equal(RT().sides.find((s) => s.key === "c2").phase, "sit"); });
+ok("แอดมินหยุดเกมและลบโต๊ะ: คืนเงิน ของบนโต๊ะหาย", () => { from("resign", a, { gid: RT().gid }); stand(); money.set("1", 200); money.set("2", 100); start(a, b, 50); act(adm, "stop", { id: T.id }); assert.equal(RT().phase, "idle"); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); assert(last(a, "end")); start(a, b, 50); act(adm, "del", { id: T.id }); assert.deepEqual([money.get("1"), money.get("2")], [200, 100]); assert.equal(M.cfg.tables.length, 0); assert.equal(wos.size, 0); });
+ok("โต๊ะเปล่า + เก้าอี้พร็อพ · กระดานที่วางเป็นพร็อพถูกย่อซ่อนแล้วคืนขนาด", () => {
+  go(16000); adm.at = { x: 0, y: -80, z: 95 }; for (const [i, x] of [-80, 80].entries()) WorldObject.create(`chair${i}`, "/Game/X/SM_Wood_Chair.SM_Wood_Chair", { x, y: 0, z: 0 }).setVirtualWorld(0); const w = WorldObject.create("old", "/Game/X/SM_ChessBoard.SM_ChessBoard", { x: 0, y: 0, z: 75, scale: 1.2 }); w.setVirtualWorld(0);
+  assert.equal(scan({ x: 0, y: 0, z: 75, native: [] }, []).ok, true); T = M.cfg.tables[0]; assert.equal(T.seats[0].yaw % 180, 0); assert.equal(w.scale, 0.001); act(adm, "done"); assert.equal(w.scale, 1.2); assert.equal(wos.size, 3); wos.clear();
+});
+ok("ตั้งค่า: ตัวเลขผิดไม่รับ ปิดเดิมพันแล้ววางไม่ได้", () => { assert(act(adm, "set", { k: "betMax", v: "" }).error); assert(act(adm, "set", { k: "reward", v: "-1" }).error); act(adm, "set", { k: "betMax", v: "80" }); assert.equal(M.S.betMax, 80); act(adm, "set", { k: "betOn", v: false }); adm.at.x = 900; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "setup").noBet, /ปิดเดิมพัน/); JSON.stringify(pages.get("chess").state(adm)); });
+ok("/chesscheck และไฟล์เสียไม่ล้ม", () => {
+  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.0\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
+  M.flushAll(); fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
+});
+fs.rmSync(DATA, { recursive: true, force: true });
+process.stdout.write(`server.test: ${n} ผ่านทั้งหมด\n`);

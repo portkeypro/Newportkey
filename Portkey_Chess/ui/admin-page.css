@@ -1,0 +1,18 @@
+/* Portkey_Chess v1.0.0: หน้า หมากรุกพ่อมด ในเมนู Home (คลาสขึ้นต้น ch- ไม่ชนกับ style.css ของ sixski-admin) */
+.ch-card { background: var(--c18181b, #18181b); border-radius: 12px; padding: 10px; margin: 6px 4px; }
+.ch-h { font-weight: 700; margin-bottom: 6px; }
+.ch-mu { font-size: 11px; color: var(--t8d8d94, #8d8d94); line-height: 1.6; }
+.ch-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.ch-lb { font-size: 12px; color: var(--ta9a9b0, #a9a9b0); min-width: 120px; }
+.ch-row select { background: var(--c232327, #232327); color: inherit; border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 6px; }
+.ch-tag { padding: 1px 8px; border-radius: 8px; font-size: 11px; background: var(--c2a2a2f, #2a2a2f); }
+.ch-pad { display: grid; grid-template-columns: repeat(3, 92px); gap: 5px; justify-content: center; margin: 8px 0; }
+.ch-pad button { min-height: 36px; }
+.ch-t { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ch-t td, .ch-t th { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--c26262b, #26262b); vertical-align: top; overflow-wrap: anywhere; }
+/* ตอนจัดโต๊ะ : ย่อเมนูไปชิดขวา จะได้เห็นโต๊ะ */
+body.ch-dock .app { position: fixed !important; left: auto !important; right: 16px !important; top: 50% !important; transform: translateY(-50%) !important; width: 400px !important; max-width: 40vw !important; height: auto !important; max-height: 86vh !important; grid-template-columns: 1fr !important; }
+body.ch-dock .app .side { display: none !important; }
+body.ch-dock .app .main { max-height: calc(86vh - 20px); }
+.ch-mid { justify-content: center; }
+.ch-v { min-width: 74px; text-align: center; }
