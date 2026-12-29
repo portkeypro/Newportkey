@@ -12,19 +12,35 @@ const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "ut
 const clone = (v) => JSON.parse(JSON.stringify(v));
 // v1.15.0 ไอเท็มปรุงยาของเจ้าของเซิร์ฟ (ชื่อตรงกับวัตถุดิบ แต่ไม่ใช่เหยื่อตกปลา)
 const MATS = { mat_horklump: { label: "น้ำฮอร์คลัมป์", category: "potioning" }, mat_lacewing: { label: "แมลงปีกลูกไม้", category: "potioning" }, mat_leech: { label: "น้ำปลิง", category: "potioning" } };
+// v1.19.0 ไอเท็มยาของเจ้าของเซิร์ฟ (สูตรใหม่ 7 สูตร) · cmds = คำสั่งคลิกขวาในกระเป๋า
+const use = (fx) => [{ id: "use", name: "ใช้", effects: fx, consume: 1, cooldown: 0, closeBag: true }];
+const POTS = {
+  potion_003: { label: "น้ำยาเพิ่มพลังเวท(เล็ก)", category: "potion", cmds: use([{ type: "mana", amount: 30 }]) },
+  potion_005: { label: "น้ำยาเพิ่มพลังเวท(กลาง)", category: "potion", cmds: use([{ type: "mana", amount: 60 }]) },
+  potion_006: { label: "น้ำยาเพิ่มพลังเวท(ใหญ่)", category: "potion", cmds: use([{ type: "mana", amount: 100 }]) },
+  potion_007: { label: "น้ำยาเพิ่มเลือด(เล็ก)", category: "potion", cmds: use([{ type: "heal", amount: 30 }]) },
+  potion_008: { label: "น้ำยาเพิ่มเลือด(กลาง)", category: "potion", cmds: use([{ type: "heal", amount: 60 }]) },
+  potion_009: { label: "น้ำยาเพิ่มเลือด(ใหญ่)", category: "potion", cmds: use([{ type: "heal", amount: 100 }]) },
+  potion_010: { label: "ยาแก้พิษ", category: "potion", cmds: use([{ type: "cure" }]) },
+};
 function makeBag(opts = {}) {
-  const accts = opts.accts || {}, catalog = { ...(opts.noMats ? {} : MATS), ...clone(opts.catalog || {}) }, menus = {}, cats = [];
+  const accts = opts.accts || {}, catalog = { ...(opts.noMats ? {} : MATS), ...(opts.noPots ? {} : clone(POTS)), ...clone(opts.catalog || {}) }, menus = {}, cats = [], setCmds = [];
   const acct = (p) => (accts[p.accountId] = accts[p.accountId] || { money: 0, items: {} });
   return {
     version: "2.4.0", accts, catalog, menus, cats, closed: 0,
     currency: () => "Sickles",
     imageBase: "/Portkey_Bag/ui/",
-    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label, image: catalog[id].image || "", category: catalog[id].category })),
+    items: () => Object.keys(catalog).map((id) => ({ id, label: catalog[id].label, icon: catalog[id].icon, image: catalog[id].image || "", category: catalog[id].category, desc: catalog[id].desc || "" })),
     categories: () => cats.map((c) => ({ id: c.id, label: c.label, icon: c.icon })),
     setItem: (id, p) => { if (!catalog[id]) return false; Object.assign(catalog[id], p); return true; },
     ensureCategory: (c) => { if (!cats.some((x) => x.id === c.id)) cats.push(c); return true; },
-    registerItem: (id, def) => { const old = catalog[id] || {}; catalog[id] = { ...def, image: def.image || old.image || "" }; return true; },
+    registerItem: (id, def) => { const old = catalog[id] || {}; catalog[id] = { ...def, image: def.image || old.image || "", cmds: old.cmds || [] }; return true; },
     registerItemMenu: (id, m) => { menus[id] = m; },
+    setCmds,
+    ...(opts.oldBag ? {} : {
+      itemCmds: (id, withCat) => (catalog[id] ? clone(catalog[id].cmds || []) : null),
+      setItemCmds: (id, cmds, by) => { if (!catalog[id]) return false; catalog[id].cmds = clone(cmds); setCmds.push([id, by]); return true; },
+    }),
     unregisterItemMenu: (id) => { delete menus[id]; },
     closeBag() { this.closed++; },
     count: (p, id) => acct(p).items[id] || 0,
@@ -98,37 +114,16 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkpot-"));
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
-test("v1.12.0 ยาแก้พิษ: เพิ่มให้ config เดิมครั้งเดียว · ดื่มแล้วเรียก Portkey_Treasure.cure", () => {
-  const dir = tmp(), file = path.join(dir, "config.json");
-  makeWorld(dir).stop();
-  const old = JSON.parse(fs.readFileSync(file, "utf8"));
-  delete old.seeded; old.recipes = old.recipes.filter((r) => r.id !== "antidote"); old.recipes[0].secs = 77;
-  fs.writeFileSync(file, JSON.stringify(old));
-  const W = makeWorld(dir), cured = [];
-  assert.strictEqual(W.api().recipes().length, 8);
-  assert.strictEqual(W.api().recipes()[0].secs, 77, "admin edits kept");
-  W.apis.Portkey_Treasure = { cure: (p) => { cured.push(p.id); return true; } };
-  const p = W.player(1, "a1", "Harry");
-  W.bag().give(p, "potion_antidote", 1);
-  W.bag().menus.Portkey_Potion.run(p, "potion_antidote", "drink");
-  assert.deepStrictEqual(cured, [1]);
-  assert.strictEqual(p.health, 100, "antidote does not heal");
-  W.stop();
-  const cfg = JSON.parse(fs.readFileSync(file, "utf8"));
-  cfg.recipes = cfg.recipes.filter((r) => r.id !== "antidote"); fs.writeFileSync(file, JSON.stringify(cfg));
-  assert.strictEqual(makeWorld(dir).api().recipes().length, 7, "deleted by admin stays deleted");
-});
-
-test("เปิดแล้วสร้างไอเท็มวัตถุดิบ + ยา + หมวด + เมนูคลิกขวา และเขียน config", () => {
+test("เปิดแล้วสร้างไอเท็มวัตถุดิบ + หมวด และเขียน config · v1.19.0 ไม่สร้างขวดของระบบ ไม่มีเมนูดื่มของตัวเอง", () => {
   const dir = tmp(), W = makeWorld(dir);
   const B = W.bag();
-  assert.ok(B.catalog.potion_wiggenweld && B.catalog.potion_felix, "potion items");
+  assert.ok(!B.catalog.potion_wiggenweld && !B.catalog.potion_felix, "no system bottles");
+  assert.ok(!B.menus.Portkey_Potion, "no own drink menu");
   assert.ok(B.catalog.ing_dittany && !B.catalog.bait_horklump, "ingredient items, no fishing bait made");
   assert.deepStrictEqual(B.cats.map((c) => c.id), ["potioning", "potion"]);
-  assert.ok(B.menus.Portkey_Potion, "right-click menu");
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.18.1 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.19.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -185,34 +180,39 @@ test("เปิดหน้าปรุงยา: ไกลเปิดไม่
   p.position = { x: 120, y: 0, z: 10 };
   W.client(p, "pkpot:open", { id: "st1" });
   const ui = W.last(p, "pkpot:ui");
-  assert.strictEqual(ui.recipes.length, 8);
-  const wig = ui.recipes.find((r) => r.id === "wiggenweld");
+  assert.strictEqual(ui.recipes.length, 7);
+  const wig = ui.recipes.find((r) => r.id === "potion_007");
   assert.deepStrictEqual(wig.ings.map((g) => g.en), ["Horklump Juice", "Dittany Leaves"]);
   assert.strictEqual(wig.can, false);
+  // v1.19.0 ชื่อ/หมวด/ผลตอนใช้ มาจากไอเท็มในกระเป๋า
+  assert.strictEqual(wig.label, "น้ำยาเพิ่มเลือด(เล็ก)");
+  assert.strictEqual(wig.cat, "heal");
+  assert.strictEqual(wig.fx, "เลือด +30");
+  assert.strictEqual(ui.recipes.find((r) => r.id === "potion_010").fx, "แก้พิษ");
 });
 
 test("ปรุง: ไม่มีวัตถุดิบ = ไม่ได้ · มีแล้วหักของ เริ่มปรุง เล่นท่า · หม้อเต็มตาม maxBrews", () => {
   const { W, p } = setup();
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.ok(W.last(p, "pkpot:notify").msg.includes("วัตถุดิบไม่พอ"));
   W.cmd(p, "/potionkit 2");
   const B = W.bag();
   assert.strictEqual(B.count(p, "ing_dittany"), 2);
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(B.count(p, "ing_dittany"), 1);
   assert.strictEqual(B.count(p, "mat_horklump"), 1);
   assert.strictEqual(W.api().brewsOf(p).length, 1);
   const anim = W.last(p, "pkpot:anim");
   assert.ok(anim.clips[0].includes("PotionTable_AddIngredients"));
   // กดรัวระหว่างใส่วัตถุดิบ = ไม่นับ
-  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_008" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_008" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 2);
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "maxima" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_003" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.api().brewsOf(p).length, 2);
   assert.ok(W.last(p, "pkpot:notify").msg.includes("2 หม้อ"));
 });
@@ -221,7 +221,7 @@ test("เก็บยา: ยังไม่เสร็จเก็บไม่
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:collect");
   assert.ok(W.last(p, "pkpot:notify").msg.includes("ยังไม่มี"));
   W.wait(61);
@@ -230,7 +230,7 @@ test("เก็บยา: ยังไม่เสร็จเก็บไม่
   W.wait(5);
   assert.strictEqual(p.sent.filter((s) => s[0] === "pkpot:notify" && s[1].msg.includes("ปรุงเสร็จแล้ว")).length, 1, "told once");
   W.client(p, "pkpot:collect");
-  assert.strictEqual(W.bag().count(p, "potion_wiggenweld"), 1);
+  assert.strictEqual(W.bag().count(p, "potion_007"), 1);
   assert.strictEqual(W.api().brewsOf(p).length, 0);
 });
 
@@ -238,7 +238,7 @@ test("กระเป๋าเต็มตอนเก็บ: ยายังอ
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   W.cmd(p, "/potiondone");
   const B = W.bag(), give = B.give;
   B.give = () => ({ ok: false, msg: "กระเป๋าเต็ม" });
@@ -247,14 +247,14 @@ test("กระเป๋าเต็มตอนเก็บ: ยายังอ
   assert.ok(W.last(p, "pkpot:notify").msg.includes("กระเป๋าเต็ม"));
   B.give = give;
   W.client(p, "pkpot:collect");
-  assert.strictEqual(B.count(p, "potion_wiggenweld"), 1);
+  assert.strictEqual(B.count(p, "potion_007"), 1);
 });
 
 test("หักวัตถุดิบพลาดกลางทาง: คืนของที่หักไปแล้ว ไม่เริ่มปรุง", () => {
   const { W, p } = setup({ bagOpts: { failTake: (id) => id === "ing_dittany" } });
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(W.bag().count(p, "mat_horklump"), 5);
   assert.strictEqual(W.api().brewsOf(p).length, 0);
 });
@@ -263,13 +263,13 @@ test("ยาที่ปรุงผูกกับตัวละคร: ออ
   const { W, p, dir } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "focus" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_005" }); W.client(p, "pkpot:open", { id: "st1" });
   W.stop();
   const W2 = makeWorld(dir, { clock: W.clock });
   const back = W2.player(77, "a1", "Mira");
   const alt = W2.player(78, "a1", "Other");
   assert.strictEqual(W2.api().brewsOf(back).length, 1);
-  assert.strictEqual(W2.api().brewsOf(back)[0].recipe, "focus");
+  assert.strictEqual(W2.api().brewsOf(back)[0].recipe, "potion_005");
   assert.strictEqual(W2.api().brewsOf(alt).length, 0);
   assert.strictEqual(W2.api().stations().length, 1, "station saved");
   assert.ok(W2.objects.pkpot_st1, "station respawned");
@@ -280,7 +280,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   W.cmd(p, "/potionkit 2");
   const B = W.bag();
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.strictEqual(B.count(p, "ing_dittany"), 1);
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 0);
@@ -290,7 +290,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   assert.strictEqual(W.last(p, "pkpot:ui").brews.length, 0, "ui refreshed");
   // เสร็จแล้ว = ยกเลิกไม่ได้ (ต้องเก็บ)
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   W.wait(61);
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
@@ -298,7 +298,7 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   W.client(p, "pkpot:collect");
   // ไกลโต๊ะ
   W.clock.t += 5000;
-  W.client(p, "pkpot:brew", { recipe: "edurus" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_008" }); W.client(p, "pkpot:open", { id: "st1" });
   p.position = { x: 9000, y: 0, z: 0 };
   W.client(p, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W.api().brewsOf(p).length, 1);
@@ -310,18 +310,18 @@ test("v1.6.0 ยกเลิกหม้อ: คืนวัตถุดิบ�
   require("fs").writeFileSync(f, JSON.stringify(J));
   const W2 = makeWorld(dir, { clock: W.clock, bagApi: W.bag() });
   const q = W2.player(77, "a1", "Mira"); q.position = { x: 120, y: 0, z: 10 };
-  const before = W2.bag().count(q, "ing_ashwinder");
+  const before = W2.bag().count(q, "ing_knotgrass");
   W2.client(q, "pkpot:open", { id: "st1" });
   W2.client(q, "pkpot:cancel", { i: 0 });
   assert.strictEqual(W2.api().brewsOf(q).length, 0);
-  assert.strictEqual(W2.bag().count(q, "ing_ashwinder"), before + 1, "refunded by recipe");
+  assert.strictEqual(W2.bag().count(q, "ing_knotgrass"), before + 1, "refunded by recipe");
 });
 
 test("v1.6.0 หมวดสูตร (แท็บ) + ตำแหน่งหน้าต่างผูกกับตัวละคร จำหลังรีสตาร์ท · reset ล้าง · ค่าเสียไม่บันทึก", () => {
   const { W, p, dir } = setup();
   W.client(p, "pkpot:open", { id: "st1" });
   const cats = Object.fromEntries(W.last(p, "pkpot:ui").recipes.map((r) => [r.id, r.cat]));
-  assert.deepStrictEqual(cats, { wiggenweld: "heal", edurus: "fight", maxima: "fight", focus: "heal", invisibility: "sp", thunderbrew: "fight", felix: "sp", antidote: "heal" });
+  assert.deepStrictEqual(cats, { potion_007: "heal", potion_008: "heal", potion_009: "heal", potion_003: "heal", potion_005: "heal", potion_006: "heal", potion_010: "heal" });
   assert.strictEqual(W.last(p, "pkpot:ui").pos, null);
   W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
   W.client(p, "pkpot:pos", { x: 0.3, y: 0.7, z: 0.6 });
@@ -342,27 +342,6 @@ test("v1.6.0 หมวดสูตร (แท็บ) + ตำแหน่งห�
   assert.strictEqual(W2.last(q, "pkpot:ui").pos, null, "reset");
 });
 
-test("ดื่มยา (คลิกขวา): ฮีล + มานา + พลังงาน · หักยา 1 ขวด · เล่นท่าดื่ม · คูลดาวน์", () => {
-  const mana = [], energy = [];
-  const { W, p } = setup({ apis: { "sixski-hud": { addMana: (pl, n) => mana.push(n) }, "rp-needs": { add: (pl, s, n) => energy.push([s, n]) } } });
-  const B = W.bag();
-  B.give(p, "potion_felix", 2);
-  const m = B.menus.Portkey_Potion;
-  assert.strictEqual(JSON.stringify(m.list(p, "potion_felix")), JSON.stringify([{ key: "drink", name: "ดื่ม" }]));
-  assert.strictEqual(m.list(p, "ing_dittany").length, 0);
-  m.run(p, "potion_felix", "drink");
-  assert.strictEqual(p.health, 300);
-  assert.deepStrictEqual(mana, [40]);
-  assert.deepStrictEqual(energy, [["energy", 40]]);
-  assert.strictEqual(B.count(p, "potion_felix"), 1);
-  assert.ok(W.last(p, "pkpot:anim").clips[0].includes("Drink"));
-  m.run(p, "potion_felix", "drink");
-  assert.strictEqual(B.count(p, "potion_felix"), 1, "cooldown");
-  W.clock.t += 3000;
-  m.run(p, "potion_felix", "drink");
-  assert.strictEqual(B.count(p, "potion_felix"), 0);
-});
-
 test("ไม่มีกระเป๋า / ไม่มี WorldObject: ไม่พัง /potioncheck บอกว่าอะไรไม่ทำงาน", () => {
   const W = makeWorld(tmp(), { bag: false, worldObject: false, perms: { a1: ["Portkey_Potion.potionAdmin"] } });
   const p = W.player(1, "a1", "Mira");
@@ -377,18 +356,21 @@ test("ไม่มีกระเป๋า / ไม่มี WorldObject: ไม
 test("config เสีย / ค่าแปลก ถูกแก้เป็นค่าปลอดภัย", () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ key: "ESC", maxBrews: 999, model: "../x", stations: [{ id: "lab", x: 1, y: 2, z: 3 }, { id: "lab", x: 4, y: 5, z: 6 }, { x: "bad" }],
-    recipes: [{ id: "x1", ings: { nope: 1 } }, { id: "x2", secs: -5, ings: { dittany: 2 } }] }));
+    seeded: ["v119"], recipes: [{ id: "x1", item: "potion_003", ings: { nope: 1 } }, { id: "x2", item: "potion_005", secs: -5, ings: { dittany: 2 }, cat: "zzz" }, { id: "x3", ings: { dittany: 1 } }, { id: "x4", item: "potion_005" }, { id: "x1", item: "potion_006" }] }));
   const W = makeWorld(dir);
   const cfg = JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8"));
   assert.strictEqual(cfg.key, "f");
   assert.strictEqual(cfg.maxBrews, 10);
   assert.strictEqual(cfg.model, "table");
   assert.deepStrictEqual(cfg.stations.map((s) => s.id), ["lab", "lab_2"]);
-  assert.deepStrictEqual(cfg.recipes.map((r) => r.id), ["x2", "antidote"]);
-  assert.strictEqual(cfg.recipes[0].secs, 0);
+  // v1.19.0 ไม่มีไอเท็ม = ตัดทิ้ง · ไอเท็ม/id ซ้ำ = ตัวหลังออก · ไม่มีวัตถุดิบ = เก็บไว้ (หน้าแอดมินเตือน)
+  assert.deepStrictEqual(cfg.recipes.map((r) => r.id), ["x1", "x2"]);
+  assert.deepStrictEqual(cfg.recipes[0].ings, {});
+  assert.strictEqual(cfg.recipes[1].secs, 0);
+  assert.strictEqual(cfg.recipes[1].cat, "sp");
   fs.writeFileSync(path.join(dir, "config.json"), "{broken");
   const W2 = makeWorld(dir);
-  assert.strictEqual(W2.api().recipes().length, 8);
+  assert.strictEqual(W2.api().recipes().length, 7);
   assert.ok(W2.errors.some((e) => e.includes("read config.json failed")));
 });
 
@@ -407,7 +389,7 @@ test("Portkey_Bag restart: ไม่ขึ้น error ตัวเก่า ใ
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   W.cmd(p, "/potiondone");
   // กระเป๋าตัวเก่าหยุด: ทุกคำสั่งโยน error แบบ ArcaneMP
   const old = W.bag(), dead = () => { throw new Error("The function belongs to a resource that has stopped"); };
@@ -416,13 +398,13 @@ test("Portkey_Bag restart: ไม่ขึ้น error ตัวเก่า ใ
   W.apis.Portkey_Bag = fresh;
   // ยังไม่ได้รับ resourceStart (เช่น restart ก่อนเราโหลด): เจอ error แล้วลองใหม่เอง
   W.client(p, "pkpot:collect");
-  assert.strictEqual(fresh.count(p, "potion_wiggenweld"), 1, "collected via new bag");
-  assert.ok(fresh.menus.Portkey_Potion, "menu re-registered");
+  assert.strictEqual(fresh.count(p, "potion_007"), 1, "collected via new bag");
+  assert.ok(!fresh.menus.Portkey_Potion, "v1.19.0 no own drink menu");
   // resourceStart แบบปกติ
   const fresh2 = makeBag({ accts: fresh.accts, catalog: fresh.catalog });
   W.apis.Portkey_Bag = fresh2;
   W.started("Portkey_Bag"); W.flush();
-  assert.ok(fresh2.menus.Portkey_Potion, "menu registered on resourceStart");
+  assert.ok(!fresh2.menus.Portkey_Potion, "still no own menu after resourceStart");
   W.cmd(p, "/potionkit 1");
   assert.ok(p.chat[p.chat.length - 1].includes("Gave 1"), p.chat[p.chat.length - 1]);
 });
@@ -515,7 +497,7 @@ test("กดปรุง: ท่าใส่วัตถุดิบ แล้�
   const { W, p } = setup();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   const a = W.last(p, "pkpot:anim");
   assert.ok(a.clips[0].includes("AddIngredients") && a.back === true);
 });
@@ -579,7 +561,7 @@ test("v1.2.0 เอฟเฟค: ตอนใส่วัตถุดิบม�
   W.flush();
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   const k = Object.keys(W.fx).find((x) => x.startsWith("pkpot_fx_"));
   assert.ok(k && W.fx[k].path.includes("Steam_Puff") && W.fx[k].ttl === 3, "burst with ttl 3s");
   W.flush();
@@ -702,26 +684,27 @@ test("v1.3.0 ค้นโมเดลเอง (Portkey_Props): ใช้เป�
 
 test("v1.4.0 รูปจากเกม: คัดลอกไปคลังรูปกระเป๋า · ยา/วัตถุดิบ/เหยื่อตกปลาได้รูป · แอดมินเปลี่ยนรูปเองไม่ทับ · หน้าปรุงยาส่งรูปไป", () => {
   const dir = tmp(), img = path.join(dir, "bagimg");
-  const B = makeBag({ catalog: { bait_lacewing: { label: "เหยื่อ", category: "bait" }, potion_maxima: { label: "x", image: "img/items/my_maxima.png" } } });
+  const B = makeBag({ catalog: { bait_lacewing: { label: "เหยื่อ", category: "bait" }, potion_003: { label: "x", image: "img/items/my_maxima.png", category: "potion", cmds: [] } } });
   const W = makeWorld(dir, { bagApi: B, perms: { a1: ["Portkey_Potion.potionAdmin"] } });
   const files = fs.readdirSync(img);
   assert.strictEqual(files.filter((f) => /^pkpot_(pot|ing)_.*\.webp$/.test(f)).length, 21, files.join(","));
-  assert.strictEqual(B.catalog.potion_wiggenweld.image, "img/items/pkpot_pot_wiggenweld.webp");
+  assert.strictEqual(B.catalog.potion_007.image, "img/items/pkpot_pot_wiggenweld.webp", "v1.19.0 default recipe item without picture gets the game bottle");
+  assert.ok(!B.catalog.potion_010.image, "no bottle picture for antidote");
   assert.strictEqual(B.catalog.ing_dittany.image, "img/items/pkpot_ing_dittany.webp");
   assert.strictEqual(B.catalog.mat_lacewing.image, "img/items/pkpot_ing_lacewing.webp", "linked item without picture gets one");
   assert.strictEqual(JSON.stringify(B.catalog.bait_lacewing), JSON.stringify({ label: "เหยื่อ", category: "bait" }), "bait untouched");
-  assert.strictEqual(B.catalog.potion_maxima.image, "img/items/my_maxima.png", "admin picture kept");
+  assert.strictEqual(B.catalog.potion_003.image, "img/items/my_maxima.png", "admin picture kept");
   // หน้าปรุงยา
   const p = W.player(1, "a1", "Mira", { x: 0, y: 0, z: 100 });
   W.cmd(p, "/potionstation"); p.position = { x: 120, y: 0, z: 10 };
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
   const ui = W.last(p, "pkpot:ui");
-  const wig = ui.recipes.find((r) => r.id === "wiggenweld");
+  const wig = ui.recipes.find((r) => r.id === "potion_007");
   assert.strictEqual(wig.img, "/Portkey_Bag/ui/img/items/pkpot_pot_wiggenweld.webp");
   assert.ok(wig.ings.every((g) => g.img.startsWith("/Portkey_Bag/ui/img/items/pkpot_ing_")), JSON.stringify(wig.ings));
-  assert.strictEqual(ui.recipes.find((r) => r.id === "maxima").img, "/Portkey_Bag/ui/img/items/my_maxima.png");
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.client(p, "pkpot:open", { id: "st1" });
+  assert.strictEqual(ui.recipes.find((r) => r.id === "potion_003").img, "/Portkey_Bag/ui/img/items/my_maxima.png");
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); W.client(p, "pkpot:open", { id: "st1" });
   assert.ok(W.last(p, "pkpot:ui").brews[0].img.endsWith("pkpot_pot_wiggenweld.webp"));
   W.cmd(p, "/potioncheck");
   assert.ok(p.chat.some((t) => /Icons: OK 21 game pictures/.test(t)), p.chat.join("\n"));
@@ -812,11 +795,11 @@ test("v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์�
   const o = W.player(2, "b2", "Ron", { x: 400, y: 0, z: 10 });
   W.client(p, "pkpot:open", { id: "st1" });
   p.sent.length = 0;
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); // ไม่มีวัตถุดิบ
+  W.client(p, "pkpot:brew", { recipe: "potion_007" }); // ไม่มีวัตถุดิบ
   assert.strictEqual(W.last(p, "pkpot:close"), null, "failed brew keeps card");
   assert.ok(W.last(p, "pkpot:ui"), "card refreshed");
   W.cmd(p, "/potionkit");
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.deepStrictEqual(W.last(p, "pkpot:close"), { brewed: true });
   assert.ok(W.last(p, "pkpot:anim"), "add animation still sent");
   const T = W.last(o, "pkpot:tags");
@@ -826,7 +809,7 @@ test("v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์�
   assert.strictEqual(tg.st, "st1");
   assert.ok(Number.isFinite(tg.x) && Number.isFinite(tg.z));
   assert.strictEqual(tg.items[0].who, "Mira");
-  assert.strictEqual(tg.items[0].label, "ยาวิกเกนเวลด์");
+  assert.strictEqual(tg.items[0].label, "น้ำยาเพิ่มเลือด(เล็ก)");
   assert.ok(tg.items[0].left > 0 && tg.items[0].total >= tg.items[0].left);
   // ป้ายถึงคนที่เพิ่งเข้าเกม (hello) ด้วย · คนปรุงออกเกมแล้วป้ายยังอยู่
   W.players.splice(W.players.indexOf(p), 1);
@@ -843,7 +826,7 @@ test("v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์�
   // ยกเลิก = หาย
   W.clock.t += 10000;
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.client(p, "pkpot:brew", { recipe: "potion_008" });
   assert.strictEqual(W.last(o, "pkpot:tags").list.length, 1);
   W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:cancel", { i: 0 });
@@ -857,9 +840,9 @@ test("v1.8.0 ปรุงสำเร็จ = ปิดหน้าการ์�
 
 test("v1.8.0 ป้ายแสดงไม่เกิน 4 หม้อต่อโต๊ะ + บอกจำนวนที่เหลือ · หม้อเก่าที่ไม่รู้โต๊ะ = ไม่มีป้าย", () => {
   const dir = tmp(), t = Date.now();
-  const brews = [...Array(6)].map((_, i) => ({ st: "st1", recipe: "focus", qty: 1, start: t, end: t + (i + 1) * 10000 }));
-  brews.push({ recipe: "edurus", qty: 1, start: t, end: t + 5000 });
-  brews.push({ st: "gone", recipe: "edurus", qty: 1, start: t, end: t + 5000 });
+  const brews = [...Array(6)].map((_, i) => ({ st: "st1", recipe: "potion_005", qty: 1, start: t, end: t + (i + 1) * 10000 }));
+  brews.push({ recipe: "potion_008", qty: 1, start: t, end: t + 5000 });
+  brews.push({ st: "gone", recipe: "potion_008", qty: 1, start: t, end: t + 5000 });
   fs.writeFileSync(path.join(dir, "players.json"), JSON.stringify({ "a1|Mira": { name: "Mira", brews, brewed: 0, byRecipe: {} } }));
   const { W, p } = setup({ dir });
   W.client(p, "pkpot:hello");
@@ -928,7 +911,7 @@ test("v1.9.0 หม้ออย่างเดียว (ไม่มีโต�
   assert.strictEqual(st.noTable, true); assert.strictEqual(st.status.table, "ok");
   W.cmd(p, "/potionkit");
   W.client(p, "pkpot:open", { id: "st1" });
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.strictEqual(W.api().brewsOf(p).length, 1, "brew works without a table");
   W.admin(p, "stationEdit", { id: "st1", model: "table" });
   assert.ok(W.objects.pkpot_st1, "table back");
@@ -1005,14 +988,14 @@ test("v1.10.0 หลายหม้อต่อโต๊ะ: เพิ่ม/เ
   const q = W.player(2, "b2", "Ron", { x: 120, y: 0, z: 10 });
   const qa = W.player(3, "c3", "Neville", { x: 120, y: 0, z: 10 });
   void qa;
-  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "edurus" });
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "potion_008" });
   W.clock.t += 6000;
-  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "maxima" });
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "potion_003" });
   const T = W.last(q, "pkpot:tags").list;
   assert.strictEqual(JSON.stringify(T.map((x) => x.st).sort()), '["st1","st1#2"]');
   const t2 = T.find((x) => x.st === "st1#2");
   assert.strictEqual(t2.x, W.objects.pkpot_st1_pot2.x, "tag over pot 2");
-  assert.strictEqual(t2.items[0].label, "ยาแม็กซิมา");
+  assert.strictEqual(t2.items[0].label, "น้ำยาเพิ่มพลังเวท(เล็ก)");
   // ลบหม้อ 2: ป้ายย้ายไปใบแรก ไม่ error
   W.admin(p, "stationEdit", { id: "st1", delPot: 2 });
   assert.ok(!W.objects.pkpot_st1_pot4, "renumbered after delete");
@@ -1033,73 +1016,101 @@ test("v1.10.0 หลายหม้อต่อโต๊ะ: เพิ่ม/เ
   assert.deepStrictEqual(W.errors, []);
 });
 
-test("v1.13.0 แท็บ 📜 สูตร: เห็นวัตถุดิบเดิมก่อนตั้ง · เลือกไอเท็มจากกระเป๋า · จำนวน · เวลา/ขวด/ผล · ปิดสูตร · กลับค่าเดิม · โหลดใหม่", () => {
+test("v1.19.0 แท็บ 📜 สูตร: สูตร = ไอเท็ม · ชื่อ/ผลตอนใช้จากกระเป๋า · วัตถุดิบ จำนวน เวลา ขวด หมวด · สร้าง/เปลี่ยนไอเท็ม/ลบ · ปิด · ค่าเริ่มต้น · โหลดใหม่", () => {
   const dir = tmp();
-  const { W, p } = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล", icon: "🍎" }, food_bread: { label: "ขนมปัง" } } } });
+  const { W, p } = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล", icon: "🍎" }, food_bread: { label: "ขนมปัง" }, my_tonic: { label: "ยาบำรุง", icon: "💊", category: "potion", cmds: [] } } } });
   const u = W.player(2, "u1", "User", { x: 0, y: 0, z: 0 });
-  assert.ok(W.admin(u, "recipeEdit", { id: "wiggenweld", secs: 5 }).error, "no perm");
+  assert.ok(W.admin(u, "recipeEdit", { id: "potion_007", secs: 5 }).error, "no perm");
   const pg = W.page();
   let st = pg.state(p);
-  const wig = () => pg.state(p).recipes.find((r) => r.id === "wiggenweld");
-  // ก่อนตั้ง: สูตรเดิมครบ วัตถุดิบเดิมขึ้นอยู่แล้ว + ค่าเดิมไว้เทียบ
-  assert.strictEqual(st.recipes.length, 8);
-  assert.strictEqual(JSON.stringify(wig().ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "mat_horklump"], ["dittany", 1, "ing_dittany"]]));
-  assert.ok(wig().def.ings.includes("×1") && wig().def.secs === 60 && wig().changed === false, JSON.stringify(wig().def));
+  const R = (id) => pg.state(p).recipes.find((r) => r.id === id);
+  // ก่อนตั้ง: 7 สูตรใหม่ วัตถุดิบขึ้นอยู่แล้ว · ผลตอนใช้อ่านจากคำสั่งของไอเท็ม (ดูอย่างเดียว)
+  assert.strictEqual(st.recipes.length, 7);
+  assert.strictEqual(st.cmdApi, true);
+  assert.strictEqual(JSON.stringify(R("potion_007").ings.map((g) => [g.id, g.n, g.item])), JSON.stringify([["horklump", 1, "mat_horklump"], ["dittany", 1, "ing_dittany"]]));
+  assert.strictEqual(JSON.stringify(R("potion_009").ings.map((g) => g.id)), JSON.stringify(["dittany", "mongrel", "trollbogey", "shrivelfig"]));
+  assert.strictEqual(JSON.stringify(R("potion_003").cmds), JSON.stringify([{ name: "ใช้", fx: "มานา +30" }]));
+  assert.ok(R("potion_007").def.secs === 60 && R("potion_007").changed === false && R("potion_007").problem === "", JSON.stringify(R("potion_007")));
   assert.ok(st.bagItems.length > 10 && st.ingMax === 4);
-  // v1.13.1 คลังไอเท็มทั้งหมด + หมวด (ช่อง DD)
   const ap = st.bagItems.find((x) => x[0] === "food_apple");
   assert.ok(ap && ap[1] === "แอปเปิล" && ap[4] === "other", JSON.stringify(ap));
-  assert.ok(st.bagItems.find((x) => x[0] === "ing_dittany")[4] === "potioning" && st.bagCats.some((c) => c[0] === "potioning"), JSON.stringify(st.bagCats));
-  // ใส่ไอเท็มจากกระเป๋าเป็นวัตถุดิบ · กดซ้ำ = +1 · จำนวน
-  assert.strictEqual(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" }), "บันทึกแล้ว");
-  W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_apple" });
-  let g = wig().ings.find((x) => x.item === "food_apple");
-  assert.ok(g && g.n === 2 && g.label === "แอปเปิล", JSON.stringify(wig().ings));
-  W.admin(p, "recipeEdit", { id: "wiggenweld", ing: "horklump", n: 3 });
-  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "nope_item" }).error);
-  W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "food_bread" });
-  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", addItem: "mat_leech" }).error.includes("4"), "max 4");
-  // v1.13.1 เปลี่ยนชื่อยา: การ์ด + ชื่อขวดในกระเป๋า · ชื่อว่าง = error
-  W.admin(p, "recipeEdit", { id: "wiggenweld", label: "ยาฟื้นใจ", en: "Heart Potion" });
-  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", label: "  " }).error);
-  assert.strictEqual(W.bag().catalog.potion_wiggenweld.label, "ยาฟื้นใจ");
-  assert.ok(wig().def.label === "ยาวิกเกนเวลด์" && wig().label === "ยาฟื้นใจ");
-  // เวลา ขวด ผล
-  W.admin(p, "recipeEdit", { id: "wiggenweld", secs: 30, yield: 2, heal: 500, mana: -20, energy: 999, cure: true });
-  const w = wig();
-  assert.strictEqual(JSON.stringify([w.secs, w.yield, w.effects]), JSON.stringify([30, 2, { heal: 500, mana: -20, energy: 100, cure: 1 }]));
-  assert.ok(w.changed && w.def.secs === 60, "still shows default");
-  // ปรุงจริงด้วยวัตถุดิบใหม่
+  // ใส่ไอเท็มจากกระเป๋าเป็นวัตถุดิบ · กดซ้ำ = +1 · จำนวน · สูงสุด 4 · ใส่ยาเป็นวัตถุดิบไม่ได้
+  assert.strictEqual(W.admin(p, "recipeEdit", { id: "potion_007", addItem: "food_apple" }), "บันทึกแล้ว");
+  W.admin(p, "recipeEdit", { id: "potion_007", addItem: "food_apple" });
+  const g = R("potion_007").ings.find((x) => x.item === "food_apple");
+  assert.ok(g && g.n === 2 && g.label === "แอปเปิล", JSON.stringify(R("potion_007").ings));
+  W.admin(p, "recipeEdit", { id: "potion_007", ing: "horklump", n: 3 });
+  assert.ok(W.admin(p, "recipeEdit", { id: "potion_007", addItem: "nope_item" }).error);
+  assert.ok(W.admin(p, "recipeEdit", { id: "potion_007", addItem: "potion_003" }).error, "potion of another recipe");
+  W.admin(p, "recipeEdit", { id: "potion_007", addItem: "food_bread" });
+  assert.ok(W.admin(p, "recipeEdit", { id: "potion_007", addItem: "mat_leech" }).error.includes("4"), "max 4");
+  // ช่องเดิม (ชื่อ/ผลตอนดื่ม) เลิกใช้: ไม่เปลี่ยนอะไร
+  W.admin(p, "recipeEdit", { id: "potion_007", label: "ยาฟื้นใจ", heal: 500 });
+  assert.strictEqual(R("potion_007").label, "น้ำยาเพิ่มเลือด(เล็ก)");
+  // เวลา ขวด หมวด
+  W.admin(p, "recipeEdit", { id: "potion_007", secs: 30, yield: 2, cat: "fight" });
+  assert.ok(W.admin(p, "recipeEdit", { id: "potion_007", cat: "zzz" }).error);
+  const w = R("potion_007");
+  assert.strictEqual(JSON.stringify([w.secs, w.yield, w.cat, w.changed]), JSON.stringify([30, 2, "fight", true]));
+  // ปรุงจริงด้วยวัตถุดิบใหม่ · ได้ไอเท็มของสูตร
   const B = W.bag();
   B.give(p, "food_apple", 2); B.give(p, "mat_horklump", 3); B.give(p, "ing_dittany", 1); B.give(p, "food_bread", 1);
   W.client(p, "pkpot:open", { id: "st1" });
-  const card = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
-  assert.ok(card.can && card.ings.length === 4 && card.secs === 30 && card.label === "ยาฟื้นใจ" && card.en === "Heart Potion", JSON.stringify(card));
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  const card = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "potion_007");
+  assert.ok(card.can && card.ings.length === 4 && card.secs === 30 && card.cat === "fight" && card.fx === "เลือด +30", JSON.stringify(card));
+  W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.strictEqual(B.count(p, "food_apple"), 0);
-  assert.strictEqual(B.count(p, "mat_horklump"), 0);
-  // เอาออก · ห้ามเหลือ 0
-  for (const k of ["horklump", "dittany", "food_bread"]) W.admin(p, "recipeEdit", { id: "wiggenweld", ing: wig().ings.find((x) => x.id === k || x.item === k).id, n: 0 });
-  assert.strictEqual(wig().ings.length, 1);
-  assert.ok(W.admin(p, "recipeEdit", { id: "wiggenweld", ing: wig().ings[0].id, n: 0 }).error.includes("อย่างน้อย"));
-  // ปิดสูตร = ไม่ขึ้นในการ์ด แต่ยังอยู่ในแท็บ
-  W.admin(p, "recipeEdit", { id: "felix", off: true });
+  W.cmd(p, "/potiondone"); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:collect");
+  assert.strictEqual(B.count(p, "potion_007"), 2);
+  // เอาวัตถุดิบออกหมด = ยังอยู่ แต่ผู้เล่นไม่เห็น (หน้าแอดมินเตือน)
+  for (const k of R("potion_007").ings.map((x) => x.id)) W.admin(p, "recipeEdit", { id: "potion_007", ing: k, n: 0 });
+  assert.strictEqual(R("potion_007").ings.length, 0);
+  assert.strictEqual(R("potion_007").problem, "ยังไม่มีวัตถุดิบ");
   W.client(p, "pkpot:open", { id: "st1" });
-  assert.ok(!W.last(p, "pkpot:ui").recipes.some((r) => r.id === "felix"));
-  assert.ok(pg.state(p).recipes.find((r) => r.id === "felix").off);
-  // คำอธิบายยาในกระเป๋าอัปเดต
-  assert.ok(B.catalog.potion_wiggenweld.desc.includes("เลือด +500"), B.catalog.potion_wiggenweld.desc);
+  assert.ok(!W.last(p, "pkpot:ui").recipes.some((r) => r.id === "potion_007"));
+  // ＋ สร้างสูตรใหม่จากไอเท็ม: ชื่อ/ไอคอนของไอเท็ม · หมวดพิเศษ · ไม่มีผลตอนใช้ = เตือน · ไอเท็มซ้ำ/ไม่มี = ไม่ได้
+  assert.ok(String(W.admin(p, "recipeEdit", { create: "my_tonic" })).includes("ยาบำรุง"));
+  const t = R("my_tonic");
+  assert.strictEqual(JSON.stringify([t.item, t.label, t.icon, t.cat, t.ings.length, t.noFx, t.problem]), JSON.stringify(["my_tonic", "ยาบำรุง", "💊", "sp", 0, true, "ยังไม่มีวัตถุดิบ"]));
+  assert.ok(W.admin(p, "recipeEdit", { create: "my_tonic" }).error, "one recipe per item");
+  assert.ok(W.admin(p, "recipeEdit", { create: "ing_dittany" }).error.includes("วัตถุดิบ"), "ingredient item");
+  assert.ok(W.admin(p, "recipeEdit", { create: "nope_item" }).error);
+  W.admin(p, "recipeEdit", { id: "my_tonic", addItem: "food_bread" });
+  assert.strictEqual(R("my_tonic").problem, "");
+  // เปลี่ยนไอเท็มที่ได้ · ชื่อตามไอเท็ม · ซ้ำกับสูตรอื่นไม่ได้
+  assert.ok(W.admin(p, "recipeEdit", { id: "my_tonic", potion: "potion_003" }).error);
+  assert.ok(String(W.admin(p, "recipeEdit", { id: "my_tonic", potion: "food_apple" })).includes("แอปเปิล"));
+  assert.strictEqual(R("my_tonic").item, "food_apple");
+  // แอดมินเปลี่ยนชื่อในกระเป๋า = หน้าปรุงยาเปลี่ยนตาม (ตอนเปิดโต๊ะ)
+  B.catalog.potion_003.label = "ยามานาจิ๋ว";
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.strictEqual(W.last(p, "pkpot:ui").recipes.find((r) => r.id === "potion_003").label, "ยามานาจิ๋ว");
+  // ปิดสูตร = ไม่ขึ้นในการ์ด แต่ยังอยู่ในแท็บ
+  W.admin(p, "recipeEdit", { id: "potion_006", off: true });
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.ok(!W.last(p, "pkpot:ui").recipes.some((r) => r.id === "potion_006"));
+  assert.ok(R("potion_006").off);
+  // ลบสูตร: ยาที่ค้างในหม้อยังเก็บได้เป็นไอเท็มเดิม
+  B.give(p, "ing_fluxweed", 1); B.give(p, "ing_dugbog", 1); B.give(p, "ing_ashwinder", 1);
+  W.clock.t += 10000;
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "potion_005" });
+  assert.strictEqual(String(W.admin(p, "recipeEdit", { id: "potion_005", del: true })), "ลบสูตร น้ำยาเพิ่มพลังเวท(กลาง) แล้ว");
+  assert.ok(!R("potion_005"));
+  W.cmd(p, "/potiondone"); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:collect");
+  assert.strictEqual(B.count(p, "potion_005"), 1, "deleted recipe still collects");
   // โหลดใหม่ยังอยู่
   W.flush && W.flush();
-  const R2 = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล" } } } });
-  const w2 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "wiggenweld");
-  assert.strictEqual(JSON.stringify([w2.secs, w2.yield, w2.ings.map((x) => x.item)]), JSON.stringify([30, 2, ["food_apple"]]));
-  // กลับค่าเดิม
-  R2.W.admin(R2.p, "recipeEdit", { id: "wiggenweld", reset: true });
-  const w3 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "wiggenweld");
-  assert.strictEqual(JSON.stringify([w3.label, w3.secs, w3.yield, w3.ings.map((x) => x.id), w3.changed]), JSON.stringify(["ยาวิกเกนเวลด์", 60, 1, ["horklump", "dittany"], false]));
+  const R2 = setup({ dir, bagOpts: { catalog: { food_apple: { label: "แอปเปิล" }, food_bread: { label: "ขนมปัง" } } } });
+  const S2 = R2.W.page().state(R2.p).recipes;
+  assert.strictEqual(JSON.stringify(S2.map((r) => r.id)), JSON.stringify(["potion_007", "potion_008", "potion_009", "potion_003", "potion_006", "potion_010", "my_tonic"]));
+  assert.strictEqual(JSON.stringify([S2[0].secs, S2[0].yield, S2[0].cat]), JSON.stringify([30, 2, "fight"]));
+  // กลับค่าเริ่มต้น
+  R2.W.admin(R2.p, "recipeEdit", { id: "potion_007", reset: true });
+  const w3 = R2.W.page().state(R2.p).recipes.find((r) => r.id === "potion_007");
+  assert.strictEqual(JSON.stringify([w3.secs, w3.yield, w3.cat, w3.ings.map((x) => x.id), w3.changed]), JSON.stringify([60, 1, "heal", ["horklump", "dittany"], false]));
+  assert.ok(R2.W.admin(R2.p, "recipeEdit", { id: "my_tonic", reset: true }).error, "own recipe has no default");
   assert.ok(R2.W.admin(R2.p, "recipeEdit", { id: "nope" }).error);
-  assert.strictEqual(W.errors.length + R2.W.errors.length, 0, JSON.stringify(W.errors));
+  assert.strictEqual(W.errors.length + R2.W.errors.length, 0, JSON.stringify(W.errors.concat(R2.W.errors)));
 });
 
 test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่แบบ fw:// (ไอเท็มตกปลา) ไม่ถูกต่อท้ายที่อยู่กระเป๋า", () => {
@@ -1109,7 +1120,7 @@ test("v1.13.1 รูปไอเท็มที่ใช้ที่อยู่
   assert.strictEqual(img("mat_horklump"), "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
   assert.strictEqual(img("ing_x"), "/Portkey_Bag/ui/img/items/x.webp");
   W.client(p, "pkpot:open", { id: "st1" });
-  const g = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld").ings.find((x) => x.id === "horklump");
+  const g = W.last(p, "pkpot:ui").recipes.find((r) => r.id === "potion_007").ings.find((x) => x.id === "horklump");
   assert.strictEqual(g.img, "fw://resources/Portkey_Fishing/ui/img/bait_horklump.webp");
 });
 
@@ -1235,13 +1246,13 @@ test("v1.14.0 วัตถุดิบจากฟาร์ม/ดันเจ�
   const { W, p } = setup({ bagOpts: { catalog: cat, failTake: (id) => id === failOn } }), B = W.bag();
   B.give(p, "mat_horklump", 1); B.give(p, "herb_dittanyplant", 1);
   W.client(p, "pkpot:open", { id: "st1" });
-  const wig = () => W.last(p, "pkpot:ui").recipes.find((r) => r.id === "wiggenweld");
+  const wig = () => W.last(p, "pkpot:ui").recipes.find((r) => r.id === "potion_007");
   assert.ok(wig().can);
   failOn = "herb_dittanyplant";
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.strictEqual(B.count(p, "mat_horklump"), 1, "refunded");
   failOn = "";
-  W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.strictEqual(B.count(p, "mat_horklump") + B.count(p, "herb_dittanyplant"), 0);
   W.client(p, "pkpot:open", { id: "st1" });
   W.client(p, "pkpot:cancel", { i: 0 });
@@ -1261,9 +1272,9 @@ test("v1.15.0 เหยื่อตกปลาใช้ปรุงยาไม
   assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "bait_lacewing" }).error);
   assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "ing_dittany" }).error, "used by another ingredient");
   // เคยใส่ไอเท็มนี้ในสูตรเองแล้ว = รวมเป็นอันเดียว
-  W.admin(p, "recipeEdit", { id: "felix", addItem: "my_bug" }); W.admin(p, "recipeEdit", { id: "felix", ing: "lacewing", n: 0 });
+  W.admin(p, "recipeEdit", { id: "potion_003", addItem: "my_bug" }); W.admin(p, "recipeEdit", { id: "potion_003", ing: "lacewing", n: 0 });
   assert.strictEqual(typeof W.admin(p, "forage", { link: "LacewingFly", item: "my_bug" }), "string"); W.flush();
-  assert.strictEqual(JSON.stringify(W.api().recipes().find((r) => r.id === "felix").ings), JSON.stringify({ fluxweed: 1, lacewing: 1 }));
+  assert.strictEqual(JSON.stringify(W.api().recipes().find((r) => r.id === "potion_003").ings), JSON.stringify({ fluxweed: 1, lacewing: 1 }));
   assert.strictEqual(W.api().ingredients().filter((g) => g.item === "my_bug").length, 1);
   assert.strictEqual(L.on("LacewingFly").length, 10);
   take(L.on("LacewingFly")[0]); assert.strictEqual(W.bag().count(p, "my_bug"), 1);
@@ -1273,7 +1284,7 @@ test("v1.15.0 เหยื่อตกปลาใช้ปรุงยาไม
 test("v1.15.0 มีแต่เหยื่อในกระเป๋า: ปรุงไม่ได้ และเหยื่อไม่ถูกหัก", () => {
   const { W, p } = setup({ bagOpts: { noMats: true, catalog: { bait_horklump: { label: "น้ำฮอร์คลัมป์", category: "fishbait" } } } }), B = W.bag();
   B.give(p, "bait_horklump", 5); B.give(p, "ing_dittany", 5);
-  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "wiggenweld" });
+  W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "potion_007" });
   assert.strictEqual(B.count(p, "bait_horklump"), 5); assert.strictEqual(B.count(p, "ing_dittany"), 5);
 });
 
@@ -1335,49 +1346,111 @@ test("v1.15.0 /potionforage go พิมพ์ซ้ำ = กอถัดไป 
   assert.deepStrictEqual([F.LacewingFly.pct, F.Horklump.pct, F.LacewingFly.cmin, F.LacewingFly.cmax, F.LacewingFly.rad], [10, 50, 3, 4, 20]);
 });
 
-test("v1.16.0 ผูกตัวยากับไอเท็มในกระเป๋า: ได้ไอเท็มที่ผูก ดื่มได้ผล ขวดเก่ายังดื่มได้ · ห้ามซ้ำ · กลับค่าเดิม", () => {
-  const dir = tmp(), cat = { my_wig: { label: "ยาของฉัน", image: "img/items/my.webp", category: "drink" }, bait_x: { label: "เหยื่อ", category: "fishbait" }, food_a: { label: "แอปเปิล" } };
-  const { W, p } = setup({ dir, bagOpts: { catalog: cat } }), B = W.bag(), ed = (d) => W.admin(p, "recipeEdit", { id: "wiggenweld", ...d });
-  const view = () => W.page().state(p).recipes.find((r) => r.id === "wiggenweld"), menu = B.menus.Portkey_Potion;
-  assert.deepStrictEqual([view().item, view().linked, view().changed], ["potion_wiggenweld", false, false]);
-  for (const bad of ["nope_item", "bait_x", "potion_felix", "mat_horklump", "herb_dittanyplant"]) assert.ok(ed({ potion: bad }).error, bad);
-  const events = []; W.apis.Portkey_Book = { event: (q, t, d) => events.push([t, d.id]) };
-  assert.ok(String(ed({ potion: "my_wig" })).includes("my_wig"));
-  assert.deepStrictEqual([view().item, view().linked, view().changed, view().img], ["my_wig", true, false, "/Portkey_Bag/ui/img/items/my.webp"]);
-  assert.strictEqual(B.catalog.my_wig.label, "ยาของฉัน", "user's item untouched"); assert.strictEqual(B.catalog.my_wig.category, "drink");
-  assert.ok(W.admin(p, "recipeEdit", { id: "felix", potion: "my_wig" }).error.includes("อยู่แล้ว"), "one item per recipe");
-  assert.ok(ed({ addItem: "my_wig" }).error, "own potion is not an ingredient");
-  assert.ok(W.admin(p, "forage", { link: "LacewingFly", item: "my_wig" }).error, "potion item is not a foraged ingredient");
-  const brewOne = () => { B.give(p, "mat_horklump", 1); B.give(p, "ing_dittany", 1); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:brew", { recipe: "wiggenweld" }); W.wait(120); W.client(p, "pkpot:open", { id: "st1" }); W.client(p, "pkpot:collect", {}); };
-  brewOne();
-  assert.deepStrictEqual([B.count(p, "my_wig"), B.count(p, "potion_wiggenweld")], [1, 0]);
-  assert.ok(events.some((e) => e[0] === "brew" && e[1] === "my_wig"), JSON.stringify(events));
-  assert.strictEqual(menu.list(p, "my_wig")[0].key, "drink"); assert.strictEqual(menu.list(p, "food_a").length, 0);
-  p.health = 100; menu.run(p, "my_wig", "drink"); assert.deepStrictEqual([p.health, B.count(p, "my_wig")], [500, 0]);
-  B.give(p, "potion_wiggenweld", 1); W.wait(60); p.health = 100; menu.run(p, "potion_wiggenweld", "drink");
-  assert.deepStrictEqual([p.health, B.count(p, "potion_wiggenweld")], [500, 0], "old bottle");
-  ed({ reset: true }); assert.ok(view().linked, "recipe reset keeps the link");
-  // โหลดใหม่ยังอยู่ · ไอเท็มถูกลบ = ได้ขวดของระบบ
-  W.stop(); const S = setup({ dir, bagOpts: { catalog: cat } });
-  assert.strictEqual(S.W.page().state(S.p).recipes.find((r) => r.id === "wiggenweld").item, "my_wig");
-  S.W.cmd(S.p, "/potioncheck"); assert.ok(S.p.chat.some((l) => l.includes("wiggenweld -> my_wig") && !l.includes("FAIL")), S.p.chat.join("\n"));
-  delete B.catalog.my_wig; brewOne(); assert.strictEqual(B.count(p, "potion_wiggenweld"), 1); assert.ok(view().gone);
-  ed({ potion: "" }); assert.deepStrictEqual([view().item, view().linked, view().gone], ["potion_wiggenweld", false, false]);
-  assert.strictEqual(W.errors.length + S.W.errors.length, 0, JSON.stringify(W.errors));
+// ---------------- v1.19.0 รื้อสูตร ----------------
+const OLD_RECIPES = [
+  { id: "wiggenweld", label: "ยาวิกเกนเวลด์", en: "Wiggenweld Potion", icon: "🧪", secs: 60, yield: 1, ings: { horklump: 1, dittany: 1 }, effects: { heal: 400 }, item: "potion_007" },
+  { id: "focus", label: "ยาโฟกัส", en: "Focus Potion", icon: "🔮", secs: 150, yield: 1, ings: { lacewing: 1, fluxweed: 1, dugbog: 1 }, effects: { mana: 60 } },
+  { id: "edurus", label: "ยาอีดูรัส", en: "Edurus Potion", icon: "🛡️", secs: 90, yield: 1, ings: { ashwinder: 1, mongrel: 1 }, effects: { heal: 150, energy: 10 } },
+  { id: "antidote", label: "ยาแก้พิษ", en: "Antidote", icon: "🌿", secs: 60, yield: 1, ings: { dittany: 1, toadstool: 1 }, effects: { cure: 1 } },
+  { id: "invisibility", label: "ยาล่องหน", en: "Invisibility Potion", icon: "👻", secs: 180, yield: 1, ings: { toadstool: 1 }, effects: {} },
+];
+function oldServer(opts = {}) {
+  const dir = tmp();
+  fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ seeded: ["antidote"], recipes: OLD_RECIPES, stations: [{ id: "st1", name: "Lab", x: 1000, y: 0, z: 100 }] }));
+  fs.writeFileSync(path.join(dir, "players.json"), JSON.stringify({ "a1|Mira": { name: "Mira", brews: [{ st: "st1", pot: 0, recipe: "focus", qty: 1, start: 0, end: 1, told: true }] } }));
+  const cat = { potion_wiggenweld: { label: "ยาวิกเกนเวลด์", category: "potion", cmds: [] }, potion_focus: { label: "ยาโฟกัส", category: "potion", cmds: [] },
+    potion_edurus: { label: "ยาอีดูรัส", category: "potion", cmds: [{ id: "x", name: "จิบ", effects: [{ type: "heal", amount: 1 }], consume: 1, cooldown: 0, closeBag: true }] },
+    potion_antidote: { label: "ยาแก้พิษเก่า", category: "potion", cmds: [] }, potion_invisibility: { label: "ล่องหน", category: "potion", cmds: [] } };
+  const B = makeBag({ catalog: cat, ...(opts.bag || {}) });
+  B.menus.Portkey_Potion = { list: () => [{ key: "drink", name: "ดื่ม" }], run: () => {} }; // เมนูที่ค้างจากรุ่นก่อน (กระเป๋ายังไม่ได้รี)
+  return { dir, B, W: makeWorld(dir, { bagApi: B, perms: { a1: ["Portkey_Potion.potionAdmin"] } }) };
+}
+
+test("v1.19.0 config เดิม: สูตรเดิมออกหมด เหลือ 7 สูตรใหม่ (potion_003–010) · ผลยาเดิมย้ายเป็นคำสั่ง ดื่ม ครั้งเดียว · ไอเท็มที่มีคำสั่งแล้วไม่ทับ · เมนูดื่มเดิมถูกลบ", () => {
+  const { dir, B, W } = oldServer();
+  assert.strictEqual(JSON.stringify(W.api().recipes().map((r) => [r.id, r.item, Object.keys(r.ings).join("+"), r.secs])), JSON.stringify([
+    ["potion_007", "potion_007", "horklump+dittany", 60], ["potion_008", "potion_008", "dittany+leech+knotgrass", 120], ["potion_009", "potion_009", "dittany+mongrel+trollbogey+shrivelfig", 180],
+    ["potion_003", "potion_003", "lacewing+fluxweed", 60], ["potion_005", "potion_005", "fluxweed+dugbog+ashwinder", 120], ["potion_006", "potion_006", "lacewing+dugbog+spiderfang+stench", 180],
+    ["potion_010", "potion_010", "dittany+toadstool", 60]]));
+  assert.ok(W.api().recipes().every((r) => r.yield === 1 && Object.values(r.ings).every((n) => n === 1)), "1 of each, 1 bottle");
+  assert.ok(!B.menus.Portkey_Potion, "old drink menu removed");
+  const cmd = (id) => JSON.stringify(B.catalog[id].cmds);
+  assert.strictEqual(B.catalog.potion_wiggenweld.cmds[0].name, "ดื่ม");
+  assert.strictEqual(JSON.stringify(B.catalog.potion_wiggenweld.cmds[0].effects.slice(1)), JSON.stringify([{ type: "heal", amount: 400 }]));
+  assert.strictEqual(B.catalog.potion_wiggenweld.cmds[0].effects[0].type, "anim", "drink animation kept");
+  assert.strictEqual(JSON.stringify(B.catalog.potion_focus.cmds[0].effects.slice(1)), JSON.stringify([{ type: "mana", amount: 60 }]));
+  assert.strictEqual(JSON.stringify(B.catalog.potion_antidote.cmds[0].effects.slice(1)), JSON.stringify([{ type: "cure" }]));
+  assert.strictEqual(B.catalog.potion_edurus.cmds[0].name, "จิบ", "own command kept");
+  assert.strictEqual(cmd("potion_007"), JSON.stringify(POTS.potion_007.cmds), "linked item with commands kept (heal +30)");
+  assert.strictEqual(B.catalog.potion_invisibility.cmds.length, 0, "old recipe without effects: nothing added");
+  assert.strictEqual(B.setCmds.length, 3);
+  assert.ok(B.setCmds.every(([, by]) => by === "Portkey_Potion"));
+  // ยาเดิมที่ค้างในหม้อ: เก็บได้เป็นขวดเดิม
+  const p = W.player(1, "a1", "Mira", { x: 1120, y: 0, z: 100 });
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.strictEqual(W.last(p, "pkpot:ui").brews[0].label, "ยาโฟกัส");
+  W.client(p, "pkpot:collect");
+  assert.strictEqual(B.count(p, "potion_focus"), 1);
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("ยาโฟกัส"));
+  // รีสตาร์ท: ไม่ย้ายซ้ำ · แอดมินลบคำสั่งไปแล้ว ไม่กลับมา · สูตรที่แอดมินแก้ไม่ถูกรีเซ็ต
+  W.admin(p, "recipeEdit", { id: "potion_007", secs: 5 });
+  B.catalog.potion_focus.cmds = [];
+  W.stop();
+  const W2 = makeWorld(dir, { bagApi: B });
+  W2.player(2, "a2", "X");
+  assert.strictEqual(B.setCmds.length, 3, "once only");
+  assert.strictEqual(B.catalog.potion_focus.cmds.length, 0);
+  assert.strictEqual(W2.api().recipes()[0].secs, 5);
+  // /potioncheck: สูตร = ไอเท็ม ← วัตถุดิบ
+  const q = W2.player(3, "a1", "Mira"); W2.cmd(q, "/potioncheck");
+  const all = q.chat.join("\n");
+  assert.ok(all.includes("- potion_007 = mat_horklump x1 + ing_dittany x1 - 5s, 1 bottle(s)"), all);
+  assert.ok(all.includes("- potion_006 = mat_lacewing x1 + ing_dugbog x1 + ing_spiderfang x1 + ing_stench x1 - 180s"), all);
+  assert.ok(all.includes("Old potions (before v1.19.0): 5 - moved to bag commands: done"), all);
+  assert.ok(all.includes("item commands API: OK"), all);
+  assert.deepStrictEqual(W.errors.concat(W2.errors), []);
 });
 
-test("v1.17.0 Talent Wiggenweld Potency: ยาเพิ่มเลือดแรงขึ้น 25% · ไม่เกินเลือดสูงสุด", () => {
-  const { W, p } = setup({}), B = W.bag(), menu = B.menus.Portkey_Potion;
-  W.apis.Portkey_Skills = { healBonus: () => 25 };
-  B.give(p, "potion_wiggenweld", 2); p.health = 100; menu.run(p, "potion_wiggenweld", "drink"); assert.strictEqual(p.health, 600);
-  W.wait(60); p.health = 900; menu.run(p, "potion_wiggenweld", "drink"); assert.strictEqual(p.health, 1000);
+test("v1.19.0 กระเป๋ารุ่นเก่า (ไม่มี itemCmds): ยังไม่ย้าย บอกใน /potioncheck · อัปเดตกระเป๋าแล้วย้ายเอง", () => {
+  const { dir, B, W } = oldServer({ bag: { oldBag: true } });
+  assert.strictEqual(B.catalog.potion_wiggenweld.cmds.length, 0);
+  const p = W.player(1, "a1", "Mira"); W.cmd(p, "/potioncheck");
+  const all = p.chat.join("\n");
+  assert.ok(all.includes("item commands API: FAIL") && all.includes("waiting for Portkey_Bag 2.18.0"), all);
+  assert.ok(W.errors.some((e) => e.includes("older than 2.18.0")));
+  const N = makeBag({ accts: B.accts, catalog: B.catalog });
+  W.apis.Portkey_Bag = N;
+  W.started("Portkey_Bag"); W.flush();
+  W.client(p, "pkpot:open", { id: "st1" });
+  assert.strictEqual(N.catalog.potion_wiggenweld.cmds[0].name, "ดื่ม");
+  W.tick();
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(dir, "config.json"), "utf8")).legacyDone, true);
 });
-test("v1.16.0 ไฟล์ config ผูกไอเท็มซ้ำ 2 สูตร = สูตรหลังกลับไปใช้ขวดของระบบ", () => {
-  const dir = tmp(); makeWorld(dir).stop();
-  const f = path.join(dir, "config.json"), c = JSON.parse(fs.readFileSync(f, "utf8"));
-  c.recipes[0].item = "my_x"; c.recipes[1].item = "my_x"; c.recipes[2].item = "potion_felix"; c.recipes[3].item = "BAD ID";
-  fs.writeFileSync(f, JSON.stringify(c));
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(makeWorld(dir).api().recipes().slice(0, 4).map((r) => r.item || ""))), ["my_x", "", "", ""]);
+
+test("v1.19.0 สูตรที่ยังปรุงไม่ได้: วัตถุดิบยังไม่ผูกไอเท็ม / ไอเท็มของสูตรไม่มีในกระเป๋า = ผู้เล่นไม่เห็น · หน้าแอดมินเตือน · /potioncheck บอก", () => {
+  const { W, p } = setup({ bagOpts: { noMats: true, catalog: { potion_009: undefined } } });
+  delete W.bag().catalog.potion_009;
+  W.client(p, "pkpot:open", { id: "st1" });
+  const ids = W.last(p, "pkpot:ui").recipes.map((r) => r.id);
+  assert.ok(!ids.includes("potion_007") && !ids.includes("potion_003") && !ids.includes("potion_009"), ids.join());
+  assert.ok(ids.includes("potion_010") && ids.includes("potion_005"), ids.join());
+  const S = W.page().state(p).recipes, R = (id) => S.find((r) => r.id === id);
+  assert.ok(R("potion_007").problem.includes("น้ำฮอร์คลัมป์"), R("potion_007").problem);
+  assert.strictEqual(R("potion_009").problem, "ไม่เจอไอเท็มนี้ในกระเป๋า");
+  assert.ok(R("potion_009").gone);
+  // กดปรุงตรง ๆ ก็ไม่ได้
+  W.cmd(p, "/potionkit 2"); W.client(p, "pkpot:open", { id: "st1" });
+  W.client(p, "pkpot:brew", { recipe: "potion_009" });
+  assert.ok(W.last(p, "pkpot:notify").msg.includes("ยังปรุงสูตรนี้ไม่ได้"));
+  assert.strictEqual(W.api().brewsOf(p).length, 0);
+  // ไม่มีผลตอนใช้ = เตือน
+  W.bag().catalog.potion_010.cmds = [];
+  assert.strictEqual(W.page().state(p).recipes.find((r) => r.id === "potion_010").noFx, true);
+  p.chat.length = 0; W.cmd(p, "/potioncheck");
+  const all = p.chat.join("\n");
+  assert.ok(all.includes("- potion_009 =") && all.includes("FAIL item not in bag"), all);
+  assert.ok(all.includes("FAIL ingredient has no bag item"), all);
+  assert.ok(/- potion_010 = .*WARN item has no use effect/.test(all), all);
 });
 
 let pass = 0;

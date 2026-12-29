@@ -61,7 +61,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.waitForSelector("[data-bag-cmdadd]");
   await page.click("[data-bag-cmdadd]");
   const addOpts = await page.$$eval("[data-bag-addfx] option", (x) => x.map((o) => o.textContent.trim()));
-  ok("add-effect menu order: ท่าทาง กิน ดื่ม ฮีล มานา ให้ไอเท็ม…", JSON.stringify(addOpts.slice(1, 6)) === JSON.stringify(["🎬 ท่าทาง + ของในมือ", "🍗 กิน (หลอดอาหาร)", "🥤 ดื่ม (หลอดน้ำ)", "❤️ ฮีล (เลือด)", "🔮 มานา"]), JSON.stringify(addOpts));
+  ok("add-effect menu order: ท่าทาง กิน ดื่ม พลังงาน ฮีล มานา แก้พิษ ให้ไอเท็ม…", JSON.stringify(addOpts.slice(1, 9)) === JSON.stringify(["🎬 ท่าทาง + ของในมือ", "🍗 กิน (หลอดอาหาร)", "🥤 ดื่ม (หลอดน้ำ)", "⚡ พลังงาน (หลอดพลังงาน)", "❤️ ฮีล (เลือด)", "🔮 มานา", "🌿 แก้พิษ", "🎁 ให้ไอเท็ม"]), JSON.stringify(addOpts));
   for (const t of ["anim", "anim", "eat", "mana", "give"]) await page.selectOption("[data-bag-addfx]", t);
   const rows = await page.$$eval(".fx", (x) => x.map((r) => r.textContent.replace(/\s+/g, " ")));
   ok("eat row: amount + unit", /กิน \(หลอดอาหาร\).*อาหาร \(ติดลบ = ลด\)/.test(rows[2]) && !/ยังไม่ได้เปิด/.test(rows[2]), rows[2]);
