@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.0.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
+// Portkey_Chess v1.2.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
 // แสดงผลและส่งปุ่มอย่างเดียว
 // =====================================================================
 (() => {
@@ -59,8 +59,8 @@
   const myTurn = () => G.side && G.phase === "play" && !G.away && G.turn === G.side;
   function hud() {
     const near = G.side || (flip ? "b" : "w"), far = near === "w" ? "b" : "w", on = G.phase === "play";
-    const tag = (c, pos) => `<div class="panel hs ${pos} ${on && G.turn === c ? "turn" : ""}"><span class="pc ${c}">♚</span><b>${esc(G.names[c])}</b><span class="time" data-c="${c}">${mmss(clock(c))}</span></div>`;
-    const strip = `<div class="panel hs auto tr"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
+    const tag = (c) => `<div class="panel hs ${on && G.turn === c ? "turn" : ""}"><span class="pc ${c}">♚</span><b>${esc(G.names[c])}</b><span class="time" data-c="${c}">${mmss(clock(c))}</span></div>`;
+    const strip = `<div class="panel hs auto"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
     const btns = !G.side ? btn("flip", "สลับฝั่งดู") + btn("leave", "เลิกดู") : on ? btn("help", "วิธีเดิน", "", `data-v="p"`) + btn("draw", G.offer === "me" ? "ขอเสมอแล้ว" : "ขอเสมอ", "", G.offer ? "disabled" : "") + btn("ask", "ยอมแพ้", "bad") : "";
     let n = "";
     if (on && G.away) n = `<div class="panel note"><div class="who"><div><b>${G.away.me ? "กำลังกลับไปนั่ง" : `รอ ${esc(G.away.name)} กลับเข้ามา`}</b><span class="mu">ถ้าไม่กลับ จบเกม${G.bet ? "และคืนเงินทั้งคู่" : " ไม่นับผล"}</span></div><span class="time" data-away>${mmss(G.away.left - (Date.now() - at))}</span></div></div>`;
@@ -68,7 +68,12 @@
     else if (promo) n = `<div class="panel note"><b style="margin-bottom:8px">เลื่อนขั้นเบี้ยเป็นตัวไหน</b><div class="row">${[["q", "ควีน"], ["r", "เรือ"], ["b", "บิชอป"], ["n", "ม้า"]].map(([k, t]) => btn("promo", `<span class="sym">${SYM[k]}</span>${t}`, k === "q" ? "gold" : "", `data-v="${k}"`)).join("")}</div></div>`;
     else if (G.offer === "them") n = `<div class="panel note"><div class="row"><div style="flex:2"><b>${esc(G.names[far])} ขอเสมอ</b><br><span class="mu">${G.bet ? "ถ้ารับ คืนเงินทั้งคู่" : "ถ้ารับ จบเกมเสมอกัน"}</span></div>${btn("no", "เล่นต่อ")}${btn("yes", "รับเสมอ", "gold")}</div></div>`;
     const check = on && G.check >= 0 ? `<div class="panel note up"><b class="bad-t">${G.side && G.turn === G.side ? "รุก! คิงของคุณโดนโจมตี" : "รุก!"}</b></div>` : "";
-    return tag(far, "tl") + tag(near, "bl") + strip + (btns ? `<div class="panel hs auto br" style="gap:5px;padding:5px">${btns}</div>` : "") + check + n;
+    return `<div class="bar top">${tag(far)}${strip}</div>${check}${flat ? flatBoard(near) : ""}<div class="bar bot">${tag(near)}${btns ? `<div class="panel hs auto" style="gap:5px;padding:5px">${btns}</div>` : ""}</div>` + n;
+  }
+  /** กระดานบนจอ: ใช้ตอนกล้องของเกมไม่ก้มมองกระดานจริง */
+  function flatBoard(near) {
+    const on = new Map(hi.map((m) => [m.sq, m.k]));
+    return `<div class="flat">${Array.from({ length: 64 }, (_, i) => { const sq = near === "w" ? (7 - (i >> 3)) * 8 + (i & 7) : (i >> 3) * 8 + 7 - (i & 7), p = G.board[sq], k = on.get(sq); return `<i data-sq="${sq}" class="${((sq >> 3) + sq) % 2 ? "" : "dk"} ${p === "." ? "" : p < "a" ? "w" : "b"}">${k ? `<u class="${esc(k)}"></u>` : ""}${p === "." ? "" : `<s>${SYM[p.toLowerCase()]}</s>`}</i>`; }).join("")}</div>`;
   }
   const WHY = { mate: "รุกฆาต", resign: "ยอมแพ้", left: "ลุกจากโต๊ะ", time: "หมดเวลา", timebare: "หมดเวลา แต่อีกฝั่งเหลือแค่คิง", stalemate: "อับ เดินต่อไม่ได้", material: "หมากเหลือไม่พอรุกฆาต", repeat: "ตำแหน่งซ้ำ 3 ครั้ง", fifty: "50 ตาไม่มีการกินหรือเดินเบี้ย", agree: "ตกลงเสมอกัน", drop: "เกมนี้ไม่นับผล" };
   function overBox() {
@@ -82,25 +87,13 @@
       <div class="row" style="margin-top:16px">${btn("leave", G.side ? "ลุกจากโต๊ะ" : "เลิกดู")}${G.side ? btn("top", "อันดับ", "fix") + btn("rematch", o.asked ? "รออีกฝั่งกด" : o.other ? "อีกฝั่งชวนเล่นอีกตา" : "เล่นอีกตา สลับสี", "gold", `style="flex:2" ${!o.can || o.asked ? "disabled" : ""}`) : ""}</div>
       ${G.side ? `<div class="mu" style="margin-top:8px">${o.can ? `${G.bet ? `เดิมพันเท่าเดิม ${num(G.bet)} ${esc(G.coin)} ` : ""}เริ่มเมื่อกดทั้งคู่` : "คู่แข่งลุกไปแล้ว"}</div>` : ""}</div></div>`;
   }
-  let flip = false;
+  let flip = false, flat = false, hi = [];
   function render() {
     $("hud").innerHTML = G ? hud() : "";
     $("win").innerHTML = help ? helpBox() : top ? topBox() : G ? (G.over && G.phase === "over" && !late ? overBox() : "") : dare ? dareBox() : setup ? setupBox() : "";
-    if (!G) $("marks").innerHTML = "";
   }
   // หน้าผลขึ้นหลังคิงล้มนิดนึง จะได้เห็นบนกระดาน
   let late = 0;
-
-  // ---------------- เสียง (สร้างในหน้าเอง ไม่ใช้ไฟล์) ----------------
-  let ac = null;
-  function noise(sec, freq, vol, when = 0) {
-    try {
-      ac = ac || new AudioContext(); const t = ac.currentTime + when, b = ac.createBuffer(1, Math.ceil(ac.sampleRate * sec), ac.sampleRate), a = b.getChannelData(0);
-      for (let i = 0; i < a.length; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3;
-      const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = b; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(ac.destination); s.start(t);
-    } catch { /* ไม่มีเสียงก็เล่นได้ */ }
-  }
-  const sound = (took, end) => { noise(0.12, 900, 0.5); if (took) { noise(0.5, 1800, 0.7, 0.33); noise(0.35, 500, 0.9, 0.35); } if (end) noise(0.6, 350, 1, 0.5); };
 
   // ---------------- จากเกม ----------------
   const hear = (n, fn) => addEventListener(`c:${n}`, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
@@ -111,13 +104,12 @@
     const old = G, fresh = !old || old.gid !== d.gid; G = d; at = Date.now(); setup = dare = null;
     if (fresh) { help = ""; top = null; ask = false; promo = null; flip = false; clearTimeout(late); late = 0; }
     if (d.phase !== "play") { ask = false; promo = null; }
-    if (!fresh && d.ply !== old.ply) sound(d.taken, d.phase === "over");
     if (d.phase === "over" && old && !fresh && old.phase === "play") { help = ""; clearTimeout(late); late = setTimeout(() => { late = 0; render(); }, 1600); }
     render();
   });
   hear("promo", (d) => { promo = d; ask = false; render(); });
   hear("nopromo", () => { promo = null; render(); });
-  hear("marks", (d) => { $("marks").innerHTML = (d.list || []).map((m) => `<polygon class="${esc(m.k)}" points="${m.p.map(([x, y]) => `${(x * innerWidth).toFixed(1)},${(y * innerHeight).toFixed(1)}`).join(" ")}"/>`).join(""); });
+  hear("marks", (d) => { flat = !!d.flat; hi = Array.isArray(d.list) ? d.list : []; render(); });
   let toastT = 0;
   hear("msg", (d) => { $("toast").textContent = d.msg; $("toast").className = d.ok ? "on" : "on no"; clearTimeout(toastT); toastT = setTimeout(() => { $("toast").className = ""; }, 3500); });
   setInterval(() => { if (!G) return; for (const el of document.querySelectorAll("[data-c]")) { const ms = clock(el.dataset.c); el.textContent = mmss(ms); el.classList.toggle("low", ms < 30000); } const a = document.querySelector("[data-away]"); if (a && G.away) a.textContent = mmss(G.away.left - (Date.now() - at)); }, 200);
@@ -134,7 +126,9 @@
   };
   addEventListener("click", (e) => {
     const b = e.target.closest("[data-a]"); if (b) { if (!b.disabled && Object.hasOwn(DO, b.dataset.a)) { DO[b.dataset.a](b.dataset.v); render(); } return; }
-    if (G && myTurn() && !promo && !help && !top && !e.target.closest(".panel")) send("click", { x: e.clientX / innerWidth, y: e.clientY / innerHeight });
+    if (!G || !myTurn() || promo || help || top || e.target.closest(".panel")) return;
+    if (flat) { const q = e.target.closest("[data-sq]"); if (q) send("pick", { sq: Number(q.dataset.sq) }); return; }
+    send("click", { x: e.clientX / innerWidth, y: e.clientY / innerHeight });
   });
   addEventListener("input", (e) => {
     if (e.target.id !== "n") return;

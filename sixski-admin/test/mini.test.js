@@ -3,16 +3,21 @@ const fs = require("fs"), path = require("path"), vm = require("vm");
 let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, i || ""); } };
 const src = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 const on = {}, webOn = {}, emitted = [], focus = [], uiOpen = [], destroyed = [];
-let keyFn = null, nextView = 1;
+let tickFn = null, rmb = false, keyFn = null, nextView = 1;
 const ctx = {
-  console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, setInterval: () => 0, clearInterval() {}, JSON, Math, Date, String, Number, Object, Array,
+  console: { log() {}, warn() {}, error() {} }, setTimeout, clearTimeout, setInterval: (f, ms) => { if (ms === 33) { tickFn = f; return 7; } return 0; }, clearInterval: (h) => { if (h === 7) tickFn = null; }, JSON, Math, Date, String, Number, Object, Array,
   Events: { on: (n, f) => { on[n] = f; }, emit: (n, v) => { if (n === "portkey:uiOpen") uiOpen.push(v); }, emitServer() {} },
   Web: { createView: () => nextView++, destroyView: (v) => destroyed.push(v), on: (v, n, f) => { webOn[v + ":" + n] = f; }, emit: (v, n, d) => emitted.push([v, n, d]), focusView: (v, f) => focus.push([v, f]) },
-  Game: { notify() {} }, Key: { bind: (k, a, f) => { keyFn = typeof a === "function" ? a : f; }, unbind() {}, isDown: () => false },
+  Game: { notify() {} }, Key: { bind: (k, a, f) => { keyFn = typeof a === "function" ? a : f; }, unbind() {}, isDown: (k) => k === "mouse2" && rmb },
 };
 vm.createContext(ctx); vm.runInContext(src, ctx);
 on["sixski:opened"]({ perms: {} }); const v = nextView - 1; webOn[v + ":ui:ready"]();
 const act = (o) => webOn[v + ":sixski:action"](JSON.stringify(o));
+// v1.26.0 คลิกขวาค้างหมุนกล้อง
+rmb = true; act({ action: "look", on: true }); ok("right mouse gives mouse to the game", JSON.stringify(focus.pop()) === JSON.stringify([v, false]));
+tickFn(); on["sixski:focus"](); ok("stays with the game while held", !focus.length && !!tickFn);
+rmb = false; tickFn(); ok("release gives mouse back to the menu", JSON.stringify(focus.pop()) === JSON.stringify([v, true]) && !tickFn && !destroyed.length);
+rmb = true; act({ action: "look", on: true }); focus.length = 0; act({ action: "mini", on: true }); ok("minimize ends look", !tickFn && focus.length === 1); act({ action: "look", on: true }); ok("no look while minimized", !tickFn); rmb = false; act({ action: "mini", on: false }); focus.length = 0; uiOpen.length = 0;
 act({ action: "mini", on: true });
 ok("minimize releases focus", JSON.stringify(focus.pop()) === JSON.stringify([v, false]));
 ok("minimize tells other systems ui is closed", uiOpen.pop() === false);

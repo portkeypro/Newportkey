@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>หมากรุก</title>
 <style>
-  /* Portkey_Chess v1.0.0: เพชรบนโต๊ะ ป้ายรอคู่แข่ง ตารางของแอดมิน · ใสทั้งจอ ไม่รับเมาส์ */
+  /* Portkey_Chess v1.2.0: เพชรบนโต๊ะ ป้ายรอคู่แข่ง · ใสทั้งจอ ไม่รับเมาส์ */
   @import url("fw://resources/sixski-admin/ui/pridi.css");
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: "Pridi", "Segoe UI", Tahoma, sans-serif; }
   .pt { position: fixed; left: 0; top: 0; }
@@ -14,11 +14,10 @@
   #wait { position: fixed; left: 50%; bottom: 20%; transform: translateX(-50%); display: none; gap: 12px; align-items: center; background: #f3ead6; color: #2a1c14; border: 3px solid #49352c; border-radius: 6px; padding: 8px 18px; font-size: 16px; white-space: nowrap; }
   #wait.on { display: flex; }
   kbd { background: #49352c; color: #fff8e6; border-radius: 5px; padding: 1px 9px; font: inherit; }
-  svg { position: fixed; inset: 0; width: 100%; height: 100%; }
 </style>
 </head>
 <body>
-<svg id="grid"></svg><div id="pts"></div><div id="wait"></div>
+<div id="pts"></div><div id="wait"></div>
 <script>
   const $ = (id) => document.getElementById(id), send = (n, d) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(d)); };
   let last = {};
@@ -29,8 +28,6 @@
     $("pts").innerHTML = (d.pts || []).map((p) => `<div class="pt${p.id === d.on ? " on" : ""}" style="transform:translate(${(p.x * W).toFixed(1)}px,${(p.y * H).toFixed(1)}px)"><i></i>${p.id === d.on ? "<b>หมากรุก</b>" : ""}</div>`).join("");
     const w = d.wait; $("wait").className = w ? "on" : "";
     if (w) { const t = `รอคู่แข่ง · ${w.bet ? `เดิมพันคนละ ${Number(w.bet)} ${w.coin}` : "เล่นเฉยๆ"} · คนละ ${Number(w.mins)} นาที`; $("wait").textContent = t; const k = document.createElement("kbd"); k.textContent = "E"; $("wait").append(k, "ลุก"); }
-    const g = d.grid;
-    $("grid").innerHTML = g ? `${g.a1 ? `<polygon points="${g.a1.map(([x, y]) => `${x * W},${y * H}`).join(" ")}" fill="rgba(255,80,60,.45)"/>` : ""}${g.l.map(([a, b, c, e]) => `<line x1="${a * W}" y1="${b * H}" x2="${c * W}" y2="${e * H}" stroke="#ffd34d" stroke-width="2"/>`).join("")}` : "";
   }
   addEventListener("ov:set", (e) => set(e.detail));
   addEventListener("resize", () => { send("ov:ready", { aspect: innerWidth / innerHeight }); set(last); });
