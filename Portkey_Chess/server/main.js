@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.2.0: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.2.1: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -97,12 +97,14 @@ const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
 // ค่าที่แอดมินปรับได้: [ค่าเริ่มต้น, ต่ำสุด, สูงสุด]
 const LIMITS = {
   betMax: [500, 1, 1000000], reward: [20, 0, 100000], rewardMax: [3, 0, 100],
-  cell: [6.5, 1, 100], top: [2.5, -50, 100], pieceScale: [1, 0.05, 20], boardTurn: [0, 0, 270], pieceTurn: [0, 0, 270],
+  cell: [7.05, 1, 100], cellY: [6.85, 1, 100], top: [2.5, -50, 100], pieceScale: [1, 0.05, 20], boardTurn: [0, 0, 270], pieceTurn: [0, 0, 270],
   camDist: [2.4, 1, 6], camPitch: [66, 35, 88], boardX: [-0.8, -20, 20], boardY: [0, -20, 20], near: [250, 100, USE_CM],
 };
 const cfg = store("config", { settings: {}, tables: [] });
 if (!plain(cfg.settings)) cfg.settings = {};
 const S = cfg.settings;
+// v1.2.1 ช่องของกระดานในเกมกว้างกับลึกไม่เท่ากัน: ค่าเดิมมีค่าเดียว จึงตั้งใหม่ทั้งคู่ตามที่วัดได้
+if (!fin(S.cellY)) S.cell = LIMITS.cell[0];
 for (const [k, [d, lo, hi]] of Object.entries(LIMITS)) S[k] = fin(S[k]) ? clamp(S[k], lo, hi) : d;
 if (typeof S.betOn !== "boolean") S.betOn = true;
 if (!isPose(S.pose)) S.pose = POSES[0][0];
@@ -260,17 +262,18 @@ function rtOf(t) {
   if (!rt) { rt = { id: t.id, phase: "idle", sides: [null, null], bet: 0, mins: 10, g: null, white: 0, clock: [0, 0], turnAt: 0, offer: null, watchers: new Set(), rematch: new Set(), objs: new Map(), all: new Map(), hid: [], shrunk: [], timers: new Set(), over: null, edit: false }; live.set(t.id, rt); }
   return rt;
 }
-const cellOf = (t) => S.cell * (t.scale || 1);
+/** ขนาดช่อง: w = แนวซ้ายขวาของคนเล่น d = แนวหน้าหลัง · หมุนลายกระดาน 90 องศา = สลับกัน */
+const cellsOf = (t) => { const k = t.scale || 1, side = S.boardTurn % 180 !== 0; return { w: (side ? S.cellY : S.cell) * k, d: (side ? S.cell : S.cellY) * k }; };
 const topOf = (t) => t.z + S.top * (t.scale || 1);
 /** จุดกลางของช่อง · turn = ทิศที่หมากขาวหันไป */
 function squareAt(t, sq, turn) {
-  const a = rad(turn), c = cellOf(t), f = ((sq & 7) - 3.5) * c, r = ((sq >> 3) - 3.5) * c;
+  const a = rad(turn), c = cellsOf(t), f = ((sq & 7) - 3.5) * c.w, r = ((sq >> 3) - 3.5) * c.d;
   return { x: t.x + Math.cos(a) * r - Math.sin(a) * f, y: t.y + Math.sin(a) * r + Math.cos(a) * f, z: topOf(t) };
 }
 /** กระดานถูกหมุนจนกลับหัวเทียบกับเก้าอี้ = สลับฝั่งวาง หมากขาวจะได้อยู่หน้าคนถือขาวเสมอ */
 const turnedOver = (t) => apart(t.yaw, lineYaw(t)) > 90;
 const whiteYaw = (t, rt) => wrap(t.yaw + ((rt.white === 1) !== (!rt.edit && turnedOver(t)) ? 180 : 0));
-const geo = (t) => ({ x: r2(t.x), y: r2(t.y), z: r2(topOf(t)), yaw: t.yaw, cell: r2(cellOf(t)), dist: S.camDist, pitch: S.camPitch });
+const geo = (t) => ({ x: r2(t.x), y: r2(t.y), z: r2(topOf(t)), yaw: t.yaw, cell: r2(cellsOf(t).w), deep: r2(cellsOf(t).d), dist: S.camDist, pitch: S.camPitch });
 
 /** จุดวางกระดาน: จุดกลางของโมเดลไม่อยู่กลางกระดานจริง จึงชดเชยตามแกนของโมเดล */
 function boardAt(t) { const a = rad(t.yaw + S.boardTurn), k = t.scale || 1; return { x: t.x + (Math.cos(a) * S.boardY - Math.sin(a) * S.boardX) * k, y: t.y + (Math.sin(a) * S.boardY + Math.cos(a) * S.boardX) * k, z: t.z }; }
@@ -355,7 +358,7 @@ function showMove(t, rt, m) {
 function fellKing(t, rt, color) {
   const sq = R.kingAt(rt.g.board, color), o = rt.objs.get(sq); if (!o || !o.obj) return;
   const at = squareAt(t, sq, whiteYaw(t, rt));
-  try { o.obj.position = vec(r2(at.x), r2(at.y), r2(at.z + cellOf(t) * 0.25)); o.obj.rotation = turned(pieceYaw(color === "w" ? "K" : "k", whiteYaw(t, rt)), 90); } catch { /* ไม่ล้มก็ไม่เป็นไร */ }
+  try { o.obj.position = vec(r2(at.x), r2(at.y), r2(at.z + cellsOf(t).w * 0.25)); o.obj.rotation = turned(pieceYaw(color === "w" ? "K" : "k", whiteYaw(t, rt)), 90); } catch { /* ไม่ล้มก็ไม่เป็นไร */ }
 }
 
 // ---- เก้าอี้ ----
@@ -759,7 +762,7 @@ function stopEdit(pid) {
 function startEdit(p, t) { stopEdit(p.id); editing.set(p.id, t.id); undos.set(p.id, { list: [], first: { t: tableNow(t), s: tuneNow() } }); send(p, "pkchess:edit", { on: true }); rtOf(t).edit = true; relay(t); pushTablesAll(); }
 // ย้อนกลับ: จำค่าก่อนกดแต่ละครั้ง (หายเมื่อกดบันทึก)
 const undos = new Map(), cams = new Map(), MAX_UNDO = 30;   // player.id -> { list, first } · player.id -> ทิศกล้อง
-const TUNES = ["cell", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch", "boardX", "boardY"];
+const TUNES = ["cell", "cellY", "top", "pieceScale", "boardTurn", "pieceTurn", "camDist", "camPitch", "boardX", "boardY"];
 const tableNow = (t) => JSON.stringify({ x: t.x, y: t.y, z: t.z, yaw: t.yaw, scale: t.scale || 1, pair: t.pair, seats: t.seats });
 const tuneNow = () => JSON.stringify(Object.fromEntries(TUNES.map((k) => [k, S[k]])));
 /** ทำแล้วจำค่าเดิมไว้ เฉพาะส่วนที่เปลี่ยนจริง */
@@ -796,8 +799,8 @@ onClient("pkchess:scan", (player, d) => {
   for (const s of chairs.map((c) => ({ c, d: Math.hypot(c.x - t.x, c.y - t.y) })).filter((x) => x.d >= 25 && x.d <= 200 && Math.abs(x.c.z - floor) < 80).sort((a, b) => a.d - b.d)) if (t.seats.length < 10 && !t.seats.some((q2) => Math.hypot(q2.x - s.c.x, q2.y - s.c.y) < 35)) t.seats.push(s.c);
   const best = pairsOf(t)[0]; if (!best) return no(`เจอเก้าอี้ ${t.seats.length} ตัว ต้องมีอย่างน้อย 2 ตัว วางเก้าอี้เพิ่มจากหน้าพร็อพก่อน`);
   t.pair = best.pair; turnToPair(t);
-  // กระดานของเกมบอกขนาดได้: ใช้ตั้งขนาดช่องและความสูงให้ครั้งแรก (แอดมินปรับเองแล้วไม่ทับ)
-  if (!S.tuned && fin(f.side) && fin(f.high) && f.side > 15 && f.side < 200 && f.high >= 0 && f.high < 30) { const a = rad(t.yaw); S.cell = clamp(r2((f.side / (Math.abs(Math.cos(a)) + Math.abs(Math.sin(a)))) * 0.86 / 8), LIMITS.cell[1], LIMITS.cell[2]); S.top = r2(f.high); }
+  // กระดานของเกมบอกขนาดได้: ใช้ตั้งความสูงให้ครั้งแรก (แอดมินปรับเองแล้วไม่ทับ)
+  if (!S.tuned && fin(f.side) && fin(f.high) && f.side > 15 && f.side < 200 && f.high >= 0 && f.high < 30) S.top = r2(f.high);
   cfg.tables.push(t); startEdit(player, t); save("config"); adminLog(player, { add: t.name });
   toast(player, `เพิ่ม${t.name}แล้ว ${t.native.length ? "เจอกระดานเดิม" : "โต๊ะเปล่า"} เก้าอี้ ${t.seats.length} ตัว ปรับให้ตรงแล้วกดบันทึก`, true); refreshPage();
 });
