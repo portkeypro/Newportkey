@@ -46,4 +46,19 @@ ok("E does not open a shop while the bag is open", shop.sent.length === m);
 bag.h["pkbag:close"]();
 shop.keys.e();
 ok("E works again after the bag closes", shop.sent[shop.sent.length - 1][0] === "pkshop:open");
+// v1.11.0 ตลาดกลาง: หน้าของตัวเอง · อัปเดตที่มาหลังปิดหน้า = ไม่เปิดเอง
+{
+  const open = () => shop.views.filter((x) => /market\.html$/.test(x[0])).length;
+  shop.h["pkshop:market"](JSON.stringify({ data: { id: "m1", items: {} }, upd: true }));
+  ok("market: a late update does not open the page", open() === 0);
+  shop.h["pkshop:ui"](JSON.stringify({ data: { id: "s1", stock: [], buy: [] } }));
+  shop.h["pkshop:market"](JSON.stringify({ data: { id: "m1", items: {} } }));
+  ok("market: opens market.html in place of the shop page", open() === 1);
+  const id = shop.views.length; shop.webOn[`${id}:pk:ready`]();
+  shop.webOn[`${id}:pk:mk`](JSON.stringify({ op: "claim", shopId: "m1" }));
+  ok("market: commands go to the server", JSON.stringify(shop.sent[shop.sent.length - 1]) === JSON.stringify(["pkshop:mk", { op: "claim", shopId: "m1" }]));
+  shop.h["pkshop:market"](JSON.stringify({ data: { id: "m1", items: {}, x: 1 }, upd: true }));
+  ok("market: update goes to the open page", open() === 1 && shop.webEmits[shop.webEmits.length - 1][2].x === 1);
+  shop.webOn[`${id}:pk:close`](); ok("market: closing tells the server", shop.sent[shop.sent.length - 1][0] === "pkshop:closed");
+}
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

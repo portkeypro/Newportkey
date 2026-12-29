@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.18.0";
+const VERSION = "2.19.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1861,6 +1861,8 @@ const bagApi = {
     const it = catalog[id]; if (!it) return null;
     return { id, label: it.label, icon: it.icon || "📦", image: it.image || "", desc: it.desc || "", category: it.category || "", weight: itemWeight(id), maxStack: Math.max(1, Number(it.maxStack) || 10) };
   },
+  /** v2.19.0 ไอเท็มนี้ส่งต่อให้คนอื่นได้ไหม (ไม่ได้ตั้งว่าให้คนอื่นไม่ได้) · ตลาดกลางของ Portkey_Shop ใช้ */
+  tradable(id) { const it = catalog[String(id || "")]; return !!it && !it.noGive; },
   /** น้ำหนักกระเป๋า { weight, max } */
   weight(player) { return { weight: weightOf(acct(player)), max: settings.maxWeight }; },
   /** รหัสบัญชีตัวละคร (ใช้ผูกข้อมูลกับตัวละคร ไม่ใช่ player id ที่เปลี่ยนทุกครั้งที่เข้าเกม) */

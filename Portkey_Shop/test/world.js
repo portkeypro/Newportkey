@@ -23,23 +23,23 @@ function world(opts = {}) {
   const exportsMap = { "sixski-admin": host };
   const logs = [];
   const run = (name, file, dir) => {
-    const client = {};
+    const client = {}, on = {};
     const ctx = {
       require, process: { cwd: () => tmp }, __dirname: path.join(dir, "server"), Buffer,
       console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W " + a.join(" ")), error: (...a) => logs.push("E " + a.join(" ")) },
       setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, Date, Math, JSON,
-      Events: { on() {}, onClient: (n, f) => { client[n] = f; }, emit() {} },
+      Events: { on: (n, f) => { on[n] = f; }, onClient: (n, f) => { client[n] = f; }, emit() {} },
       Exports: { get: (r) => { if (!(r in exportsMap)) throw new Error("no " + r); return exportsMap[r]; }, register: (n, v) => { exportsMap[name] = v; } },
       PlayerManager: { getAll: () => players },
       Character: { create: (k, m) => { chars.made.push([k, m]); return { setVirtualWorld() {} }; }, destroy: (k) => chars.gone.push(k), isAllowed: () => true },
     };
     vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx, { filename: name + ".js" });
-    return { client, run: (c) => vm.runInContext(c, ctx) };
+    return { client, on, run: (c) => vm.runInContext(c, ctx) };
   };
   const bag = opts.noBag ? null : run("Portkey_Bag", path.join(BAG, "server", "main.js"), bagDir);
   const shop = run("Portkey_Shop", path.join(SHOP, "server", "main.js"), shopDir);
   if (!opts.noStart) { if (bag) bag.run("startUp()"); shop.run("startUp()"); }
-  const mkP = (id, at = { x: 0, y: 0, z: 0 }) => { const out = []; const p = { id, nickname: "P" + id, accountId: "acc" + id, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {} }; p.out = out; players.push(p); return p; };
+  const mkP = (id, at = { x: 0, y: 0, z: 0 }) => { const out = []; const p = { id, nickname: "P" + id, accountId: "acc" + id, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {}, chat: [], sendChat: (t) => p.chat.push(t) }; p.out = out; players.push(p); return p; };
   return {
     tmp, bag, shop, B: () => exportsMap.Portkey_Bag, S: () => exportsMap.Portkey_Shop, setApi: (r, v) => { if (v) exportsMap[r] = v; else delete exportsMap[r]; }, mkP, logs, adminLog, toasts, pages, perms, held, released, refreshed, chars,
     dataDir: (res) => path.join(tmp, "data", res),
