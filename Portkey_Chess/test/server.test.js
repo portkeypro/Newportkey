@@ -26,6 +26,7 @@ const flat = () => { for (const w of wos.values()) { const f = facing(w); assert
 global.WorldObject = { create: (k, m, o) => { const w = { key: k, modelPath: m, ...o, position: { x: o.x, y: o.y, z: o.z }, setVirtualWorld(v, a) { this.virtualWorld = v; this.area = a; }, setScale(s) { this.scale = s; return true; }, getScale() { return this.scale; } }; wos.set(k, w); return w; }, destroy: (k) => wos.delete(k) };
 global.WorldObjectManager = { getAll: () => [...wos.values()] };
 global.LevelObjects = { hide: (k) => { hidden.add(k); return true; }, show: (k) => hidden.delete(k), isHidden: (k) => hidden.has(k) };
+const snd = []; global.Audio = { playSoundAt: (e, x, y, z, o) => { assert([x, y, z].every(Number.isFinite)); assert(o.map && o.range && o.virtualWorld === 0); snd.push([e, null]); return 1; }, playSoundForPlayer: (p, e) => { snd.push([e, p.id]); return 1; } };
 global.Fx = { create: (k, p, o) => { fx.push(o); return null; } };
 const sx = { registerPerms: () => 1, registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (id) => pages.delete(id), can: (p) => !!p.admin, log() {}, refreshPage() {}, charName: (p) => p.nickname };
 const bag = { addMoney: (p, n) => { if (payFail === p.id) return { ok: false, msg: "กระเป๋าเสีย" }; const m = money.get(p.char) || 0; if (n < 0 && m < -n) return { ok: false, msg: "ไม่พอ" }; money.set(p.char, m + n); return { ok: true }; }, money: (p) => money.get(p.char) || 0, currency: () => "ซิกเกิล" };
@@ -105,6 +106,20 @@ ok("จัดโต๊ะ: เลื่อนแล้วของขยับ�
   act(adm, "done"); assert.equal(wos.size, 0); assert.equal(hidden.size, 0); assert.equal(last(adm, "peek").on, false); assert.equal(last(adm, "trysit").on, false); adm.at.x = 900;
   assert.equal(last(a, "tables").list.length, 1); assert.equal(last(a, "tables").list[0].off, false);
 });
+ok("กระดานเยื้อง: ชดเชย 0.8 ซม. เลื่อนลายได้โดยหมากอยู่ที่เดิม ตามทิศที่เห็น", () => {
+  adm.at.x = 0; act(adm, "edit", { id: T.id }); const bd = () => [...wos.values()].find((w) => /ChessBoard/.test(w.modelPath)).position, pc = () => JSON.stringify([...wos.values()].filter((w) => !/ChessBoard/.test(w.modelPath)).map((w) => w.position)), ang = T.yaw * Math.PI / 180;
+  const right = () => (bd().x - T.x) * -Math.sin(ang) + (bd().y - T.y) * Math.cos(ang), fwd = () => (bd().x - T.x) * Math.cos(ang) + (bd().y - T.y) * Math.sin(ang), eq = (x, y) => assert(Math.abs(x - y) < 0.02, `${x} != ${y}`);
+  eq(right(), -0.8); eq(fwd(), 0); const p0 = pc(); from("cam", adm, { yaw: T.yaw });
+  act(adm, "board", { dir: "r", cm: 0.1 }); eq(right(), -0.7); act(adm, "board", { dir: "f", cm: 0.1 }); eq(fwd(), 0.1); assert.equal(pc(), p0); act(adm, "undo"); act(adm, "undo"); eq(right(), -0.8); eq(fwd(), 0);
+  act(adm, "tune", { k: "boardTurn", by: 90 }); const r0 = right(), f0 = fwd(); act(adm, "board", { dir: "r", cm: 1 }); eq(right(), r0 + 1); eq(fwd(), f0); act(adm, "reset"); assert.equal(act(adm, "board", { dir: "__proto__" }), null); act(adm, "board", { dir: "u" }); eq(right(), -0.8); flat();
+  act(adm, "tune", { k: "cell", by: 0.05 }); act(adm, "undo");
+});
+ok("ท่านั่งแยกทีละเก้าอี้: เห็นทันที ย้อนได้ ท่าแปลกไม่รับ · ฟังและเลือกเสียง", () => {
+  assert.match(act(adm, "pose", { v: "tea" }).error, /ลองนั่ง/); act(adm, "trySit", { side: 0 }); act(adm, "pose", { v: "tea" }); assert.match(last(adm, "trysit").pose, /DrinkTea/); assert.equal(M.adminState(adm).edit.pose, "tea");
+  act(adm, "trySit", { side: 1 }); assert.match(last(adm, "trysit").pose, /Desk_Idle/); act(adm, "undo"); act(adm, "trySit", { side: 0 }); assert.match(last(adm, "trysit").pose, /Desk_Idle/); act(adm, "pose", { v: "relax" }); assert(act(adm, "pose", { v: "constructor" }).error); assert.equal(M.adminState(adm).edit.pose, "relax");
+  act(adm, "done"); adm.at.x = 900; assert.equal(M.adminState(adm).sounds.length, 20); snd.length = 0; act(adm, "listen", { v: "gwin" }); assert.deepEqual(snd, [["TransfigObs_Gobstones_Winner_Play", adm.id]]);
+  assert(act(adm, "sound", { k: "move", v: "x" }).error); assert(act(adm, "sound", { k: "__proto__", v: "" }).error); act(adm, "sound", { k: "move", v: "slide2" }); act(adm, "sound", { k: "start", v: "" }); snd.length = 0;
+});
 ok("เล่นเฉยๆ: ตั้งเกม เดินไปนั่งเก้าอี้ใกล้ตัว รอ คนที่สองรับ แล้วเริ่ม", () => {
   go(11000); money.set("1", 200); money.set("2", 100); money.set("3", 1000); from("look", a, { id: T.id }); assert.deepEqual([last(a, "setup").money, last(a, "setup").noBet], [200, ""]);
   from("open", a, { id: T.id, bet: 0, mins: 7 }); assert.equal(RT().phase, "idle"); from("open", a, { id: T.id, bet: 0, mins: 10 }); assert.equal(wos.size, 33); assert.equal(hidden.size, 2);
@@ -183,9 +198,14 @@ ok("โต๊ะเปล่า + เก้าอี้พร็อพ · กร
   go(16000); adm.at = { x: 0, y: -80, z: 95 }; for (const [i, x] of [-80, 80].entries()) WorldObject.create(`chair${i}`, "/Game/X/SM_Wood_Chair.SM_Wood_Chair", { x, y: 0, z: 0 }).setVirtualWorld(0); const w = WorldObject.create("old", "/Game/X/SM_ChessBoard.SM_ChessBoard", { x: 0, y: 0, z: 75, scale: 1.2 }); w.setVirtualWorld(0);
   assert.equal(scan({ x: 0, y: 0, z: 75, native: [] }, []).ok, true); T = M.cfg.tables[0]; assert.equal(T.seats[0].yaw % 180, 0); assert.equal(w.scale, 0.001); act(adm, "done"); assert.equal(w.scale, 1.2); assert.equal(wos.size, 3); wos.clear();
 });
+ok("เสียงตอนเล่น: เดิน กิน ถึงตา จบ ตามที่เลือก จังหวะที่ปิดเงียบ", () => {
+  go(16000); adm.at.x = 900; snd.length = 0; a.at = { x: -100, y: 200, z: 95 }; b.at = { x: 200, y: 50, z: 95 }; start(a, b); assert.equal(snd.length, 0); const next = who("b").id;
+  mv("e2e4"); assert.deepEqual(snd, [["CIV_WEK_04_02_Imelda_chess_slide_02", null]]); go(1000); assert.deepEqual(snd.at(-1), ["TransfigObs_WizardChess_Turn_Play", next]); mv("d7d5"); go(1000); snd.length = 0; mv("e4d5"); go(1000); assert.deepEqual(snd.map((x) => x[0]), ["CIV_WEK_04_02_Imelda_chess_slide_02", "zzt_Chess_Piece_impact", "TransfigObs_WizardChess_Turn_Play"]);
+  snd.length = 0; from("resign", a, { gid: RT().gid }); go(1000); assert.deepEqual(snd, [["TransfigObs_WizardChess_Checkmate_Play", null]]); stand();
+});
 ok("ตั้งค่า: ตัวเลขผิดไม่รับ ปิดเดิมพันแล้ววางไม่ได้", () => { assert(act(adm, "set", { k: "betMax", v: "" }).error); assert(act(adm, "set", { k: "reward", v: "-1" }).error); act(adm, "set", { k: "betMax", v: "80" }); assert.equal(M.S.betMax, 80); act(adm, "set", { k: "betOn", v: false }); adm.at.x = 900; go(11000); from("look", a, { id: T.id }); assert.match(last(a, "setup").noBet, /ปิดเดิมพัน/); JSON.stringify(pages.get("chess").state(adm)); });
 ok("/chesscheck และไฟล์เสียไม่ล้ม", () => {
-  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true }); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.1\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
+  fire("chatCommand", a, "", "chesscheck"); from("check", a, { tables: 1, near: 1, view: true, alt: true, cam: { on: false, pulls: 9, no: 2, stolen: 1, flat: true, shapes: true } }); assert.match(chat.at(-1)[1], /ไม่ขึ้นจอ ❌.*ซ้ำ 9.*ไม่ให้เปิดกล้อง 2/); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.2\.0/); assert.match(t, /ปุ่ม Alt ✅/); fire("chatCommand", b, "", "chesscheck"); go(2000); assert.match(chat.at(-1)[1], /ไม่ตอบ/);
   M.flushAll(); fs.writeFileSync(path.join(DATA, "stats.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")]; assert.deepEqual(require("../server/main.js").stats, {}); assert(fs.existsSync(path.join(DATA, "stats.broken.json")));
 });
 fs.rmSync(DATA, { recursive: true, force: true });
