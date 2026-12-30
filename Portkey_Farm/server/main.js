@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.11.0";   // v3.11.0 รดน้ำพืช + คาถา Aguamenti
+const VERSION = "3.12.0";   // v3.12.0 คำสั่งทดลอง /herbprobe (กระถาง/หม้อของเกม)
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -1446,6 +1446,99 @@ onClient("pkfarm:probeRes", (player, raw) => {
   if (!d || !Array.isArray(d.lines) || !anyPerm(player, "farmPoints", "farmSettings")) return;
   for (const ln of d.lines.slice(0, 14)) { try { admin().say(player, `🧪 ${String(ln).slice(0, 240)}`, d.ok !== false); } catch { /* ไม่เป็นไร */ } }
   console.log(`[${RES}] binprobe ${player.nickname || player.id}: ${d.lines.join(" | ")}`);
+});
+// v3.12.0 /herbprobe: ลองกระถางและหม้อของเกมเอง (ระบบ Herbology / Brewing ของ ArcaneMP) · ไม่ยุ่งกับฟาร์มจริง
+//   ของทดลองเป็นของเซิร์ฟ = ทุกคนเห็น · เก็บไว้ในหน่วยความจำ restart แล้วหาย · /herbprobe off เอาออกหมด
+const HP = { plots: [], pots: [], next: 0 };
+const HP_SIZES = { small: "Small_Plant", s: "Small_Plant", medium: "Medium_Plant", m: "Medium_Plant", large: "Large_Plant", l: "Large_Plant" };
+const HP_HELP = [
+  "กระถาง: /herbprobe plot [small|medium|large] [hide] · plant ชื่อพืช · grow 50 · ripe · fert ชื่อปุ๋ย · harvest · state · clear",
+  "หม้อ: /herbprobe cauldron รหัสหม้อ [ชื่อของ] [นาที] · cset ชื่อของ [นาที] · cdone · cstate",
+  "ดูชื่อที่เกมใช้: /herbprobe ids (เข้าห้องต้องประสงค์ก่อน จะเห็นรหัสหม้อ) · /herbprobe list · เอาออก: /herbprobe off",
+];
+function hpStateText(p) {
+  if (!p) return "ไม่เจอกระถาง";
+  const nm = ["ว่าง", "กำลังโต", "โตเต็ม", "-", "โตซ้ำ"][p.state] || String(p.state);
+  return `กระถาง ${p.uid}: ${p.plotSize || ""} · พืช ${p.plantId || "-"} · ปุ๋ย ${p.fertilizerId || "-"} · ${nm} · ${Math.round(Number(p.progress || 0) * 100)}%`;
+}
+function hpCauldronText(c) {
+  if (!c) return "ไม่เจอหม้อ";
+  const nm = ["ว่าง", "กำลังทำ", "เสร็จแล้ว"][c.state] || String(c.state);
+  return `หม้อ ${c.uid}: ${c.registryId || "-"} · ของ ${c.potionId || "-"} · ${nm} · เหลือ ${Math.ceil(Number(c.remainingMs || 0) / 1000)} วิ · ได้ ${c.yield || 0}`;
+}
+Events.on("chatCommand", (player, message, command, args) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "herbprobe") return;
+  const say = (t, ok = true) => { try { admin().say(player, `🌿 ${String(t).slice(0, 240)}`, ok); } catch { /* ไม่เป็นไร */ } };
+  if (!anyPerm(player, "farmPoints", "farmSettings")) return say("คำสั่งนี้สำหรับแอดมินฟาร์ม", false);
+  const a = Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1);
+  const op = String(a[0] || "").toLowerCase(), rest = a.slice(1);
+  const H = typeof Herbology !== "undefined" ? Herbology : null, Br = typeof Brewing !== "undefined" ? Brewing : null;
+  const lastPlot = HP.plots[HP.plots.length - 1], lastPot = HP.pots[HP.pots.length - 1];
+  const try_ = (fn) => { try { return fn(); } catch (e) { say(`ผิดพลาด: ${(e && e.message) || e}`, false); return undefined; } };
+  const res = (ok, good, bad) => say(ok ? good : `${bad} (เกมไม่รับ)`, !!ok);
+  if (!op || op === "help") return HP_HELP.forEach((l) => say(l));
+  if (op === "list") {
+    const keys = (gamedata.families || []).map((f) => f.key).filter(Boolean);
+    say(`ชื่อพืชในเกมที่ฉันรู้ ${keys.length} ชื่อ (เดาว่าใช้กับ plant ได้):`);
+    for (let i = 0; i < keys.length; i += 10) say(keys.slice(i, i + 10).join(" · "));
+    return;
+  }
+  if (op === "ids") { send(player, "pkfarm:herbIds", {}); return say("ขอรายชื่อจากเครื่องคุณ รอสักครู่..."); }
+  if (op === "off") {
+    let n = 0;
+    for (const u of HP.plots) if (H && try_(() => H.remove(u))) n++;
+    for (const u of HP.pots) if (Br && try_(() => Br.remove(u))) n++;
+    HP.plots = []; HP.pots = [];
+    return say(`เอาของทดลองออกแล้ว ${n} ชิ้น`);
+  }
+  const PLOT_OPS = ["plot", "plant", "grow", "ripe", "fert", "harvest", "state", "clear"];
+  const POT_OPS = ["cauldron", "cset", "cdone", "cstate"];
+  if (!PLOT_OPS.includes(op) && !POT_OPS.includes(op)) { say(`ไม่รู้จัก "${op}"`, false); return HP_HELP.forEach((l) => say(l)); }
+  if (PLOT_OPS.includes(op) && !H) return say("เซิร์ฟนี้ไม่มีระบบ Herbology (ArcaneMP รุ่นเก่า)", false);
+  if (POT_OPS.includes(op) && !Br) return say("เซิร์ฟนี้ไม่มีระบบ Brewing (ArcaneMP รุ่นเก่า)", false);
+  if (op === "plot" || op === "cauldron") {
+    const at = posOf(player); if (!at) return say("อ่านตำแหน่งไม่ได้", false);
+    const f = frontOf(at, 200);
+    const opt = {}; if (at.areaId && at.areaId !== "Overland") opt.map = at.areaId;
+    try { const vw = player.virtualWorld; if (Number.isFinite(vw) && vw) opt.virtualWorld = vw; } catch { /* ไม่เป็นไร */ }
+    if (op === "plot") {
+      const size = HP_SIZES[String(rest[0] || "medium").toLowerCase()] || "Medium_Plant";
+      if (rest.some((x) => /^hide$/i.test(x))) opt.hideReadyIcon = true;
+      const uid = try_(() => H.place(size, f.x, f.y, f.z, opt));
+      if (!uid) return say(`วางกระถาง ${size} ไม่ได้ (เกมไม่รับ)`, false);
+      HP.plots.push(uid);
+      return say(`วางกระถาง ${size} แล้ว (รหัส ${uid}${opt.hideReadyIcon ? " · ซ่อนป้ายตอนโตเต็ม" : ""}) · ต่อไป: /herbprobe plant ชื่อพืช`);
+    }
+    const reg = String(rest[0] || "");
+    if (!reg) return say("ต้องใส่รหัสหม้อ เช่น /herbprobe cauldron รหัส · ดูรหัสด้วย /herbprobe ids ในห้องต้องประสงค์", false);
+    const uid = 7700001 + (HP.next++);
+    const ok = try_(() => Br.place(uid, reg, f.x, f.y, f.z, f.yaw || 0, opt));
+    if (!ok) return say(`วางหม้อ ${reg} ไม่ได้ (เกมไม่รับรหัสนี้)`, false);
+    HP.pots.push(uid);
+    say(`วางหม้อ ${reg} แล้ว (รหัส ${uid})`);
+    if (rest[1]) { const min = Math.max(0.1, Number(rest[2]) || 1); res(try_(() => Br.set(uid, { state: 1, potionId: String(rest[1]), yield: 1, remainingMs: Math.round(min * 60000), brewerId: player.id })), `ตั้งให้กำลังทำ ${rest[1]} อีก ${min} นาที · ดูว่าป้ายเกมขึ้นรูปอะไร`, `ตั้งของ ${rest[1]} ไม่ได้`); }
+    return;
+  }
+  if (PLOT_OPS.includes(op)) {
+    if (!lastPlot) return say("ยังไม่มีกระถางทดลอง พิมพ์ /herbprobe plot ก่อน", false);
+    if (op === "plant") { const id = String(rest[0] || ""); if (!id) return say("ต้องใส่ชื่อพืช เช่น /herbprobe plant Mandrake · ดูชื่อด้วย /herbprobe list", false); return res(try_(() => H.plant(lastPlot, id, player.id)), `ปลูก ${id} แล้ว · ${hpStateText(try_(() => H.get(lastPlot)))}`, `ปลูก ${id} ไม่ได้`); }
+    if (op === "grow") { const pct = Math.max(0, Math.min(100, Number(rest[0]) || 50)); return res(try_(() => H.setGrowth(lastPlot, 1, pct / 100)), `ตั้งความโต ${pct}% แล้ว · ดูว่าป้ายเกมขึ้นเวลาเท่าไหร่`, "ตั้งความโตไม่ได้"); }
+    if (op === "ripe") return res(try_(() => H.setGrowth(lastPlot, 2, 1)), "ตั้งเป็นโตเต็มแล้ว · ลองกด F เก็บดู", "ตั้งเป็นโตเต็มไม่ได้");
+    if (op === "fert") { const id = String(rest[0] || ""); if (!id) return say("ต้องใส่ชื่อปุ๋ย", false); return res(try_(() => H.fertilize(lastPlot, id)), `ใส่ปุ๋ย ${id} แล้ว`, `ใส่ปุ๋ย ${id} ไม่ได้`); }
+    if (op === "harvest") return res(try_(() => H.harvest(lastPlot)), "เก็บแล้ว", "เก็บไม่ได้ (ต้องโตเต็มก่อน)");
+    if (op === "clear") return res(try_(() => H.clear(lastPlot)), "ล้างกระถางแล้ว", "ล้างไม่ได้");
+    return say(hpStateText(try_(() => H.get(lastPlot))));
+  }
+  if (!lastPot) return say("ยังไม่มีหม้อทดลอง พิมพ์ /herbprobe cauldron รหัส ก่อน", false);
+  if (op === "cset") { const id = String(rest[0] || ""); if (!id) return say("ต้องใส่ชื่อของ", false); const min = Math.max(0.1, Number(rest[1]) || 1); return res(try_(() => Br.set(lastPot, { state: 1, potionId: id, yield: 1, remainingMs: Math.round(min * 60000), brewerId: player.id })), `ตั้งให้กำลังทำ ${id} อีก ${min} นาที`, `ตั้งของ ${id} ไม่ได้`); }
+  if (op === "cdone") return res(try_(() => Br.set(lastPot, { state: 2, remainingMs: 0 })), "ตั้งเป็นเสร็จแล้ว · ลองกด F เก็บดู", "ตั้งเป็นเสร็จไม่ได้");
+  return say(hpCauldronText(try_(() => Br.get(lastPot))));
+});
+onClient("pkfarm:herbIdsRes", (player, raw) => {
+  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
+  if (!d || !Array.isArray(d.lines) || !anyPerm(player, "farmPoints", "farmSettings")) return;
+  for (const ln of d.lines.slice(0, 16)) { try { admin().say(player, `🌿 ${String(ln).slice(0, 240)}`, true); } catch { /* ไม่เป็นไร */ } }
+  console.log(`[${RES}] herbprobe ids ${player.nickname || player.id}: ${d.lines.join(" | ")}`);
 });
 // v2.6.10 /farmcheck: เช็กว่าทำไมป้าย/ปุ่ม F ไม่ขึ้น (พิมพ์ในแชต ผลขึ้นในแชตและ console)
 Events.on("chatCommand", (player, message, command) => {
