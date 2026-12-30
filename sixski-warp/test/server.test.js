@@ -68,12 +68,12 @@ test("ไม่มีผงฟลู: เปิดดูได้ แต่ไ�
   const v = boot({ settings: { testAll: true }, bag: false }), b = v.join("b"); v.open(b); assert.match(v.go(b, "hog").msg, /กระเป๋ายังไม่พร้อม/);
 });
 test("ย้ายไม่สำเร็จทุกแบบ = คืนผงฟลู ครั้งเดียว", () => {
-  for (const tp of ["zero", "throw"]) { const w = boot({ settings: { testAll: true }, tp }), a = w.join("a"); w.items.a = 1; w.open(a); assert.match(w.go(a, "hog").msg, /คืนผงฟลูให้แล้ว/); assert.equal(w.items.a, 1); }
+  for (const tp of ["zero", "throw"]) { const w = boot({ settings: { testAll: true }, tp }), a = w.join("a"); w.items.a = 1; w.open(a); assert.match(w.go(a, "hog").msg, /ผงฟลูยังอยู่ครบ/); assert.equal(w.items.a, 1); }
   for (const st of [1, 2, 3, 4, 5]) { const w = boot({ settings: { testAll: true } }), a = w.join("a"); w.items.a = 1; w.open(a); w.go(a, "hog"); assert.equal(w.items.a, 0);
-    w.fire("playerTeleportCompleted", a, w.req(), st); w.fire("playerTeleportCompleted", a, w.req(), st); assert.equal(w.items.a, 1); assert.equal(w.last(a, "pkwarp:notify").ok, false); }
+    w.fire("playerTeleportCompleted", a, w.req(), st); w.fire("playerTeleportCompleted", a, w.req(), st); w.fire("playerTeleportCompleted", a, w.req(), st); assert.equal(w.items.a, 1); assert.equal(w.last(a, "pkwarp:notify").ok, false); }
   const w = boot({ settings: { testAll: true } }), a = w.join("a"), b = w.join("b"); w.items.a = 1; w.open(a); w.go(a, "hog");
   w.fire("playerTeleportCompleted", b, w.req(), 4); w.fire("playerTeleportCompleted", a, 999, 4); assert.equal(w.items.a, 0, "ผลของคนอื่นหรือการย้ายอื่นไม่คืน");
-  w.full = true; w.fire("playerTeleportCompleted", a, w.req(), 4); assert.match(w.last(a, "pkwarp:notify").msg, /แจ้งทีมงาน/);
+  w.full = true; w.fire("playerTeleportCompleted", a, w.req(), 4); w.fire("playerTeleportCompleted", a, w.req(), 4); assert.match(w.last(a, "pkwarp:notify").msg, /แจ้งทีมงาน/);
   const v = boot({ settings: { testAll: true }, tp: "void" }), c = v.join("c"); v.items.c = 1; v.open(c); assert.equal(v.go(c, "hog").msg, "ถึงฮอกส์มี้ดแล้ว");
 });
 test("รอเวลา อยู่ไกล อยู่ที่นี่แล้ว ไม่เสียผงฟลู", () => {
@@ -121,8 +121,8 @@ test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอ�
 });
 test("/checkfloo ตอบในแชท ผู้เล่นไม่เห็นจำนวนเสา", () => {
   const w = boot({ stations: (F, D) => [...D, F("post", 300, { floo: false })], pins: (P) => [P("pin", 5000)] }), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.tick(); w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.5\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
-  w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 5); assert.match(a.chat[4], /Places: 3 approved, 0 waiting/);
+  assert.match(a.chat[0], /v1\.5\.1 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
+  w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 6); assert.match(a.chat[4], /Last trip: none yet/); assert.match(a.chat[5], /Places: 3 approved, 0 waiting/);
   const s = w.join("s", 300); w.admins.add("s"); w.fire("chatCommand", s, "", "checkfloo"); assert.match(s.chat.join("|"), /staff: sees all.*travel for you: ON.*Alt\): 3 - admin posts \(F\): 1 - pinned places: 1 - nearest: 0\.0 m .*key F/);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);
 });
@@ -149,6 +149,17 @@ test("เตาของเกม: ให้เกมพาไป ไม่ส�
   const b = w.join("b"); w.items.b = 1; w.open(b); w.go(b, "g"); w.fire("playerFastTravelCompleted", b, w.req(), 2); assert.equal(b.position.x, 100000); assert.equal(w.items.b, 0); w.fire("playerTeleportCompleted", b, w.req(), 4); assert.equal(w.items.b, 1);
   const c = w.join("c"); w.items.c = 1; w.open(c); w.go(c, "m"); assert.equal(c.ft, undefined); assert.equal(c.position.x, 150000);
   w.ft = false; const d = w.join("d"); w.items.d = 1; w.open(d); w.go(d, "g"); assert.equal(d.position.x, 100000);
+});
+test("v1.5.1 เตาเดิมใกล้เตาของเกมให้เกมพาไป · ไกลใช้พิกัด · มีของวางโผล่ข้างหน้า · ลองวิธีถัดไปเอง · /checkfloo บอกผล", () => {
+  const flames = [{ id: "FT_Z", name: "z", en: "Zed", cat: "ในปราสาท", house: "", x: 100500, y: 0, z: 670 }];
+  const o = { flames, settings: { testAll: true, cooldownSec: 0 }, stations: (F, D) => [D[0], F("old", 100000, { ft: "FT_Z", moved: true, look: "npc", yaw: 90, en: "Zed" }), F("far", 150000, { ft: "FT_Z", moved: true }), F("npc", 200000, { look: "prop", yaw: 0 }), F("lab", 250000, { yaw: 90 })] };
+  const w = boot(o); w.ft = true;
+  const trip = (id) => { const p = w.join("p" + id); w.items["p" + id] = 1; w.open(p); w.go(p, id); return p; }, tp = (p, st) => w.fire("playerTeleportCompleted", p, w.req(), st), ft = (p, st) => w.fire("playerFastTravelCompleted", p, w.req(), st), last = (p) => { p.chat.length = 0; w.fire("chatCommand", p, "", "checkfloo"); return p.chat[4]; };
+  const a = trip("old"); assert.equal(a.ft, "FT_Z"); assert.equal(a.position.x, 0); assert.match(last(a), /Zed - waiting/); ft(a, 0); assert.equal(w.last(a, "pkwarp:notify").msg, "ถึงoldแล้ว"); assert.equal(w.items.pold, 0); assert.match(last(a), /Zed - game trip: OK/);
+  const b = trip("npc"); assert.equal(b.ft, undefined); assert.deepEqual([b.position.x, b.position.y], [200200, 0], "ห่างจากของที่วาง 2 ม."); tp(b, 4); assert.equal(b.position.x, 199800, "ข้างหน้าไม่ได้ = ข้างหลัง"); assert.equal(w.items.pnpc, 0); tp(b, 4); assert.equal(w.items.pnpc, 1); assert.match(w.last(b, "pkwarp:notify").msg, /ผงฟลูยังอยู่ครบ/); assert.match(last(b), /move: game refused \(4\) > move: game refused \(4\)/);
+  const c = trip("far"); assert.equal(c.position.x, 150000); assert.equal(c.ft, undefined); tp(c, 4); assert.equal(c.ft, "FT_Z", "พิกัดไม่ได้ = ให้เกมพาไป"); ft(c, 0); assert.equal(w.items.pfar, 0);
+  const d = trip("old"); ft(d, 3); assert.deepEqual([d.position.x, Math.round(d.position.y)], [100000, 200]); tp(d, 0); assert.equal(w.items.pold, 0); assert.match(last(d), /unknown place \(3\) > move: OK/);
+  const e = trip("lab"); assert.deepEqual([e.position.x, e.position.y], [250000, 0], "ไม่มีของวาง = ตรงที่ปัก"); tp(e, 1); assert.equal(w.items.plab, 1, "มีการย้ายใหม่กว่า = คืน ไม่ลองซ้ำ"); assert.equal(e.position.x, 250000);
 });
 test("ไฟล์เตาของเกม: 84 จุด รหัสและชื่อไม่ซ้ำ หอพักครบ 4 บ้าน", () => {
   const f = JSON.parse(fs.readFileSync(path.join(SRC, "server", "flames.json"), "utf8")); assert.equal(f.length, 84);
