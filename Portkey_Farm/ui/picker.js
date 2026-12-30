@@ -27,7 +27,12 @@ function fmtTime(sec) {
   const d = Math.floor(h / 24), hh = h % 24;
   return hh ? `${d} วัน ${hh} ชั่วโมง` : `${d} วัน`;
 }
-const fertOn = () => !!(data && data.fertOn);
+const fertOn = () => !!(data && data.fertOn) && !cp();
+// v3.8.0 ถังหมักปุ๋ย: หน้าต่างเดียวกัน · แผงบน = เลือกสูตร · รายละเอียด = ของที่ต้องใส่ (มี/ต้องใช้) · ปุ่ม = เริ่มหมัก
+const cp = () => !!(data && data.mode === "compost");
+function compostSeeds(d) {
+  return (d.recipes || []).map((r) => ({ key: r.id, name: r.label, image: r.out.image, icon: r.out.icon || "🧪", count: r.out.n, why: d.busy ? "" : r.ok ? "" : "ของไม่พอ", cp: r }));
+}
 const speedOf = (f) => Math.min(90, Math.max(0, Number(f && f.ab && f.ab.speed) || 0));
 // จำนวนต้นที่จะลงจริง: ช่องว่าง เมล็ด จำนวนต่อคน (คิดที่เซิร์ฟแล้ว) และปุ๋ย 1 ถุงต่อต้น
 const count = () => (seed ? Math.max(0, Math.min(seed.max, fert ? fert.count : fertOn() ? 0 : Infinity)) : 0);
@@ -56,18 +61,36 @@ function pager(kind, list, page, per, cellHtml, empty) {
 function render() {
   if (!data) return;
   const seeds = data.seeds || [], ferts = data.ferts || [];
+  $("ttl").textContent = cp() ? data.name || "ถังหมักปุ๋ย" : "ปลูกสมุนไพร";
+  document.querySelector(".tag.s").textContent = cp() ? "เลือกสูตร" : "เลือกเมล็ด";
+  $("go").textContent = cp() ? "เริ่มหมัก" : "เริ่มปลูก";
   $("seedPg").innerHTML = pager("seed", seeds, seedPage, SEED_PAGE, (x) => `<div class="cell ${x.why ? "off" : ""} ${seed && seed.key === x.key ? "on" : ""}" data-seed="${esc(x.key)}" title="${esc(x.name)}${x.why ? ` · ${esc(x.why)}` : ""}">
-      ${x.why ? `<span class="why">${esc(x.why)}</span>` : ""}${pic(x, "🌱")}<span class="n">${x.count}</span></div>`, "<b>ไม่มีเมล็ดในกระเป๋า</b>ซื้อเมล็ดได้ที่ร้านค้า");
+      ${x.why ? `<span class="why">${esc(x.why)}</span>` : ""}${pic(x, "🌱")}<span class="n">${x.count}</span></div>`, (cp() ? "<b>ยังไม่มีสูตรทำปุ๋ย</b>" : "<b>ไม่มีเมล็ดในกระเป๋า</b>ซื้อเมล็ดได้ที่ร้านค้า"));
   $("fertTag").hidden = !fertOn();
   $("fertPg").hidden = !fertOn();
   if (fertOn()) $("fertPg").innerHTML = pager("fert", ferts, fertPage, FERT_PAGE, (f) => `<div class="cell ${fert && fert.itemId === f.itemId ? "on" : ""}" data-fert="${esc(f.itemId)}" title="${esc(f.label)}">
       ${pic(f, "🧪")}<span class="n">${f.count}</span></div>`, "<b>ไม่มีปุ๋ยในกระเป๋า</b>ซื้อปุ๋ยได้ที่ร้านค้า");
   renderDetail();
-  $("go").classList.toggle("off0", !seed || (fertOn() && !fert));
+  $("go").classList.toggle("off0", !seed || (fertOn() && !fert) || (cp() && (!!data.busy || !seed.cp.ok)));
   preview();
+}
+function renderCompost(box) {
+  if (data.busy) { box.innerHTML = `<div class="empty"><b>${esc(data.busy)}</b></div>`; return; }
+  if (!seed) { box.innerHTML = `<div class="empty">${(data.recipes || []).length ? "<b>เลือกสูตรด้านล่าง<br>เพื่อดูรายละเอียด</b>" : "<b>ยังไม่มีสูตรทำปุ๋ย</b>"}</div>`; return; }
+  const r = seed.cp;
+  const rows = [
+    `<div class="rw"><span>ระยะเวลาหมัก</span><i></i><b>${esc(fmtTime(r.min * 60))}</b></div>`,
+    `<div class="rw"><span>ได้ปุ๋ย</span><i></i><b>${esc(r.out.label)} ${r.out.n} ถุง</b></div>`,
+    r.ok ? "" : `<div class="fxl lack">ของไม่พอ · ${esc(r.ings.filter((g) => g.count < g.need).map((g) => `${g.label} ขาด ${g.need - g.count}`).join(", "))}</div>`,
+  ].join("");
+  const ys = r.ings.map((g) => `<div class="yw"><div class="yi" title="${esc(g.label)}">${pic(g, "📦")}</div><div class="yp ${g.count < g.need ? "lack" : ""}">${g.count}/${g.need}</div></div>`).join("");
+  box.innerHTML = `<div class="top">${r.out.image ? `<div class="picw"><img class="pic" src="${esc(r.out.image)}" alt=""></div>` : ""}<div class="tr">
+      <div class="pn">${esc(seed.name)}</div>${rows}</div></div>
+    ${ys ? `<div class="yb"><div class="sh">ของที่ต้องใส่</div><div class="yl${r.ings.length > 4 ? " many" : ""}">${ys}</div></div>` : ""}`;
 }
 function renderDetail() {
   const box = $("det");
+  if (cp()) return renderCompost(box);
   if (!seed) { box.innerHTML = `<div class="empty">${(data.seeds || []).length ? (fertOn() ? "<b>เลือกเมล็ดและปุ๋ยด้านล่าง<br>เพื่อดูรายละเอียด</b>" : "<b>เลือกเมล็ดด้านล่าง<br>เพื่อดูรายละเอียด</b>") : "<b>ยังไม่มีเมล็ดให้ปลูก</b>"}</div>`; return; }
   const n = count(), sec = seed.sec || 0;
   const fx = fert ? fertEffects(fert, sec) : [];
@@ -86,6 +109,7 @@ function renderDetail() {
 }
 // ต้นโปร่งในกระถาง: ส่งเฉพาะตอนเปลี่ยน
 function preview() {
+  if (cp()) return;
   const sig = seed ? `${seed.key}:${count() || seed.free}` : "";
   if (sig === lastPrev) return;
   lastPrev = sig;
@@ -100,10 +124,17 @@ on("pick:paper", (d) => {
   clearTimeout(warnTimer);
   warnTimer = setTimeout(() => { w.hidden = true; }, 4000);
 });
-function pickSeed(key) { const s = (data.seeds || []).find((x) => x.key === key); if (!s || s.why) return; seed = s; unwarn(); render(); }
+function pickSeed(key) { const s = (data.seeds || []).find((x) => x.key === key); if (!s || (s.why && !cp())) return; seed = s; unwarn(); render(); }   // ถังหมัก: สูตรที่ของไม่พอก็กดดูได้ว่าขาดอะไร
 function pickFert(id) { const f = (data.ferts || []).find((x) => x.itemId === id); if (!f || f.count < 1) return; fert = f; unwarn(); render(); }
 function plant() {
   if (sent || !data) return;
+  if (cp()) {
+    if (data.busy) return warn(data.busy);
+    if (!seed) return warn("เลือกสูตรก่อน");
+    if (!seed.cp.ok) return warn("ของไม่พอ\nไม่สามารถหมักได้");
+    sent = true;
+    return send("pick:ok", { type: seed.key });
+  }
   if (!seed) return warn("เลือกเมล็ดที่จะปลูกก่อน");
   if (fertOn() && !fert) return warn((data.ferts || []).length ? "เลือกปุ๋ยก่อน" : "คุณไม่มีปุ๋ย\nไม่สามารถปลูกได้");
   if (count() < 1) return warn("ปลูกไม่ได้\nเมล็ดหรือปุ๋ยไม่พอ");
@@ -150,8 +181,9 @@ on("pick:data", (d) => {
   // กระถางเดิมส่งข้อมูลใหม่ = คงที่เลือกไว้ · เปิดใหม่ = ยังไม่เลือกอะไร
   const same = data && data.id === d.id, sk = same && seed ? seed.key : "", fk = same && fert ? fert.itemId : "";
   data = d; sent = false;
+  if (d.mode === "compost") d.seeds = compostSeeds(d);
   const seeds = d.seeds || [], ferts = d.ferts || [];
-  seed = seeds.find((x) => x.key === sk && !x.why) || null; fert = ferts.find((f) => f.itemId === fk && f.count > 0) || null;
+  seed = seeds.find((x) => x.key === sk && (!x.why || d.mode === "compost")) || null; fert = ferts.find((f) => f.itemId === fk && f.count > 0) || null;
   seedPage = seed ? Math.floor(seeds.indexOf(seed) / SEED_PAGE) : 0; fertPage = 0;
   const w = $("w"); w.hidden = false; fit(); w.classList.add("anim");
   render();

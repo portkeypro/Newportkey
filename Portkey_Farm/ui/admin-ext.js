@@ -722,7 +722,7 @@
       ${h.style === "bar" ? `<div class="hold"><i style="width:60%;background:${col}"></i></div>` : ""}</div>`;
   }
   // v2.3.4 ตั้งค่าฟาร์ม แบ่งเป็นแท็บย่อย (ดูทีละเรื่อง) · ปุ่มบันทึกติดล่างจอ
-  const SET_TABS = [["mana", "🔷 มานา & ปุ๋ย"], ["can", "🫖 บัวรดน้ำ"], ["hv", "🧺 เก็บเกี่ยว"], ["lbl", "🏷️ ป้าย & ปุ่ม"], ["gen", "⚙️ ทั่วไป"]];
+  const SET_TABS = [["mana", "🔷 มานา & ปุ๋ย"], ["can", "🫖 บัวรดน้ำ"], ["hv", "🧺 เก็บเกี่ยว"], ["bin", "🪣 ถังหมักปุ๋ย"], ["lbl", "🏷️ ป้าย & ปุ่ม"], ["gen", "⚙️ ทั่วไป"]];
   const FAB = { yield: ["🌾 ผลผลิต ×", "", 1.5, 0.1, 10, 0.1, "ได้ของมากขึ้น"], speed: ["⏩ โตเร็วขึ้น", "%", 20, 0, 90, 5, "ลดเวลาโตทุกขั้น"], seed: ["🌱 คืนเมล็ดเพิ่ม +", "%", 10, 0, 100, 5, "บวกกับโอกาสคืนเมล็ดของพืช"], keep: ["⏳ อยู่ได้นานขึ้น +", "นาที", 30, 0, 10080, 5, "โตเต็มแล้วหายช้าลง"] };
   // v2.6.6 ความสามารถแบบเอฟเฟกต์ [ชื่อ, ชนิดตัวเลือก (หมวดเอฟเฟกต์เกม หรือ set = ชุดจากคลัง), ทำอะไร]
   const FAB_FX = { water: ["💧 สายน้ำพิเศษ", "water", "เปลี่ยนสายน้ำตอนรดของปุ๋ยนี้ (เช่น ประกายทอง)"], done: ["✨ เอฟเฟกต์ตอนปลูกเสร็จ", "set", "ชุดจาก 🎬 คลังเอฟเฟกต์ ใช้แทนเอฟเฟกต์ปกติ"], stage: ["🌟 ประกายตอนโตขึ้นขั้น", "magic", "ขึ้นสั้นๆ ทุกครั้งที่ต้นโตขึ้นขั้น"], glow: ["💡 เรืองแสงค้าง", "magic", "เรืองแสงตลอดจนเก็บ"] };
@@ -764,6 +764,46 @@
     return `<div class="mgrid" style="grid-template-columns:52px minmax(360px,2.6fr) 70px minmax(220px,1fr) 60px">${head}
       ${s.ferts.map(row).join("") || `<div class="d" style="grid-column:1/-1;color:var(--m-mut)">ยังไม่มีปุ๋ย · ผู้เล่นปลูกได้โดยไม่ต้องใส่ปุ๋ย</div>`}</div>
       <div class="orow" style="margin-top:10px">${s.ferts.length < 30 ? `<button class="obtn gold" data-fp-fadd="1">+ เพิ่มปุ๋ย</button>` : `<span class="omut" style="margin:0">ปุ๋ยได้สูงสุด 30 ชนิด</span>`}<span class="omut" style="margin:0;flex:1;min-width:300px">ความสามารถ: 🌾 ผลผลิต × · ⏩ โตเร็วขึ้น % · 🌱 คืนเมล็ดเพิ่ม % · ⏳ อยู่ได้นานขึ้น นาที · 💧 สายน้ำพิเศษ · ✨ เอฟเฟกต์ตอนปลูกเสร็จ · 🌟 ประกายตอนโตขึ้นขั้น · 💡 เรืองแสงค้าง · ลำดับในตาราง = ลำดับที่ผู้เล่นเห็นในหน้าต่างปลูก · รูปที่เลือกจะใส่ให้ไอเท็มในกระเป๋าด้วย · ลบปุ๋ยแล้ว ต้นที่ใส่ปุ๋ยนั้นไปแล้วยังได้ผลตามเดิม</span></div>`;
+  }
+
+  // v3.8.0 🪣 ถังหมักปุ๋ย: ถังในแมพ (บันทึกทันที) + สูตรทำปุ๋ย (บันทึกพร้อมการตั้งค่า)
+  const itemName = (id) => { const it = items().find((x) => x.id === id); return it ? it.label : id || "?"; };
+  const hm = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} ชม. ${m % 60} นาที` : `${m} นาที`; };
+  function binTab(s, f) {
+    s.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(s.compost || {}) };
+    const cp = s.compost, now = Date.now(), bins = f.bins || [];
+    const binRow = (b, i) => {
+      const odd = i % 2 ? " odd" : "", j = b.job;
+      const st = !j ? `<span style="color:var(--m-mut)">ว่าง</span>` : b.ready ? `✅ เสร็จแล้ว · ${esc(j.ownerName || "?")} · ${esc(itemName(j.out))} ${j.n} ถุง` : `⏳ ${esc(j.ownerName || "?")} หมัก ${esc(itemName(j.out))} · อีก ${hm(j.readyAt - now)}`;
+      return `<div class="d${odd}"><input class="min name" data-fp-binname="${esc(b.id)}" value="${esc(b.name)}" maxlength="40"></div>
+        <div class="d${odd}" style="color:var(--m-mut);font-size:12px">${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)} · ${esc(b.areaId || "Overland")}</div>
+        <div class="d${odd}"><input type="number" step="0.1" min="0.05" max="10" class="min num" style="width:64px" data-fp-binscale="${esc(b.id)}" value="${esc(b.scale || 1)}"></div>
+        <div class="d${odd}">${st}</div>
+        <div class="d${odd}" style="gap:6px"><button class="obtn alt mini" data-fp-binhere="${esc(b.id)}" title="ย้ายถังมาตรงหน้าตัวเอง">📍 ย้ายมาหน้าตัว</button>${j ? `<button class="obtn alt mini" data-fp-binclear="${esc(b.id)}" title="ล้างของในถัง (ไม่คืนของ)">🧹 ล้าง</button>` : ""}<button class="mdel" data-fp-bindel="${esc(b.id)}" title="ลบถังนี้">🗑️</button></div>`;
+    };
+    const ingRow = (r, ri) => (r.ings || []).map((g, gi) => `<div class="orow" style="margin:0 0 4px;flex-wrap:nowrap"><select data-fp-cpi="${ri}:${gi}:itemId" data-search="1" style="flex:1;min-width:0">${itemOpts(g.itemId, "(เลือกของ)")}</select>
+        <span class="olab">× <input type="number" min="1" max="99" class="min num" style="width:56px" data-fp-cpi="${ri}:${gi}:n" value="${esc(g.n)}"></span><button class="mdel" style="width:30px;height:28px" data-fp-cpidel="${ri}:${gi}" title="เอาออก">✕</button></div>`).join("");
+    const rRow = (r, i) => {
+      const odd = i % 2 ? " odd" : "";
+      return `<div class="d c${odd}"><b style="color:var(--m-mut)">${i + 1}</b></div>
+        <div class="d w${odd}"><input class="min name" data-fp-cpr="${i}:label" value="${esc(r.label)}" maxlength="30" placeholder="ชื่อสูตร (ว่าง = ชื่อปุ๋ยที่ได้)"></div>
+        <div class="d w${odd}" style="display:block">${ingRow(r, i)}${(r.ings || []).length < 4 ? `<button class="obtn alt mini" style="border-style:dashed" data-fp-cpiadd="${i}">+ เพิ่มของ</button>` : ""}</div>
+        <div class="d${odd}"><span class="olab"><input type="number" min="0.1" step="1" class="min num" style="width:70px" data-fp-cpr="${i}:min" value="${esc(r.min)}"> นาที</span></div>
+        <div class="d w${odd}"><div class="orow" style="margin:0;flex-wrap:nowrap"><select data-fp-cpr="${i}:out" data-search="1" style="flex:1;min-width:0">${itemOpts(r.out, "(เลือกปุ๋ย)")}</select>
+          <span class="olab">× <input type="number" min="1" max="99" class="min num" style="width:56px" data-fp-cpr="${i}:n" value="${esc(r.n)}"></span></div></div>
+        <div class="d c${odd}"><button class="mdel" data-fp-cprdel="${i}" title="ลบสูตรนี้">🗑️</button></div>`;
+    };
+    return `<div class="ob"><h3>🪣 ถังในแมพ <small>· ${bins.length} ถัง · ผู้เล่นกด ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())} ที่ถังเพื่อหมักปุ๋ย</small></h3>
+        ${bins.length ? `<div class="mgrid" style="grid-template-columns:minmax(160px,1fr) 220px 90px minmax(240px,1.4fr) 330px"><div class="h">ชื่อถัง</div><div class="h">ตำแหน่ง</div><div class="h">ขนาด</div><div class="h">ในถังตอนนี้</div><div class="h"></div>${bins.map(binRow).join("")}</div>` : `<div class="omut">ยังไม่มีถัง · เดินไปจุดที่อยากวางแล้วกดปุ่มด้านล่าง</div>`}
+        <div class="orow" style="margin-top:10px"><button class="obtn gold" data-fp-binadd="1">+ วางถังตรงหน้าฉัน</button><span class="omut" style="margin:0">ชื่อ/ขนาด/ย้าย/ลบ ถังมีผลทันที ไม่ต้องกดบันทึก · ชื่อถังใช้ในข้อความแจ้งตอนถูกขโมย</span></div></div>
+      <div class="ob"><h3>🧪 สูตรทำปุ๋ย <small>· ใส่ของได้สูงสุด 4 อย่าง · ถังไหนก็ใช้สูตรเดียวกัน</small></h3>
+        <div class="mgrid" style="grid-template-columns:44px minmax(160px,1fr) minmax(300px,1.6fr) 120px minmax(260px,1.3fr) 56px"><div class="h c">#</div><div class="h">ชื่อสูตร</div><div class="h">ของที่ต้องใส่</div><div class="h">เวลาหมัก</div><div class="h">ได้ปุ๋ย</div><div class="h c">ลบ</div>
+          ${cp.recipes.map(rRow).join("") || `<div class="d" style="grid-column:1/-1;color:var(--m-mut)">ยังไม่มีสูตร · ผู้เล่นกดที่ถังจะขึ้นว่ายังไม่มีสูตร</div>`}</div>
+        <div class="orow" style="margin-top:10px">${cp.recipes.length < 20 ? `<button class="obtn gold" data-fp-cpradd="1">+ เพิ่มสูตร</button>` : `<span class="omut" style="margin:0">สูตรได้สูงสุด 20 สูตร</span>`}</div></div>
+      <div class="ob"><h3>⚙️ กติกา</h3><div class="mflex">
+        ${`<div class="mkv w"><span class="k">ข้อความปุ่มที่ถัง</span><input class="oin" style="width:160px" maxlength="30" data-fp-cps="text" value="${esc(cp.text)}"></div>`}
+        ${`<div class="mkv w"><span class="k">หมักพร้อมกันได้ต่อคน</span><span class="olab"><input type="number" min="1" max="20" class="oin" data-fp-cps="perPlayer" value="${esc(cp.perPlayer)}"> ถัง</span></div>`}</div>
+        <div class="omut">1 ถังใช้ได้ทีละคน · หมักเสร็จแล้วกด${esc(String((s.keys && s.keys.harvest) || "f").toUpperCase())}ค้างเก็บ · คนอื่นเก็บ (ขโมย) ได้ตามกติกา "ใครเก็บได้" ในแท็บ 🧺 เก็บเกี่ยว และเจ้าของได้ข้อความแจ้ง · เวลานับต่อแม้ออกเกมหรือรีสตาร์ทเซิร์ฟ</div></div>`;
   }
   const animName = (path) => { const x = ((F().library || {}).anims || []).find((y) => y.path === path); return x ? x.name : shortName(path); };
   function settingsPage() {
@@ -880,6 +920,7 @@
             <div style="transform:scale(${hs})">${holdPreview(h)}</div>`}</div></div></div>
       </div>`;
     }
+    if (setTab === "bin") body = binTab(s, f);
     if (setTab === "gen") body = `<div class="mflex" style="gap:14px;align-items:stretch">
         <div class="mcard dim" style="min-width:300px"><div class="st">📏 ระยะ</div>
           ${kv("ระยะกด F", `<span class="olab"><input type="number" step="0.5" class="oin" data-fp-s="reachM" value="${esc(s.reachM)}"> ม.</span>`, 1)}
@@ -1220,6 +1261,19 @@
     if (d.fpNosteal !== undefined && typeDraft) { typeDraft.noSteal = d.fpNosteal === "1"; A.render(); return true; }
     if (d.fpSteal && setDraft) { const [k, v] = d.fpSteal.split(":"); setDraft.harvest.steal = { ...(setDraft.harvest.steal || {}), [k]: k === "name" ? v : v === "1" }; A.render(); return true; }
     if (d.fpGot && setDraft) { const [k, v] = d.fpGot.split(":"); setDraft.harvest.got = { ...(setDraft.harvest.got || {}), [k]: v === "1" }; A.render(); return true; }
+    // v3.8.0 🪣 ถังหมักปุ๋ย
+    if (d.fpBinadd) { act("binPlace", {}); return true; }
+    if (d.fpBinhere) { act("binSave", { id: d.fpBinhere, here: true }); return true; }
+    if (d.fpBinclear) { const b = (F().bins || []).find((x) => x.id === d.fpBinclear); if (await A.confirm(`ล้างของใน ${(b && b.name) || "ถังนี้"}? ของที่ใส่ไปจะหายและไม่ได้ปุ๋ย`)) act("binClear", { id: d.fpBinclear }); return true; }
+    if (d.fpBindel) { const b = (F().bins || []).find((x) => x.id === d.fpBindel); if (await A.confirm(`ลบ ${(b && b.name) || "ถังนี้"}?${b && b.job ? " ของที่หมักอยู่ในถังจะหายด้วย" : ""}`)) act("binDelete", { id: d.fpBindel }); return true; }
+    if (setDraft && (d.fpCpradd || d.fpCprdel !== undefined || d.fpCpiadd !== undefined || d.fpCpidel)) {
+      const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) }), rs = cp.recipes;
+      if (d.fpCpradd) rs.push({ id: `r${Date.now().toString(36)}`, label: "", ings: [{ itemId: "", n: 1 }], min: 30, out: "", n: 1 });
+      else if (d.fpCprdel !== undefined) { const r = rs[Number(d.fpCprdel)]; if (!(await A.confirm(`ลบสูตร "${(r && r.label) || Number(d.fpCprdel) + 1}"? (ถังที่หมักสูตรนี้อยู่ยังเก็บได้ตามเดิม)`))) return true; rs.splice(Number(d.fpCprdel), 1); }
+      else if (d.fpCpiadd !== undefined) { const r = rs[Number(d.fpCpiadd)]; if (r && r.ings.length < 4) r.ings.push({ itemId: "", n: 1 }); }
+      else if (d.fpCpidel) { const [ri, gi] = d.fpCpidel.split(":").map(Number); const r = rs[ri]; if (r) r.ings.splice(gi, 1); }
+      A.render(); return true;
+    }
     if (setDraft && (d.fpFadd || d.fpFdel !== undefined || d.fpFup !== undefined || d.fpFdown !== undefined || d.fpFopen !== undefined || d.fpFaadd !== undefined || d.fpFadel)) {
       const fs = setDraft.ferts;
       if (d.fpFadd) { fs.push({ itemId: "", label: `ปุ๋ยใหม่ ${fs.length + 1}`, image: "", ab: { yield: 1.2 }, mult: 1.2 }); fertOpen = fs.length - 1; }
@@ -1344,6 +1398,12 @@
       if (ds.fpHpz) { setDraft.prompt = { ...(setDraft.prompt || {}), harvestZ: Math.max(-100, Math.min(300, Math.trunc(Number(v) || 0))) }; return; }
       if (ds.fpKey) { setDraft.keys[ds.fpKey] = String(v).trim().toLowerCase(); return; }
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
+      if (ds.fpCpr || ds.fpCpi || ds.fpCps) {   // v3.8.0 สูตรทำปุ๋ย
+        const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) });
+        if (ds.fpCps) { cp[ds.fpCps] = ds.fpCps === "perPlayer" ? Math.max(1, Math.trunc(Number(v) || 1)) : String(v); return; }
+        if (ds.fpCpr) { const [i, k] = ds.fpCpr.split(":"); const r = cp.recipes[Number(i)]; if (r) r[k] = k === "min" || k === "n" ? Number(v) : String(v); return; }
+        const [ri, gi, k] = ds.fpCpi.split(":"); const g = ((cp.recipes[Number(ri)] || {}).ings || [])[Number(gi)]; if (g) g[k] = k === "n" ? Math.max(1, Math.trunc(Number(v) || 1)) : String(v); return;
+      }
       if (ds.fpFert) { const [i, k] = ds.fpFert.split(":"); const x = setDraft.ferts[Number(i)]; if (x) x[k] = v; return; }
       if (ds.fpFabs) { const [i, k] = ds.fpFabs.split(":"); const x = setDraft.ferts[Number(i)]; if (x) { x.ab = x.ab || {}; x.ab[k] = String(v); } rerender(); return; }
       if (ds.fpFab) { const [i, k] = ds.fpFab.split(":"); const x = setDraft.ferts[Number(i)]; if (x) { x.ab = x.ab || {}; x.ab[k] = Number(v); } return; }
@@ -1393,6 +1453,7 @@
     if (el.tagName === "SELECT") return;   // select: ใช้ onChange
     if (el.classList && el.classList.contains("fp-fxp")) return;   // path เอง: ใช้ onChange
     if (ds.fpTplname !== undefined) return;
+    if (ds.fpBinname !== undefined || ds.fpBinscale !== undefined) return;
     setField(el, ds);
     if (ds.fpHv === "text") { const box = document.querySelector(".fp-holdbox"); if (box) box.innerHTML = holdPreview(setDraft.harvest); }
   }
@@ -1401,6 +1462,8 @@
     if (el.id === "fp-propq") { propQ = el.value; rerender(); return; }
     if (el.id === "fp-pvfx") { fxPv.fx = el.value; return; }
     if (ds.fpTplname) { act("templateRename", { id: ds.fpTplname, name: el.value }); return; }
+    if (ds.fpBinname) { act("binSave", { id: ds.fpBinname, name: el.value }); return; }   // v3.8.0 ถังหมัก: พิมพ์เสร็จ (ออกจากช่อง) = บันทึก
+    if (ds.fpBinscale) { act("binSave", { id: ds.fpBinscale, scale: Number(el.value) || 1 }); return; }
     if (ds.fpPtarea) { ptArea = el.value; rerender(); return; }
     if (ds.fpPtsort) { ptSort = el.value; rerender(); return; }
     if (ds.fpPlarea) { plArea = el.value; rerender(); return; }
@@ -1510,7 +1573,7 @@
         { id: "settings", label: "⚙️ ตั้งค่าฟาร์ม", show: () => has("farmSettings"), render: root(settingsPage) },
         { id: "plants", label: "🌱 ต้นที่ปลูกอยู่", show: () => has("farmView", "farmRemove"), render: root(plantsPage) },
       ] }],
-      logTypes: ["farmPlant", "farmHarvest", "farmGone", "farmRemove", "farmType", "farmPoint", "farmTemplate", "farmShop", "farmSettings"],
+      logTypes: ["farmPlant", "farmHarvest", "farmCompost", "farmCompostTake", "farmBin", "farmGone", "farmRemove", "farmType", "farmPoint", "farmTemplate", "farmShop", "farmSettings"],
       onClick, onInput, onChange, onData, onEvent,
     });
   }

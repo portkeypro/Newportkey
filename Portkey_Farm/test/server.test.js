@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.7\.1 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.8\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -174,8 +174,9 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.7\.1/.test(txt), txt);
+  yes(/ฟาร์ม v3\.8\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
+  yes(/🪣 ถังหมักปุ๋ย 0 ถัง/.test(txt), "v3.8.0 บอกถังหมัก: " + txt);
 });
 t("กระเป๋า: มีหมวด 🌱 ฟาร์ม และเมล็ดอยู่ในหมวดนั้น", () => {
   const w = world({ farmData: base() });

@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.7.1";   // v3.5.3 ตารางพืช: บันทึกทั้งหมดส่งครบทุกแถว
+const VERSION = "3.8.0";   // v3.8.0 ถังหมักปุ๋ย
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -258,6 +258,19 @@ const FERT_DEFAULT = [{ itemId: "fert_basic", label: "ปุ๋ยธรรม�
 // v2.3.4 ความสามารถปุ๋ย (ใส่ได้หลายอย่างต่อปุ๋ย 1 ชนิด) · [ต่ำสุด, สูงสุด, ค่าที่ไม่มีผล]
 const FERT_AB = { yield: [0.1, 10, 1], speed: [0, 90, 0], seed: [0, 100, 0], keep: [0, 10080, 0] };
 const FERT_MAX = 30;
+// v3.8.0 ถังหมักปุ๋ย
+const BIN_MODEL = "/Game/Environment/Hogsmeade/BLDG_Honeydukes/Meshes/SM_HM_Barrel_White.SM_HM_Barrel_White";
+const BIN_H = 90;              // ความสูงถัง (ซม.) ใช้วางป้าย/ปุ่มเหนือฝาถัง
+const RECIPE_MAX = 20, ING_MAX = 4;
+const COMPOST_DEFAULT = { text: "หมักปุ๋ย", model: BIN_MODEL, perPlayer: 1, recipes: [] };
+const itemIdOk = (v) => /^[A-Za-z0-9_\-:.]{1,60}$/.test(String(v || ""));
+function cleanRecipe(r) {
+  r = r && typeof r === "object" ? r : {};
+  const ings = (Array.isArray(r.ings) ? r.ings : []).slice(0, ING_MAX).map((g) => ({ itemId: itemIdOk(g && g.itemId) ? String(g.itemId) : "", n: int(g && g.n, 1, 99, 1) }));
+  return { id: /^[a-z0-9_]{2,30}$/.test(String(r.id || "")) ? String(r.id) : newId("r"), label: String(r.label ?? "").trim().slice(0, 30),
+    ings, min: num(r.min, 0.1, 10080, 30), out: itemIdOk(r.out) ? String(r.out) : "", n: int(r.n, 1, 99, 1) };
+}
+const recipeReady = (r) => !!(r && r.out && r.ings.some((g) => g.itemId));
 // v2.6.6 ความสามารถแบบเอฟเฟกต์: path = เอฟเฟกต์ของเกม (/Game/…) · set = ชุดจาก 🎬 คลังเอฟเฟกต์
 const FERT_FX = { water: "path", done: "set", stage: "path", glow: "path" };
 function cleanAb(a) {
@@ -378,6 +391,11 @@ function cleanSettings(p, prev) {
     const hs = h.sets || {};
     s.harvest.sets = Object.fromEntries(FX_HV_KINDS.map((k) => [k, setRef(hs[k], false)]));
   }
+  {   // v3.8.0 ถังหมักปุ๋ย: สูตร (ใส่อะไร · รอกี่นาที · ได้ปุ๋ยอะไร) · ข้อความปุ่ม · โมเดลถัง · หมักพร้อมกันได้กี่ถังต่อคน
+    const cp = { ...COMPOST_DEFAULT, ...(s.compost || {}), ...(p.compost || {}) };
+    s.compost = { text: String(cp.text ?? "").trim().slice(0, 30) || COMPOST_DEFAULT.text, model: isGamePath(cp.model) ? cp.model : BIN_MODEL,
+      perPlayer: int(cp.perPlayer, 1, 20, 1), recipes: (Array.isArray(cp.recipes) ? cp.recipes : []).slice(0, RECIPE_MAX).map(cleanRecipe) };
+  }
   for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
   return s;
 }
@@ -387,6 +405,7 @@ const pointsData = store("points", { list: [] });
 const tplData = store("templates", { list: [] });   // v2.0.0 แม่แบบกระถาง (ตั้งชื่อเอง) · byModel / adjByModel ของ v1.4.x ย้ายเข้ามาตอนเปิด
 const plantsData = store("plants", { list: [] });
 const stealBox = store("steal", { byOwner: {} });
+const binData = store("compost", { list: [] });   // v3.8.0 ถังหมักปุ๋ย [{ id, name, x, y, z, yaw, areaId, model, scale, job }]
 const potData = store("pottables", { list: [] });   // v2.8.0 โต๊ะปลูกของเกมที่แอดมินตั้งด้วย /pottable (ทดสอบ)
 if (!stealBox.refund) stealBox.refund = {};   // v2.4.0 เมล็ดที่คืนให้เจ้าของที่ไม่ได้ออนไลน์ (ตอนแอดมินลบต้น) · ให้ตอนเข้าเกมครั้งถัดไป   // v2.3.4 แจ้งเตือนถูกขโมยที่รอส่งให้เจ้าของตอนเข้าเกมครั้งถัดไป
 const fertOf = (itemId) => (settings.ferts || []).find((f) => f.itemId && f.itemId === itemId) || null;
@@ -753,6 +772,17 @@ function clientState() {
     if (slots.length) pots.push({ id: pt.id, name: pt.name, x: b.x, y: b.y, z: b.z, areaId: b.areaId, state: "free", slots });
   }
   const fl = {}; for (const f of settings.ferts || []) if (f.itemId) fl[f.itemId] = f.label || (bag() ? bag().itemLabel(f.itemId) : f.itemId);
+  // v3.8.0 ถังหมักปุ๋ย: ว่าง = ปุ่มหมักปุ๋ย · กำลังหมัก = ป้ายเวลา · เสร็จแล้ว = กดค้างเก็บ (ใช้ป้าย/ปุ่มเดียวกับกระถาง)
+  const binJobs = [], nowB = Date.now(), cpText = (settings.compost || COMPOST_DEFAULT).text;
+  for (const b of binData.list || []) {
+    const top = binTop(b);
+    pots.push({ id: b.id, name: b.name, x: b.x, y: b.y, z: top, areaId: b.areaId || "Overland", state: !b.job ? "free" : binReady(b, nowB) ? "ripe" : "grow", slots: [], text: cpText, bin: true });
+    if (!b.job) continue;
+    const j = b.job, ty = `__bin_${j.out}`, total = Math.max(1, j.readyAt - j.start);
+    if (!styles[ty]) styles[ty] = { frame: "game", image: "", yieldImage: itemPic(j.out) };
+    binJobs.push({ id: `${b.id}_job`, type: ty, name: `${fl[j.out] || (bag() ? bag().itemLabel(j.out) : j.out)} (${j.ownerName || "?"})`, pot: b.id, fert: "", x: b.x, y: b.y, z: top, areaId: b.areaId || "Overland", h: 0,
+      total, done: 0, cur: total, from: j.start, ripe: binReady(b, nowB), stage: 1, stages: 1, bin: true });
+  }
   return {
     now: Date.now(), potKeys: potKeys(), potPts: potPts(), imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/", keys: settings.keys, plantText: settings.prompt.plantText,
     reachCm: settings.reachM * 100, labelRangeCm: settings.labelRangeM * 100, harvestHoldMs: settings.harvest.holdSec * 1000, hv: settings.harvest, styles, pots,
@@ -760,7 +790,7 @@ function clientState() {
     plants: plantsData.list.map((p) => {
       const t = typeById(p.type);
       return { id: p.id, type: p.type, name: t ? t.name : "?", pot: p.point ? p.point.id : "", fert: p.fert ? fl[p.fert.itemId] || "" : "", x: p.x, y: p.y, z: p.z, areaId: p.areaId, h: 40 + 60 * (t ? stageScale(t, p.stage) : 1), ...growInfo(p) };
-    }),
+    }).concat(binJobs),
   };
 }
 let pushTimer = null;
@@ -857,6 +887,7 @@ function fertViews(player) {
 }
 onClient("pkfarm:open", (player, d) => {
   if (!bag() || !d) return;
+  if (isBinId(d.id)) return binOpen(player, String(d.id));   // v3.8.0 ถังหมักปุ๋ย
   const r = checkPoint(player, String(d.id || ""));
   if (!r.pt) return toast(player, r.msg, false);
   const inside = plantsAt(r.pt);
@@ -1030,8 +1061,122 @@ function deliverStolen(player) {
   delete stealBox.byOwner[k]; save("steal");
   box.slice(-5).forEach((x, i) => setTimeout(() => send(player, "pkfarm:steal", { msg: `ตอนคุณไม่อยู่: ${x.msg}`, pos: stealPos(settings.harvest.steal) }), 2500 + i * 3500));
 }
+
+// ---------------------------------------------------------------------
+// v3.8.0 ถังหมักปุ๋ย: แอดมินวางถังในแมพ · ผู้เล่นกดปุ่มปลูกที่ถัง เลือกสูตร ใส่ของ รอเวลา แล้วกดค้างเก็บปุ๋ย
+// 1 ถังใช้ได้ทีละคน · คนอื่นเก็บ (ขโมย) ได้ตามกติกาเดียวกับต้นไม้ (เก็บเกี่ยว › ใครเก็บได้) · ของในถังผูกกับตัวละคร
+// ---------------------------------------------------------------------
+const BIN_PREFIX = "bin_";
+const isBinId = (id) => String(id || "").startsWith(BIN_PREFIX);
+const binById = (id) => (binData.list || []).find((b) => b.id === id) || null;
+const binKey = (b) => `${RES}-bin-${b.id}`;
+const binModel = (b) => (isGamePath(b.model) ? b.model : (settings.compost || COMPOST_DEFAULT).model || BIN_MODEL);
+const binTop = (b) => b.z + BIN_H * num(b.scale, 0.05, 10, 1);
+function showBin(b) { worldObject(binKey(b), binModel(b), { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0, scale: num(b.scale, 0.05, 10, 1), collision: true, streamRange: 20000 }, b.areaId); }
+const recipeOf = (id) => ((settings.compost || COMPOST_DEFAULT).recipes || []).find((r) => r.id === id) || null;
+const binReady = (b, now = Date.now()) => !!(b.job && now >= b.job.readyAt);
+const jobsOf = (key) => (binData.list || []).filter((b) => b.job && b.job.owner === key);
+function checkBin(player, id) {
+  const b = binById(id); if (!b) return { msg: "ไม่พบถังหมักนี้" };
+  if (!nearPos(player, b, 100)) return { msg: "อยู่ไกลเกินไป เดินเข้าไปใกล้อีกนิด" };
+  return { bin: b };
+}
+const minText = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} ชั่วโมง${m % 60 ? ` ${m % 60} นาที` : ""}` : `${m} นาที`; };
+// ใครเก็บได้: ใช้กติกาเดียวกับต้นไม้ (all = ทุกคน · owner = เจ้าของเท่านั้น · grace = เจ้าของก่อน เสร็จเกิน X นาทีแล้วคนอื่นเก็บได้)
+function binDeny(player, b, now) {
+  const hv = settings.harvest, who = hv.who || "all", j = b.job;
+  if (!j || j.owner === acctKey(player) || who === "all" || anyPerm(player, "farmRemove")) return "";
+  const nm = j.ownerName || "คนอื่น";
+  if (who === "owner") return `ปุ๋ยในถังนี้เป็นของ ${nm}`;
+  const open = j.readyAt + hv.whoMin * 60000;
+  return now >= open ? "" : `ปุ๋ยในถังนี้เป็นของ ${nm} · คนอื่นเก็บได้อีก ${Math.max(1, Math.ceil((open - now) / 60000))} นาที`;
+}
+function tellOwner(owner, msg) {
+  const st = settings.harvest.steal || {};
+  const pl = onlinePlayers().find((x) => acctKey(x) === owner);
+  if (pl) send(pl, "pkfarm:steal", { msg, pos: stealPos(st) });
+  else if (st.offline) { const box = (stealBox.byOwner[owner] = stealBox.byOwner[owner] || []); box.push({ msg, at: Date.now() }); if (box.length > 20) box.splice(0, box.length - 20); save("steal"); }
+}
+function binLabel(itemId) { try { return bag() ? bag().itemLabel(itemId) : itemId; } catch { return itemId; } }
+function compostData(player, b) {
+  const view = itemViews();
+  const recipes = ((settings.compost || COMPOST_DEFAULT).recipes || []).filter(recipeReady).map((r) => {
+    const ings = r.ings.filter((g) => g.itemId).map((g) => ({ ...view(g.itemId, bag().count(player, g.itemId)), need: g.n }));
+    const out = view(r.out, 0);
+    return { id: r.id, label: r.label || out.label, min: r.min, out: { ...out, n: r.n }, ings, ok: ings.every((g) => g.count >= g.need) };
+  });
+  const mine = jobsOf(acctKey(player)).length, max = (settings.compost || COMPOST_DEFAULT).perPlayer || 1;
+  return { mode: "compost", id: b.id, name: b.name, recipes, busy: mine >= max ? `คุณหมักปุ๋ยอยู่แล้ว ${mine} ถัง (สูงสุด ${max} ถังต่อคน) · เก็บปุ๋ยถังเดิมก่อนนะ` : "", ui: { scale: settings.pickScale || 100, side: settings.pickSide || "right" } };
+}
+function binOpen(player, id) {
+  if (!bag()) return;
+  const r = checkBin(player, id);
+  if (!r.bin) return toast(player, r.msg, false);
+  const b = r.bin, now = Date.now();
+  if (b.job) {
+    const mine = b.job.owner === acctKey(player);
+    if (binReady(b, now)) return toast(player, `กด ${String(settings.keys.harvest).toUpperCase()}${settings.harvest.mode === "tap" ? "" : " ค้าง"}เพื่อเก็บปุ๋ย`);
+    return toast(player, mine ? `กำลังหมัก ${binLabel(b.job.out)} · อีก ${minText(b.job.readyAt - now)}` : `ถังนี้ไม่ว่าง · ${b.job.ownerName || "คนอื่น"} หมักอยู่ อีก ${minText(b.job.readyAt - now)}`, false);
+  }
+  if (!((settings.compost || COMPOST_DEFAULT).recipes || []).some(recipeReady)) return toast(player, "ยังไม่มีสูตรทำปุ๋ย (แอดมินตั้งในหน้า ตั้งค่า › ถังหมักปุ๋ย)", false);
+  send(player, "pkfarm:compost", compostData(player, b));
+}
+onClient("pkfarm:compostStart", (player, d) => {
+  if (!bag() || !d) return;
+  const r = checkBin(player, String(d.id || ""));
+  if (!r.bin) return send(player, "pkfarm:compostWarn", { text: r.msg });
+  const b = r.bin, me = acctKey(player), cp = settings.compost || COMPOST_DEFAULT;
+  if (b.job) return send(player, "pkfarm:compostWarn", { text: `ถังนี้ไม่ว่างแล้ว · ${b.job.ownerName || "คนอื่น"} หมักอยู่` });
+  if (jobsOf(me).length >= (cp.perPlayer || 1)) return send(player, "pkfarm:compostWarn", { text: `คุณหมักปุ๋ยได้สูงสุด ${cp.perPlayer || 1} ถังพร้อมกัน · เก็บปุ๋ยถังเดิมก่อนนะ` });
+  const rc = recipeOf(String(d.recipe || ""));
+  if (!recipeReady(rc)) return send(player, "pkfarm:compostWarn", { text: "ไม่พบสูตรนี้" });
+  const need = new Map();
+  for (const g of rc.ings) if (g.itemId) need.set(g.itemId, (need.get(g.itemId) || 0) + g.n);
+  const lack = [...need].filter(([id, n]) => bag().count(player, id) < n).map(([id, n]) => `${binLabel(id)} ${n - bag().count(player, id)} ชิ้น`);
+  if (lack.length) return send(player, "pkfarm:compostWarn", { text: `ของไม่พอ ขาด ${lack.join(", ")}` });
+  const taken = [];
+  for (const [id, n] of need) { if (!bag().take(player, id, n)) { for (const [tid, tn] of taken) bag().give(player, tid, tn); return send(player, "pkfarm:compostWarn", { text: "ของไม่พอแล้ว" }); } taken.push([id, n]); }
+  const s = sessionOf(player), now = Date.now();
+  b.job = { owner: me, ownerName: s ? s.name : nameOf(player), recipe: rc.id, out: rc.out, n: rc.n, start: now, readyAt: now + Math.round(rc.min * 60000) };
+  save("compost"); pushAll();
+  send(player, "pkfarm:compostDone", {});
+  toast(player, `เริ่มหมัก ${binLabel(rc.out)} แล้ว · เสร็จในอีก ${minText(b.job.readyAt - now)}`);
+  log("farmCompost", player, null, { bin: b.name, recipe: rc.label || binLabel(rc.out), used: [...need].map(([itemId, qty]) => ({ itemId, qty })), min: rc.min });
+});
+function binHarvestBegin(player, id) {
+  const r = checkBin(player, id);
+  if (!r.bin) { harvesting.delete(player.id); return toast(player, r.msg, false); }
+  const b = r.bin, now = Date.now();
+  if (!b.job) { harvesting.delete(player.id); return toast(player, "ถังนี้ว่างอยู่", false); }
+  if (!binReady(b, now)) { harvesting.delete(player.id); return toast(player, `ยังหมักไม่เสร็จ · อีก ${minText(b.job.readyAt - now)}`, false); }
+  const deny = binDeny(player, b, now);
+  if (deny) { harvesting.delete(player.id); return toast(player, deny, false); }
+  harvesting.set(player.id, { id: b.id, t: now });
+}
+function binHarvest(player, h) {
+  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) return toast(player, "กดค้างให้ครบเวลาก่อน", false);
+  const r = checkBin(player, h.id);
+  if (!r.bin) return toast(player, r.msg, false);
+  const b = r.bin, now = Date.now(), j = b.job;
+  if (!j || !binReady(b, now)) return toast(player, "ยังหมักไม่เสร็จ", false);
+  const deny = binDeny(player, b, now); if (deny) return toast(player, deny, false);
+  const g = bag().giveMany(player, [{ itemId: j.out, qty: j.n }]);
+  if (!g.ok) { send(player, "pkfarm:got", { items: [], bad: `กระเป๋าเต็ม เก็บไม่ได้${g.msg ? ` (${g.msg})` : ""}`, pos: gotPos(settings.harvest.got) }); return; }
+  b.job = null; save("compost"); pushAll();
+  const me = acctKey(player), label = binLabel(j.out);
+  if (j.owner !== me && settings.harvest.steal && settings.harvest.steal.on) {
+    const s = sessionOf(player), who = settings.harvest.steal.name === "hide" ? "คนอื่น" : ` ${(s && s.name) || nameOf(player)} `;
+    tellOwner(j.owner, stealText(settings.harvest.steal.text, `${label} ${j.n} ถุง`, b.name, who));
+  }
+  let img = ""; try { const it = (bag().items() || []).find((x) => x.id === j.out); img = (it && it.image) || ""; } catch { img = ""; }
+  const gc = settings.harvest.got || {};
+  send(player, "pkfarm:got", { items: gc.on === false ? [] : [{ label, qty: j.n, img, note: "" }], bad: "", sec: gc.sec || 4, pos: gotPos(gc) });
+  questEvent(player, "farm", { id: j.out, name: label, n: j.n });
+  log("farmCompostTake", player, null, { bin: b.name, got: [{ itemId: j.out, qty: j.n }], owner: j.ownerName, stolen: j.owner !== me });
+}
 onClient("pkfarm:harvestBegin", (player, d) => {
   if (!d) return;
+  if (isBinId(d.id)) return binHarvestBegin(player, String(d.id));   // v3.8.0 ถังหมักปุ๋ย
   const r = ripePot(player, String(d.id || ""));
   if (!r.pt) { harvesting.delete(player.id); return toast(player, r.msg, false); }
   harvesting.set(player.id, { id: r.pt.id, t: Date.now() });
@@ -1102,6 +1247,7 @@ onClient("pkfarm:harvest", (player, d) => {
   const h = harvesting.get(player.id);
   harvesting.delete(player.id);
   if (!d || !h || h.id !== d.id || !bag()) return;
+  if (isBinId(h.id)) return binHarvest(player, h);   // v3.8.0 ถังหมักปุ๋ย
   if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) {
     if (Date.now() - h.t < settings.harvest.holdSec * 500) watch(player, "เก็บผลผลิตเร็วกว่าเวลากดค้างมาก", 1, `${Date.now() - h.t}ms`); // v3.0.2
     return toast(player, "กดค้างให้ครบเวลาก่อน", false);
@@ -1165,6 +1311,14 @@ Events.on("chatCommand", (player, message, command) => {
       console.log(`[${RES}] farmcheck can ${player.nickname || player.id}: ${line} | ${JSON.stringify({ pt: { x: best.bq.x, y: best.bq.y, z: best.bq.z, yaw: best.bq.yaw }, at, can: c.off, tplCan: !!(tp && tp.can) })}`);
     }
   } catch (e) { console.warn(`[${RES}] farmcheck can: ${e.message}`); }
+  try {   // v3.8.0 ถังหมักปุ๋ยที่ใกล้ที่สุด + ของที่ตัวเองหมักอยู่
+    const at = posOf(player), now = Date.now(), cp = settings.compost || COMPOST_DEFAULT;
+    let nb = null, nd = Infinity;
+    for (const b of binData.list || []) { if (!at) break; const d = Math.hypot(b.x - at.x, b.y - at.y, b.z - (at.z - FEET)); if (d < nd) { nd = d; nb = b; } }
+    const mine = jobsOf(acctKey(player)).map((b) => `${b.name}: ${binLabel(b.job.out)} ${binReady(b, now) ? "เสร็จแล้ว" : `อีก ${minText(b.job.readyAt - now)}`}`);
+    const near = !nb ? "ยังไม่มีถังในแมพ" : `ใกล้สุด "${nb.name}" ห่าง ${Math.round(nd / 100)} ม. · ${!nb.job ? "ว่าง" : binReady(nb, now) ? `เสร็จแล้ว (${nb.job.ownerName})` : `${nb.job.ownerName} หมักอยู่ อีก ${minText(nb.job.readyAt - now)}`}`;
+    admin().say(player, `🪣 ถังหมักปุ๋ย ${(binData.list || []).length} ถัง · สูตร ${(cp.recipes || []).filter(recipeReady).length} · ${near} · ของคุณ: ${mine.join(" · ") || "-"}`, true);
+  } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
 });
@@ -1325,6 +1479,7 @@ function extState(player) {
     fxSets: fxLists(), version: VERSION, gamePlants: GAME_PLANTS.map((g) => { const f = famByKey(g.key); return { key: g.key, id: gameKeyId(g.key), name: f ? f.th : g.key, stages: f ? f.stages.filter(Boolean).length : 0, size: g.size, image: g.yieldImage }; }),
     types: typesData.list, points: pointsData.list.map((pt) => { const b = basePose(pt); return { ...pt, base: b, used: plantsAt(pt).length, sizeInUse: sizeInUse(pt), model: (b && b.model) || pt.model || "" }; }),
     templates: tplData.list,
+    bins: (binData.list || []).map((b) => ({ ...b, model: binModel(b), ready: binReady(b) })), binDefault: BIN_MODEL,   // v3.8.0
     plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: charOf(p.owner, p.ownerName), sub: subOf(p.owner, p.ownerName), ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
     settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"),
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
@@ -1609,6 +1764,42 @@ const extActions = {
     log("farmPoint", actor, null, { create: pt.name, ground: true });
     try { admin().sendToAdminUI(actor, "farm.open", { kind: "point", id: pt.id }); } catch { /* ไม่เป็นไร */ }
     return `สร้าง ${pt.name} ตรงที่ยืนแล้ว`;
+  },
+  // v3.8.0 🪣 ถังหมักปุ๋ย: วางหน้าตัวเอง · ตั้งชื่อ/ขนาด · ย้ายมาหน้าตัว · ลบ · ล้างของในถัง
+  binPlace(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+    if ((binData.list || []).length >= 200) return err("วางถังได้สูงสุด 200 ถัง");
+    const f = frontOf(at, 100), n = (binData.list || []).length + 1;
+    const b = { id: newId(BIN_PREFIX), name: String((p && p.name) || "").trim().slice(0, 40) || `ถังหมัก ${n}`, x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || "Overland", model: "", scale: 1, job: null };
+    binData.list = [...(binData.list || []), b]; save("compost"); showBin(b); pushAll();
+    log("farmBin", actor, null, { place: b.name });
+    return `วาง${b.name}แล้ว`;
+  },
+  binSave(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
+    if (p.name !== undefined) b.name = String(p.name).trim().slice(0, 40) || b.name;
+    if (p.model !== undefined) b.model = isGamePath(p.model) ? String(p.model) : "";
+    if (p.scale !== undefined) b.scale = num(p.scale, 0.05, 10, 1);
+    if (p.here) { const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้"); const f = frontOf(at, 100); Object.assign(b, { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || "Overland" }); }
+    save("compost"); dropObject(binKey(b)); showBin(b); pushAll();
+    return `บันทึก${b.name}แล้ว`;
+  },
+  binDelete(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
+    binData.list = binData.list.filter((x) => x !== b); save("compost"); dropObject(binKey(b)); pushAll();
+    log("farmBin", actor, null, { delete: b.name, job: b.job ? { owner: b.job.ownerName, out: b.job.out } : null });
+    return `ลบ${b.name}แล้ว`;
+  },
+  binClear(actor, p) {
+    const e = need(actor, "farmRemove"); if (e) return e;
+    const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
+    if (!b.job) return err("ถังนี้ว่างอยู่แล้ว");
+    log("farmBin", actor, null, { clear: b.name, owner: b.job.ownerName, out: b.job.out });
+    b.job = null; save("compost"); pushAll();
+    return `ล้างของใน${b.name}แล้ว`;
   },
   pointDelete(actor, p) {
     const e = need(actor, "farmPoints"); if (e) return e;
@@ -2899,6 +3090,8 @@ function tick() {
     if (r.changed) { showPlant(p); dirty = true; if (fab.stage && !p.dead) fxOnce(fab.stage, at, 1, 3); }   // v2.6.6 🌟 ประกายตอนโตขึ้นขั้น
     if (fab.glow && !p.dead) fxOnce(fab.glow, at, 1, 6);   // 💡 เรืองแสงค้าง (ขึ้นใหม่ทุก 5 วิ จนเก็บ)
   }
+  // v3.8.0 ถังหมักเสร็จ = ส่งข้อมูลใหม่ (ปุ่มเก็บขึ้น)
+  for (const b of binData.list || []) { const r = binReady(b, now); if (b.job && b._ready !== r) { b._ready = r; dirty = true; } }
   if (dirty) { save("plants"); pushAll(); }
   // v2.7.2 ส่งข้อมูลกระถางให้ทุกคนใหม่ทุก ~15 วิ แม้ไม่มีอะไรเปลี่ยน
   // (เดิมถ้าต้นโตเต็มที่หมดแล้ว จะไม่ส่งอีกเลย ผู้เล่นที่ได้ข้อมูลไม่ครบตอนเข้าเซิร์ฟจะไม่เห็นป้าย/ปุ่ม F จนกว่าต้นจะตาย)
@@ -2926,6 +3119,7 @@ function startUp() {
   save("plants");
   pointsData.list.forEach(showOwnPot);
   plantsData.list.forEach(showPlant);
+  (binData.list || []).forEach(showBin);   // v3.8.0 ถังหมักปุ๋ย
   tickTimer = setInterval(tick, 5000);
   for (const pl of onlinePlayers()) send(pl, "pkfarm:state", clientState());
   console.log(`[${RES}] v${VERSION} ready: ${typesData.list.length} plant types, ${pointsData.list.length} planting points, ${tplData.list.length} templates, ${plantsData.list.length} plants (${gone} gone while offline)${migrated ? `, updated ${migrated} old records` : ""}${status() ? "" : ", no sixski-hud mana (planting uses no mana)"} (data: ${DATA_DIR})`);
