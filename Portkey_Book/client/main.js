@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งผู้เล่น)  v1.7.1
+// Portkey_Book (ฝั่งผู้เล่น)  v3.0.0
 // 📖 หน้าสมุดเวทมนตร์ (ui/book.html) เปิดเมื่อเซิร์ฟส่ง pkbook:open (คลิกขวาสมุดในกระเป๋า > เปิด หรือ /book)
 //   ← → พลิกหน้า · Esc / ✕ / คลิกนอกสมุด = ปิด
 // =====================================================================
@@ -48,6 +48,8 @@ function closeView() {
 function onUi(d) {
   if (!d || typeof d !== "object") return;
   if (d.op === "close") { closeView(); toServer("pkbook:act", { op: "close" }); return; }
+  if (d.op === "pin" || d.op === "start") { toServer("pkbook:act", { op: d.op, qid: String(d.qid || "").slice(0, 20) }); return; }
+  if (d.op === "pos") { viewEmit("book:close", {}); toServer("pkbook:act", { op: "close" }); setTimeout(() => { closeView(); hudEdit(true); }, 600); return; }
   if (["give", "ask", "notes"].includes(d.op)) toServer("pkbook:act", { op: d.op, qid: String(d.qid || "").slice(0, 20), lesson: String(d.lesson || "").slice(0, 60), text: d.op === "notes" ? String(d.text || "").slice(0, 2000) : undefined, item: d.item ? String(d.item).slice(0, 40) : undefined });
 }
 
@@ -58,6 +60,50 @@ Events.on("pkbook:msg", (raw) => {
   const d = parse(raw); if (!d || !d.msg) return;
   if (view) viewEmit("book:msg", d); else notify(d.msg, d.ok);
 });
+
+// ---------------------------------------------------------------------
+// v3.0.0 กล่องภารกิจบนจอ (ui/quests.html): ข้อที่ปักจากสมุด · J หุบ/กาง · ลากย้ายได้ตอนกด "จัดตำแหน่งบนจอ" ในสมุด
+//   ซ่อนตอนเปิดเมนูอื่น และตอนกด H ซ่อนหน้าจอ
+// ---------------------------------------------------------------------
+const HUD_UI = `fw://resources/${RES}/ui/quests.html`;
+let hv = null, hData = null, hHid = false, hMenu = false, hEdit = false, hSelf = false;
+const hEmit = (ev, d) => { if (hv && hv.ready) { try { Web.emit(hv.id, ev, d); } catch { /* ไม่เป็นไร */ } } };
+const hSync = () => hEmit("hud:hide", { on: hHid || hMenu });
+function hClose() { if (!hv) return; const id = hv.id; hv = null; try { Web.destroyView(id); } catch { /* ปิดไปแล้ว */ } }
+function hOpen() {
+  if (hv) return true;
+  let id = null; try { id = Web.createView(HUD_UI, { focus: false, zIndex: 32, visible: true }); } catch (e) { console.warn(`[${RES}] quest hud failed`, e); return false; }
+  if (id === null || id === undefined || (typeof id === "number" && id < 0)) return false;
+  const v = hv = { id, ready: false };
+  try {
+    Web.on(id, "hud:ready", () => { if (hv !== v) return; v.ready = true; hEmit("hud:data", hData || { pins: [] }); hSync(); if (hEdit) hEmit("hud:edit", { on: true }); });
+    Web.on(id, "hud:save", (raw) => { const d = parse(raw); if (!d || hv !== v) return; Object.assign(hData || (hData = { pins: [] }), { x: d.x, y: d.y, min: !!d.min }); toServer("pkbook:act", { op: "hud", x: d.x, y: d.y, min: !!d.min }); });
+    Web.on(id, "hud:done", () => { if (hv === v) hudEdit(false); });
+  } catch { /* ไม่เป็นไร */ }
+  return true;
+}
+function hudEdit(on) {
+  if (hEdit === on || (on && !hOpen())) return;
+  hEdit = on;
+  hSelf = true; try { uiOpen(on); } finally { hSelf = false; }
+  try { Web.focusView(hv.id, on); } catch { /* ไม่เป็นไร */ }
+  hEmit("hud:edit", { on });
+  if (!on && !(hData && hData.pins.length)) hClose();
+}
+Events.on("pkbook:hud", (raw) => {
+  const d = parse(raw); if (!d || !Array.isArray(d.pins)) return;
+  hData = d;
+  if (d.pins.length) hOpen(); else if (!hEdit) { hClose(); return; }
+  hEmit("hud:data", hData);
+});
+Events.on("portkey:hudHide", (raw) => { hHid = raw === true || raw === "true"; hSync(); });
+Events.on("portkey:uiOpen", (v) => { if (hSelf) return; hMenu = v === true || v === "true"; hSync(); });
+Events.on("resourceStop", (n) => { if (n !== RES) return; if (hEdit) hudEdit(false); hClose(); });
+if (typeof Key !== "undefined" && Key && typeof Key.bind === "function") {
+  const fold = () => { if (hv && !hHid && !hMenu && !hEdit && !dChat && hData && hData.pins.length) hEmit("hud:fold", {}); };
+  try { Key.bind("j", "down", fold); } catch { try { Key.bind("j", fold); } catch (e) { console.warn(`[${RES}] bind j`, e); } }
+}
+setTimeout(() => toServer("pkbook:act", { op: "hello" }), 2000);
 
 // ---------------------------------------------------------------------
 // v1.4.0 ⚔️ การ์ดดวลเวท (ui/duel.html): กด F พร้อม / Backspace ไม่พร้อม · ลำแสงชนกัน = กด F รัวๆ

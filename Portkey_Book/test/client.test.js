@@ -5,11 +5,12 @@ const on = new Map(), webOn = new Map(), toWeb = [], toSrv = [], local = []; let
 const ctx = {
   console, JSON, setTimeout: (f, ms) => { if ([8000, 16, 700].includes(ms)) { later = f; return 1; } return f(); }, clearTimeout: () => { later = null; }, setInterval: (f) => { every = f; return 1; }, clearInterval: () => { every = null; },
   Key: { bind: (k, how, f) => keys.set(`${k} ${how}`, f) },
-  Events: { on: (n, f) => on.set(n, f), emitServer: (n, d) => toSrv.push([n, JSON.parse(d)]), emit: (n, v) => local.push([n, v]) },
+  Events: { on: (n, f) => { const old = on.get(n); on.set(n, old ? (...a) => { old(...a); f(...a); } : f); }, emitServer: (n, d) => toSrv.push([n, JSON.parse(d)]), emit: (n, v) => local.push([n, v]) },
   Web: { createView: () => { created++; return 5; }, on: (id, n, f) => webOn.set(n, f), emit: (id, n, d) => toWeb.push([n, d]), focusView() {}, destroyView: () => { destroyed++; } },
   Game: { notify: (t) => local.push(["notify", t]) },
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8"), ctx);
+assert.deepStrictEqual(toSrv.shift(), ["pkbook:act", { op: "hello" }], "เข้าเกม = ขอกล่องภารกิจบนจอ");
 let pass = 0; const test = (n, f) => { f(); pass++; console.log("ok -", n); };
 test("ข้อความตอนไม่ได้เปิดสมุด = แจ้งเตือนในเกม", () => { on.get("pkbook:msg")(JSON.stringify({ msg: "hi" })); assert.deepStrictEqual(local.pop(), ["notify", "hi"]); });
 test("เปิดสมุด: สร้างหน้า รอหน้าพร้อมแล้วค่อยส่งข้อมูล · บอกระบบอื่นว่าเปิด UI อยู่", () => {
@@ -57,5 +58,15 @@ test("v1.7.0 เอฟเฟกต์สุ่มคู่: ตำแหน่�
   pair({ id: 1, op: "pair", a: 2, b: 3, snd: "PICK" }); assert.strictEqual(snd.at(-1), "PICK"); assert.strictEqual(hops(), 0, "ได้คู่แล้วเสียงสุ่มดับ"); assert.strictEqual(snd.filter((e) => e === "PICK").length, 1); assert.ok(dur.every((x) => x > 0), "ทุกเสียงมีเวลาตัดจบ"); assert.strictEqual(created, n0 + 1); later(); assert.deepStrictEqual(Object.keys(toWeb.at(-1)[1]), ["2", "3"]);
   pair({ id: 99, op: "off" }); assert.ok(toWeb.at(-1)[0] !== "pair:off"); pair({ id: 1, op: "off" }); assert.strictEqual(toWeb.at(-1)[0], "pair:off"); later(); assert.strictEqual(destroyed, d0 + 1);
   pair({ id: 2, op: "roll", ms: 1000, heads: [2, 3], tt: [0, 1000], a: [0, 0], b: [1, 1], snd: "HOP" }); assert.strictEqual(hops(), 1); pair({ id: 2, op: "off" }); assert.strictEqual(hops(), 0, "หยุดระหว่างสุ่ม = เสียงดับ"); later();
+});
+test("v3.0.0 ภารกิจบนจอ: ปัก · เริ่มกลุ่ม · จัดตำแหน่ง · J หุบ · ซ่อนตามเมนูและ H", () => {
+  const hud = (d) => on.get("pkbook:hud")(JSON.stringify(d)), focus = []; ctx.Web.focusView = (id, v) => focus.push(v);
+  hud({ pins: [] }); const c0 = created; hud({ pins: [{ id: "q1" }], x: 0.5, y: 0.5 }); assert.strictEqual(created, c0 + 1); webOn.get("hud:ready")(); assert.ok(toWeb.some(([n, d]) => n === "hud:data" && d.pins.length === 1));
+  const j = keys.get("j down"), folds = () => toWeb.filter((x) => x[0] === "hud:fold").length; j(); assert.strictEqual(folds(), 1); on.get("portkey:chatOpen")(true); j(); on.get("portkey:chatOpen")(false); assert.strictEqual(folds(), 1, "พิมพ์แชทอยู่ไม่หุบ");
+  on.get("portkey:uiOpen")(true); assert.deepStrictEqual({ ...toWeb.at(-1)[1] }, { on: true }); j(); assert.strictEqual(folds(), 1); on.get("portkey:uiOpen")(false); on.get("portkey:hudHide")(true); assert.strictEqual(toWeb.at(-1)[1].on, true); on.get("portkey:hudHide")(false); assert.strictEqual(toWeb.at(-1)[1].on, false);
+  on.get("pkbook:open")(JSON.stringify({ name: "A" })); webOn.get("book:ready")(); webOn.get("book:act")({ op: "pin", qid: "q1" }); assert.deepStrictEqual(toSrv.at(-1), ["pkbook:act", { op: "pin", qid: "q1" }]); webOn.get("book:act")({ op: "start" }); assert.strictEqual(toSrv.at(-1)[1].op, "start");
+  webOn.get("book:act")({ op: "pos" }); assert.deepStrictEqual(toSrv.at(-1)[1], { op: "close" }); assert.deepStrictEqual({ ...toWeb.at(-1)[1] }, { on: true }); assert.strictEqual(toWeb.at(-1)[0], "hud:edit"); assert.strictEqual(focus.at(-1), true); assert.deepStrictEqual(local.at(-1), ["portkey:uiOpen", true]);
+  webOn.get("hud:save")(JSON.stringify({ x: 0.1, y: 0.2, min: false })); assert.deepStrictEqual(toSrv.at(-1)[1], { op: "hud", x: 0.1, y: 0.2, min: false });
+  webOn.get("hud:done")(); assert.strictEqual(focus.at(-1), false); assert.deepStrictEqual(local.at(-1), ["portkey:uiOpen", false]); const d0 = destroyed; hud({ pins: [] }); assert.strictEqual(destroyed, d0 + 1, "ไม่มีข้อที่ปัก = ปิดกล่อง");
 });
 console.log(`\n${pass} passed`);

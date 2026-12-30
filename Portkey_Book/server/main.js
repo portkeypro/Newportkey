@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v2.0.0 (ชุดภารกิจสำเร็จรูป · แต้มขยัน · นักเรียนดีเด่น · เพดานแต้มบ้าน)
+// Portkey_Book (ฝั่งเซิร์ฟเวอร์)  v3.0.0 (สมุดพลิกหน้า · ภารกิจบนจอ · ภารกิจกลุ่ม · ประกาศนักเรียนดีเด่นบนบอร์ด)
 // 📖 สมุดเวทมนตร์ + ภารกิจบ้าน + ตราประทับการเรียน + หน้าอาจารย์
 // - สมุดเป็นไอเท็มเฉพาะตัวในกระเป๋า (Portkey_Bag 2.7.0+) คลิกขวา "📖 เปิด" หรือพิมพ์ /book
 //   ปกและที่คั่นเป็นสีบ้านของเจ้าของ (ยังไม่มีบ้าน = สีม่วงเดิม)
@@ -17,9 +17,10 @@
 const fs = require("fs");
 const path = require("path");
 const { makePack } = require("./pack.js");
+const { makeParty, NOT_PARTY } = require("./party.js");
 
 const RES = "Portkey_Book";
-const VERSION = "2.0.0";
+const VERSION = "3.0.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -145,12 +146,13 @@ function flushAll() {
   }
 }
 
-const TAB_TYPES = { info: "ข้อมูลนักเรียน", study: "การเรียน", hq: "ภารกิจบ้าน", notes: "โน้ตส่วนตัว", coll: "ของสะสม (ยังไม่มีหน้า)", other: "อื่นๆ (ยังไม่มีหน้า)" };
+const TAB_TYPES = { info: "ข้อมูลนักเรียน", study: "การเรียน", hq: "ภารกิจ", dil: "แต้มขยัน", notes: "โน้ตส่วนตัว", coll: "ของสะสม (ยังไม่มีหน้า)", other: "อื่นๆ (ยังไม่มีหน้า)" };
 const WHO = { all: "ทุกคน", house: "มีบ้านแล้ว", y2: "ปี 2 ขึ้นไป", y5: "ปี 5 ขึ้นไป", admin: "เฉพาะแอดมิน (ทดสอบ)" };
 const DEF_TABS = [
   { n: "ข้อมูลนักเรียน", t: "info", on: true, who: "all" },
   { n: "การเรียน", t: "study", on: true, who: "house" },
-  { n: "ภารกิจบ้าน", t: "hq", on: true, who: "house" },
+  { n: "ภารกิจ", t: "hq", on: true, who: "house" },
+  { n: "แต้มขยัน", t: "dil", on: true, who: "house" },
   { n: "ของสะสม", t: "coll", on: false, who: "all" },
   { n: "อื่นๆ", t: "other", on: false, who: "all" },
 ];
@@ -158,6 +160,15 @@ const settings = store("settings", {});
 function fixSettings() {
   const s = settings;
   if (!Array.isArray(s.tabs) || !s.tabs.length) s.tabs = DEF_TABS.map((t) => ({ ...t }));
+  if (!s.v3) {   // v3.0.0 ครั้งเดียว: แต้มขยันแยกเป็นที่คั่นของตัวเอง · ที่คั่นเต็ม = แทนอันที่ปิดอยู่อันท้ายสุด
+    s.v3 = true;
+    const i = s.tabs.findIndex((t) => t && t.t === "hq");
+    if (i >= 0 && s.tabs[i].n === "ภารกิจบ้าน") s.tabs[i].n = "ภารกิจ";
+    if (i >= 0 && !s.tabs.some((t) => t && t.t === "dil")) {
+      if (s.tabs.length >= MAX_TABS) { const k = s.tabs.map((t) => !!(t && t.on)).lastIndexOf(false); if (k >= 0) s.tabs.splice(k, 1); }
+      if (s.tabs.length < MAX_TABS) s.tabs.splice(s.tabs.findIndex((t) => t && t.t === "hq") + 1, 0, { n: "แต้มขยัน", t: "dil", on: true, who: s.tabs.find((t) => t && t.t === "hq").who || "house" });
+    }
+  }
   s.tabs = s.tabs.filter((t) => t && TAB_TYPES[t.t]).slice(0, MAX_TABS).map((t) => ({ n: String(t.n || TAB_TYPES[t.t]).slice(0, 24), t: t.t, on: !!t.on, who: WHO[t.who] ? t.who : "all" }));
   let on = 0; for (const t of s.tabs) { if (t.on && ++on > MAX_TABS) t.on = false; }
   s.limit = clampInt(s.limit, 0, 10, 2);
@@ -173,7 +184,7 @@ function fixSettings() {
   s.caps = { hp: clampInt(s.caps.hp, 0, 1000, 20), sickle: clampInt(s.caps.sickle, 0, 100000, 100), galleon: clampInt(s.caps.galleon, 0, 1000, 0), item: clampInt(s.caps.item, 0, 99, 5) };
   // v2.0.0 แต้มขยัน: cap = แต้มบ้านจากภารกิจเดี่ยวต่อบ้านต่อวัน (0 = ไม่จำกัด) · min = ขั้นต่ำนักเรียนดีเด่น · cls = เข้าเรียนครั้งละ · clsMax = นับกี่คาบต่อสัปดาห์
   const dl = s.dil && typeof s.dil === "object" ? s.dil : {};
-  s.dil = { cap: clampInt(dl.cap, 0, 100000, 200), min: clampInt(dl.min, 0, 100000, 600), cls: clampInt(dl.cls, 0, 1000, 40), clsMax: clampInt(dl.clsMax, 0, 50, 3) };
+  s.dil = { cap: clampInt(dl.cap, 0, 100000, 200), min: clampInt(dl.min, 0, 100000, 600), cls: clampInt(dl.cls, 0, 1000, 40), clsMax: clampInt(dl.clsMax, 0, 50, 3), days: clampInt(dl.days, 1, 31, 30) };   // days = ประกาศนักเรียนดีเด่นอยู่บนบอร์ดกี่วัน
   if (!Array.isArray(s.subjects) || !s.subjects.length) s.subjects = DEFAULT_SUBJECTS.slice();
   s.subjects = [...new Set(s.subjects.map((x) => String(x || "").trim().slice(0, 40)).filter(Boolean))].slice(0, 40);
   if (!s.chapters || typeof s.chapters !== "object") s.chapters = {};
@@ -186,6 +197,7 @@ function fixSettings() {
     snd: { table: sndName(snd.table, SND0.table), win: sndName(snd.win, SND0.win), lose: sndName(snd.lose, SND0.lose), hop: sndName(snd.hop, SND0.hop), pick: sndName(snd.pick, SND0.pick), sec: clampInt(snd.sec, 1, 60, SND0.sec) } };
   s.rnd.solo = { n: clampInt(s.rnd.solo && s.rnd.solo.n, 0, 20, 3), same: !!(s.rnd.solo && s.rnd.solo.same), norep: !(s.rnd.solo && s.rnd.solo.norep === false) };
   s.rnd.team = { n: clampInt(s.rnd.team && s.rnd.team.n, 0, 10, 1), same: true, norep: !(s.rnd.team && s.rnd.team.norep === false) };
+  s.rnd.party = { n: clampInt(s.rnd.party && s.rnd.party.n, 0, 10, 2), same: true, norep: !(s.rnd.party && s.rnd.party.norep === false) };   // ขึ้นรอบใหม่พร้อมภารกิจร่วมของบ้าน
 }
 function clampInt(v, lo, hi, d) { const n = Math.round(Number(v)); return Number.isFinite(n) && v !== null && v !== "" ? Math.min(hi, Math.max(lo, n)) : d; }
 function clampNum(v, lo, hi, d) { const n = Number(v); return Number.isFinite(n) && v !== null && v !== "" ? Math.min(hi, Math.max(lo, n)) : d; }
@@ -202,9 +214,10 @@ QDB.seq = Math.max(1, Number(QDB.seq) || 1);
 const ST = store("state", {});
 function fixState() {
   if (!ST.rnd || typeof ST.rnd !== "object") ST.rnd = {};
-  for (const k of ["solo", "team"]) { const r = ST.rnd[k]; ST.rnd[k] = { round: r && r.round || "", cur: Array.isArray(r && r.cur) ? r.cur : [], last: Array.isArray(r && r.last) ? r.last : [] }; }
+  for (const k of ["solo", "team", "party"]) { const r = ST.rnd[k]; ST.rnd[k] = { round: r && r.round || "", cur: Array.isArray(r && r.cur) ? r.cur : [], last: Array.isArray(r && r.last) ? r.last : [] }; }
   if (!ST.team || typeof ST.team !== "object") ST.team = {};
   if (!Array.isArray(ST.pend)) ST.pend = [];
+  ST.runs = (Array.isArray(ST.runs) ? ST.runs : []).filter((r) => r && Array.isArray(r.keys) && r.names && r.q);   // ปาร์ตี้ที่กำลังทำภารกิจกลุ่ม
   if (!Array.isArray(ST.hist)) ST.hist = [];
   ST.seq = Math.max(1, Number(ST.seq) || 1);
   if (!ST.stars || typeof ST.stars !== "object") ST.stars = {};   // นักเรียนดีเด่น { "2026-12": { Gryffindor: { key, name, p } } }
@@ -343,7 +356,8 @@ function cleanReward(list, cap) {
 }
 function cleanQuest(p, old, cap) {
   const q = { ...(old || {}) };
-  q.kind = p.kind === "team" ? "team" : (old && old.kind) || "solo";
+  q.kind = p.kind === "team" || p.kind === "party" ? p.kind : (old && old.kind) || "solo";
+  if (q.kind === "party") { q.pmin = clampInt(p.pmin, 2, 20, 2); q.pmax = Math.max(q.pmin, clampInt(p.pmax, 2, 20, 4)); }   // v3.0.0 ปาร์ตี้กี่คนถึงทำได้
   q.name = String(p.name || "").trim().slice(0, 80) || "ภารกิจใหม่";
   q.desc = String(p.desc || "").slice(0, 300);
   q.house = HOUSES.includes(p.house) ? p.house : "";
@@ -393,13 +407,14 @@ function condText(q) {
   if (c.type === "duel") return `${c.win ? "ชนะดวลเวท" : "ดวลเวท"} ${goalOf(q)} ครั้ง${wait}`;
   const what = c.v ? ` ${d.tgt === "item" ? itemLabel(c.v) : optLabel(d, c.v)}` : "";
   if (c.type === "place") return `ไปถึง ${(c.place && c.place.label) || "จุดที่กำหนด"}${q.kind === "team" ? ` ${goalOf(q)} คน` : ""}`;
-  if (c.type === "online") return `${c.place ? `อยู่ที่ ${c.place.label || "จุดที่กำหนด"}` : "ออนไลน์"} ${goalOf(q)} นาที`;
-  return `${d.n}${what} ${goalOf(q)} ${d.unit || "ครั้ง"}`;
+  if (c.type === "online") return `${c.place ? `อยู่ที่ ${c.place.label || "จุดที่กำหนด"}` : "ออนไลน์"}${q.kind === "party" ? "พร้อมกัน" : ""} ${goalOf(q)} นาที`;
+  if (c.type === "dine" && q.kind === "party") return `${d.n}${what}พร้อมกัน ${goalOf(q)} นาที`;
+  return `${d.n}${what} ${q.kind === "party" ? "รวมกัน " : ""}${goalOf(q)} ${d.unit || "ครั้ง"}`;
 }
 
 // รอบของภารกิจ (ข้อมูลรอบเก่า = เริ่มใหม่)
 function roundOf(q, now = Date.now()) {
-  if (q.pool) return q.kind === "team" ? weekRound(now) : dayRound(now);
+  if (q.pool) return q.kind === "solo" ? dayRound(now) : weekRound(now);
   if (q.time === "daily") return dayRound(now);
   if (q.time === "weekly") return weekRound(now);
   return "a";
@@ -417,7 +432,7 @@ function pick(kind, last) {
   return shuffle(c).slice(0, r.n).map((q) => q.id);
 }
 function roll(kind, force) {
-  const want = kind === "team" ? weekRound() : dayRound();
+  const want = kind === "solo" ? dayRound() : weekRound();
   const R = ST.rnd[kind];
   if (!force && R.round === want) return false;
   const last = R.cur.length ? R.cur : R.last;
@@ -438,6 +453,11 @@ function soloPicks(r) {
   return r.pick.ids;
 }
 
+/** v3.0.0 ภารกิจกลุ่มของสัปดาห์นี้ */
+function activeParty() {
+  const now = Date.now();
+  return Object.values(QDB.list).filter((q) => q.kind === "party" && q.on !== false && !expired(q, now) && (q.pool ? ST.rnd.party.cur.includes(q.id) : true));
+}
 /** ภารกิจเดี่ยวที่ผู้เล่นคนนี้เห็นตอนนี้ */
 function activeSolo(r, h, y) {
   if (!h) return [];
@@ -527,7 +547,20 @@ function monthTick() {
     alog("quest", null, null, { msg: `นักเรียนดีเด่น ${monthText(old)} บ้าน${HOUSE_TH[h]}: ${w.name} (${w.p} แต้มขยัน)` });
   }
   if (Object.keys(win).length) for (const p of onlinePlayers()) toast(p, `🏅 นักเรียนดีเด่น ${monthText(old)}: ${Object.entries(win).map(([h, w]) => `${w.name} (${HOUSE_TH[h]})`).join(" · ")}`);
+  if (Object.keys(win).length) { ST.post = old; postStars(); }
   for (const p of onlinePlayers()) pushBook(p);
+  return true;
+}
+/** v3.0.0 ประกาศนักเรียนดีเด่นบนบอร์ด HOGWARTS (ส่วนรวม) เดือนละ 1 แผ่น · บอร์ดยังไม่เปิด = ค้างไว้ ลองใหม่เอง */
+const boardApi = () => { const b = getApi("Portkey_Board"); return b && typeof b.notice === "function" ? b : null; };
+function postStars() {
+  const m = ST.post, win = m && ST.stars[m]; if (!m) return false;
+  if (win) {
+    const b = boardApi(); if (!b) return false;
+    const text = HOUSES.map((h) => `${HOUSE_TH[h]}: ${win[h] ? `${win[h].name} (${win[h].p} แต้มขยัน)` : "ยังไม่มีผู้ได้"}`).join("\n");
+    try { if (!b.notice("stars", { title: `นักเรียนดีเด่น ${monthText(m)}`, text, days: settings.dil.days })) return false; } catch (e) { console.warn(`[${RES}] board notice failed: ${e && e.message}`); return false; }
+  }
+  delete ST.post; save("state");
   return true;
 }
 /** เข้าเรียนกับอาจารย์ (ได้ตราประทับ): บทละครั้งเดียว ไม่เกิน clsMax คาบต่อสัปดาห์ คืนแต้มที่ได้ */
@@ -634,6 +667,7 @@ function addTeam(player, h, q, n, distinct) {
   if (k) t.helpers[k] = (t.helpers[k] || 0) + n;
   if (t.c >= goalOf(q)) finishTeam(h, q, t);
   save("state");
+  for (const p of onlinePlayers()) if (p !== player && houseOf(p) === h) pushHud(p);   // คนอื่นในบ้านที่ปักข้อนี้ไว้บนจอ
   return true;
 }
 function finishLesson(player, key, rec, L, by) {
@@ -670,6 +704,7 @@ function onEvent(player, type, data, depth = 0) {
   for (const q of activeSolo(rec, h, y)) if (q.cond.type === type && match(q.cond, d) && addSolo(player, rec, q, n)) hit++;
   for (const q of activeTeam(h)) if (q.cond.type === type && match(q.cond, d) && addTeam(player, h, q, n)) hit++;
   for (const L of activeLessons(rec)) if (L.q.cond.type === type && match(L.q.cond, d) && addLesson(player, key, rec, L, n)) hit++;
+  hit += party.hit(player, n, (q) => q.cond.type === type && match(q.cond, d));
   if (!depth && LOOT_FROM.includes(type)) hit += onEvent(player, "loot", d, 1);
   if (hit) pushBook(player);
   return hit;
@@ -710,6 +745,7 @@ function minuteTick() {
     for (const q of activeSolo(rec, h, yearOf(p))) if (q.cond.type === "online" && ok(q.cond) && addSolo(p, rec, q, 1)) hit++;
     for (const q of activeTeam(h)) if (q.cond.type === "online" && ok(q.cond) && addTeam(p, h, q, 1)) hit++;
     for (const L of activeLessons(rec)) if (L.q.cond.type === "online" && ok(L.q.cond) && addLesson(p, key, rec, L, 1)) hit++;
+    hit += party.hit(p, 1, (q) => q.cond.type === "online" && ok(q.cond));
     if (hit) pushBook(p);
     if (rec.owed.length) payOwed(p);
     giveSpells(p);
@@ -721,7 +757,8 @@ function rollover(force) {
   const d = dayRound(), w = weekRound();
   if (!force && d === lastDay && w === lastWeek) return false;
   lastDay = d; lastWeek = w;
-  roll("solo"); roll("team");
+  roll("solo"); roll("team"); roll("party");
+  party.tick();
   const now = Date.now();
   for (const [key, r] of Object.entries(PL)) {
     let ch = false;
@@ -760,14 +797,59 @@ function tabSees(t, ctx) {
   if (t.who === "admin") return ctx.admin;
   return true;
 }
+const grpOf = (q) => (q.pool || q.time === "daily" ? "day" : q.time === "weekly" ? "week" : q.grp === "new" || q.grp === "rare" ? q.grp : "etc");
+/** ได้แต้มขยันจากอะไรบ้าง (ค่าที่ใช้บ่อยสุดของแต่ละกลุ่ม ตามภารกิจที่เปิดอยู่จริง) */
+function dilHow() {
+  const seen = {};
+  for (const q of Object.values(QDB.list)) {
+    if (q.on === false || q.lesson || q.kind === "team") continue;
+    const n = q.rw.filter((r) => r.t === "dp").reduce((a, r) => a + r.n, 0); if (!n) continue;
+    const g = q.kind === "party" ? "party" : grpOf(q); (seen[g] = seen[g] || {})[n] = (seen[g][n] || 0) + 1;
+  }
+  const out = [["day", "ภารกิจรายวัน"], ["week", "ภารกิจรายสัปดาห์"], ["party", "ภารกิจกลุ่ม"], ["rare", "ของหายาก"], ["new", "ภารกิจคนใหม่"], ["etc", "ภารกิจทั่วไป"]].filter(([g]) => seen[g]).map(([g, n]) => [`${n} ข้อละ`, Number(Object.entries(seen[g]).sort((a, b) => b[1] - a[1])[0][0])]);
+  if (settings.dil.cls && settings.dil.clsMax) out.push([`เข้าเรียนกับอาจารย์ (${settings.dil.clsMax} คาบ/สัปดาห์)`, settings.dil.cls]);
+  return out;
+}
+/** ชื่อ · ต้องทำอะไร · ทำไปเท่าไร ของ 1 ภารกิจ (ใช้ทั้งในสมุดและกล่องบนจอ) */
+function questLine(key, rec, h, q) {
+  const s = q.kind === "team" ? ST.team[teamKey(q, h)] || { c: 0, done: 0 } : q.kind === "party" ? party.questOf(key, rec, q) : soloRec(rec, q);
+  return { id: q.id, name: q.name, text: condText(q), c: s.c, g: goalOf(q), done: !!s.done };
+}
+// ---- v3.0.0 ภารกิจบนจอ: rec.hud = { pins: [ภารกิจ], x, y (0-1 ของที่ว่างบนจอ), min } จำแยกตามตัวละคร ----
+const MAX_PINS = 5;
+const hudRec = (rec) => { if (!rec.hud || typeof rec.hud !== "object") rec.hud = {}; if (!Array.isArray(rec.hud.pins)) rec.hud.pins = []; return rec.hud; };
+/** ภารกิจที่ปักไว้ · ข้อที่ไม่มีแล้ว หรือเสร็จตั้งแต่วันก่อน เอาออกให้เอง */
+function pinsOf(player, rec, h = houseOf(player), y = yearOf(player)) {
+  const H = hudRec(rec), key = keyOf(player); if (!H.pins.length || !h) return [];
+  const can = new Map([...activeSolo(rec, h, y), ...activeTeam(h), ...activeParty()].map((q) => [q.id, q])), today = dayRound(), out = [];
+  for (const id of H.pins) {
+    const q = can.get(id); if (!q) continue;
+    const at = q.kind === "team" ? (ST.team[teamKey(q, h)] || {}).done : q.kind === "party" ? party.questOf(key, rec, q).done : soloRec(rec, q).done;
+    if (at && dayRound(at) !== today) continue;
+    out.push(questLine(key, rec, h, q));
+  }
+  if (out.length !== H.pins.length) { H.pins = out.map((q) => q.id); save("players"); }
+  return out;
+}
+const hudSent = new Map(), hudTimers = new Map();   // player.id -> ข้อความล่าสุดที่ส่ง (ไม่เปลี่ยน = ไม่ส่งซ้ำ)
+function sendHud(player, force) {
+  const rec = keyOf(player) ? recOf(player) : null; if (!rec) return;
+  const pins = pinsOf(player, rec), H = rec.hud, js = JSON.stringify({ pins, x: H.x, y: H.y, min: !!H.min }), old = hudSent.get(player.id);
+  if (!force && (js === old || (!pins.length && !old))) return;
+  hudSent.set(player.id, js); send(player, "pkbook:hud", JSON.parse(js));
+}
+function pushHud(player) {
+  if (!player || hudTimers.has(player.id)) return;
+  hudTimers.set(player.id, setTimeout(() => { hudTimers.delete(player.id); sendHud(player); }, 250));
+}
 function bookView(player) {
   const key = keyOf(player), rec = recOf(player);
   if (!key || !rec) return null;
   const h = houseOf(player), y = yearOf(player), d = dorm();
   const ctx = { h, y, admin: can(player, "settings") || can(player, "quests") };
-  // v2.0.0 ภารกิจครั้งเดียวที่ทำเสร็จแล้ว หายจากสมุดเมื่อขึ้นวันใหม่ · เรียงตามกลุ่ม
-  const today = dayRound(), grpOf = (q) => (q.pool || q.time === "daily" ? "day" : q.time === "weekly" ? "week" : q.grp === "new" || q.grp === "rare" ? q.grp : "etc"), GO = ["day", "week", "new", "etc", "rare"];
-  const dpOf = (q) => q.rw.filter((r) => r.t === "dp").reduce((a, r) => a + r.n, 0);
+  // ภารกิจครั้งเดียวที่ทำเสร็จแล้ว หายจากสมุดเมื่อขึ้นวันใหม่ · ภารกิจคนใหม่หายทันที (v3.0.0) · เรียงตามกลุ่ม
+  const today = dayRound(), GO = ["day", "week", "new", "etc", "rare"];
+  const pins = pinsOf(player, rec, h, y), pinned = (id) => pins.some((q) => q.id === id);
   /** ส่งของแบบทั้งหมวด: ของในกระเป๋าที่ส่งได้ */
   const optsOf = (q) => { const b = bag(); if (q.cond.type !== "give" || !b || !catIds(q.cond.v)) return undefined; return catItems(q.cond.v).map((i) => ({ id: i.id, label: i.label, n: Number(b.count(player, i.id)) || 0 })).filter((i) => i.n > 0).slice(0, 12); };
   const mine = h ? subjectsOf(player) : [];
@@ -784,17 +866,13 @@ function bookView(player) {
     }
     return { name: s, stamps: n, total: tot, passed: passedOf(rec, s), pend: pd, quests: qs, cur };
   });
-  const solo = activeSolo(rec, h, y).filter((q) => { const s = soloRec(rec, q); return !(s.done && s.r === "a" && dayRound(s.done) !== today); }).sort((a, b) => GO.indexOf(grpOf(a)) - GO.indexOf(grpOf(b))).map((q) => {
-    const s = soloRec(rec, q);
-    return { grp: grpOf(q), dp: dpOf(q), opts: optsOf(q), id: q.id, name: q.name, desc: q.desc, text: condText(q), rw: rwText(q.rw), hp: q.rw.filter((r) => r.t === "hp").reduce((a, r) => a + r.n, 0), c: s.c, g: goalOf(q), done: !!s.done,
-      give: q.cond.type === "give", manual: q.cond.type === "manual", asked: ST.pend.some((p) => p.key === key && p.qid === q.id && !p.lesson), time: q.time, pool: !!q.pool };
-  });
-  const team = activeTeam(h).map((q) => {
-    const t = ST.team[teamKey(q, h)] || { c: 0, done: 0, helpers: {} };
-    return { opts: optsOf(q), id: q.id, name: q.name, desc: q.desc, text: condText(q), rw: rwText(q.rw), hp: q.rw.filter((r) => r.t === "hp").reduce((a, r) => a + r.n, 0), c: t.c, g: goalOf(q), done: !!t.done,
-      mine: Number(t.helpers[key]) || 0, give: q.cond.type === "give", manual: q.cond.type === "manual", asked: ST.pend.some((p) => p.key === key && p.qid === q.id) };
-  });
-  const mon = monthKey(), rank = h ? dilRank(h, mon) : [], prev = Object.keys(ST.stars).sort().pop(), star = h && prev ? ST.stars[prev][h] : null;
+  const asked = (id) => ST.pend.some((p) => p.key === key && p.qid === id && !p.lesson);
+  const item = (q) => ({ ...questLine(key, rec, h, q), pin: pinned(q.id), desc: q.desc, rw: rwText(q.rw), hp: q.rw.filter((r) => r.t === "hp").reduce((a, r) => a + r.n, 0), opts: optsOf(q), give: q.cond.type === "give", manual: q.cond.type === "manual", asked: asked(q.id) });
+  const solo = activeSolo(rec, h, y).filter((q) => { const s = soloRec(rec, q); return !(s.done && (grpOf(q) === "new" || (s.r === "a" && dayRound(s.done) !== today))); }).sort((a, b) => GO.indexOf(grpOf(a)) - GO.indexOf(grpOf(b)))
+    .map((q) => ({ ...item(q), grp: grpOf(q), time: q.time, pool: !!q.pool }));
+  const team = activeTeam(h).map((q) => ({ ...item(q), mine: Number((ST.team[teamKey(q, h)] || { helpers: {} }).helpers[key]) || 0 }));
+  const group = h ? activeParty().map((q) => ({ ...item(q), grp: "party", note: party.questOf(key, rec, q).note })) : [];
+  const mon = monthKey(), rank = h ? dilRank(h, mon) : [];
   let sortedAt = 0; try { sortedAt = d && typeof d.sortedAt === "function" ? Number(d.sortedAt(player)) || 0 : 0; } catch { sortedAt = 0; }
   const pw = srcCall("passwordOf", player);
   if (!rec.seen) rec.seen = Date.now();
@@ -802,13 +880,15 @@ function bookView(player) {
     v: VERSION,
     tabs: settings.tabs.filter((t) => tabSees(t, ctx)).map((t) => ({ n: t.n, t: t.t })),
     name: rec.name || nameOf(player), house: h, houseTh: h ? HOUSE_TH[h] : "", year: yearText(y), wand: wandOf(player), pts: rec.pts, credits: creditsOf(rec),
-    dil: { me: dilOf(rec, mon), rank: rank.findIndex((x) => x.key === key) + 1, min: settings.dil.min, month: monthText(mon), top: rank.slice(0, 3).map((x) => ({ name: x.name, p: x.p, me: x.key === key })), last: star ? { name: star.name, p: star.p, month: monthText(prev) } : null },
-    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, notes: rec.notes, limit: settings.limit, look: settings.look,
+    dil: { me: dilOf(rec, mon), rank: rank.findIndex((x) => x.key === key) + 1, month: monthText(mon), how: dilHow() },
+    pins, maxPins: MAX_PINS, party: h ? party.view(player, key) : null,
+    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, group, notes: rec.notes, limit: settings.limit, look: settings.look,
   };
 }
 const openBooks = new Set();   // player.id ที่เปิดสมุดอยู่
 const pushTimers = new Map();
 function pushBook(player) {
+  pushHud(player);
   if (!player || !openBooks.has(player.id) || pushTimers.has(player.id)) return;
   pushTimers.set(player.id, setTimeout(() => {
     pushTimers.delete(player.id);
@@ -827,7 +907,29 @@ function openBook(player) {
 }
 // คำสั่งจากหน้าสมุด
 const BOOK_OPS = {
-  close(player) { openBooks.delete(player.id); },
+  close(player) { openBooks.delete(player.id); bookStamp.delete(player.id); },
+  /** v3.0.0 ภารกิจบนจอ: ปัก / เอาออก */
+  pin(player, d) {
+    const rec = recOf(player), h = houseOf(player); if (!rec || !h) return;
+    const H = hudRec(rec); pinsOf(player, rec, h);
+    if (H.pins.includes(d.qid)) H.pins = H.pins.filter((id) => id !== d.qid);
+    else {
+      if (![...activeSolo(rec, h, yearOf(player)), ...activeTeam(h), ...activeParty()].some((q) => q.id === d.qid)) return pushBook(player);
+      if (H.pins.length >= MAX_PINS) return toast(player, `แสดงบนจอได้พร้อมกัน ${MAX_PINS} ข้อ เอาข้ออื่นออกก่อน`, false);
+      H.pins.push(d.qid);
+    }
+    save("players"); pushBook(player);
+  },
+  /** กล่องบนจอ: ตำแหน่ง และหุบ/กาง */
+  hud(player, d) {
+    const rec = recOf(player); if (!rec) return;
+    const H = hudRec(rec), at = (v) => (typeof v === "number" && v >= 0 && v <= 1 ? Math.round(v * 10000) / 10000 : undefined), x = at(d.x), y = at(d.y);
+    if (x !== undefined && y !== undefined) { H.x = x; H.y = y; }
+    H.min = !!d.min; save("players");
+    hudSent.set(player.id, JSON.stringify({ pins: pinsOf(player, rec), x: H.x, y: H.y, min: H.min }));
+  },
+  hello(player) { sendHud(player, true); },
+  start(player) { if (houseOf(player)) party.start(player); },
   notes(player, d) { const r = recOf(player); if (!r) return; r.notes = String(d.text || "").slice(0, 2000); save("players"); toast(player, "บันทึกโน้ตแล้ว ✓"); },
   /** ส่งของ: หักของจากกระเป๋าไม่เกินที่ยังขาด */
   give(player, d) {
@@ -877,7 +979,7 @@ Events.onClient("pkbook:act", (player, raw) => {
   const fn = Object.prototype.hasOwnProperty.call(BOOK_OPS, d.op) ? BOOK_OPS[d.op] : null;
   if (!fn) return;
   try { const a = admin(); if (a && typeof a.rate === "function" && !a.rate(player, "pkbook:act", 20, 5000, { res: RES })) return; } catch { /* ไม่เป็นไร */ }
-  fn(player, { qid: String(d.qid || "").slice(0, 20), lesson: d.lesson ? String(d.lesson).slice(0, 60) : "", text: d.text, item: d.item ? String(d.item).slice(0, 40) : "" });
+  fn(player, { qid: String(d.qid || "").slice(0, 20), lesson: d.lesson ? String(d.lesson).slice(0, 60) : "", text: d.text, item: d.item ? String(d.item).slice(0, 40) : "", x: d.x, y: d.y, min: d.min === true });
 });
 
 // ---------------------------------------------------------------------
@@ -934,7 +1036,7 @@ function questState(player, o) {
   for (const q of Object.values(QDB.list)) if (q.kind === "team") { teams[q.id] = {}; for (const h of HOUSES) { const t = ST.team[teamKey(q, h)]; if (t) teams[q.id][h] = { c: t.c, done: !!t.done }; } }
   return {
     version: VERSION, subjects: subjects(), quests: Object.values(QDB.list).map(qView), conds: condList(), skills: clsItems().map(skillView), chase: settings.cls.chase, items: itemList(), cats: catOpts(), dpOk: true, weekSet: weekSet(), houses: HOUSES.map((h) => ({ id: h, th: HOUSE_TH[h] })),
-    rnd: { solo: { ...settings.rnd.solo, cur: ST.rnd.solo.cur, at: settings.dailyAt }, team: { ...settings.rnd.team, cur: ST.rnd.team.cur, at: settings.weeklyAt, day: settings.weeklyDay } },
+    rnd: { solo: { ...settings.rnd.solo, cur: ST.rnd.solo.cur, at: settings.dailyAt }, team: { ...settings.rnd.team, cur: ST.rnd.team.cur, at: settings.weeklyAt, day: settings.weeklyDay }, party: { ...settings.rnd.party, cur: ST.rnd.party.cur, at: settings.weeklyAt, day: settings.weeklyDay } }, notParty: NOT_PARTY,
     pend: ST.pend.map((p) => ({ ...p, sub: subOf(p.key), sid: sidByKey[p.key] || 0, q: (QDB.list[p.qid] || {}).name || "?", rw: rwText((QDB.list[p.qid] || {}).rw) })),
     log: rows.slice(0, 300).map((l) => ({ ...l, sub: subOf(l.key), sid: sidByKey[l.key] || 0 })), logTotal: LOG.length, teams,
     caps: settings.caps, hpOk: !!housesPts(), money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
@@ -953,6 +1055,8 @@ const QUEST_ACTS = {
       if (q.cond.type === "give" && !q.cond.v) return err("ภารกิจส่งไอเทม ต้องเลือกไอเทม");
       if (q.wait) return err(q.wait === "place" ? "ภารกิจนี้ยังไม่ได้ตั้งจุด (กด 📍 ใช้จุดที่ฉันยืน)" : "ภารกิจนี้ยังไม่ได้เลือกไอเทม");
     }
+    if (q.kind === "party" && NOT_PARTY.includes(q.cond.type)) return err(`ภารกิจกลุ่มใช้เงื่อนไข "${condName(q.cond.type)}" ไม่ได้`);
+    if (q.on !== false) delete q.hold;
     delete q.missRw;
     const used = Object.keys(QDB.lessons).filter((k) => QDB.lessons[k].includes(q.id)).map((k) => k.slice(0, k.lastIndexOf("|")));
     for (const sub of ["", ...used]) { const e = lessonCondErr(q, sub); if (e) return err(e); }
@@ -969,7 +1073,8 @@ const QUEST_ACTS = {
     if (!q) return err("ไม่พบภารกิจนี้");
     delete QDB.list[q.id];
     for (const [k, ids] of Object.entries(QDB.lessons)) { QDB.lessons[k] = ids.filter((x) => x !== q.id); if (!QDB.lessons[k].length) delete QDB.lessons[k]; }
-    for (const k of ["solo", "team"]) ST.rnd[k].cur = ST.rnd[k].cur.filter((x) => x !== q.id);
+    for (const r of ST.runs) delete r.q[q.id];
+    for (const k of ["solo", "team", "party"]) ST.rnd[k].cur = ST.rnd[k].cur.filter((x) => x !== q.id);
     ST.pend = ST.pend.filter((x) => x.qid !== q.id);
     save("quests"); save("state"); cls.check();
     alog("quest", actor, null, { msg: `ลบภารกิจ ${q.name}` });
@@ -984,9 +1089,9 @@ const QUEST_ACTS = {
     return null;
   },
   rnd(actor, p) {
-    const k = p.k === "team" ? "team" : "solo";
+    const k = p.k === "team" || p.k === "party" ? p.k : "solo";
     const r = settings.rnd[k];
-    if (p.n !== undefined) r.n = clampInt(p.n, 0, k === "team" ? 10 : 20, r.n);
+    if (p.n !== undefined) r.n = clampInt(p.n, 0, k === "solo" ? 20 : 10, r.n);
     if (p.same !== undefined && k === "solo") r.same = !!p.same;
     if (p.norep !== undefined) r.norep = !!p.norep;
     if (p.at !== undefined && timeOk(p.at)) { if (k === "solo") settings.dailyAt = p.at; else settings.weeklyAt = p.at; }
@@ -995,11 +1100,11 @@ const QUEST_ACTS = {
     return null;
   },
   reroll(actor, p) {
-    const k = p.k === "team" ? "team" : "solo";
+    const k = p.k === "team" || p.k === "party" ? p.k : "solo";
     roll(k, true);
     if (k === "solo") for (const r of Object.values(PL)) if (r.pick) delete r.pick;
     save("players");
-    alog("quest", actor, null, { msg: `สุ่มภารกิจ${k === "team" ? "ร่วมของบ้าน" : "เดี่ยว"}ใหม่` });
+    alog("quest", actor, null, { msg: `สุ่มภารกิจ${k === "team" ? "ร่วมของบ้าน" : k === "party" ? "กลุ่ม" : "เดี่ยว"}ใหม่` });
     for (const pl of onlinePlayers()) pushBook(pl);
     return "🎲 สุ่มใหม่แล้ว";
   },
@@ -1381,6 +1486,7 @@ const SET_ACTS = {
     return "บันทึกแท็บแล้ว สมุดของทุกคนเปลี่ยนตามทันที";
   },
   rules(actor, p) {
+    const days0 = settings.dil.days;
     if (p.limit !== undefined) settings.limit = clampInt(p.limit, 0, 10, settings.limit);
     if (p.classRadius !== undefined) settings.classRadius = clampInt(p.classRadius, 3, 100, settings.classRadius);
     if (p.tz !== undefined) settings.tz = clampNum(p.tz, -12, 14, settings.tz);
@@ -1388,6 +1494,7 @@ const SET_ACTS = {
     if (p.caps && typeof p.caps === "object") settings.caps = { ...settings.caps, ...p.caps };
     if (p.dil && typeof p.dil === "object") settings.dil = { ...settings.dil, ...p.dil };
     fixSettings(); save("settings");
+    if (settings.dil.days !== days0) { try { const b = boardApi(); if (b) b.noticeDays("stars", settings.dil.days); } catch { /* บอร์ดปิดอยู่ */ } }   // แผ่นที่ติดอยู่ เปลี่ยนวันหมดเวลาตาม
     alog("bookSet", actor, null, { msg: `กติกา: ดองได้ ${settings.limit} บท · ห้องเรียน ${settings.classRadius} ม. · เพดานรางวัลอาจารย์ ${settings.caps.hp} แต้ม ${settings.caps.sickle}/${settings.caps.galleon} เงิน ไอเทม ${settings.caps.item} · แต้มบ้านจากภารกิจวันละ ${settings.dil.cap} · ดีเด่นขั้นต่ำ ${settings.dil.min} · เข้าเรียน ${settings.dil.cls} ×${settings.dil.clsMax} · สมุด ${settings.look.size}% เสียง ${settings.look.sfx}%` });
     for (const pl of onlinePlayers()) pushBook(pl);
     return "บันทึกกติกาแล้ว";
@@ -1458,16 +1565,19 @@ function nameFromCharacter(ch) {
 function onCharacterLoaded(payload) {
   const player = playerOf(payload);
   if (!player) return;
+  hudSent.delete(player.id); openBooks.delete(player.id); bookStamp.delete(player.id);
   const ch = payload && payload.character;
   if (ch && ch.id !== undefined && ch.id !== null && String(ch.id) !== "") charId.set(player.id, String(ch.id));
   const n = nameFromCharacter(ch);
   if (n) charName.set(player.id, n);
-  setTimeout(() => { if (recOf(player)) { cls.back(); payOwed(player); giveSpells(player); try { const b = bag(); b && b.refreshBag(player); } catch { /* ไม่เป็นไร */ } } }, 4000);
+  setTimeout(() => { if (recOf(player)) { cls.back(); sendHud(player, true); payOwed(player); giveSpells(player); try { const b = bag(); b && b.refreshBag(player); } catch { /* ไม่เป็นไร */ } } }, 4000);
 }
 Events.on("hmp:character:loaded", onCharacterLoaded);
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
   duel.cancel(player, `${nameOf(player)} หลุดจากเกม`); cls.gone(charId.has(player.id) ? `c${charId.get(player.id)}` : "");
+  hudSent.delete(player.id); bookStamp.delete(player.id);
+  { const t = hudTimers.get(player.id); if (t) { clearTimeout(t); hudTimers.delete(player.id); } }
   openBooks.delete(player.id); charId.delete(player.id); charName.delete(player.id);
   const t = pushTimers.get(player.id); if (t) { clearTimeout(t); pushTimers.delete(player.id); }
 });
@@ -1513,10 +1623,33 @@ function duelCmd(player, c, text) {
 }
 /** v2.0.0 ชุดภารกิจสำเร็จรูป (แชทเกมแสดงไทยไม่ครบ จึงตอบเป็นอังกฤษ) */
 const pack = makePack({ QDB, bag, cleanQuest, clampInt });
+const party = makeParty({ ST, PL, QDB, getApi, onlinePlayers, keyOf, recOf, nameOf, playerByKey, goalOf, toast, pushBook, addLog, doneLog, save, weekRound, grant, rwText, active: activeParty, unitOf: (q) => (conds.get(q.cond.type) || {}).unit || "ครั้ง" });
+const bookStamp = new Map();   // player.id -> สถานะปาร์ตี้ล่าสุดที่หน้าสมุดเห็น
+/** ทุก 3 วินาที: ปาร์ตี้ครบไหม · สมุดที่เปิดอยู่เห็นปุ่มและข้อความตามปาร์ตี้จริง */
+function partyTick() {
+  party.tick();
+  for (const p of onlinePlayers()) {
+    if (!openBooks.has(p.id)) continue;
+    const key = keyOf(p), rec = key && PL[key]; if (!rec) continue;
+    const js = JSON.stringify([{ ...party.view(p, key), left: 0 }, activeParty().map((q) => party.questOf(key, rec, q).note)]);
+    if (bookStamp.get(p.id) !== js) { bookStamp.set(p.id, js); pushBook(p); }
+  }
+}
+/** v3.0.0 อัปเดตชุดภารกิจของคนที่เคย /questsetup แล้ว: เพิ่มภารกิจกลุ่ม และพักข้อที่ต้องไปตามจุด */
+function packUpdate() {
+  if (!pack.needUpdate()) return false;
+  const r = pack.setup(); if (r.error) return false;   // กระเป๋ายังไม่พร้อม ลองใหม่รอบหน้า
+  refill();
+  console.log(`[${RES}] quest pack updated: ${r.added} added, ${r.held} place quests closed`);
+  return true;
+}
 function questLines() {
   const s = pack.status(), uniq = (a) => [...new Set(a)];
   const out = [`[quest] v${VERSION} - pack quests in book: ${s.inBook}/${s.total}, open: ${s.on}, weekly set now: ${weekSet()}`];
-  out.push(s.places.length ? `[quest] places not set (${s.places.length}): ${s.places.join(", ")} - stand there and type /questplace <name>` : "[quest] places: all 9 set");
+  out.push(s.places.length ? `[quest] places not set (${s.places.length}): ${s.places.join(", ")} - stand there and type /questplace <name>` : "[quest] places: all needed ones are set");
+  if (s.held) out.push(`[quest] place quests closed for now: ${s.held} (open any of them in ADMIN)`);
+  out.push(`[quest] party quests: ${poolOf("party").length} in the pool, ${activeParty().length} this week, groups running: ${ST.runs.length}, sixski-party ${party.ok() ? "ok" : "MISSING"}`);
+  out.push(`[quest] Outstanding Student notice: Portkey_Board ${boardApi() ? "ok" : "MISSING (needs 1.2.0)"}, stays ${settings.dil.days} days${ST.post ? `, waiting to post ${ST.post}` : ""}`);
   if (s.items.length) out.push(`[quest] items not found in the bag list: ${uniq(s.items).join(", ")} - add the item then /questsetup again, or pick one in ADMIN`);
   if (s.rewards.length) out.push(`[quest] reward items not found (quest works without them): ${uniq(s.rewards).join(", ")}`);
   out.push(`[quest] daily house cap ${settings.dil.cap || "off"} - today: ${HOUSES.map((h) => `${h} ${houseRoom(h) >= 0 ? Number(ST.hday.h[h]) || 0 : 0}`).join(", ")}`);
@@ -1525,10 +1658,11 @@ function questLines() {
 }
 /** หลังเพิ่มภารกิจ: คนที่วันนี้ยังสุ่มได้ไม่ครบ สุ่มให้ใหม่ */
 function refill() {
-  const n = settings.rnd.solo.n, able = Math.min(n, poolOf("solo").length), R = ST.rnd;
-  if (R.solo.cur.length < able) roll("solo", true);
-  for (const r of Object.values(PL)) if (r.pick && r.pick.ids.filter((id) => QDB.list[id]).length < able) delete r.pick;
-  if (!R.team.cur.length) roll("team", true);
+  const R = ST.rnd;
+  /** เก็บข้อที่ยังใช้ได้ไว้ เติมให้ครบจำนวน (v3.0.0 ข้อที่กำลังทำอยู่ไม่ถูกสุ่มทิ้ง) */
+  const top = (kind, ids) => { const pool = poolOf(kind).map((q) => q.id), keep = ids.filter((id) => pool.includes(id)); return keep.concat(shuffle(pool.filter((id) => !keep.includes(id))).slice(0, Math.max(0, settings.rnd[kind].n - keep.length))); };
+  for (const k of ["solo", "team", "party"]) { R[k].cur = top(k, R[k].cur); if (!R[k].round) R[k].round = k === "solo" ? dayRound() : weekRound(); }
+  for (const r of Object.values(PL)) if (r.pick && Array.isArray(r.pick.ids)) r.pick.ids = top("solo", r.pick.ids);
   save("quests"); save("state"); save("players");
   for (const p of onlinePlayers()) pushBook(p);
   refresh(PG_QUEST); refresh(PG_TEACH);
@@ -1607,7 +1741,7 @@ try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] export 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-let started = false, retryTimer = null, placeTimer = null, minTimer = null, rollTimer = null, clsTimer = null;
+let started = false, partyTimer = null, retryTimer = null, placeTimer = null, minTimer = null, rollTimer = null, clsTimer = null;
 const RETRY_MS = 2000, RETRY_MAX = 60;
 const linkText = () => `bag ${bagOk ? "ok" : "MISSING"}, dormitory ${dorm() ? "ok" : "MISSING"}, admin pages ${adminOk ? "ok" : "MISSING"}, house points ${housesPts() ? "ok" : "off"}`;
 const allLinked = () => adminOk && bagOk;
@@ -1627,12 +1761,15 @@ function startUp() {
   if (started) return;
   started = true;
   linkMissing(true);
-  monthTick();
+  party.boot();
+  monthTick(); postStars();
   rollover(true);
+  packUpdate();
+  partyTimer = setInterval(() => { try { partyTick(); } catch (e) { console.warn(`[${RES}] party tick: ${e && e.message}`); } }, 3000);
   placeTimer = setInterval(() => { try { placeTick(); } catch (e) { console.warn(`[${RES}] place tick: ${e && e.message}`); } }, 5000);
   minTimer = setInterval(() => { try { minuteTick(); } catch (e) { console.warn(`[${RES}] minute tick: ${e && e.message}`); } }, 60000);
   clsTimer = setInterval(() => { try { cls.tick(); } catch (e) { console.warn(`[${RES}] class tick: ${e && e.message}`); } }, 15000);
-  rollTimer = setInterval(() => { try { monthTick(); rollover(false); } catch (e) { console.warn(`[${RES}] rollover: ${e && e.message}`); } }, 30000);
+  rollTimer = setInterval(() => { try { monthTick(); postStars(); rollover(false); packUpdate(); } catch (e) { console.warn(`[${RES}] rollover: ${e && e.message}`); } }, 30000);
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(QDB.list).length} quests, ${Object.keys(PL).length} characters, ${linkText()}${allLinked() ? "" : " (waiting for the missing ones, retry every 2s)"} (data: ${DATA_DIR})`);
   if (!allLinked()) startRetry();
 }
@@ -1653,7 +1790,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   stopRetry();
   cls.stop(); duel.stop();
-  for (const t of [placeTimer, minTimer, rollTimer, clsTimer]) if (t) clearInterval(t);
+  for (const t of [placeTimer, minTimer, rollTimer, clsTimer, partyTimer]) if (t) clearInterval(t);
   flushAll();
   for (const p of onlinePlayers()) if (openBooks.has(p.id)) send(p, "pkbook:close", {});
   try { const a = admin(); if (a) for (const id of [PG_QUEST, PG_TEACH, PG_SET]) a.unregisterPage(id); } catch { /* ไม่เป็นไร */ }
@@ -1665,5 +1802,5 @@ Events.on("resourceStop", (name) => {
 if (typeof module === "object" && module && module.exports) {
   module.exports = { VERSION, settings, QDB, ST, PL, LOG: () => LOG, conds, api, bookView, openBook, BOOK_OPS, QUEST_ACTS, TEACH_ACTS, SET_ACTS, cls, duel, giveSpells, nameOf, findOnline, questState, teachState, setState,
     onEvent, placeTick, minuteTick, rollover, dayRound, weekRound, endOf, keyOf, recOf, pendingOf, passedOf, creditsOf, checkLines, onChat, onCharacterLoaded, virtualProvider,
-    linkMissing, registerWithAdmin, registerWithBag, startUp, flushAll, payOwed, activeSolo, activeTeam, soloRec, scopeOf, cleanQuest, pack, monthTick, monthKey, weekSet, dilOf, dilRank, houseRoom, addDil, linkState: () => ({ adminOk, bagOk }) };
+    linkMissing, registerWithAdmin, registerWithBag, startUp, flushAll, payOwed, activeSolo, activeTeam, activeParty, party, partyTick, packUpdate, postStars, pinsOf, soloRec, scopeOf, cleanQuest, pack, monthTick, monthKey, weekSet, dilOf, dilRank, houseRoom, addDil, linkState: () => ({ adminOk, bagOk }) };
 }

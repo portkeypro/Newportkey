@@ -1,7 +1,8 @@
 // =====================================================================
-// Portkey_Book v2.0.0: ชุดภารกิจสำเร็จรูป 63 ข้อ (/questsetup) + จุด 9 จุด (/questplace)
+// Portkey_Book v3.0.0: ชุดภารกิจสำเร็จรูป 75 ข้อ (/questsetup) + จุด 9 จุด (/questplace)
 // - ใส่ครั้งเดียว แล้วแก้ต่อใน ADMIN › ภารกิจ ได้ทุกข้อ · พิมพ์คำสั่งซ้ำ: ข้อที่แก้ไว้ไม่ถูกทับ ข้อที่ลบไปไม่กลับมา
 // - ข้อที่ยังไม่มีจุดหรือหาไอเท็มในกระเป๋าไม่เจอ = ใส่ไว้แบบปิด (q.wait) พร้อมเมื่อไรเปิดให้เอง
+// - v3.0.0 ข้อที่ต้องไปตามจุดพักไว้ก่อน (q.hold) ยกเว้นหลงทางในปราสาท · แอดมินเปิดเองได้ใน ADMIN
 // =====================================================================
 "use strict";
 
@@ -53,6 +54,7 @@ const GROUPS = {
   w2: { kind: "solo", time: "weekly", repeat: true, pool: false, wk: 2 },
   rare: { kind: "solo", time: "always", repeat: false, pool: false },
   house: { kind: "team", time: "weekly", repeat: false, pool: true },
+  party: { kind: "party", time: "weekly", repeat: true, pool: true },
 };
 
 // [รหัส, กลุ่ม, ชื่อ, เงื่อนไข, เป้า ("@x" = ไอเท็ม · "#x" = หมวด · "!x" = จุด · อื่นๆ = ค่าตรงๆ), จำนวน, ซิกเกิ้ล, แต้มบ้าน, แต้มขยัน, [ไอเท็ม, จำนวน]]
@@ -125,8 +127,22 @@ const QUESTS = [
   ["house_pet", "house", "สวนสัตว์ของบ้าน", "pet", "", 150, 0, 200, 0],
   ["house_cabbage", "house", "ทุ่งกะหล่ำปลีดุ", "farm", "@cabbage", 200, 0, 200, 0],
   ["house_library", "house", "ห้องสมุดไม่เคยเงียบ", "online", "!library", 300, 0, 200, 0],
+
+  ["party_dine", "party", "โต๊ะนี้จองแล้ว", "dine", "", 10, 0, 15, 20, ["frog", 1]],
+  ["party_fish", "party", "ตกปลาวงใหญ่", "fish", "", 30, 50, 10, 20],
+  ["party_plant", "party", "แปลงผักของแก๊ง", "plant", "", 20, 50, 10, 20],
+  ["party_brew", "party", "หม้อใหญ่ช่วยกันคน", "brew", "", 8, 50, 10, 20],
+  ["party_kill", "party", "ลุยดันเจี้ยนด้วยกัน", "kill", "", 100, 50, 10, 20, ["healS", 1]],
+  ["party_letter", "party", "นกฮูกเต็มฟ้า", "letter", "", 10, 0, 15, 20],
+  ["party_pet", "party", "พี่เลี้ยงจำเป็น", "pet", "", 12, 50, 10, 20],
+  ["party_cabbage", "party", "ลงแขกเก็บผัก", "farm", "@cabbage", 30, 50, 10, 20],
+  ["party_library", "party", "ติวก่อนสอบ", "online", "!library", 15, 0, 15, 20],
+  ["party_astronomy", "party", "นัดกันใต้แสงดาว", "online", "!astronomy", 1, 0, 15, 20],
+  ["party_lake", "party", "ปิกนิกริมน้ำ", "online", "!lake", 15, 0, 15, 20],
+  ["party_hogsmeade", "party", "ทริปฮอกส์มี้ด", "online", "!hogsmeade", 15, 0, 15, 20],
 ].map(([key, grp, name, type, to, n, sickle, hp, dp, item]) => ({ key, grp, name, type, to, n, sickle, hp, dp, item: item || null }));
 
+const HOLD = (d) => d.to[0] === "!" && d.key !== "new_library";   // v3.0.0 ภารกิจตามจุด: พักไว้จนกว่าจะมีกิจกรรมให้ทำ
 /** ตัวใส่ภารกิจ: x = { QDB, bag, cleanQuest, clampInt } */
 function makePack(x) {
   const { QDB } = x;
@@ -164,7 +180,7 @@ function makePack(x) {
   function setup() {
     const items = list("items");
     if (!items.length) return { error: "Portkey_Bag is not ready (no items). Try again in a moment." };
-    const S = P().seen, out = { added: 0, same: 0, fixed: 0, total: QUESTS.length };
+    const S = P().seen, out = { added: 0, same: 0, fixed: 0, held: 0, total: QUESTS.length };
     for (const d of QUESTS) {
       const old = S[d.key] ? QDB.list[S[d.key]] : null;
       if (S[d.key]) {
@@ -175,14 +191,20 @@ function makePack(x) {
       const G = GROUPS[d.grp], twin = Object.values(QDB.list).find((q) => q.kind === G.kind && !q.lesson && norm(q.name) === norm(d.name));
       if (twin) { S[d.key] = twin.id; out.same++; continue; }   // แอดมินสร้างชื่อนี้ไว้เองแล้ว
       const t = target(d, items), r = reward(d, items);
-      const q = x.cleanQuest({ ...G, name: d.name, cond: { type: d.type, v: t.v, n: d.n, place: t.place }, rw: r.rw, on: !t.wait });
+      const q = x.cleanQuest({ ...G, name: d.name, cond: { type: d.type, v: t.v, n: d.n, place: t.place }, rw: r.rw, on: !t.wait && !HOLD(d) });
       Object.assign(q, { id: `q${QDB.seq++}`, by: "", at: Date.now(), pk: d.key, grp: d.grp });
       if (t.wait) q.wait = t.wait;
+      if (HOLD(d)) q.hold = true;
       if (r.miss) q.missRw = r.miss;
       QDB.list[q.id] = q; S[d.key] = q.id; out.added++;
     }
+    if (P().v !== 3) {   // ครั้งเดียว: พักข้อตามจุดที่ใส่ไว้ตั้งแต่ v2.0.0 (แอดมินเปิดกลับเองแล้วจะไม่ถูกปิดซ้ำ)
+      for (const { d, q } of presets()) if (HOLD(d) && !q.hold && ["place", "online"].includes(q.cond.type)) { q.on = false; q.hold = true; out.held++; }
+      P().v = 3;
+    }
     return out;
   }
+  const needUpdate = () => P().v !== 3 && Object.keys(P().seen).length > 0;
   const presets = () => QUESTS.map((d) => ({ d, q: QDB.list[P().seen[d.key]] })).filter((e) => e.q && e.q.pk === e.d.key);
   /** บันทึกจุด แล้วใส่ให้ทุกภารกิจของจุดนั้น */
   function setPlace(k, pos, r) {
@@ -193,23 +215,26 @@ function makePack(x) {
     for (const { d, q } of presets()) {
       if (d.to !== `!${k}` || q.cond.type !== d.type) continue;
       q.cond.place = { ...pl }; n++;
-      if (q.wait === "place") { delete q.wait; q.on = true; opened++; }
+      if (q.wait === "place") { delete q.wait; if (!q.hold) { q.on = true; opened++; } }
     }
     return { n, opened, r: pl.r };
   }
   function status() {
     const all = presets();
     return { inBook: all.length, total: QUESTS.length, on: all.filter((e) => e.q.on !== false).length,
-      places: Object.keys(PLACES).filter((k) => !P().places[k]), items: all.filter((e) => e.q.wait === "item").map((e) => (e.d.to[0] === "@" ? ITEMS[e.d.to.slice(1)].id : "food/drink category")), rewards: all.filter((e) => e.q.missRw).map((e) => e.q.missRw) };
+      held: all.filter((e) => e.q.hold && e.q.on === false).length,
+      places: Object.keys(PLACES).filter((k) => !P().places[k] && (!all.length || all.some((e) => e.d.to === `!${k}` && !(e.q.hold && e.q.on === false)))), items: all.filter((e) => e.q.wait === "item").map((e) => (e.d.to[0] === "@" ? ITEMS[e.d.to.slice(1)].id : "food/drink category")), rewards: all.filter((e) => e.q.missRw).map((e) => e.q.missRw) };
   }
   /** แอดมินบันทึกภารกิจที่รออยู่: ครบแล้วเปิดให้เอง */
   function settle(q) {
     if (!q.wait) return false;
     const need = q.wait === "place" ? ["place", "online"].includes(q.cond.type) && !q.cond.place : ["fish", "farm", "brew", "buy", "give"].includes(q.cond.type) && !q.cond.v;
     if (need) return false;
-    delete q.wait; q.on = true;
+    delete q.wait;
+    if (q.hold && q.on === false) return false;   // พักไว้: ใส่จุดแล้วยังไม่เปิดเอง
+    q.on = true;
     return true;
   }
-  return { setup, setPlace, status, settle, find, places: PLACES, quests: QUESTS };
+  return { setup, needUpdate, setPlace, status, settle, find, places: PLACES, quests: QUESTS };
 }
 module.exports = { makePack };

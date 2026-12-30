@@ -60,7 +60,7 @@ button:hover{background:#4c3720}
 .quest{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px}
 .quest li{display:flex;gap:8px;color:#4a3018;font-size:.92em;line-height:1.35;align-items:baseline}.quest i{font-style:normal;font-weight:700;color:#7a5a33}
 .quest li>span{flex:1}.quest li small{display:block;color:#8a6a40;font-size:.82em}
-.quest li.done>span>b{color:#8a7356;text-decoration:line-through}.quest li.done i{color:#3d7a3a}
+.quest li.done>span>b{text-decoration:line-through}.quest li.done i{color:#3d7a3a}
 .quest em{font-style:normal;font-weight:700;color:#7a5a33;font-size:.85em;white-space:nowrap}
 .qb{all:unset;cursor:pointer;font:600 .78em Pridi,serif;color:#f6e3b0;background:#5a3a1a;border-radius:6px;padding:0 8px;margin-left:4px;white-space:nowrap}.qb:hover{background:#7a5226}.qb.off{background:#a08a6a;cursor:default}
 .hcrest{display:flex;flex-direction:column;align-items:center;gap:4px;margin-top:6px}
@@ -73,7 +73,6 @@ button:hover{background:#4c3720}
 .qg{font-weight:700;color:#7a5a33;font-size:.8em;margin:4px 0 -2px;border-bottom:1px solid #a07c4a55}
 .qopt{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.qopt .qb{margin:0}
 .star{border-top:1px solid #a07c4a66;padding-top:8px;margin-top:4px;color:#4a3018;font-size:.88em;line-height:1.4}.star ol{margin:2px 0 0;padding-left:1.4em}.star li.me{font-weight:700}.star small{color:#8a6a40}
-.zone .txt.scr{overflow-y:auto;padding-right:6px}.zone .txt.scr>*{flex-shrink:0}.txt.scr::-webkit-scrollbar{width:6px}.txt.scr::-webkit-scrollbar-thumb{background:#a07c4a99;border-radius:3px}
 .lkn{color:#8a7356;margin:4px 0 0}
 .soon{flex:1;display:grid;place-items:center;color:#9a8466;text-align:center;font-size:1.1em}
 .notes{width:100%;flex:1;resize:none;background:#f6e6c855;border:1px dashed #a07c4a88;border-radius:8px;padding:8px;font:16px/1.5 Pridi,serif;color:#3b240f;outline:none;user-select:text}
@@ -102,6 +101,24 @@ button:hover{background:#4c3720}
 .toast.on{opacity:1}.toast.bad{border-color:#a0402f;color:#ffb3a3}
 .spark{position:fixed;z-index:12;width:8px;height:8px;pointer-events:none;background:radial-gradient(circle,#fff6d0 0,#f2c75c 40%,transparent 70%);border-radius:50%;animation:sp 1s ease-out forwards}
 @keyframes sp{from{transform:translate(0,0) scale(1);opacity:1}to{transform:translate(var(--dx),var(--dy)) scale(.2);opacity:0}}
+/* v3.0.0 การ์ดภารกิจ พลิกหน้า แต้มขยัน */
+.dl{display:flex;flex-direction:column;gap:8px;color:#2b1705;padding-top:10px}.dl small{color:#432807;font-size:.84em;line-height:1.4}.dl .big{text-align:center;line-height:1.1}.dl .big b{font-size:2.6em}.dl .big small{display:block}
+.dl table{width:100%;border-collapse:collapse;font-size:.88em}.dl td{padding:3px 0;border-bottom:1px solid #a07c4a55}.dl td:last-child{text-align:right;font-weight:700}
+.dl ol{list-style:none;margin:0;padding:0}.dl li{display:flex;gap:10px;padding:5px 8px;border-bottom:1px solid #a07c4a55}.dl li i{font-style:normal;font-weight:700;width:1em}.dl li span{flex:1}.dl li.me{background:#a07c4a33;border-radius:6px;font-weight:700}.dl .last{font-weight:600;font-size:1.15em}
+.zone .plate{pointer-events:none}.zone .plate b.lg{font-size:20px;padding-left:22px}.quest li.qc{display:block;font-size:.92em;line-height:1.3;padding-bottom:6px;border-bottom:1px solid #a07c4a55}.quest li.qc:last-child{border:0}
+.qc .h{display:flex;gap:6px;align-items:center}.qc .h b{flex:1;font-size:1.06em}.qc.done .h b{color:#75603f;font-weight:600}.quest li.qc.done small,.qc.done .p span{color:#75603f}.quest li.qc small{font-size:.88em;line-height:1.3}
+.qc .p{display:flex;align-items:center;gap:8px}.qc .p .bar{flex:1;margin:0}.qc .p span{font-size:.84em;font-weight:700;color:#432807;white-space:nowrap}.qc.done .bar i{background:#b9a47e!important}
+.qc .rw{display:flex;flex-wrap:wrap;gap:3px 4px;margin-top:3px}.qc .rw span{font-size:.84em;line-height:1.45;font-weight:400;color:#fff3d6;background:#7a5a33;border-radius:5px;padding:0 6px;white-space:nowrap}.bar i{background:#7a5a33!important}.qc.done .rw span{background:#a07c4a2b;color:#75603f}
+.quest li,.tqh,.star,.kv span,.sbtn{color:#2b1705}.quest li small{color:#432807;font-size:.88em}.tq small,.star small,.kv i,.subj em,.stamp small,.lkn,.zone .pgn,.quest i,.quest em,.tqh em,.sub{color:#432807}
+.quest li.done>span>b{color:#5e452a}.quest li.done i{color:#24611f}.pin{color:#432807;border-color:#7a5628}
+.ph{margin:0 0 4px;padding-left:1.3em;color:#432807;font-size:.9em;line-height:1.4}.pg{text-align:center;color:#432807;font-size:.9em;line-height:1.4}.pg b,.pg span{display:block}.pg i{font-style:normal}
+.pt{display:flex;align-items:center;justify-content:center;gap:10px;font-size:.86em;color:#432807}.pk .qc .r{display:flex;align-items:center;gap:8px}.pk .qc .r small{flex:1}.pk .qc .r span{font-size:.84em;font-weight:700;color:#432807}.pk .qc.done .r span{color:#75603f}.pk .bar{margin-top:3px}
+.mv:disabled{opacity:.55;cursor:default;pointer-events:none}
+.mv{all:unset;box-sizing:border-box;cursor:pointer;font:600 12px/22px Pridi,serif;color:#fff3d6;background:#7a5a33;border-radius:6px;padding:0 9px;white-space:nowrap}.mv:hover{background:#5a3a1a}.mv:focus-visible{outline:2px solid #f2c75c}
+.pin{all:unset;box-sizing:border-box;cursor:pointer;align-self:flex-start;font:600 11.5px/20px Pridi,serif;color:#6b4a22;border:1px solid #a07c4a99;border-radius:6px;padding:0 7px;white-space:nowrap}
+.pin:hover{background:#a07c4a2e}.pin.on{background:#5a3a1a;border-color:#5a3a1a;color:#f6e3b0}
+.pin:focus-visible,.demo button:focus-visible{outline:2px solid #f2c75c;outline-offset:2px}
+.dl.rk{align-items:center;text-align:center;padding-top:22px;gap:4px}.dl.rk img{height:150px;object-fit:contain}
 </style>
 </head>
 <body>
@@ -197,52 +214,98 @@ function STUDY(L) {
     <div class="stamps" style="justify-content:${tot < 5 ? "start" : "space-between"};${tot < 5 ? "gap:8px 14px" : ""}">${stamps}</div>
     <img class="dv dv3" src="img/bm/div2.webp" alt=""><div class="sub">ภารกิจบทเรียน${s.pend.length ? ` <small style="font-weight:400">(ค้าง ${s.pend.length}/${D.limit} บท)</small>` : ""}</div>${qs}</div>`;
 }
-const QG = { etc: "ทั่วไป", day: "วันนี้", week: "สัปดาห์นี้", new: "คนใหม่", rare: "ของหายาก (ครั้งเดียว)" };
-function soloList() {
-  const gs = [...new Set(D.solo.map((q) => q.grp || "etc"))];
-  return gs.map((g) => `${gs.length > 1 ? `<div class="qg">${QG[g] || ""}</div>` : ""}<ul class="quest">${D.solo.filter((q) => (q.grp || "etc") === g).map((q) => qItem(q)).join("")}</ul>`).join("");
+// ---- ภารกิจ (v3.0.0): หน้าแรก = ข้อที่ปักไว้บนจอ · ต่อด้วยวันนี้ ร่วมของบ้าน กลุ่ม สัปดาห์นี้ คนใหม่ ของหายาก กลุ่มละหน้าใหม่ ไม่ตัดกลางข้อ ----
+const QG = { pin: "ภารกิจบนจอ", day: "ภารกิจวันนี้", team: "ภารกิจร่วมของบ้าน", party: "ภารกิจกลุ่ม", week: "สัปดาห์นี้", new: "คนใหม่", etc: "ทั่วไป", rare: "ของหายาก" };
+const bar = (q) => { const c = q.done ? q.g : q.c; return [c, `<div class="bar"><i style="width:${Math.min(100, (c / q.g) * 100)}%"></i></div>`]; };
+const pinBtn = (q) => (q.done && !q.pin ? "" : `<button class="pin${q.pin ? " on" : ""}" data-pin="${esc(q.id)}" aria-pressed="${!!q.pin}">${q.pin ? "✓ อยู่บนจอ" : "แสดงบนจอ"}</button>`);
+/** แบบย่อของหน้าภารกิจบนจอ */
+const mini = (q) => { const [c, b] = bar(q); return `<li class="qc${q.done ? " done" : ""}"><div class="h"><b>${q.done ? "✓ " : ""}${esc(q.name)}</b><button class="pin" data-pin="${esc(q.id)}">เอาออก</button></div><div class="r"><small>${esc(q.text)}</small><span>${c}/${q.g}</span></div>${b}</li>`; };
+/** การ์ดภารกิจแบบเดียวกันทุกข้อ: ชื่อ · ต้องทำอะไร · แถบความคืบหน้า · ได้อะไร */
+function card(q) {
+  const rw = q.rw && q.rw !== "-" ? q.rw.split(" + ") : [], [c, b] = bar(q);
+  const btn = q.done ? "" : q.give ? giveBtn(q) : q.manual ? (q.asked ? `<span class="qb off">รอยืนยัน</span>` : `<button class="qb" data-ask="${esc(q.id)}">แจ้งว่าทำเสร็จ</button>`) : "";
+  return `<li class="qc${q.done ? " done" : ""}"><div class="h"><b>${q.done ? "✓ " : ""}${esc(q.name)}</b>${btn}${pinBtn(q)}</div><small>${esc(q.text)}${q.mine ? ` · คุณช่วย ${q.mine}` : ""}${q.note ? ` · ${esc(q.note)}` : ""}</small>${q.desc ? `<small>${esc(q.desc)}</small>` : ""}
+    <div class="p">${b}<span>${c}/${q.g}</span></div>${rw.length ? `<div class="rw">${rw.map((r) => `<span>${esc(r)}</span>`).join("")}</div>` : ""}${optRow(q)}</li>`;
 }
-function starBox() {
-  const S = D.dil; if (!S) return "";
-  return `<div class="star"><div class="sub">แต้มขยัน ${esc(S.month)}</div>${S.top.length ? `<ol>${S.top.map((t) => `<li class="${t.me ? "me" : ""}">${esc(t.name)} · ${t.p}</li>`).join("")}</ol>` : ""}
-    <div>ของคุณ ${S.me} แต้ม${S.rank ? ` · อันดับ ${S.rank} ของบ้าน` : ""}</div><small>แต้มมากสุดของบ้านและถึง ${S.min} แต้ม ได้เป็นนักเรียนดีเด่นประจำเดือน</small>${S.last ? `<div>🏅 ${esc(S.last.month)}: <b>${esc(S.last.name)}</b></div>` : ""}</div>`;
+const PF = 16, listOf = (qs) => `<ul class="quest">${qs.map(card).join("")}</ul>`;
+let meas = null;
+/** แบ่งรายการลงหน้า ตามความสูงจริง */
+function split(qs, room = 344) {
+  if (!meas) { meas = document.createElement("div"); meas.style.cssText = "position:fixed;left:-9999px;top:0;visibility:hidden"; document.body.appendChild(meas); }
+  meas.innerHTML = `<div class="zone" style="position:relative;width:${ZW}px;height:auto"><div class="txt" style="font-size:${PF}px;flex:none"></div></div>`;
+  const t = meas.querySelector(".txt"), out = []; let now = [];
+  for (const q of qs) { t.innerHTML = listOf([...now, q]); if (now.length && t.scrollHeight > (out.length ? 344 : room)) { out.push(now); now = [q]; } else now.push(q); }
+  if (now.length || !out.length) out.push(now);
+  return out;
 }
-function HQ(L) {
+function hqPages() {
+  const by = (g) => D.solo.filter((q) => (q.grp || "etc") === g), out = [{ g: "pin" }];
+  const put = (g, qs, room) => out.push(...split(qs, room).map((x, i) => ({ g, qs: x, i })));
+  put("day", by("day")); put("team", D.team || []);
+  if ((D.group || []).length) put("party", D.group, D.party && D.party.on ? 292 : 244);
+  for (const g of ["week", "new", "etc", "rare"]) if (by(g).length) put(g, by(g));
+  if (out.length % 2) out.push(null);
+  return out;
+}
+/** ทุกคู่หน้าของสมุด: แท็บภารกิจมีหลายคู่หน้า */
+function spreads() {
+  const o = [];
+  tabs().forEach((T, ti) => { if (T.t !== "hq" || !D.house) { o.push({ T, ti }); return; } const p = hqPages(); for (let i = 0; i < p.length; i += 2) o.push({ T, ti, L: p[i], R: p[i + 1] }); });
+  return o;
+}
+let SP = [];
+const cd = () => { const t = Math.max(0, Math.ceil((D.party.end - Date.now()) / 1000)); return Math.floor(t / 60) + ":" + String(t % 60).padStart(2, "0"); };
+setInterval(() => { if (D && D.party && D.party.end) document.querySelectorAll("[data-cd]").forEach((e) => { e.textContent = cd(); }); }, 1000);
+function partyHead() {
+  const P = D.party || {};
+  if (P.on) return `<div class="pg"><span>${P.who.map(esc).join(" · ")}</span>${P.end ? `<b>รอ ${esc(P.wait.join(", ") || "เพื่อน")} กลับมา <i data-cd>${cd()}</i></b>` : ""}</div>`;
+  return `<ol class="ph"><li>ตั้งปาร์ตี้ 2-4 คน (กด L)</li><li>หัวหน้ากด "เริ่มภารกิจ"</li><li>ช่วยกันทำให้ครบ ห้ามเปลี่ยนคนกลางทาง</li></ol><div class="pt"><button class="mv" data-go ${P.why ? "disabled" : ""}>เริ่มภารกิจ</button><span>${P.why ? esc(P.why) : `ปาร์ตี้ ${P.n} คน`}</span></div>`;
+}
+function HQ(p) {
   if (!D.house) return lockbox("ต้องทำการคัดสรรบ้านที่ห้องโถงใหญ่ก่อน");
-  const k = D.house.toLowerCase();
-  if (L) return `<div class="hcrest${D.solo.length > 5 ? " sm" : ""}"><img src="img/bm/crest-${k}.webp" alt=""><b>บ้าน${esc(D.houseTh)}</b></div><img class="dv dv3" src="img/bm/div2.webp" alt=""><div class="sub">ภารกิจเดี่ยว</div>
-    ${D.solo.length ? soloList() : `<p class="lkn">ยังไม่มีภารกิจตอนนี้</p>`}`;
-  return `<div class="sub">ภารกิจร่วมของบ้าน</div>${D.team.length ? `<div class="team">${D.team.map((q) => `<div class="tq"><div class="tqh"><span><b>${esc(q.name)}</b><br><small>${esc(q.text)}${q.mine ? ` · คุณช่วย ${q.mine}` : ""}</small></span>${q.hp ? `<em>+${q.hp}</em>` : ""}${q.done ? "" : q.give ? giveBtn(q) : q.manual ? (q.asked ? `<span class="qb off">รอยืนยัน</span>` : `<button class="qb" data-ask="${esc(q.id)}">แจ้งว่าทำเสร็จ</button>`) : ""}</div>
-    <div class="bar"><i style="width:${Math.min(100, (q.c / q.g) * 100)}%"></i></div><small>${q.c}/${q.g}${q.done ? " · สำเร็จแล้ว" : ""}</small>${optRow(q)}</div>`).join("")}</div>` : `<p class="lkn">ยังไม่มีภารกิจร่วมตอนนี้</p>`}${starBox()}`;
+  if (!p) return `<div class="hcrest" style="margin-top:70px"><img src="img/bm/crest-${D.house.toLowerCase()}.webp" alt=""><b>บ้าน${esc(D.houseTh)}</b></div>`;
+  if (p.g === "pin") { const on = D.pins || [];
+    return `<div class="pt"><button class="mv" data-mv>จัดตำแหน่งบนจอ</button><span>เลือกแล้ว ${on.length}/${D.maxPins || 5}</span></div>${on.length ? `<ul class="quest pk">${on.map(mini).join("")}</ul>` : `<p class="lkn">ยังไม่ได้เลือกภารกิจ กด "แสดงบนจอ" ที่ภารกิจที่ต้องการ</p>`}`; }
+  const list = p.qs.length ? listOf(p.qs) : `<p class="lkn">${p.g === "team" ? "ยังไม่มีภารกิจร่วมตอนนี้" : "ยังไม่มีภารกิจตอนนี้"}</p>`;
+  return (p.g === "party" && !p.i ? partyHead() : "") + list;
+}
+// แต้มขยัน: ซ้าย = ของฉัน + ได้จากอะไร · ขวา = อันดับของตัวเอง (นักเรียนดีเด่นประกาศที่บอร์ด ไม่บอกในสมุด)
+function DIL(L) {
+  if (!D.house) return lockbox("ต้องทำการคัดสรรบ้านที่ห้องโถงใหญ่ก่อน");
+  const S = D.dil; if (!S) return `<p class="lkn">ยังไม่มีข้อมูล</p>`;
+  if (L) return `<div class="dl"><div class="big"><b>${S.me}</b> แต้ม<small>${esc(S.month)}</small></div>${S.how.length ? `<div class="sub">ได้แต้มจาก</div><table>${S.how.map(([a, b]) => `<tr><td>${esc(a)}</td><td>+${b}</td></tr>`).join("")}</table>` : ""}</div>`;
+  return `<div class="dl rk"><img src="img/bm/crest-${D.house.toLowerCase()}.webp" alt="">${S.rank ? `<div class="big">อันดับ <b>${S.rank}</b></div><div>ของบ้าน${esc(D.houseTh)} เดือนนี้</div>` : `<div>เดือนนี้ยังไม่มีแต้ม</div>`}</div>`;
 }
 function NOTES(L) {
   if (L) return `<textarea class="notes" id="notes" maxlength="2000" placeholder="จดอะไรก็ได้ เห็นคนเดียว">${esc(noteDraft != null ? noteDraft : D.notes)}</textarea>`;
   return `<p class="lkn">โน้ตนี้เห็นแค่คุณ บันทึกไว้กับตัวละคร</p><button class="qb" id="nsave" style="align-self:center;font-size:1em;padding:2px 16px">บันทึกโน้ต</button>`;
 }
-const RTITLE = { info: "วิชาที่ลงเรียน", study: "", hq: "ภารกิจบ้าน", notes: "โน้ตส่วนตัว", coll: "ของสะสม", other: "อื่นๆ" };
-function body(t, L) {
+const RTITLE = { info: "วิชาที่ลงเรียน", study: "", hq: "ภารกิจ", dil: "แต้มขยัน", notes: "โน้ตส่วนตัว", coll: "ของสะสม", other: "อื่นๆ" };
+function body(t, L, p) {
   if (t === "info") return INFO(L);
   if (t === "study") return STUDY(L);
-  if (t === "hq") return HQ(L);
+  if (t === "hq") return HQ(p);
+  if (t === "dil") return DIL(L);
   if (t === "notes") return NOTES(L);
   return L ? `<div class="soon">✦<br>เร็วๆ นี้</div>` : `<div class="soon"></div>`;
 }
 function fill(el, side, i) {
-  const L = side === "L", T = tabs()[i] || tabs()[0];
+  const L = side === "L", S = SP[i] || SP[0], T = S.T, p = S[side], own = !!D.house && (T.t === "hq" || T.t === "dil");   // own = หัวข้อของตัวเองทั้งสองหน้า
+  const same = !L && !!p && !!S.L && S.L.g === p.g, qt = !own ? "" : T.t === "dil" ? (L ? "แต้มขยัน" : "อันดับของคุณ") : p ? QG[p.g] : "";
   const sub = T.t === "study" && D.house && D.subjects[selSubj] ? D.subjects[selSubj].name : RTITLE[T.t] || T.n;
   el.className = "page " + side;
-  el.innerHTML = `<div class="zone" style="width:${ZW}px;height:${ZH}px;transform:${zoneT(side)}">${L ? `<div class="plate"><img src="img/bm/wide${SK()}.webp" alt=""><b>${esc(T.n)}</b></div>` : `<h3>${esc(sub)}</h3>`}<div class="txt">${body(T.t, L)}</div><span class="pgn">หน้า ${i * 2 + (L ? 1 : 2)}</span></div>`;
+  el.innerHTML = `<div class="zone" style="width:${ZW}px;height:${ZH}px;transform:${zoneT(side)}">${same ? "" : L || qt ? `<div class="plate"><img src="img/bm/wide${SK()}.webp" alt=""><b class="${qt.length > 12 ? "lg" : ""}">${esc(qt || T.n)}</b></div>` : own ? "" : `<h3>${esc(sub)}</h3>`}<div class="txt">${body(T.t, L, p)}</div><span class="pgn">หน้า ${i * 2 + (L ? 1 : 2)}</span></div>`;
   el.querySelectorAll("[data-subj]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); selSubj = +e.dataset.subj; draw(); }));
   el.querySelectorAll("[data-give]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); optOpen = ""; act("give", { qid: e.dataset.give, lesson: e.dataset.lesson || "", item: e.dataset.item || undefined }); }));
   el.querySelectorAll("[data-opts]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); optOpen = optOpen === e.dataset.opts ? "" : e.dataset.opts; draw(); }));
+  const tap = (sel, fn) => el.querySelectorAll(sel).forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); fn(e); }));
+  tap("[data-pin]", (e) => act("pin", { qid: e.dataset.pin })); tap("[data-mv]", () => act("pos")); tap("[data-go]", () => act("start"));
   el.querySelectorAll("[data-ask]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); act("ask", { qid: e.dataset.ask }); }));
   const n = el.querySelector("#notes"); if (n) { n.addEventListener("input", () => { noteDraft = n.value; }); n.addEventListener("keydown", (ev) => ev.stopPropagation()); }
   const ns = el.querySelector("#nsave"); if (ns) ns.addEventListener("click", (ev) => { ev.stopPropagation(); act("notes", { text: noteDraft != null ? noteDraft : D.notes }); });
   fitTxt(el);
 }
-const scrollAt = {};   // v2.0.0 ภารกิจเยอะ: เลื่อนอ่านในหน้าได้ และจำตำแหน่งไว้ตอนข้อมูลอัปเดต
-const fitTxt = (el, n = 0) => { const t = el.querySelector(".txt"); if (!t) return; if (!t.clientHeight) { if (n < 40) setTimeout(() => fitTxt(el, n + 1), 150); return; } const sc = !!t.querySelector(".quest,.team"), min = sc ? 14 : 11, top = scrollAt[el.id] || 0; t.classList.remove("scr"); let f = 17; t.style.fontSize = f + "px"; while (t.scrollHeight > t.clientHeight + 1 && f > min) { f -= 0.5; t.style.fontSize = f + "px"; }
-  if (sc && t.scrollHeight > t.clientHeight + 1) { t.classList.add("scr"); t.scrollTop = top; t.addEventListener("scroll", () => { scrollAt[el.id] = t.scrollTop; }); } };
+const fitTxt = (el, n = 0) => { const t = el.querySelector(".txt"); if (!t) return; if (!t.clientHeight) { if (n < 40) setTimeout(() => fitTxt(el, n + 1), 150); return; } let f = 17; t.style.fontSize = f + "px"; while (t.scrollHeight > t.clientHeight + 1 && f > 11) { f -= 0.5; t.style.fontSize = f + "px"; } };
 function applySkin() {
   const k = SK();
   if (!$("bookimg").src.endsWith(`open-wm${k}.webp`)) $("bookimg").src = `img/open-wm${k}.webp`;
@@ -257,18 +320,19 @@ function applyLook() {   // v1.0.2 ขนาดสมุด / ความดั
 function draw() {
   if (!D) return;
   applyLook();
-  const n = tabs().length;
+  const at = SP[cur]; SP = spreads(); const n = SP.length;
   if (cur >= n) cur = n - 1;
+  if (at && SP[cur].T.t !== at.T.t) { const j = SP.findIndex((x) => x.T.t === at.T.t); if (j >= 0) cur = j; }   // จำนวนหน้าเปลี่ยนระหว่างเปิด: อยู่แท็บเดิม
   applySkin(); fill(pl, "L", cur); fill(pr, "R", cur); renderBM();
   $("counter").textContent = `หน้า ${cur + 1} / ${n}`;
   $("cl").hidden = $("prev").hidden = cur === 0; $("cr").hidden = $("next").hidden = cur >= n - 1;
 }
 function renderBM() {
-  const box = $("bms"), list = tabs();
+  const box = $("bms"), list = tabs(), at = SP[cur].ti;
   box.style.setProperty("--tx", TAB.tl + "%");
-  box.innerHTML = list.map((t, j) => { const q = tabSlot(j, list.length, j === cur);
-    return `<div class="bm${j === cur ? " act" : ""}" data-j="${j}" style="left:${q.x / 10.3}%;top:${q.y / 8.28}%;width:${TAB.w / 10.3}%;rotate:${q.r}deg"><img src="img/bm/tab4${SK()}.webp" alt=""><em>${esc(t.n)}</em></div>`; }).join("");
-  box.querySelectorAll(".bm").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); const j = +e.dataset.j; if (j !== cur) go(j); }));
+  box.innerHTML = list.map((t, j) => { const q = tabSlot(j, list.length, j === at);
+    return `<div class="bm${j === at ? " act" : ""}" data-j="${j}" style="left:${q.x / 10.3}%;top:${q.y / 8.28}%;width:${TAB.w / 10.3}%;rotate:${q.r}deg"><img src="img/bm/tab4${SK()}.webp" alt=""><em>${esc(t.n)}</em></div>`; }).join("");
+  box.querySelectorAll(".bm").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); const j = +e.dataset.j; if (j !== at) go(SP.findIndex((x) => x.ti === j)); }));
 }
 new ResizeObserver(() => { if (open && !busy) draw(); }).observe(book);
 document.fonts && document.fonts.addEventListener && document.fonts.addEventListener("loadingdone", () => { fitTxt(pl); fitTxt(pr); });
@@ -318,7 +382,7 @@ async function closeBook(tell) {
   if (tell) act("close");
 }
 async function go(n) {
-  const max = tabs().length;
+  const max = SP.length;
   if (busy || !open || n === cur || n < 0 || n >= max) return; busy = true;
   const fwd = n > cur, old = cur, sg = fwd ? 1 : -1;
   const BW = book.clientWidth, BH = book.clientHeight, sp = BW * SPINE, w = (BW * EXT) / N;
@@ -359,8 +423,9 @@ addEventListener("keydown", (e) => {
   if (!open) return;
   if (e.key === "ArrowRight") go(cur + 1); else if (e.key === "ArrowLeft") go(cur - 1);
 });
-on("book:open", (d) => { if (!d) return; D = d; noteDraft = null; if (open) { draw(); return; } openBook(); });
-on("book:data", (d) => { if (!d) return; D = d; if (open && !busy) draw(); });
+const take = (d) => { D = d; if (d.party) d.party.end = d.party.left ? Date.now() + d.party.left : 0; };   // นับถอยหลังด้วยนาฬิกาเครื่องผู้เล่น
+on("book:open", (d) => { if (!d) return; take(d); noteDraft = null; if (open) { draw(); return; } openBook(); });
+on("book:data", (d) => { if (!d) return; take(d); if (open && !busy) draw(); });
 on("book:msg", (d) => { if (d && d.msg) toast(d.msg, d.ok); });
 on("book:close", () => closeBook(false));
 send("book:ready", null);
