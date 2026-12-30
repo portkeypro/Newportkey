@@ -1,4 +1,4 @@
-/* Portkey_Snap v1.0.0: หน้า ไพ่ไฟตำนาน ในเมนู Home (คลาสขึ้นต้น sn- ไม่ชนกับ style.css ของ sixski-admin) */
+/* Portkey_Snap v1.1.0: หน้า ไพ่ไฟตำนาน ในเมนู Home (คลาสขึ้นต้น sn- ไม่ชนกับ style.css ของ sixski-admin) */
 .sn-card { background: var(--c18181b, #18181b); border-radius: 12px; padding: 10px; margin: 6px 4px; }
 .sn-h { font-weight: 700; margin-bottom: 6px; }
 .sn-mu { font-size: 11px; color: var(--t8d8d94, #8d8d94); line-height: 1.6; }

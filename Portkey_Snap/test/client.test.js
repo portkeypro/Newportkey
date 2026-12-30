@@ -9,7 +9,7 @@ const g = {
   LocalPlayer: { pos: { x: 0, y: 0, z: 95 }, getPosition() { return this.pos; }, getRotation: () => ({ yaw: 0 }), anchor: (o) => { if (!canSit) return false; anchor = o; return true; }, getAnchor: () => anchor, releaseAnchor: (e) => { anchor = null; g.exit = e; return true; }, playClip: (p) => { g.clip = p; }, stopEmote() {} },
   Key: { bind: (k, d, f) => { keys[`${k}|${d}`] = f; return true; }, isDown: (k) => !!held[k] }, Game: { notify: (t) => { g.note = t; }, setKeySwallowed: (k, v) => { swallow[k] = v; } },
   Camera: { worldToScreen: (p) => ({ x: 0.5 + p.y / 1000, y: 0.5 }) },
-  World: { lineTrace: (a, b) => { if (a.x === b.x && a.y === b.y) { const z = ground(a.x, a.y); return z === null || z > a.z || z < b.z ? null : { location: { x: a.x, y: a.y, z } }; } return wall && wall(a, b) ? { location: b } : null; } },
+  World: { lineTrace: (a, b, o) => { if (o && o.objectTypes) return g.sea ? { objectType: "shallowWater", location: a } : null; if (a.x === b.x && a.y === b.y) { const z = ground(a.x, a.y); return z === null || z > a.z || z < b.z ? null : { location: { x: a.x, y: a.y, z } }; } return wall && wall(a, b) ? { location: b } : null; } },
   LevelObjects: { near: () => g.objs, seats: () => g.seats }, objs: [], seats: [],
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../client/main.js"), "utf8"), g);
@@ -18,13 +18,11 @@ const step = (ms) => { for (const end = now + ms; now < end;) { now += 16; for (
 const page = () => [...views].filter(([, v]) => /snap\.html/.test(v.u)).map(([i, v]) => ({ i, ...v }))[0], say = (e, d) => web.get(`${page().i}|s:${e}`)(d === undefined ? null : JSON.stringify(d)), sent = (n) => server.filter((x) => x[0] === n).map((x) => x[1]), found = () => { srv("scan", { tok: "t", tables: [], chairs: [] }); return sent("scan").at(-1); };
 let n = 0; const ok = (name, f) => { try { f(); n++; } catch (e) { console.error("ไม่ผ่าน:", name); throw e; } };
 web.get("1|ov:ready")(JSON.stringify({ aspect: 16 / 9 }));
-ok("พื้นราบ: วง 6 ที่ หันหากองกลาง", () => { const f = found(); assert.deepEqual([f.kind, f.seats.length, f.tok], ["floor", 6, "t"]); for (const [x, y, , yaw] of f.seats) { const a = yaw * Math.PI / 180; assert(Math.hypot(x + Math.cos(a) * 105 - f.x, y + Math.sin(a) * 105 - f.y) < 1); } });
-ok("ทางลาด เหว และกำแพง: ไม่วาง หรือตัดที่นั่งที่ติด", () => { ground = (x) => x * 0.6; assert.equal(found().no, "steep"); ground = () => null; assert.equal(found().no, "none"); ground = () => 0; wall = (a, b) => b.y > 60 || b.x > 60; assert(found().no || found().seats.length < 6); wall = () => true; assert.equal(found().no, "steep"); wall = null; });
-ok("มีโต๊ะกับเก้าอี้ 2 ตัว: วางบนโต๊ะ · เก้าอี้ตัวเดียวหรือโคมไฟ: ลงพื้น", () => {
-  g.objs = [{ mesh: "SM_Lamp_Table", bounds: { center: { x: 60, y: 0, z: 40 }, extent: { x: 50, y: 50, z: 40 } } }]; const seat = (x, y) => ({ position: { x, y, z: 0 }, yaw: 0 }); g.seats = [seat(60, 90), seat(60, -90)]; assert.equal(found().kind, "floor");
-  g.objs[0].mesh = "SM_Round_Table"; ground = (x, y) => (Math.hypot(x - 60, y) < 50 ? 80 : 0); const f = found(); assert.deepEqual([f.kind, f.z, f.seats.length], ["table", 80, 2]); g.seats.pop(); assert.equal(found().kind, "floor");
-  g.objs = []; g.seats = []; srv("scan", { tok: "t", tables: [{ x: 60, y: 0, z: 0 }], chairs: [{ x: 60, y: 90, z: 0 }, { x: 60, y: -90, z: 0 }] }); assert.equal(sent("scan").at(-1).kind, "table"); assert.equal(sent("scan").at(-1).seats[0][3], -90); ground = () => 0;
+ok("พื้นราบ: ที่ 1 คือจุดที่ยืน กองอยู่ข้างหน้า วง 6 ที่ หันหากองกลาง · ยืนข้างโต๊ะก็ไม่หาโต๊ะ", () => {
+  g.objs = [{ mesh: "SM_Round_Table", bounds: { center: { x: 60, y: 90, z: 40 }, extent: { x: 50, y: 50, z: 40 } } }]; g.LevelObjects.near = g.LevelObjects.seats = () => { throw new Error("ไม่ควรหาโต๊ะหรือเก้าอี้"); };
+  const f = found(); assert.deepEqual([f.x, f.y, f.z, f.seats.length, f.tok], [105, 0, 0, 6, "t"]); assert.deepEqual(f.seats[0], [0, 0, 0, 0]); for (const [x, y, , yaw] of f.seats) { const a = yaw * Math.PI / 180; assert(Math.hypot(x + Math.cos(a) * 105 - f.x, y + Math.sin(a) * 105 - f.y) < 1); }
 });
+ok("ทางลาด เหว และกำแพง: บอกเหตุผล หรือตัดที่นั่งที่ติด", () => { ground = (x) => x * 0.6; assert.equal(found().no, "steep"); ground = () => null; assert.equal(found().no, "none"); ground = (x) => (x > 50 ? null : 0); assert.equal(found().no, "steep"); ground = () => 0; wall = (a, b) => b.y > 60; const k = found().seats.length; assert(k >= 2 && k < 6); wall = () => true; assert.equal(found().no, "wall"); wall = null; g.sea = true; assert.equal(found().no, "water"); g.sea = false; });
 ok("Alt: กดค้างเห็นเพชร ปล่อยแล้วขอร่วมวง · ไกลไปหรือเมนูอื่นเปิดไม่ทำงาน", () => {
   srv("list", { near: 250, list: [{ id: "c1", x: 100, y: 0, z: 0 }] }); step(400); assert.equal(swallow.alt, true); const press = () => { now += 600; held.alt = true; keys["alt|down"](); step(50); held.alt = false; keys["alt|up"](); return sent("look").length; };
   assert.equal(press(), 1); g.LocalPlayer.pos = { x: -400, y: 0, z: 95 }; step(300); assert.equal(press(), 1); g.LocalPlayer.pos = { x: 0, y: 0, z: 95 }; fire("portkey:uiOpen", true); step(300); assert.equal(press(), 1); fire("portkey:uiOpen", false); step(300); assert.equal(press(), 2);
