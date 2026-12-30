@@ -83,7 +83,7 @@ module.exports = function createHall(o) {
   });
   // ---------------- v1.17.0 🔥 ล้างนักเรียนที่นั่งค้าง (server/clear.js) ----------------
   if (!data.away || typeof data.away !== "object") data.away = {};
-  const clear = require("./clear.js")({ RES, clock, posOf, online, onlineById, keyOf, toast, away: data.away, save: saveAll, ready: loaded, skip: (p) => busy(p) || pins.has(p.id), standUp, inHall });
+  const clear = require("./clear.js")({ RES, clock, posOf, online, onlineById, keyOf, toast, send, away: data.away, save: saveAll, ready: loaded, skip: (p) => busy(p) || pins.has(p.id), standUp, inHall });
   const pinSend = (player, p) => send(player, "pkprops:zone", { on: true, pts: p.pts });
   function pinEnd(player, back) { if (!pins.delete(player.id)) return; send(player, "pkprops:zone", { on: false }); release(player, back); }
   function pinOp(player, op) {

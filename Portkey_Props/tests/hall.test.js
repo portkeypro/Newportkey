@@ -33,6 +33,7 @@ function world(o = {}) {
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
   w.ev.resourceStart.forEach((f) => f("Portkey_Props"));
   w.join = (id, char, x = 0, y = 0) => { const p = { id, char, nickname: "p" + id, accountId: "a" + id, x, y, z: 95, area: "Overland", bag: [], sent: [], chat: [], trips: [], fly: true, location: () => (p.gone ? null : { x: p.x, y: p.y, z: p.z, yaw: 45, areaId: p.area }), fastTravel(n) { p.trips.push(n); if (p.fly) { p.x = n === "FT_HW_GreatHall" ? 100 : 9e5; p.y = 0; } return 1; }, teleport(x, y, z, o2) { p.trips.push(["tp", x, y, o2.yaw]); if (p.land !== false) { p.x = x; p.y = y; } return 1; }, emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat: (t) => p.chat.push(t), equipProp() {}, clearProp() {} }; w.players.push(p); return p; };
+  { const j = w.join; w.join = (...a) => { const p = j(...a); p.unseen = new Map(); p.god = false; p.setVisibleFor = (v, on) => { if (on === null) p.unseen.delete(v.id); else p.unseen.set(v.id, on); }; p.isInvulnerable = () => p.god; p.setInvulnerable = (x) => { p.god = x; }; return p; }; }
   w.leave = (p) => { w.ev.playerDisconnect.forEach((f) => f(p)); w.players = w.players.filter((x) => x !== p); };
   w.run = (sec) => { for (let i = 0; i < sec; i += 5) { w.now += 5000; w.timers.filter((t) => t[1] === 5000 || t[1] === 1000).forEach((t) => t[0]()); } };
   w.act = (p, t, d) => w.pages.hall.act(p, t, d || {});
@@ -240,11 +241,12 @@ test("ซ่อน NPC: งานตามเวลา เริ่มซ่อ�
 });
 
 // ---------------- v1.17.0 ล้างคนนั่ง + อาหารตามเวลามื้อ + สิ่งกีดขวาง ----------------
-const FT = ["FT_Hogsmeade_South", "FT_HW_GreatHall"], told2 = (w, p) => w.said(p, /กำลังเตรียมห้องโถง/);
+const FT = ["FT_OL_BothyA_HN_BI", "FT_HW_GreatHall", "FT_Hogsmeade_South"], told2 = (w, p) => w.said(p, /กำลังเตรียมห้องโถง/);
+const prep = (p) => p.sent.filter((x) => x[0] === "pkprops:prep").at(-1)?.[1];
 const swept = (o) => { const w = world(o); w.zone(); w.mk("evhall", { npc: "hall", need: "room", long: 30 }); return w; };
 test("ล้างคนนั่ง: แจ้ง → ผงฟลูไปฮอกส์มี้ด 10 วิ → ผงฟลูกลับ → ที่เดิม · ครั้งเดียวต่องาน · คนเดินเข้ามาทีหลังไม่โดน · อยู่ข้างนอกยังซ่อน NPC", () => {
   const w = swept(), p = w.join(1, "a", 300, -200), q = w.join(2, "b", 9000); w.act(w.admin, "hallStart", { id: "evhall" }); w.run(5); assert.equal(told2(w, p), 1); assert.deepEqual(p.trips, []);
-  w.run(5); assert.deepEqual([p.trips, p.x], [[FT[0]], 9e5]); w.run(10); assert.deepEqual(who(w), [1]); assert.equal(w.said(p, /อีก 10 วินาที/), 1); w.run(40);
+  w.run(5); assert.deepEqual([p.trips, p.x], [[FT[0]], 9e5]); w.run(10); assert.deepEqual(who(w), [1]); assert.equal(prep(p).left, 20); w.run(40);
   assert.deepEqual([p.trips.slice(1), p.x, p.y], [[FT[1], ["tp", 300, -200, 45]], 300, -200]);
   q.x = 4000; w.run(5); q.x = 0; w.run(60); assert.deepEqual([q.trips, told2(w, q)], [[], 0]); w.run(200); assert.equal(p.trips.length, 3);
   w.ev.chatCommand.forEach((f) => f(p, "/hallcheck", "hallcheck")); assert.ok(p.chat.some((t) => /ล้างคนนั่งให้แล้ว 1 คน/.test(t)), p.chat.join("|"));
@@ -252,7 +254,7 @@ test("ล้างคนนั่ง: แจ้ง → ผงฟลูไปฮ�
 });
 test("ล้างคนนั่ง: ไปไม่ได้ = อยู่ที่เดิม · ผงฟลูกลับไม่ได้ = วาร์ปตรง · วางที่เดิมไม่ได้ = จบ ไม่ค้าง · จบงานกลางทางยังพากลับ", () => {
   const w = swept(), p = w.join(1, "a"), q = w.join(2, "b", 100), r = w.join(3, "c", 200); p.fly = false; q.land = false; w.act(w.admin, "hallStart", { id: "evhall" }); w.run(15); w.act(w.admin, "hallEnd"); r.fly = false; w.run(230);
-  assert.deepEqual([p.x, p.trips], [0, [FT[0], FT[0]]]); assert.equal(q.x, 100); assert.deepEqual([r.x, r.trips.slice(1)], [200, [FT[1], FT[1], ["tp", 200, 0, 45]]]);
+  assert.deepEqual([p.x, p.trips], [0, [FT[0], FT[2]]]); assert.equal(q.x, 100); assert.deepEqual([r.x, r.trips.slice(1)], [200, [FT[1], FT[1], ["tp", 200, 0, 45]]]);
   assert.equal(w.said(p, /ไม่สำเร็จ/) + w.said(r, /ไม่สำเร็จ/), 0); assert.deepEqual((w.stop(), JSON.parse(fs.readFileSync(path.join(w.data, "events.json"), "utf8")).away), {});
 });
 test("ล้างคนนั่ง: กลับไม่ได้เลย = บอกผู้เล่น ไม่วนตลอด", () => {
@@ -290,13 +292,55 @@ test("/hallblock: เก็บสิ่งที่ขวางเพิ่ม �
   const w = ready(), A = w.admin, say = (p) => w.ev.chatCommand.forEach((f) => f(p, "/hallblock", "hallblock")), hit = (o) => ({ key: L + "BV1", label: "BlockingVolume", type: "worldStatic", x: 0, y: 100, z: 60, ex: 300, ey: 90, ez: 80, ...o }), back = (p, hits) => w.cl["pkprops:hblock"](p, { hits });
   say(A); assert.equal(A.sent.at(-1)[0], "pkprops:hblock"); back(A, [hit()]); assert.match(A.chat.at(-1), /เก็บโต๊ะก่อน/); w.act(A, "tableOut"); back(A, []); assert.match(A.chat.at(-1), /ไม่เจอของขวาง/);
   back(A, [hit(), hit({ key: L + "W", label: "SM_Wall" }), hit({ key: L + "BIG", ex: 5000 }), hit({ key: L + "OUT", x: 9000 }), hit({ key: "", label: "BP_X_C" }), hit({ key: L + "T1" })]);
-  assert.deepEqual(A.chat.slice(-6).map((t) => t.split(" · ").at(-1)), ["เก็บให้แล้ว ลองเดินผ่านดู", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เกมไม่ให้ซ่อนของชิ้นนี้", "ซ่อนอยู่แล้วแต่ยังขวาง"]);
+  assert.deepEqual(A.chat.slice(-7, -1).map((t) => t.split(" · ").at(-1)), ["เก็บให้แล้ว ลองเดินผ่านดู", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เกมไม่ให้ซ่อนของชิ้นนี้", "ซ่อนอยู่แล้วแต่ยังขวาง"]);
   assert.ok(w.hid.has(L + "BV1") && !w.hid.has(L + "W")); w.act(A, "tableBack"); assert.equal(w.hid.size, 0); find(w); w.act(A, "tableOut"); assert.ok(w.hid.has(L + "BV1"));
   const p = w.join(1, "h"); say(p); assert.match(p.chat.at(-1), /สิทธิ์/); back(p, [hit({ key: L + "Z" })]); assert.ok(!w.hid.has(L + "Z"));
 });
 test("/hallblock (เครื่องผู้เล่น): ส่งของที่ขวางตรงหน้า ข้ามพื้น", () => {
   const on = {}, sent = [], table = { levelObject: "H:BV", normal: { x: -1, y: 0, z: 0 }, location: { x: 90, y: 0, z: 40 }, objectType: "worldStatic", actor: { class: "BlockingVolume" } }, floor = { ...table, levelObject: "H:FL", normal: { x: 0, y: 0, z: 1 } };
   vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "block.js"), "utf8"), { console, Events: { on: (e, f) => { on[e] = f; }, emitServer: (e, d) => sent.push([e, plain(d)]) }, LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 95 }), getRotation: () => ({ yaw: 0 }) },
-    World: { lineTrace: (a) => (a.z < 50 ? floor : a.x < 90 ? table : null) }, LevelObjects: { describe: () => ({ mesh: null, class: "BlockingVolume", bounds: { center: { x: 100, y: 0, z: 60 }, extent: { x: 10, y: 90, z: 80 } } }) } });
+    World: { lineTrace: (a) => (a.z < 50 ? floor : a.x < 90 ? table : null) }, LevelObjects: { near: () => [], describe: () => ({ mesh: null, class: "BlockingVolume", bounds: { center: { x: 100, y: 0, z: 60 }, extent: { x: 10, y: 90, z: 80 } } }) } });
   on["pkprops:hblock"]("{}"); assert.deepEqual(sent[0][1].hits.map((h) => [h.key, h.label, h.type, h.ey]), [["H:BV", "BlockingVolume", "worldStatic", 90]]);
+});
+
+// ---------------- v1.18.0 หน้าจอเตรียมห้อง + /hallblock ใหม่ ----------------
+test("หน้าจอเตรียมห้อง: เปิดตั้งแต่เริ่มจนกลับที่เดิม · คนอื่นไม่เห็น (รวมคนเพิ่งเข้า) · ไม่โดนทำร้าย · คืนครบ · อมตะเดิมไม่หาย", () => {
+  const w = swept(), p = w.join(1, "a", 300), q = w.join(2, "b", 9000), g = w.join(3, "c", 100); g.god = true; w.act(w.admin, "hallStart", { id: "evhall" }); w.run(5);
+  assert.deepEqual([prep(p).left, p.god, p.unseen.get(2), prep(q)], [30, true, false, undefined]); w.run(5); const n = w.join(4, "n", 9000); w.run(5); assert.equal(p.unseen.get(4), false); w.leave(q); w.run(60);
+  assert.deepEqual([p.x, prep(p).off, p.god, p.unseen.get(4), g.god, prep(g).off, n.unseen.size], [300, true, false, undefined, true, true, 0]); assert.ok(!w.notes.some((x) => x[0] === "warn"));
+});
+test("หน้าจอเตรียมห้อง: ไปกลับไม่สำเร็จ / ปิด resource กลางทาง = เปิดจอ คืนตัว · เซิร์ฟรุ่นเก่าไม่มีคำสั่งซ่อนก็ยังทำงาน", () => {
+  const w = swept(), p = w.join(1, "a"), o = w.join(2, "o", 50); p.land = false; delete o.setVisibleFor; delete o.setInvulnerable; w.act(w.admin, "hallStart", { id: "evhall" }); w.run(15); p.fly = false; w.run(300);
+  assert.deepEqual([prep(p).off, p.god, p.unseen.size, o.x, prep(o).off], [true, false, 0, 50, true]);
+  const w2 = swept(), r = w2.join(1, "a"); w2.act(w2.admin, "hallStart", { id: "evhall" }); w2.run(15); assert.equal(prep(r).off, undefined); w2.stop(); assert.deepEqual([prep(r).off, r.god, r.unseen.size], [true, false, 0]);
+});
+test("หน้าจอเตรียมห้อง (เครื่องผู้เล่น): เปิดครั้งเดียว ปิดแล้วทำลาย ค้างเกินเวลาปิดเอง", () => {
+  const on = {}, wv = {}, T = new Map(); let made = 0, dead = 0, seq = 0; const out = [], fire = (ms) => { for (const [k, [f, m]] of [...T]) if (m === ms) { T.delete(k); f(); } };
+  vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "prep.js"), "utf8"), { console, setTimeout: (f, m) => { T.set(++seq, [f, m]); return seq; }, clearTimeout: (k) => T.delete(k), Events: { on: (e, f) => { on[e] = f; } }, Web: { createView: () => ++made, destroyView: () => dead++, on: (v, e, f) => { wv[e] = f; }, emit: (v, e, d) => out.push(plain(d)) } });
+  const go = (d) => on["pkprops:prep"](JSON.stringify(d)); go({ left: 30 }); wv["prep:ready"](); go({ left: 20 }); assert.deepEqual([made, out], [1, [{ left: 30, off: false }, { left: 20, off: false }]]);
+  go({ off: true }); go({ off: true }); assert.equal(out.filter((x) => x.off).length, 1); go({ left: 9 }); fire(700); assert.equal(dead, 0, "เปิดใหม่ก่อนปิดเสร็จ"); go({ off: true }); fire(700); assert.deepEqual([dead, T.size], [1, 0]);
+  go({ left: 5 }); fire(250000); assert.deepEqual([made, dead], [2, 2]); go({ off: true }); assert.equal(dead, 2);
+});
+test("/hallblock: เขตเอฟเฟกต์คลุมตัวไม่นับ · เก็บก้อนยาวที่ทับโต๊ะ + พวกเดียวกันทั้งห้อง · ของแถวนั้นแค่บอกชื่อ · vfx ตรงหน้าเก็บเมื่อไม่มีอย่างอื่น", () => {
+  const long = [L + "T9", "SM_HW_GH_Table", "main", 0, -500, 40, 1500, 50, 0], w = ready(), A = w.admin; find(w, [...ITEMS, long]); w.act(A, "tableOut");
+  const hit = (o) => ({ key: L + "BV1", label: "BlockingVolume", type: "worldStatic", x: 0, y: -500, z: 60, ex: 1500, ey: 90, ez: 80, ...o }), back = (d) => { A.chat.length = 0; w.cl["pkprops:hblock"](A, { hits: [], ...d }); return A.chat.map((t) => t.split(" · ").at(-1)); };
+  const vfx = (o) => hit({ key: L + "V", label: "BP_VFX_Trigger_Volume_C", type: "playerOnly", x: 9000, ex: 0, ey: 0, ez: 0, ...o });
+  let t = back({ hits: [vfx({ inside: true }), hit(), hit({ key: L + "N1", label: "SM_Thing", near: true, x: 0, y: 900, ex: 20, ey: 20 }), hit({ key: L + "N2", label: "BP_Coll", near: true, y: 100, ex: 100, ey: 40 })], hid: 3 });
+  assert.match(t[0], /คลุมตัวคุณอยู่/); assert.match(t[1], /เก็บให้แล้ว/); assert.match(t[2], /เก็บให้แล้ว/); assert.match(A.chat.at(-1), /แถวนี้มี: SM_Thing · ซ่อนแล้ว 3 ชิ้น/); assert.ok(w.hid.has(L + "BV1") && w.hid.has(L + "N2") && !w.hid.has(L + "N1") && !w.hid.has(L + "V"));
+  const q = A.sent.filter((x) => x[0] === "pkprops:tscan").at(-1)[1]; assert.deepEqual(q.kin, ["BlockingVolume", "BP_Coll"]);
+  w.cl["pkprops:tscan"](A, JSON.stringify({ tok: q.tok, last: true, items: [[L + "BV2", "BlockingVolume", "block", 0, 100, 60, 300, 90, 0], [L + "BV3", "BlockingVolume", "block", 0, 800, 60, 300, 90, 0], [L + "X", "SM_Other", "block", 0, 100, 60, 10, 10, 0]] }));
+  assert.ok(w.hid.has(L + "BV2") && !w.hid.has(L + "BV3") && !w.hid.has(L + "X")); assert.equal(w.said(A, /แบบเดียวกันเพิ่ม 1 ชิ้น/), 1); assert.ok(w.st().tables.found >= ITEMS.length, "รายการโต๊ะไม่หาย");
+  t = back({ hits: [hit({ key: L + "BV1", hidden: true }), hit({ key: "", ent: "worldObject" }), hit({ key: "", label: "Station" })], err: "boom" }); assert.match(t[0], /ซ่อนอยู่แล้วแต่ยังขวาง/); assert.match(t[1], /เซิร์ฟวางไว้/); assert.match(t[2], /เกมไม่ให้ซ่อน/); assert.match(A.chat.at(-1), /boom/);
+  t = back({ hits: [vfx()] }); assert.match(t[0], /ลองดู/); assert.ok(w.hid.has(L + "V")); w.act(A, "tableBack"); assert.equal(w.hid.size, 0); assert.ok(!w.notes.some((x) => x[0] === "warn"));
+});
+test("/hallblock (เครื่องผู้เล่น): เขตที่คลุมตัวไม่บังตัวอื่น · ชิ้นซ่อนแล้วยังชน = ส่งตัวรวมด้วย · กล่องที่เส้นมองไม่เห็น · อ่านไม่ได้ก็ตอบ", () => {
+  const on = {}, sent = [], box = (key, cls, x, e, o) => ({ key, level: "H", actor: key.split(".")[0], class: cls, mesh: null, hidden: false, position: { x, y: 0, z: 60 }, bounds: { center: { x, y: 0, z: 60 }, extent: { x: e, y: 90, z: 80 } }, ...o });
+  const all = { "V": box("V", "BP_VFX_Trigger_Volume_C", 0, 900), "H1.c#0": box("H1.c#0", "Kit", 100, 10, { instance: 0, hidden: true, bounds: null }), "H1": box("H1", "BP_Kit_C", 100, 300), "G": box("G", "BP_Ghost_C", 120, 20), "FAR": box("FAR", "BP_Far_C", 900, 20), "HH": box("HH", "SM_Gone", 100, 20, { hidden: true }) };
+  const hit = (k, x, o) => ({ levelObject: k, normal: { x: -1, y: 0, z: 0 }, location: { x, y: 0, z: 60 }, actor: { class: all[k].class }, objectType: "t", startPenetrating: false, ...o });
+  let boom = false; const LO = { near: () => { if (boom) throw new Error("nope"); return Object.values(all); }, describe: (k) => all[k] };
+  vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "block.js"), "utf8"), { console: { warn() {}, error: console.error }, LevelObjects: LO, Events: { on: (e, f) => { on[e] = f; }, emitServer: (e, d) => sent.push(plain(d)) }, LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 95 }), getRotation: () => ({ yaw: 0 }) },
+    World: { lineTrace: (a, b, o) => { const t = o.objectTypes && o.objectTypes[0]; return t === "playerOnly" ? hit("V", a.x, { startPenetrating: true }) : t === "worldStatic" && a.x < 90 ? hit("H1.c#0", 90) : null; } } });
+  on["pkprops:hblock"]("{}"); const by = Object.fromEntries(sent[0].hits.map((h) => [h.key, h]));
+  assert.deepEqual(Object.keys(by).sort(), ["G", "H1", "H1.c#0", "V"]); assert.deepEqual([by.G.label, by.V.label], ["BP_Ghost", "BP_VFX_Trigger_Volume"], "ชื่อตรงกับตอนค้นหาโต๊ะ"); assert.deepEqual([by.H1.type, by.G.near, by["H1.c#0"].hidden, sent[0].hid, sent[0].err], ["pack", true, true, 1, ""]);
+  boom = true; on["pkprops:hblock"]("{}"); assert.ok(sent[1].hits.length >= 2 && sent[1].err === "nope");
 });

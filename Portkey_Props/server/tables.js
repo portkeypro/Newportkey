@@ -72,7 +72,7 @@ module.exports = function createTables(o) {
   // ---------------- ค้นหา ----------------
   const scans = new Map();   // player.id -> { tok, at, rows }
   let seq = 0;
-  const scanning = (id) => { const s = scans.get(id); return !!s && clock() - s.at < SCAN_MS; };
+  const scanning = (id) => { const s = scans.get(id); return !!s && !s.kin && clock() - s.at < SCAN_MS; };
   function scanned(player, d) {
     const s = scans.get(player.id); if (!s || !d || d.tok !== s.tok) return;
     if (need(player, "propsEvents")) { scans.delete(player.id); return; }
@@ -86,6 +86,7 @@ module.exports = function createTables(o) {
     if (!d.last) return;
     scans.delete(player.id);
     if (d.err) console.warn(`[${RES}] tables scan: ${String(d.err).slice(0, 200)}`);
+    if (s.kin) return kinDone(player, s);
     const rows = [...s.rows.values()];
     if (!rows.some((r) => r.group === "main")) { toast(player, d.err ? "ค้นหาไม่ได้ ลองใหม่อีกครั้ง" : "ไม่เจอโต๊ะในขอบเขตห้อง", false); return refresh(); }
     if (isOut()) { toast(player, "โต๊ะถูกเก็บระหว่างค้นหา คืนโต๊ะก่อนแล้วค้นหาใหม่", false); return refresh(); }
@@ -157,29 +158,61 @@ module.exports = function createTables(o) {
       return "คืนโต๊ะแล้ว";
     }),
   };
-  /** v1.17.0 /hallblock: เก็บสิ่งที่ขวางตรงหน้าเพิ่มเข้าชุดโต๊ะ · คืนข้อความให้แอดมิน */
+  // ---------------- v1.18.0 /hallblock ----------------
+  const ROOM = /floor|wall|stair|column|pillar|ceil|door|window/i, HARM = /trigger|vfx|sound|audio|light|fog|decal|probe|camera|reverb|postprocess/i;
+  /** กี่ส่วนของก้อนนี้ที่ทับพื้นที่โต๊ะ / ม้านั่ง (0-1) */
+  function cover(x, y, ex, ey) {
+    const main = data.items.filter((i) => data.kinds[i[1]] && data.kinds[i[1]].group === "main"), G = 7; let n = 0;
+    for (let a = 0; a < G; a++) for (let b = 0; b < G; b++) { const px = x + ex * (2 * a / (G - 1) - 1), py = y + ey * (2 * b / (G - 1) - 1); if (main.some((f) => Math.abs(px - f[2]) <= (f[5] || 60) + 70 && Math.abs(py - f[3]) <= (f[6] || 60) + 70)) n++; }
+    return n / (G * G);
+  }
+  function addBlock(key, label, n) {
+    const id = `block:${label}`; let k = data.kinds.findIndex((x) => x.id === id);
+    if (k < 0) k = data.kinds.push({ id, label, group: "block", on: true }) - 1;
+    data.kinds[k].on = true;
+    const has = data.items.find((i) => i[0] === key);
+    if (has) data.kinds[has[1]].on = true;   // เคยเจอแต่ชนิดนั้นปิดไว้
+    else { if (data.items.length >= MAX_KEYS) return false; data.items.push([key, k, ...n.slice(0, 5).map(Math.round), 0]); }
+    return true;
+  }
+  /** เก็บสิ่งที่ขวางตรงหน้าเพิ่มเข้าชุดโต๊ะ แล้วหาชิ้นชื่อเดียวกันทั้งห้อง · คืนข้อความให้แอดมิน */
   function block(player, d) {
-    const hits = (d && Array.isArray(d.hits) ? d.hits : []).filter((h) => h && typeof h === "object").slice(0, 12);
+    const hits = (d && Array.isArray(d.hits) ? d.hits : []).filter((h) => h && typeof h === "object").slice(0, 24);
     if (!isOut()) return ["เก็บโต๊ะก่อน แล้วเดินชนจุดที่ผ่านไม่ได้ พิมพ์ /hallblock"];
     if (!inHall(player)) return ["ไปยืนในห้องโถงใหญ่ก่อน"];
-    if (!hits.length) return ["ไม่เจอของขวางตรงหน้า หันหน้าเข้าหาจุดที่ผ่านไม่ได้แล้วลองใหม่"];
-    const said = [];
+    const said = [], around = [], kin = new Set(), vfx = []; let added = 0;
     for (const h of hits) {
       const key = String(h.key || ""), label = String(h.label || "").replace(/[^\w\-]/g, "").slice(0, 80) || "?", n = [h.x, h.y, h.z, h.ex, h.ey, h.ez].map((v) => Number(v) || 0);
-      const line = (t) => said.push(`${label} (${String(h.type || "?").slice(0, 20)} ${Math.round(n[3] / 50)}×${Math.round(n[4] / 50)} ม.) · ${t}`);
-      if (!key) line("เกมไม่ให้ซ่อนของชิ้นนี้");
+      const line = (t) => { if (h.near) around.push(label); else said.push(`${label} (${String(h.type || "?").replace(/[^\w]/g, "").slice(0, 20)} ${Math.round(n[3] / 50)}×${Math.round(n[4] / 50)} ม.) · ${t}`); };
+      const over = () => cover(n[0], n[1], n[3], n[4]) >= 0.7, hide = (t) => { if (!addBlock(key, label, n)) return line("รายการเต็ม"); sync(); if (!gone.has(key)) return line("เกมไม่ยอมซ่อน"); added++; h.near = false; line(t); log("props", player, null, { hallBlock: key }); };
+      if (!key) line(h.ent ? "เป็นของที่เซิร์ฟวางไว้ ไม่ใช่โต๊ะ" : "เกมไม่ให้ซ่อนของชิ้นนี้");
       else if (!KEY_RX.test(key)) line("อ่านรหัสไม่ได้");
       else if (gone.has(key) || h.hidden) line("ซ่อนอยู่แล้วแต่ยังขวาง");
-      else if (n[3] > 1000 || n[4] > 1000 || n[5] > 300 || !inZone(n[0], n[1], n[2], Z_DOWN, Z_UP) || /floor|wall|stair|column|pillar|ceil|door|window/i.test(label)) line("เป็นส่วนของห้อง ไม่ซ่อนให้");
-      else {
-        const id = `block:${label}`; let k = data.kinds.findIndex((x) => x.id === id);
-        if (k < 0) k = data.kinds.push({ id, label, group: "block", on: true }) - 1;
-        data.kinds[k].on = true;
-        if (!data.items.some((i) => i[0] === key)) { if (data.items.length >= MAX_KEYS) { line("รายการเต็ม"); continue; } data.items.push([key, k, ...n.slice(0, 5).map(Math.round), 0]); }
-        saveAll(); sync(); log("props", player, null, { hallBlock: key }); line(gone.has(key) ? "เก็บให้แล้ว ลองเดินผ่านดู" : "เกมไม่ยอมซ่อน");
-      }
+      else if (HARM.test(label)) { if (h.inside || h.near || !/vfx/i.test(label)) line(h.inside ? "เขตเอฟเฟกต์ที่คลุมตัวคุณอยู่ ไม่ใช่ตัวขวาง" : "เขตของเกม ไม่ซ่อนให้"); else vfx.push([key, line, hide]); }
+      else if (ROOM.test(label) || n[5] > 300 || !inZone(n[0], n[1], n[2], Z_DOWN, Z_UP) || ((h.near || h.type === "pack" || n[3] > 1000 || n[4] > 1000) && !over())) line("เป็นส่วนของห้อง ไม่ซ่อนให้");
+      else { hide("เก็บให้แล้ว ลองเดินผ่านดู"); if (gone.has(key)) kin.add(label); }
     }
-    refresh(); return said;
+    // ไม่เจอตัวอื่นเลย: เขตเอฟเฟกต์ที่อยู่ตรงหน้า (ไม่ได้คลุมตัว) อาจเป็นตัวขวาง ลองเก็บ คืนพร้อมโต๊ะ
+    for (const [, line, hide] of vfx) if (added) line("เขตเอฟเฟกต์ ไม่น่าใช่ตัวขวาง"); else hide("เขตเอฟเฟกต์ เก็บให้ลองดู");
+    if (kin.size) {
+      const z = zone(), xs = z.pts.map((q) => q.x), ys = z.pts.map((q) => q.y), tok = `t${++seq}`;
+      scans.set(player.id, { tok, at: clock(), rows: new Map(), kin });
+      send(player, "pkprops:tscan", { tok, kin: [...kin], x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: z.minZ - Z_DOWN, z1: z.maxZ + Z_UP });
+      said.push("กำลังหาชิ้นแบบเดียวกันรอบโต๊ะตัวอื่น");
+    }
+    if (added) saveAll();
+    if (!said.length) said.push("ไม่เจอของขวางตรงหน้า หันหน้าเข้าหาจุดที่ผ่านไม่ได้แล้วลองใหม่");
+    const out = said.slice(0, 10), hid = Math.max(0, Math.round(Number(d && d.hid) || 0));
+    if (around.length || hid) out.push(`แถวนี้มี: ${[...new Set(around)].slice(0, 8).join(", ") || "-"} · ซ่อนแล้ว ${hid} ชิ้น`);
+    if (d && d.err) out.push(`เกมแจ้งว่า: ${String(d.err).replace(/[^\w .:\-]/g, "").slice(0, 120)}`);
+    refresh(); return out;
+  }
+  /** ชิ้นชื่อเดียวกันที่เครื่องแอดมินหาเจอทั้งห้อง: เก็บเฉพาะที่ทับโต๊ะ */
+  function kinDone(player, s) {
+    let n = 0;
+    for (const r of s.rows.values()) if (s.kin.has(r.label) && !gone.has(r.key) && cover(r.n[0], r.n[1], r.n[3], r.n[4]) >= 0.7 && addBlock(r.key, r.label, r.n)) n++;
+    if (n) { saveAll(); sync(); log("props", player, null, { hallBlockKin: n }); }
+    toast(player, n ? `เก็บสิ่งกีดขวางแบบเดียวกันเพิ่ม ${n} ชิ้น` : "ไม่มีสิ่งกีดขวางแบบเดียวกันที่อื่น"); refresh();
   }
   /** บรรทัดของ /hallcheck */
   function check() {

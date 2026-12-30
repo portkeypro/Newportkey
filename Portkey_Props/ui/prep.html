@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>เตรียมห้องโถงใหญ่</title>
+<!-- v1.18.0 หน้าจอบังระหว่างเตรียมห้อง (ไม่รับเมาส์) -->
+<style>
+  @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
+  #s { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #1b190b; color: #f2f0e7; font: 600 20px "Pridi", "Segoe UI", Tahoma, sans-serif; text-align: center; opacity: 0; transition: opacity .6s; }
+  #s.on { opacity: 1; }
+  h1 { margin: 0; font-size: 40px; font-weight: 600; color: #d1aa6c; }
+  p { margin: 0; }
+  #n { margin-top: 20px; font-size: 24px; }
+</style>
+</head>
+<body>
+<div id="s">
+  <h1>กำลังเตรียมห้องโถงใหญ่</h1>
+  <p>คุณยังอยู่ในเกม เสร็จแล้วจะกลับมายืนที่เดิม</p>
+  <div id="n"></div>
+</div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let left = null, timer = null;
+  const draw = () => { $("n").textContent = left > 0 ? `เหลือประมาณ ${left} วินาที` : "อีกนิดเดียว"; };
+  function set(d) {
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
+    if (!d || d.off) { $("s").classList.remove("on"); return; }
+    left = left === null ? d.left : Math.min(left, d.left);   // เวลาไม่เด้งกลับขึ้น
+    draw(); $("s").classList.add("on");
+    if (!timer) timer = setInterval(() => { if (left > 0) left--; draw(); }, 1000);
+  }
+  window.addEventListener("prep:set", (e) => set(e.detail));
+  if (typeof callEvent === "function") callEvent("prep:ready", null);
+</script>
+</body>
+</html>

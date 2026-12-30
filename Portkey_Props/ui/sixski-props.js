@@ -415,7 +415,7 @@
       <div class="sec h">ห้องระหว่างงาน</div>
       ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะ", X.hall.tables && !X.hall.tables.found ? "⚠️ ไปค้นหาโต๊ะในแท็บโต๊ะก่อน" : "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
       <div class="rw pp-row"><span class="ic">👻</span><div class="t"><div class="a">ซ่อน NPC ของเกม</div><div class="b">${H.npc === false ? "⚠️ ต้องใช้ Portkey_NPC 1.7.0" : e.npc === "hall" ? "คนที่อยู่ในห้องโถงไม่เห็น NPC" : e.npc === "map" ? "ทุกคนไม่เห็น NPC ทั้งแมป" : "NPC อยู่ตามปกติ"}</div></div><div class="pp-chips">${[["", "ไม่ซ่อน"], ["hall", "ในห้องโถง"], ["map", "ทั้งแมป"]].map(([k, l]) => chip((e.npc || "") === k, `data-pp="evnpc" data-v="${k}"`, l)).join("")}</div></div>
-      ${e.npc ? SX.row("", `<span class="ic">🔥</span>`, "ล้างคนนั่งให้คนที่อยู่ในห้อง", "ตอนเริ่มซ่อน ใช้ผงฟลูพาไปฮอกส์มี้ดครู่หนึ่ง แล้วพากลับที่เดิม", SX.sw(e.sweep !== false, 'data-pp="evsweep"'), false) : ""}
+      ${e.npc ? SX.row("", `<span class="ic">🔥</span>`, "ล้างคนนั่งให้คนที่อยู่ในห้อง", "ตอนเริ่มซ่อน จอขึ้นว่ากำลังเตรียมห้องโถงใหญ่ราวครึ่งนาที แล้วกลับมาที่เดิม", SX.sw(e.sweep !== false, 'data-pp="evsweep"'), false) : ""}
       ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}`, evMore ? "▴" : "▾")}
       ${!evMore ? "" : `${when}
       ${evStep(e, "long", "⏳", "จัดงานนาน", "")}
