@@ -449,6 +449,31 @@ Events.on("pkfarm:probe", (raw) => {
     }
   } catch (e) { probeSay([`ผิดพลาด: ${(e && e.message) || e}`], false); }
 });
+// v3.12.0 /herbprobe ids: บอกชื่อที่เกมเครื่องนี้ใช้ (รหัสหม้อในห้องต้องประสงค์ · ชื่อยา · พืชในกระถางที่โหลดอยู่)
+Events.on("pkfarm:herbIds", () => {
+  const lines = [];
+  const uniq = (arr) => [...new Set(arr.filter(Boolean).map(String))];
+  const chunk = (title, arr) => { lines.push(`${title} ${arr.length} ชื่อ${arr.length ? ":" : ""}`); for (let i = 0; i < arr.length && i < 60; i += 8) lines.push(arr.slice(i, i + 8).join(" · ")); };
+  try {
+    if (typeof Sanctuary !== "undefined" && Sanctuary.objects) {
+      const objs = Sanctuary.objects() || [];
+      chunk("รหัสของในห้องต้องประสงค์ (ใช้กับ cauldron)", uniq(objs.map((o) => o && o.type).filter((x) => x && x !== "None")));
+    } else lines.push("เครื่องนี้ไม่มี Sanctuary.objects");
+  } catch (e) { lines.push(`อ่านของในห้องไม่ได้: ${(e && e.message) || e}`); }
+  try {
+    if (typeof Brewing !== "undefined" && Brewing.recipes) {
+      const rs = Brewing.recipes() || [];
+      chunk("ชื่อยาที่หม้อทำได้", uniq(rs.map((r) => r && (r.potionId || r.id))));
+    }
+  } catch (e) { lines.push(`อ่านสูตรยาไม่ได้: ${(e && e.message) || e}`); }
+  try {
+    if (typeof Herbology !== "undefined" && Herbology.plots) {
+      const ps = Herbology.plots() || [];
+      chunk("พืชในกระถางที่โหลดอยู่", uniq(ps.map((p) => p && (p.plantId || p.plant))));
+    }
+  } catch (e) { lines.push(`อ่านกระถางไม่ได้: ${(e && e.message) || e}`); }
+  try { Events.emitServer("pkfarm:herbIdsRes", JSON.stringify({ lines })); } catch { /* ไม่เป็นไร */ }
+});
 Events.on("pkfarm:diag", () => {
   let me = null; try { me = LocalPlayer.getPosition(); } catch { me = null; }
   const dist = (q) => (me && q ? Math.round(Math.hypot(q.x - me.x, q.y - me.y, q.z - (me.z - 95))) : -1);
