@@ -48,6 +48,20 @@ const UI = path.join(__dirname, "..", "ui");
   ok("ป้ายเก็บ: กระดาษ + ปุ่มเขียว + วงกดค้างสีเขียว + ชื่อพืช", st[1] && /parchment\.webp/.test(st[1].bg) && st[1].key === "rgb(31, 122, 58)" && st[1].ring === "rgb(47, 168, 86)" && /แมนเดรก/.test(st[1].txt), JSON.stringify(st[1]));
   ok("ฟอนต์ Pridi โหลดได้", await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.includes("PKFPridi") && f.status === "loaded"); }));
   await page.screenshot({ path: process.env.SHOT || "/tmp/farm-prompt.png", clip: { x: 340, y: 240, width: 600, height: 160 } });
+  // v3.10.0 ป้ายแบบถังหมัก: กำลังโต (แถบไหล + เวลา + ชื่อ) / พร้อมเก็บ (กรอบจริง + ไฟ + พร้อมเก็บ) / ถังพร้อมเก็บ (ชื่ออย่างเดียว)
+  const T = Date.now();
+  await ev("labels:defs", { offset: 0, styles: { mandrake: { frame: "magic", image: "", yieldImage: "" }, bin: { frame: "magic", image: "", yieldImage: "" } }, imageBase: "/Portkey_Bag/ui/", hv: {},
+    plants: [{ id: "a", type: "mandrake", name: "แมนเดรก", done: 0, cur: 60000, from: T - 30000, total: 60000 }, { id: "b", type: "mandrake", name: "แมนเดรก", ripe: true }, { id: "c", type: "bin", name: "ปุ๋ยทอง", ripe: true, bin: true }] });
+  await ev("labels:frame", { list: [{ id: "a", x: 0.2, y: 0.5, s: 1, a: 1 }, { id: "b", x: 0.5, y: 0.5, s: 1, a: 1 }, { id: "c", x: 0.8, y: 0.5, s: 1, a: 1, c: 1 }], prompts: [] });
+  await page.waitForTimeout(500);
+  const mg = await page.$$eval(".pl.magic", (els) => els.map((e) => ({ ripe: e.classList.contains("ripe"), fr: !!e.querySelector("img.mgr"), flame: e.querySelectorAll("path").length, t: (e.querySelector(".mgt") || {}).textContent || "", tv: e.querySelector(".mgt") ? getComputedStyle(e.querySelector(".mgt")).display : "", nm: (e.querySelector(".nm") || {}).textContent || "" })));
+  ok("ป้ายถังหมัก: ขึ้นครบ 3 ป้าย", mg.length === 3, JSON.stringify(mg));
+  ok("กำลังโต: เวลา + ชื่อพืช ไม่มีกรอบพร้อมเก็บ", mg[0] && !mg[0].ripe && !mg[0].fr && /\d+s/.test(mg[0].t) && mg[0].nm === "แมนเดรก", JSON.stringify(mg[0]));
+  ok("พืชพร้อมเก็บ: กรอบจริง + ไฟ + พร้อมเก็บ + ชื่อ", mg[1] && mg[1].ripe && mg[1].fr && mg[1].flame > 3 && mg[1].t === "พร้อมเก็บ" && mg[1].nm === "แมนเดรก", JSON.stringify(mg[1]));
+  ok("ถังพร้อมเก็บ: ชื่ออย่างเดียว (ไม่มีคำพร้อมเก็บ)", mg[2] && mg[2].ripe && mg[2].tv === "none" && mg[2].nm === "ปุ๋ยทอง", JSON.stringify(mg[2]));
+  ok("รูปกรอบพร้อมเก็บโหลดได้", await page.$eval(".pl.magic.ripe img.mgr", (e) => e.complete && e.naturalWidth > 0));
+  await page.screenshot({ path: "/tmp/farm-magic.png", clip: { x: 150, y: 220, width: 980, height: 280 } });
+  await ev("labels:frame", { list: [], prompts: [] });
   // v3.3.0 แผงวางหลายจุด (ui/gizmo.html): รายชื่อแม่แบบ อันที่เลือกเป็นแถบทอง + จำนวนที่วาง + สถานะข้ามลากปรับ
   const gp = await b.newPage({ viewport: { width: 1280, height: 720 } });
   gp.on("pageerror", (e) => errs.push("gizmo: " + e.message));

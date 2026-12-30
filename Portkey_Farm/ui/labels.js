@@ -29,6 +29,13 @@ function status(p) {
 }
 function build(p) {
   const st = styleOf(p), s = status(p);
+  if (st.frame === "magic" && window.PKMagic) {   // v3.10.0 แบบถังหมักของเกม · เวลา/ชื่อใต้ป้ายเหมือนเดิม · ถังที่หมักเสร็จขึ้นแค่ชื่อ
+    const ripe = s.cls === "ripe", now = Date.now() + defs.offset;
+    const grown = p.done + (p.from != null ? Math.min(p.cur, Math.max(0, now - p.from)) : 0);
+    const pic = st.yieldImage ? `<img src="${esc(img(st.yieldImage))}" alt="">` : `<b>${esc((p.name || "?").slice(0, 1))}</b>`;
+    return { magic: true, cls: `pl magic ${s.cls}${p.bin ? " bin" : ""}`, bg: "", key: `mg|${ripe}|${pic}`, mk: () => `${window.PKMagic.html(ripe, pic)}<div class="mgt"></div><div class="nm"></div>`,
+      pct: ripe ? 1 : grown / Math.max(1, p.total), top: ripe ? (p.bin ? "" : "พร้อมเก็บ") : s.text, name: p.name || "" };
+  }
   if (st.frame === "game") {
     const pic = st.yieldImage ? `<img src="${esc(img(st.yieldImage))}" alt="">` : `<b>${esc((p.name || "?").slice(0, 1))}</b>`;
     // แบบในเกม: ข้าวหลามตัดเทาเข้ม ขอบทอง รูปผลผลิต · เวลาอยู่ล่างในกรอบ · ชื่อใต้กรอบ · โตเต็มที่มีแสงม่วง
@@ -55,14 +62,21 @@ on("labels:frame", (f) => {
     let el = nodes[it.id];
     if (!el) { el = document.createElement("div"); layer.appendChild(el); nodes[it.id] = el; }
     const b = build(p);
-    const key = b.html + b.cls + b.bg;
-    if (el._k !== key) { el._k = key; el.innerHTML = b.html; el.className = b.cls; el.style.backgroundImage = b.bg; }
+    const key = b.magic ? b.key + b.cls : b.html + b.cls + b.bg;
+    if (el._k !== key) { el._k = key; el.innerHTML = b.magic ? b.mk() : b.html; el.className = b.cls; el.style.backgroundImage = b.bg; el._mg = null; if (b.magic) { window.PKMagic.init(el); el._mt = el.querySelector(".mgt"); el._mn = el.querySelector(".nm"); } }
+    if (b.magic && el._mg) {
+      el._mg.pct = b.pct;
+      if (el._mt.textContent !== b.top || el._mt._v !== !!b.top) { el._mt.textContent = b.top; el._mt._v = !!b.top; el._mt.style.display = b.top ? "" : "none"; }
+      if (el._mn.textContent !== b.name) el._mn.textContent = b.name;
+    }
     el.classList.toggle("target", f.target === it.id);
     el.style.display = "";
     el.style.opacity = it.a;
     el.style.left = `${it.x * 100}%`;
     el.style.top = `${it.y * 100}%`;
-    el.style.transform = `translate(-50%, -100%) scale(${it.s.toFixed(3)})`;
+    // v3.10.0 ถังหมัก (c): กลางข้าวหลามตัดอยู่ตรงจุดที่ตั้ง จะได้ทับป้ายของเกมพอดีทุกขนาด
+    el.style.transformOrigin = it.c ? "50% 63px" : "";
+    el.style.transform = it.c ? `translate(-50%, -63px) scale(${it.s.toFixed(3)})` : `translate(-50%, -100%) scale(${it.s.toFixed(3)})`;
   }
   for (const [id, el] of Object.entries(nodes)) if (!shown.has(id)) el.style.display = "none";
   // ป้ายลอยปุ่ม F (แสดงอันเดียว: อันที่ใกล้ที่สุด)
@@ -173,4 +187,6 @@ on("labels:mini", (d) => {
   else return;
   mini.on = true; miniDraw();
 });
+// v3.10.0 ขยับป้ายแบบถังหมัก (แถบไหล / ไฟพลิ้ว) ทุกเฟรม
+(function magicLoop() { try { if (window.PKMagic) window.PKMagic.tick(Object.values(nodes)); } catch { /* ไม่เป็นไร */ } requestAnimationFrame(magicLoop); })();
 if (typeof callEvent === "function") callEvent("labels:ready", null);

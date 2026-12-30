@@ -74,7 +74,7 @@
   const rerender = () => { const a = document.activeElement; if (a && a.blur && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) a.blur(); A.render(); };
   const SIZE_TH = { s: "ต้นเล็ก", m: "ต้นกลาง", l: "ต้นใหญ่" };
   const SIZES = ["s", "m", "l"];
-  const FRAME_TH = [["game", "แบบในเกม"], ["gold", "กรอบทอง"], ["image", "รูปของฉัน"]];
+  const FRAME_TH = [["magic", "แบบถังหมัก"], ["game", "แบบในเกม"], ["gold", "กรอบทอง"], ["image", "รูปของฉัน"]];   // v3.10.0 แบบถังหมัก = ค่าเริ่มต้น
 
   let typeDraft = null, typeUnits = [], sizeFilter = "", copySrc = "";
   let shopSel = "", shopQ = "", shopDD = false, shopDraft = {};   // ขายเมล็ด: seedId -> { sell, price }
@@ -439,6 +439,8 @@
   }
   function labelPreview(d) {
     const frame = (d.label && d.label.frame) || F().settings.frame || "game";
+    // v3.10.0 แบบถังหมัก: รูปนิ่งของป้าย (ในเกมแถบชมพูจะไหลขึ้นตามเวลา และพร้อมเก็บจะมีไฟชมพู)
+    if (frame === "magic") return `<div class="fp-scene"><div class="fp-mg"><div class="dia"><img class="fr" src="${BASE}img/magic-grow.png" alt=""><div class="pic">${plantImg(d) ? `<img src="${esc(imgUrl(plantImg(d)))}" alt="">` : `<b>${esc(d.name.slice(0, 1))}</b>`}</div></div><div class="t">3m 33s</div><div class="nm">${esc(d.name)}</div></div></div>`;
     // v3.5.0 หน้าตาเดียวกับป้ายในเกม (labels.js / labels.css แบบ game): ข้าวหลามตัดเทาเข้ม ขอบทอง · เวลาในกรอบ · ชื่อใต้กรอบ
     if (frame === "game") return `<div class="fp-scene"><div class="fp-gl"><div class="dia"><div class="in"></div><div class="pic">${plantImg(d) ? `<img src="${esc(imgUrl(plantImg(d)))}" alt="">` : `<b>${esc(d.name.slice(0, 1))}</b>`}</div><div class="t">3m 33s</div><div class="orn"><i></i><b></b><i></i></div></div><div class="nm">${esc(d.name)}</div></div></div>`;
     const bg = frame === "image" && d.label.image ? `background-image:url('${esc(imgUrl(d.label.image))}')` : "";
@@ -773,10 +775,12 @@
   function binTab(s, f) {
     s.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(s.compost || {}) };
     const cp = s.compost, now = Date.now(), bins = f.bins || [];
+    const bl = { zCm: 120, promptZ: 100, near: 0.85, far: 1, rangeM: 10, ...(cp.label || {}) };   // v3.10.0 ป้ายถัง
     const binRow = (b, i) => {
       const odd = i % 2 ? " odd" : "", j = b.job;
       const st = !j ? `<span style="color:var(--m-mut)">ว่าง</span>` : b.ready ? `✅ เสร็จแล้ว · ${esc(j.ownerName || "?")} · ${esc(itemName(j.out))} ${j.n} ถุง` : `⏳ ${esc(j.ownerName || "?")} หมัก ${esc(itemName(j.out))} · อีก ${hm(j.readyAt - now)}`;
-      return `<div class="d${odd}"><input class="min name" data-fp-binname="${esc(b.id)}" value="${esc(b.name)}" maxlength="40"></div>
+      return `<div class="d${odd}" style="display:block"><input class="min name" data-fp-binname="${esc(b.id)}" value="${esc(b.name)}" maxlength="40">
+          <input class="min" style="width:100%;margin-top:4px;font-size:11px" data-fp-binmodel="${esc(b.id)}" value="${esc(b.ownModel || "")}" placeholder="โมเดลของถังนี้ (ว่าง = ใช้โมเดลกลาง)" title="พาธโมเดลเต็ม /Game/...  เว้นว่าง = ใช้โมเดลกลางด้านล่าง"></div>
         <div class="d${odd}" style="color:var(--m-mut);font-size:12px">${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)} · ${esc(b.areaId || "Overland")}</div>
         <div class="d${odd}"><input type="number" step="0.1" min="0.05" max="10" class="min num" style="width:64px" data-fp-binscale="${esc(b.id)}" value="${esc(b.scale || 1)}"></div>
         <div class="d${odd}">${st}</div>
@@ -803,8 +807,17 @@
         <div class="orow" style="margin-top:10px">${cp.recipes.length < 20 ? `<button class="obtn gold" data-fp-cpradd="1">+ เพิ่มสูตร</button>` : `<span class="omut" style="margin:0">สูตรได้สูงสุด 20 สูตร</span>`}</div></div>
       <div class="ob"><h3>⚙️ กติกา</h3><div class="mflex">
         ${`<div class="mkv w"><span class="k">ข้อความปุ่มที่ถัง</span><input class="oin" style="width:160px" maxlength="30" data-fp-cps="text" value="${esc(cp.text)}"></div>`}
-        ${`<div class="mkv w"><span class="k">หมักพร้อมกันได้ต่อคน</span><span class="olab"><input type="number" min="1" max="20" class="oin" data-fp-cps="perPlayer" value="${esc(cp.perPlayer)}"> ถัง</span></div>`}</div>
-        <div class="omut">1 ถังใช้ได้ทีละคน · หมักเสร็จแล้วกด${esc(String((s.keys && s.keys.harvest) || "f").toUpperCase())}ค้างเก็บ · คนอื่นเก็บ (ขโมย) ได้ตามกติกา "ใครเก็บได้" ในแท็บ 🧺 เก็บเกี่ยว และเจ้าของได้ข้อความแจ้ง · เวลานับต่อแม้ออกเกมหรือรีสตาร์ทเซิร์ฟ</div></div>`;
+        ${`<div class="mkv w"><span class="k">หมักพร้อมกันได้ต่อคน</span><span class="olab"><input type="number" min="1" max="20" class="oin" data-fp-cps="perPlayer" value="${esc(cp.perPlayer)}"> ถัง</span></div>`}
+        ${`<div class="mkv w" style="flex:1 1 100%"><span class="k">โมเดลถังกลาง</span><input class="oin" style="flex:1;min-width:320px" data-fp-cps="model" value="${esc(cp.model || f.binDefault || "")}" placeholder="${esc(f.binDefault || "")}"></div>`}</div>
+        <div class="omut">1 ถังใช้ได้ทีละคน · หมักเสร็จแล้วกด${esc(String((s.keys && s.keys.harvest) || "f").toUpperCase())}ค้างเก็บ · คนอื่นเก็บ (ขโมย) ได้ตามกติกา "ใครเก็บได้" ในแท็บ 🧺 เก็บเกี่ยว และเจ้าของได้ข้อความแจ้ง · เวลานับต่อแม้ออกเกมหรือรีสตาร์ทเซิร์ฟ</div>
+        <div class="omut">ค่าเริ่มต้นคือถังหมักของห้องสมุนไพร · เว้นว่าง = ค่าเริ่มต้น · ถังที่ตั้งโมเดลเองในตารางด้านบนจะใช้ของถังนั้น</div></div>
+      <div class="ob"><h3>🏷️ ป้ายบนถัง <small>· ตั้งให้ป้ายของเราทับป้ายของเกมพอดี</small></h3><div class="mflex">
+        ${`<div class="mkv w"><span class="k">ความสูงป้าย</span><span class="olab"><input type="number" step="5" min="-200" max="1000" class="oin" data-fp-cpl="zCm" value="${esc(bl.zCm)}"> ซม. จากฐานถัง</span></div>`}
+        ${`<div class="mkv w"><span class="k">ความสูงปุ่ม ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())}</span><span class="olab"><input type="number" step="5" min="-200" max="1000" class="oin" data-fp-cpl="promptZ" value="${esc(bl.promptZ)}"> ซม. จากฐานถัง</span></div>`}
+        ${`<div class="mkv w"><span class="k">ขนาดตอนยืนใกล้</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="near" value="${esc(bl.near)}"> เท่า</span></div>`}
+        ${`<div class="mkv w"><span class="k">ขนาดตอนยืนไกล</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="far" value="${esc(bl.far)}"> เท่า</span></div>`}
+        ${`<div class="mkv w"><span class="k">ระยะที่ป้ายขึ้น</span><span class="olab"><input type="number" step="1" min="1" max="50" class="oin" data-fp-cpl="rangeM" value="${esc(bl.rangeM)}"> ม.</span></div>`}</div>
+        <div class="omut">ป้ายจะค่อยๆ เปลี่ยนขนาดจาก "ใกล้" (ยืนห่าง 1.5 ม.) ไปเป็น "ไกล" (สุดระยะที่ป้ายขึ้น) · กดบันทึกแล้วเดินเข้าใกล้-ถอยออกจากถังเพื่อดู · ลองปิดป้ายของเกม: พิมพ์ /binprobe ในแชตใกล้ถัง</div></div>`;
   }
   const animName = (path) => { const x = ((F().library || {}).anims || []).find((y) => y.path === path); return x ? x.name : shortName(path); };
   function settingsPage() {
@@ -1402,8 +1415,9 @@
       if (ds.fpHpz) { setDraft.prompt = { ...(setDraft.prompt || {}), harvestZ: Math.max(-100, Math.min(300, Math.trunc(Number(v) || 0))) }; return; }
       if (ds.fpKey) { setDraft.keys[ds.fpKey] = String(v).trim().toLowerCase(); return; }
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
-      if (ds.fpCpr || ds.fpCpi || ds.fpCps) {   // v3.8.0 สูตรทำปุ๋ย
+      if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง
         const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) });
+        if (ds.fpCpl) { cp.label = { ...(cp.label || {}), [ds.fpCpl]: Number(v) }; return; }
         if (ds.fpCps) { cp[ds.fpCps] = ds.fpCps === "perPlayer" ? Math.max(1, Math.trunc(Number(v) || 1)) : String(v); return; }
         if (ds.fpCpr) { const [i, k] = ds.fpCpr.split(":"); const r = cp.recipes[Number(i)]; if (r) r[k] = k === "min" || k === "n" ? Number(v) : String(v); return; }
         const [ri, gi, k] = ds.fpCpi.split(":"); const g = ((cp.recipes[Number(ri)] || {}).ings || [])[Number(gi)]; if (g) g[k] = k === "n" ? Math.max(1, Math.trunc(Number(v) || 1)) : String(v); return;
@@ -1457,7 +1471,7 @@
     if (el.tagName === "SELECT") return;   // select: ใช้ onChange
     if (el.classList && el.classList.contains("fp-fxp")) return;   // path เอง: ใช้ onChange
     if (ds.fpTplname !== undefined) return;
-    if (ds.fpBinname !== undefined || ds.fpBinscale !== undefined) return;
+    if (ds.fpBinname !== undefined || ds.fpBinscale !== undefined || ds.fpBinmodel !== undefined) return;
     setField(el, ds);
     if (ds.fpHv === "text") { const box = document.querySelector(".fp-holdbox"); if (box) box.innerHTML = holdPreview(setDraft.harvest); }
   }
@@ -1468,6 +1482,7 @@
     if (ds.fpTplname) { act("templateRename", { id: ds.fpTplname, name: el.value }); return; }
     if (ds.fpBinname) { act("binSave", { id: ds.fpBinname, name: el.value }); return; }   // v3.8.0 ถังหมัก: พิมพ์เสร็จ (ออกจากช่อง) = บันทึก
     if (ds.fpBinscale) { act("binSave", { id: ds.fpBinscale, scale: Number(el.value) || 1 }); return; }
+    if (ds.fpBinmodel) { act("binSave", { id: ds.fpBinmodel, model: String(el.value || "").trim() }); return; }   // v3.10.0 โมเดลต่อถัง
     if (ds.fpPtarea) { ptArea = el.value; rerender(); return; }
     if (ds.fpPtsort) { ptSort = el.value; rerender(); return; }
     if (ds.fpPlarea) { plArea = el.value; rerender(); return; }
