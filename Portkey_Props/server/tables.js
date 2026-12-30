@@ -11,7 +11,7 @@ const Z_DOWN = 175, Z_UP = 400;            // ซม. จากจุดที�
 const SEATING = /bench|chair|stool/i, TABLE = /table/i, CLOTH = /runner|cloth/i;
 
 module.exports = function createTables(o) {
-  const { RES, KEY_RX, store, save, need, err, log, toast, send, refresh, clock, zone, inHall, inZone, running, otherHidden, otherNoF, seats, people, onSeats } = o;
+  const { RES, world, KEY_RX, store, save, need, err, log, toast, send, refresh, clock, zone, inHall, inZone, running, otherHidden, otherNoF, seats, people, onSeats } = o;
   const data = store("hall-tables", { kinds: [], items: [], out: false, at: 0 });
   if (!Array.isArray(data.kinds)) data.kinds = [];
   if (!Array.isArray(data.items)) data.items = [];
@@ -24,6 +24,17 @@ module.exports = function createTables(o) {
   const byEvent = () => { const r = running(); return !!(r && r.tables); };
   const isOut = () => data.out || byEvent();
 
+  // ---------------- v1.16.0 อาหารและจานบนโต๊ะ (คำสั่งของเกม ล้างโต๊ะห้องครัวด้วย) ----------------
+  const meal = () => { try { return String(world().meal || "game"); } catch { return ""; } };
+  function setMeal(v) { try { world().setMeal(v); } catch (e) { console.warn(`[${RES}] tables meal: ${e.message}`); } }
+  function clearMeal(on) {
+    if (!world() || typeof world().setMeal !== "function") return;
+    if (on) { const now = meal(); if (now !== "none") { data.meal = now || "game"; saveAll(); setMeal("none"); } return; }
+    if (data.meal === undefined) return;
+    if (meal() === "none") setMeal(data.meal);   // ระบบอื่นเปลี่ยนไปแล้วระหว่างเก็บ = ไม่ทับ
+    delete data.meal; saveAll();
+  }
+
   // ---------------- ซ่อน / คืน ----------------
   let gone = new Set(), noF = new Set();   // ที่ระบบนี้ซ่อน / ปิดปุ่ม F อยู่ตอนนี้
   function sync() {
@@ -34,6 +45,7 @@ module.exports = function createTables(o) {
     for (const k of want) if (!gone.has(k)) { if (call("hide", k) === false) bad++; else gone.add(k); }
     for (const k of [...noF]) if (!wantF.has(k)) { noF.delete(k); if (!otherNoF(k)) call("enableInteraction", k); }
     for (const k of wantF) if (!noF.has(k) && call("disableInteraction", k) !== false) noF.add(k);
+    clearMeal(list.some((i) => data.kinds[i[1]].group === "main" && gone.has(i[0])));
     seatDirty = true; onSeats();
     return bad;
   }

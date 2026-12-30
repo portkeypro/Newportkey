@@ -17,13 +17,14 @@ function world(o = {}) {
   // ฉากของเกม: hidden อยู่ข้ามการ restart resource (o.hid = ของที่ซ่อนค้างจากรอบก่อน)
   w.hid = o.hid || new Set(); w.nof = o.nof || new Set(); w.refuse = new Set();
   w.level = { hide: (k) => (w.refuse.has(k) ? false : (w.hid.add(k), true)), show: (k) => w.hid.delete(k), isHidden: (k) => w.hid.has(k), disableInteraction: (k) => (w.nof.add(k), true), enableInteraction: (k) => w.nof.delete(k), isInteractionDisabled: (k) => w.nof.has(k) };
+  w.meal = o.meal || "game"; w.npc = true; w.quiet = new Map();   // ใครไม่เห็น NPC อยู่
   const cat = { pie: "พาย", candy: "ลูกอม", wand: "ไม้" };
   const bag = { accountKey: (p) => "a:" + p.char, categories: () => [{ id: "food", label: "อาหาร" }], items: () => Object.keys(cat).map((id) => ({ id, label: cat[id], icon: "x", category: "food" })), item: (id) => (cat[id] ? { id } : null), itemLabel: (id) => cat[id],
     give: (p, id) => { if (w.full.has(id)) return { ok: false }; p.bag.push(id); return { ok: true }; } };
   const host = { registerPerms: (r, l) => { w.perms = l; }, registerPage: (x) => { w.pages[x.id] = x; }, unregisterPage() {}, refreshPage() {}, can: (p, k) => p.can === true || (p.can || []).includes(k.split(".")[1]), log() {}, notify: (p, t, ok) => w.notes.push([p.id, t, ok]), menuKey: () => "home", hold: (p) => w.held.push(p.id), release: (p, page) => w.back.push(page), gameMinutes: () => 720 };
-  const api = { "sixski-admin": () => host, Portkey_Bag: () => (w.bagOn ? bag : null), Portkey_Emote: () => (w.emote ? { playing: (p) => p.play || null } : null), "sixski-hud": () => (w.hud ? { note: (p, d) => { w.ribbons.push([p.id, d.ev, d.d.text]); return true; } } : null) };
+  const api = { "sixski-admin": () => host, Portkey_NPC: () => (w.npc ? { quiet: (p, on) => { if (on) w.quiet.set(p.id, w.now); else w.quiet.delete(p.id); } } : {}), Portkey_Bag: () => (w.bagOn ? bag : null), Portkey_Emote: () => (w.emote ? { playing: (p) => p.play || null } : null), "sixski-hud": () => (w.hud ? { note: (p, d) => { w.ribbons.push([p.id, d.ev, d.d.text]); return true; } } : null) };
   class D extends Date { static now() { return w.now; } }
-  const World = { get greatHallBanners() { return w.banner; }, setGreatHallBanners(v) { w.banner = v; } };
+  const World = { get greatHallBanners() { return w.banner; }, setGreatHallBanners(v) { w.banner = v; }, get meal() { return w.meal; }, setMeal(v) { w.meal = v; } };
   const ctx = { require, process, Buffer, URL, Date: D, World, console: { log() {}, warn: (...a) => w.notes.push(["warn", a.join(" ")]), error() {} }, __dirname: path.join(res, "server"),
     setTimeout: () => 0, clearTimeout() {}, setInterval: (f, ms) => { w.timers.push([f, ms]); return 0; }, clearInterval() {},
     Events: { on: (n, f) => (w.ev[n] ||= []).push(f), onClient: (n, f) => { w.cl[n] = f; }, emit() {} },
@@ -33,7 +34,7 @@ function world(o = {}) {
   w.ev.resourceStart.forEach((f) => f("Portkey_Props"));
   w.join = (id, char, x = 0, y = 0) => { const p = { id, char, nickname: "p" + id, accountId: "a" + id, x, y, z: 95, area: "Overland", bag: [], sent: [], chat: [], location: () => ({ x: p.x, y: p.y, z: p.z, yaw: 0, areaId: p.area }), emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat: (t) => p.chat.push(t), equipProp() {}, clearProp() {} }; w.players.push(p); return p; };
   w.leave = (p) => { w.ev.playerDisconnect.forEach((f) => f(p)); w.players = w.players.filter((x) => x !== p); };
-  w.run = (sec) => { for (let i = 0; i < sec; i += 5) { w.now += 5000; w.timers.filter((t) => t[1] === 5000).forEach((t) => t[0]()); } };
+  w.run = (sec) => { for (let i = 0; i < sec; i += 5) { w.now += 5000; w.timers.filter((t) => t[1] === 5000 || t[1] === 1000).forEach((t) => t[0]()); } };
   w.act = (p, t, d) => w.pages.hall.act(p, t, d || {});
   w.st = (opts) => w.pages.hall.state(w.admin, opts || {}).hall;
   w.said = (p, re) => w.notes.filter((n) => n[0] === p.id && re.test(n[1])).length;
@@ -212,4 +213,33 @@ test("เก็บโต๊ะ: ของที่ซ่อนในหน้า
   w.act(A, "tableOut"); w.pages.props.act(A, "levelShowAll", {}); assert.deepEqual(keys(w), ["T1", "T2"]); w.act(A, "tableBack"); assert.deepEqual(keys(w), []);
   w.refuse.add(L + "T1"); assert.match(w.act(A, "tableOut"), /ซ่อนไม่ได้ 1 ชิ้น/); w.act(A, "tableBack"); w.refuse.add(L + "T2"); assert.match(w.act(A, "tableOut").error, /เกมไม่ยอมซ่อน/); assert.equal(w.st().tables.out, false);
   const o = world({ noLevel: true }); assert.equal(o.st().tables.api, false); assert.match(o.act(o.admin, "tableOut").error, /รุ่นนี้/);
+});
+
+// ---------------- v1.16.0 ห้องระหว่างงาน: ซ่อน NPC + ล้างอาหาร ----------------
+const who = (w) => [...w.quiet.keys()].sort((a, b) => a - b);
+test("ซ่อน NPC ในห้องโถง: เฉพาะคนในห้องและหน้าประตู 15 ม. · ไม่สลับไปมาหน้าประตู · ออกไปเห็นอีก · จบงานเห็นทุกคน", () => {
+  const w = world(), A = w.admin, a = w.join(1, "a"), b = w.join(2, "b", 2400), c = w.join(3, "c", 9000), d = w.join(4, "d"); d.area = "Dungeon";
+  w.mk("evaaaa", { npc: "hall" }); assert.match(w.act(A, "hallStart", { id: "evaaaa" }).error, /ปักขอบเขตห้อง/); w.zone();
+  w.run(10); assert.deepEqual(who(w), []); w.act(A, "hallStart", { id: "evaaaa" }); assert.deepEqual(who(w), [1, 2], "ซ่อนทันทีที่เริ่ม");
+  b.x = 2800; w.run(5); assert.deepEqual(who(w), [1, 2]); b.x = 3100; w.run(5); assert.deepEqual(who(w), [1]); b.x = 2800; w.run(5); assert.deepEqual(who(w), [1]); c.x = 0; w.run(5); assert.deepEqual(who(w), [1, 3]);
+  assert.equal(w.quiet.get(1), w.now, "ต่ออายุเรื่อยๆ"); assert.match(w.act(A, "hallSet", { id: "evaaaa", npc: "map" }).error, /กำลังจัด/);
+  w.ev.chatCommand.forEach((f) => f(a, "/hallcheck", "hallcheck")); assert.ok(a.chat.some((t) => /NPC ของเกม: ซ่อนในห้องโถงอยู่ · คุณไม่เห็น NPC/.test(t)));
+  w.act(A, "hallEnd"); assert.deepEqual(who(w), []);
+});
+test("ซ่อน NPC ทั้งแมป: ทุกคน · ปิด resource เลิกซ่อน เปิดกลางงานซ่อนต่อ · ไม่ตั้ง = ไม่แตะ · ไม่มี Portkey_NPC รุ่นใหม่ งานยังจัดได้", () => {
+  const w = world(), A = w.admin; w.join(1, "a", 5e4); w.mk("evaaaa", { npc: "map" }); w.mk("evbbbb", { npc: "zzz" }); assert.deepEqual(plain(w.st().list.map((e) => e.npc)), ["map", ""]);
+  w.act(A, "hallStart", { id: "evaaaa" }); assert.deepEqual(who(w), [1, 99]); w.stop(); assert.deepEqual(who(w), []);
+  const w2 = world({ root: w.root, now: w.now }); w2.run(5); assert.deepEqual(who(w2), [99]); w2.act(w2.admin, "hallEnd"); w2.act(w2.admin, "hallStart", { id: "evbbbb" }); w2.run(5); assert.deepEqual(who(w2), []); w2.act(w2.admin, "hallEnd");
+  w2.npc = false; assert.match(w2.act(w2.admin, "hallStart", { id: "evaaaa" }), /เริ่ม/); w2.run(5); assert.equal(w2.st().npc, false);
+});
+test("ซ่อน NPC: งานตามเวลา เริ่มซ่อนก่อน 2 นาที ต่อเนื่องจนจบงาน แล้วเลิก", () => {
+  const w = world(); w.mk("evaaaa", { npc: "map", long: 2, when: { on: true, days: [5], time: "20:00" } });
+  w.run(170); assert.deepEqual(who(w), []); w.run(15); assert.deepEqual([who(w), w.st().run], [[99], null]);
+  for (let i = 0; i < 48; i++) { w.run(5); if (w.st().run || i < 20) assert.deepEqual(who(w), [99]); } w.run(15); assert.deepEqual([w.st().run, who(w)], [null, []]);
+});
+test("เก็บโต๊ะ: อาหารบนโต๊ะหาย คืนของเดิม ข้าม restart · ระบบอื่นเปลี่ยนระหว่างนั้นไม่ทับ · เก็บแค่โต๊ะอาจารย์ไม่ล้าง", () => {
+  const w = ready({ meal: "dinner" }), A = w.admin; w.act(A, "tableOut"); assert.equal(w.meal, "none"); w.stop();
+  const w2 = world({ root: w.root, now: w.now, hid: w.hid, meal: "none" }), B = w2.admin; assert.equal(w2.meal, "none"); w2.act(B, "tableBack"); assert.equal(w2.meal, "dinner");
+  w2.act(B, "tableOut"); w2.meal = "dessert"; w2.act(B, "tableBack"); assert.equal(w2.meal, "dessert");
+  w2.act(B, "tablePick", { group: "staff", on: true }); w2.act(B, "tablePick", { group: "main", on: false }); w2.act(B, "tableOut"); assert.equal(w2.meal, "dessert"); w2.act(B, "tableBack"); assert.equal(w2.meal, "dessert");
 });
