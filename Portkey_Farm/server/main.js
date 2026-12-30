@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.13.0";   // v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
+const VERSION = "3.13.1";   // v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -2222,6 +2222,15 @@ const extActions = {
     const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
     delete tp.can; save("templates"); pushAll();
     return `แม่แบบ "${tp.name}" กลับไปใช้บัวค่ารวมแล้ว`;
+  },
+  // v3.13.1 🌧️ แบบรดน้ำของแม่แบบ: บัว / ฝนของเกม · แม่แบบที่ยังไม่มีบัวเฉพาะ ลอกบัวค่ารวมมาก่อน
+  templateRain(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const tp = tplById(String(p.id || "")); if (!tp) return err("ไม่พบแม่แบบ");
+    const base = tp.can || settings.can;
+    tp.can = cleanSettings({ can: { ...base, off: { ...(base.off || {}) }, style: p.style === "rain" ? "rain" : "can", rain: { ...(base.rain || {}), ...(p.rain && typeof p.rain === "object" ? p.rain : {}) } } }, settings).can;
+    save("templates"); pushAll();
+    return `แม่แบบ "${tp.name}" ใช้${tp.can.style === "rain" ? "ฝนของเกม" : "บัวรดน้ำ"}แล้ว`;
   },
   templateRename(actor, p) {
     const e = need(actor, "farmPoints"); if (e) return e;

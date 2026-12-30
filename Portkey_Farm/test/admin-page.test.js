@@ -85,6 +85,24 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     const st2 = { stop: a2.some((a) => a[1] === "previewStop"), panel: !!(await page.$("#pkf-shrink")), closed: await page.evaluate(() => window.menuClosed) };
     ok("Esc = หยุดดู (previewStop) แผงหาย เมนูไม่ปิด", st2.stop && !st2.panel && !st2.closed, JSON.stringify(st2));
   } else ok("มีปุ่ม 👁 ดูแม่แบบ", false);
+  // v3.13.1 แม่แบบ: กล่องแบบรดน้ำ · เลือกฝน → ขนาด/ขยับ · ลอง = previewCan แบบฝน + ย่อจอ · บันทึก = templateRain
+  {
+    const sel = await page.$("[data-fp-tplsel='tp1'], [data-fp-tpl='tp1']"); if (sel) { await sel.click(); await page.waitForTimeout(40); }
+    ok("แม่แบบ: มีกล่องแบบรดน้ำของแม่แบบ", !!(await page.$("[data-fp-trst='style:rain']")));
+    await page.click("[data-fp-trst='style:rain']"); await page.waitForTimeout(40);
+    ok("แม่แบบ: เลือกฝน = ขนาด 3 ปุ่ม + ช่องขยับ", (await page.$$("[data-fp-trst^='size:']")).length === 3 && (await page.$$("[data-fp-trn]")).length >= 6);
+    await page.click("[data-fp-trst='size:Large_Plant']"); await page.waitForTimeout(30);
+    await page.fill("[data-fp-trn='u']", "-25"); await page.waitForTimeout(20);
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-trtry='tp1']"); await page.waitForTimeout(40);
+    const at = await page.evaluate(() => window.acts.find((x) => x[1] === "previewCan"));
+    ok("แม่แบบ: ลองฝน = previewCan แบบฝน ค่าที่แก้ + ย่อจอ", !!at && at[2].can.style === "rain" && at[2].can.rain.size === "Large_Plant" && at[2].can.rain.u === -25 && (!!(await page.$("#pkf-shrink")) || (await page.evaluate(() => window.acts.some((a) => a[1] === "__mini")))), JSON.stringify(at));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-trsave='tp1']"); await page.waitForTimeout(40);
+    const as = await page.evaluate(() => window.acts.find((x) => x[1] === "templateRain"));
+    ok("แม่แบบ: บันทึก = templateRain", !!as && as[2].id === "tp1" && as[2].style === "rain" && as[2].rain.u === -25, JSON.stringify(as));
+  }
   // เหตุการณ์ค้างตอนเมนูปิด (วางเสร็จ → เปิดจุดปลูก) มากับข้อมูลรอบถัดไป
   await feed({ ...state, events: [["farm.open", { kind: "point", id: "pt1" }]] });
   await page.waitForTimeout(80);
@@ -111,6 +129,8 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await page.click("[data-fp-tryrain]"); await page.waitForTimeout(40);
     const ar = await page.evaluate(() => window.acts.find((x) => x[1] === "previewCan"));
     ok("กดลองฝน = previewCan แบบฝน", !!ar && ar[2].can.style === "rain", JSON.stringify(ar));
+    ok("v3.13.1 กดลองฝน = ย่อจอ (แผงนับถอยหลัง)", !!(await page.$("#pkf-shrink")) || (await page.evaluate(() => window.acts.some((a) => a[1] === "__mini"))));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
     await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(40);   // แก้ค้างไว้ = ถามก่อน · ยกเลิก = ทิ้งที่แก้
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
   } else ok("มีแท็บบัว", false);

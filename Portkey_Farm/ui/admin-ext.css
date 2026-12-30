@@ -544,3 +544,7 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
 .pkf .fp-mg .pic b { color: #f3d58e; font-size: 26px; }
 .pkf .fp-mg .t { font-size: 17px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
 .pkf .fp-mg .nm { font-size: 14px; font-weight: 600; color: #fff; text-shadow: 0 0 3px #000, 0 1px 3px #000; }
+
+/* v3.13.1 🌧️ แบบรดน้ำของแม่แบบ: เรียงทีละแถว (กล่องรายละเอียดแม่แบบแคบกว่าหน้าตั้งค่า) */
+.pkf .fp-root .fp-trgrid { display: grid; gap: 8px; margin-bottom: 8px; }
+.pkf .fp-root .fp-trgrid .mkv { grid-template-columns: 150px 1fr; }
