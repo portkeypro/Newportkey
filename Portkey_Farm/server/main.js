@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.10.0";   // v3.10.0 ป้ายแบบถังหมัก + /binprobe
+const VERSION = "3.11.0";   // v3.11.0 รดน้ำพืช + คาถา Aguamenti
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -266,6 +266,7 @@ const BIN_MODEL = "/Game/Gameplay/Sanctuary/Blueprints/Props/BP_Sanc_DungCompost
 // v3.10.0 ป้ายถัง: ความสูงป้าย/ปุ่ม (ซม. จากฐานถัง) · ขนาดตอนยืนใกล้/ไกล · ระยะที่ป้ายขึ้น · ตั้งให้ทับป้ายของเกมพอดี
 const BIN_LABEL = { zCm: 120, promptZ: 100, near: 0.85, far: 1, rangeM: 10 };
 const RECIPE_MAX = 20, ING_MAX = 4;
+const AQUA_DEFAULT = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2 };   // v3.11.0 คาถา Aguamenti
 const COMPOST_DEFAULT = { text: "หมักปุ๋ย", model: BIN_MODEL, perPlayer: 1, recipes: [], label: BIN_LABEL };
 const itemIdOk = (v) => /^[A-Za-z0-9_\-:.]{1,60}$/.test(String(v || ""));
 function cleanRecipe(r) {
@@ -403,6 +404,10 @@ function cleanSettings(p, prev) {
       perPlayer: int(cp.perPlayer, 1, 20, 1), recipes: (Array.isArray(cp.recipes) ? cp.recipes : []).slice(0, RECIPE_MAX).map(cleanRecipe),
       label: { zCm: int(bl.zCm, -200, 1000, BIN_LABEL.zCm), promptZ: int(bl.promptZ, -200, 1000, BIN_LABEL.promptZ), near: num(bl.near, 0.2, 4, BIN_LABEL.near), far: num(bl.far, 0.2, 4, BIN_LABEL.far), rangeM: num(bl.rangeM, 1, 50, BIN_LABEL.rangeM) } };
   }
+  {   // v3.11.0 คาถา Aguamenti (รดน้ำ): on = สร้างคาถา · giveAll = ให้ทุกคน (ผ่าน Portkey_Skills) · fx = น้ำที่ยิงออกไป ("" = หาเอง) · rangeM = ยิงได้ไกล
+    const q = { ...AQUA_DEFAULT, ...(s.aqua || {}), ...(p.aqua || {}) };
+    s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd) };
+  }
   for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
   return s;
 }
@@ -451,11 +456,100 @@ function cleanType(p, prev) {
   if (p.fxDef !== undefined) t.fxDef = !!p.fxDef;                                   // v2.8.0 ใช้ค่ากลาง (เก็บค่าเฉพาะไว้)
   if (p.hvAnim !== undefined) t.hvAnim = setRef(p.hvAnim, false);                 // v2.8.0 ท่าตอนเกิดเหตุการณ์พิเศษ (ชุดท่าทางจากคลังเอฟเฟกต์)
   if (p.night !== undefined) t.night = !!p.night;                                   // v3.9.0 ปลูกได้เฉพาะกลางคืน 18:00-06:00 (เวลาในเกม)
+  if (p.water !== undefined) t.water = cleanWater(p.water);                          // v3.11.0 ต้องรดน้ำเป็นระยะ ไม่รดทัน = ต้นตาย
+  if (!t.water || typeof t.water !== "object") t.water = { on: !!t.night, every: 5, win: 3 };   // พืชกลางคืน = เปิดให้เอง
   if (p.noSteal !== undefined) t.noSteal = !!p.noSteal;                            // v2.3.4 ไม่แจ้งถูกขโมยสำหรับพืชนี้
   for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, night: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
   return t;
 }
 const typeById = (id) => typesData.list.find((t) => t.id === id) || null;
+
+// ---------------------------------------------------------------------
+// v3.11.0 รดน้ำพืช (พืชกลางคืนเปิดให้เอง): ถึงรอบ = ป้ายขึ้น 💧 · เจ้าของรดได้ 2 ทาง: กด F ที่กระถาง หรือร่ายคาถา Aguamenti ใส่ต้น
+// ไม่รดภายในเวลา = ต้นตาย (ไม่ได้ผลผลิต ไม่คืนเมล็ด) · กันคนออกเกมหนีพรีเฟกต์แล้วกลับมาเก็บทีหลัง
+// ---------------------------------------------------------------------
+function thirstDeath(p) {
+  const t = typeById(p.type), nm = t ? t.name : "ต้นไม้", pt = p.point ? pointById(p.point.id) : null;
+  removePlant(p, "thirst");
+  const msg = `💧 ${nm}${pt ? ` ที่ ${pt.name}` : ""} ตายแล้ว เพราะไม่ได้รดน้ำตามเวลา`;
+  const pl = p.owner ? onlinePlayers().find((x) => acctKey(x) === p.owner) : null;
+  if (pl) send(pl, "pkfarm:steal", { msg, pos: stealPos(settings.harvest.steal) });
+  else if (p.owner) { const box = (stealBox.byOwner[p.owner] = stealBox.byOwner[p.owner] || []); box.push({ msg, at: Date.now() }); if (box.length > 20) box.splice(0, box.length - 20); save("steal"); }
+}
+/** รดน้ำต้นที่ถึงรอบของคนนี้ในกระถาง · คืนจำนวนต้นที่รด หรือข้อความเหตุผล */
+function waterPot(player, potId, now) {
+  const me = acctKey(player), inside = plantsData.list.filter((p) => p.point && p.point.id === potId && waterOf(typeById(p.type)));
+  if (!inside.length) return "ต้นในกระถางนี้ไม่ต้องรดน้ำ";
+  const mine = inside.filter((p) => p.owner === me);
+  if (!mine.length) return "รดน้ำได้เฉพาะคนที่ปลูก";
+  const due = mine.filter((p) => thirsty(p, now));
+  if (!due.length) { const next = Math.min(...mine.map((p) => p.wDue || Infinity)); return `ยังไม่ต้องรดน้ำ · อีก ${Math.max(1, Math.ceil((next - now) / 60000))} นาที`; }
+  for (const p of due) p.wDue = now + waterOf(typeById(p.type)).every * 60000;
+  save("plants"); pushAll();
+  return due.length;
+}
+const AQUA_ID = "Aguamenti";
+let aquaFxDone = null;
+const aquaFx = () => settings.aqua.fx || autoWaterFx();
+const fxAsset = (path) => String(path || "").replace(/\.[^/.]*$/, "");   // คาถาใช้พาธแบบ /Game/Dir/Asset (ไม่มี .Asset ท้าย)
+/** สร้าง/อัปเดตคาถา Aguamenti ในแถบคาถาของทุกคน (ใช้ Confringo เป็นฐาน แต่ไม่มีดาเมจ ไม่มีไฟ) */
+function defineAqua(force) {
+  if (!settings.aqua.on || typeof Spells === "undefined" || typeof Spells.define !== "function") return false;
+  const fx = aquaFx();
+  if (!force && aquaFxDone === fx) return true;
+  aquaFxDone = fx;
+  const def = (water, icon) => Spells.define({ id: AQUA_ID, base: "Confringo", name: "Aguamenti", category: "utility", incantation: "none", ...(icon ? { icon: `${RES}/ui/img/spell_aguamenti.png` } : {}),
+    description: "เสกน้ำพุ่งจากปลายไม้กายสิทธิ์ · ร่ายใส่ต้นไม้ที่ขึ้น 💧 เพื่อรดน้ำ",
+    stats: { damage: 0, objectDamage: 0, impulse: 0, cooldown: settings.aqua.cd, range: settings.aqua.rangeM * 100 },
+    parts: { onHit: "none", projectile: water ? fxAsset(water).slice(0, 160) : "none", muzzle: water ? fxAsset(water).slice(0, 160) : "none" } });
+  // เกมไม่รับเอฟเฟกต์ / ไอคอน = ลองแบบไม่มี (คาถายังใช้รดน้ำได้ · สายน้ำขึ้นที่ต้นตอนโดน)
+  for (const [water, icon] of fx ? [[fx, true], ["", true], ["", false]] : [["", true], ["", false]]) {
+    try { def(water, icon); try { if (typeof Pvp !== "undefined" && Pvp.setSpellDamage) Pvp.setSpellDamage(AQUA_ID, 0); } catch { /* ไม่เป็นไร */ } return true; }
+    catch (e) { console.error(`[${RES}] Aguamenti define failed (fx ${water ? "on" : "off"}, icon ${icon ? "on" : "off"}): ${e && e.message}`); }
+  }
+  return false;
+}
+function skillsApi() { try { const s = Exports.get("Portkey_Skills"); return s && typeof s.grant === "function" ? s : null; } catch { return null; } }
+/** ให้คาถาผู้เล่น (ตั้งค่า ให้ทุกคน) · ผ่าน Portkey_Skills ที่คุมว่าใครมีคาถาอะไร */
+function giveAqua(player) {
+  if (!settings.aqua.on || !settings.aqua.giveAll) return "";
+  const sk = skillsApi(); if (!sk) return "ไม่มี Portkey_Skills";
+  try { if (sk.has(player, "spell", "aguamenti")) return ""; const e = sk.grant(player, "spell", "aguamenti"); return e || ""; } catch (e) { return String((e && e.message) || e); }
+}
+/** ร่ายคาถาใส่ต้น: ใช้จุดที่เกมบอกว่าเล็งโดน ถ้าไม่มี ใช้แนวที่เล็ง (ตั้งแต่ปลายไม้ ไปตามทิศกล้อง) */
+function aquaTarget(player, cast, now) {
+  const me = acctKey(player), range = settings.aqua.rangeM * 100;
+  const cand = plantsData.list.filter((p) => p.owner === me && p.point && thirsty(p, now));
+  if (!cand.length) return null;
+  const w = (cast && cast.wand) || posOf(player) || { x: 0, y: 0, z: 0 };
+  const pt = cast && cast.target && cast.target.point;
+  let best = null, bd = Infinity;
+  if (pt && Number.isFinite(pt.x)) for (const p of cand) { const d = Math.hypot(p.x - pt.x, p.y - pt.y, (p.z - pt.z) * 0.5); if (d <= 250 && d < bd) { bd = d; best = p; } }
+  if (!best && cast && Number.isFinite(Number(cast.aimYaw))) {
+    const yr = (Number(cast.aimYaw) * Math.PI) / 180, fx = Math.cos(yr), fy = Math.sin(yr);
+    for (const p of cand) {
+      const dx = p.x - w.x, dy = p.y - w.y, along = dx * fx + dy * fy, side = Math.abs(dx * fy - dy * fx);
+      if (along < -50 || along > range || side > 120 + along * 0.08 || Math.abs(p.z - w.z) > 400) continue;
+      if (along < bd) { bd = along; best = p; }
+    }
+  }
+  return best;
+}
+if (typeof Events !== "undefined" && Events.on) Events.on("playerSpellCast", (player, spell, cast) => {
+  if (String(spell || "").toLowerCase() !== AQUA_ID.toLowerCase()) return;
+  try {
+    const now = Date.now(), p = aquaTarget(player, cast, now);
+    if (!p) return;
+    const r = waterPot(player, p.point.id, now);
+    const fx = aquaFx(); if (fx) fxOnce(fx, { x: p.x, y: p.y, z: p.z + 60, areaId: p.areaId, pitch: -60 }, 1, 3);
+    if (typeof r === "number") toast(player, `💧 รดน้ำแล้ว ${r} ต้น`, true);
+    log("farmWater", player, null, { by: "spell", n: typeof r === "number" ? r : 0 });
+  } catch (e) { console.error(`[${RES}] Aguamenti cast failed: ${e && e.message}`); }
+});
+// v3.11.0 รดน้ำ: every = นาทีระหว่างรอบ · win = นาทีที่ให้รดหลังถึงรอบ (เลยแล้วต้นตาย ทั้งต้นที่โตอยู่และสุกแล้ว)
+function cleanWater(w) { w = w || {}; return { on: !!w.on, every: num(w.every, 1, 600, 5), win: num(w.win, 1, 600, 3) }; }
+const waterOf = (t) => (t && t.water && t.water.on ? t.water : null);
+const thirsty = (p, now) => { const w = waterOf(typeById(p.type)); return !!(w && p.wDue && (now || Date.now()) >= p.wDue); };
 const growStages = (t) => Math.max(1, t.stages.length - 1);     // จำนวนขั้นที่ต้องโต (ไม่นับโตเต็มที่)
 const stageMs = (t, s) => (s < growStages(t) ? Math.max(0, Number((t.stages[s] || {}).sec) || 0) * 1000 : 0);
 // v2.3.4 ความสามารถปุ๋ยที่ติดอยู่กับต้น (จำไว้ตอนปลูก แก้ปุ๋ยทีหลังไม่กระทบต้นเดิม)
@@ -798,7 +892,9 @@ function clientState() {
     labelZ: settings.label.zCm, labelSoil: true, labelScale: settings.label.scale, promptScale: settings.prompt.scale, harvestScale: settings.prompt.harvestScale, harvestZ: settings.prompt.harvestZ, plantZ: settings.prompt.plantZ,
     plants: plantsData.list.map((p) => {
       const t = typeById(p.type);
-      return { id: p.id, type: p.type, name: t ? t.name : "?", pot: p.point ? p.point.id : "", fert: p.fert ? fl[p.fert.itemId] || "" : "", x: p.x, y: p.y, z: p.z, areaId: p.areaId, h: 40 + 60 * (t ? stageScale(t, p.stage) : 1), ...growInfo(p) };
+      const w = waterOf(t);   // v3.11.0 ป้ายบอกรดน้ำ: wDue = ถึงรอบ · wEnd = หมดเวลา (ต้นตาย)
+      return { id: p.id, type: p.type, name: t ? t.name : "?", pot: p.point ? p.point.id : "", fert: p.fert ? fl[p.fert.itemId] || "" : "", x: p.x, y: p.y, z: p.z, areaId: p.areaId, h: 40 + 60 * (t ? stageScale(t, p.stage) : 1), ...growInfo(p),
+        ...(w && p.wDue ? { wDue: p.wDue, wEnd: p.wDue + w.win * 60000 } : {}) };
     }).concat(binJobs),
   };
 }
@@ -816,6 +912,7 @@ function createPlant(player, t, pt, slotIdx, fert, now) {
   const s = sessionOf(player);
   const p = { id: newId("p"), type: t.id, owner: acctKey(player), ownerName: s ? s.name : String(player.nickname || ""), x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland",
     point: { id: pt.id, size: t.size, slot: slotIdx }, stage: 0, stageAt: now, ripe: false, plantedAt: now, fert: fert ? { itemId: fert.itemId, mult: fert.mult, ab: clone(fert.ab || {}) } : null };
+  { const w = waterOf(t); if (w) p.wDue = now + w.every * 60000; }   // v3.11.0 รอบรดน้ำแรก
   placeOnPoint(p);
   plantsData.list.push(p);
   advance(p, now);
@@ -1372,6 +1469,12 @@ Events.on("chatCommand", (player, message, command) => {
     for (const b of binData.list || []) { if (!at) break; const d = Math.hypot(b.x - at.x, b.y - at.y, b.z - (at.z - FEET)); if (d < nd) { nd = d; nb = b; } }
     const mine = jobsOf(acctKey(player)).map((b) => `${b.name}: ${binLabel(b.job.out)} ${binReady(b, now) ? "เสร็จแล้ว" : `อีก ${minText(b.job.readyAt - now)}`}`);
     const near = !nb ? "ยังไม่มีถังในแมพ" : `ใกล้สุด "${nb.name}" ห่าง ${Math.round(nd / 100)} ม. · ${!nb.job ? "ว่าง" : binReady(nb, now) ? `เสร็จแล้ว (${nb.job.ownerName})` : `${nb.job.ownerName} หมักอยู่ อีก ${minText(nb.job.readyAt - now)}`}`;
+    {   // v3.11.0 รดน้ำ + คาถา Aguamenti
+      const wt = typesData.list.filter((t) => waterOf(t)).map((t) => `${t.name} ทุก ${t.water.every} นาที`), now = Date.now(), dry = plantsData.list.filter((p) => thirsty(p, now));
+      let sp = "ไม่มีระบบคาถา (ArcaneMP รุ่นเก่า)"; try { if (typeof Spells !== "undefined" && Spells.get) sp = Spells.get(AQUA_ID) ? "สร้างแล้ว" : "ยังไม่ได้สร้าง"; } catch { /* ไม่เป็นไร */ }
+      let has = "?"; try { const sk = skillsApi(); has = sk ? (sk.has(player, "spell", "aguamenti") ? "มีแล้ว" : "ยังไม่มี") : "ไม่มี Portkey_Skills"; } catch { /* ไม่เป็นไร */ }
+      admin().say(player, `💧 ต้องรดน้ำ: ${wt.join(" · ") || "-"} · ต้นที่ถึงรอบตอนนี้ ${dry.length} · คาถา Aguamenti ${settings.aqua.on ? sp : "ปิดอยู่"} · ของคุณ: ${has} · น้ำ: ${aquaFx() ? shortPath(aquaFx()) : "ไม่เจอ (ยิงแบบล่องหน)"}`, true);
+    }
     admin().say(player, `🪣 ถังหมักปุ๋ย ${(binData.list || []).length} ถัง · สูตร ${(cp.recipes || []).filter(recipeReady).length} · ${near} · ของคุณ: ${mine.join(" · ") || "-"}`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
@@ -1388,7 +1491,19 @@ onClient("pkfarm:diagRes", (player, raw) => {
   try { admin().say(player, `🌱 farmcheck · ${srv}`, true); admin().say(player, `🌱 ${cli}`, true); admin().say(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }
   console.log(`[${RES}] farmcheck ${player.nickname || player.id}: ${srv} | ${JSON.stringify(c)}`);
 });
-onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); });
+onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); setTimeout(() => { const e = giveAqua(player); if (e && e !== "ไม่มี Portkey_Skills") console.warn(`[${RES}] give Aguamenti: ${e}`); }, 4000); });
+// v3.11.0 กด F ที่กระถางที่ขึ้น 💧 = รดน้ำ (ท่าร่ายไม้ + สายน้ำ)
+onClient("pkfarm:water", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const r = checkPoint(player, String(d.id || "")); if (r.msg) return toast(player, r.msg, false);
+  const now = Date.now(), n = waterPot(player, r.pt.id, now);
+  if (typeof n !== "number") return toast(player, n, false);
+  const cs = canOf(r.pt), me = posOf(player), spot = { x: r.b.x, y: r.b.y, z: r.b.z, yaw: r.b.yaw || 0, areaId: r.b.areaId, potFrame: true };
+  if (!cs.noWater) playCan(spot, { ...cs, model: "", sec: 3 }, me, {});
+  send(player, "pkfarm:clip", { clip: cs.clip || CAST_CLIP, seconds: 3 });
+  toast(player, `💧 รดน้ำแล้ว ${n} ต้น`, true);
+  log("farmWater", player, null, { by: "key", n, point: r.pt.name });
+});
 // v2.8.0 ทดสอบ: /seedtest เสกเมล็ดกับปุ๋ยเข้ากระเป๋าตัวเอง · /pottable ตั้งโต๊ะปลูกของเกมจากที่เล็งอยู่ (แอดมินฟาร์ม)
 // แผงเมล็ด/ปุ๋ยในกระเป๋าขึ้นใต้หน้าต่างของเกมเมื่อกด F ตรงโต๊ะเหล่านี้ (ฝั่งผู้เล่นอยู่ที่ client/main.js)
 const SEED_TEST_N = 3, FERT_TEST_N = 5;
@@ -2192,6 +2307,7 @@ const extActions = {
     for (const k of Object.keys(settings)) delete settings[k];
     Object.assign(settings, next, { version: VERSION });
     save("settings");
+    if (JSON.stringify(before.aqua || {}) !== JSON.stringify(settings.aqua)) { defineAqua(true); if (settings.aqua.giveAll) for (const pl of onlinePlayers()) giveAqua(pl); }   // v3.11.0
     // รูปปุ๋ยใส่ให้ไอเท็มในกระเป๋าด้วย · ปุ๋ยใหม่ที่ยังไม่มีในกระเป๋าสร้างให้
     if (bagOk()) {
       registerWithBag();
@@ -3143,9 +3259,13 @@ function tick() {
     const r = advance(p, now);
     const fab = (p.fert && p.fert.ab) || {}, at = { x: p.x, y: p.y, z: p.z + 20, areaId: p.areaId };
     if (r.gone) { removePlant(p, "timeout"); dirty = true; continue; }
+    { const w = waterOf(typeById(p.type));   // v3.11.0 ไม่รดน้ำทัน = ต้นตาย (เจ้าของออกเกม = รดไม่ได้)
+      if (w && !p.wDue) { p.wDue = now + w.every * 60000; dirty = true; }
+      if (w && p.wDue && now > p.wDue + w.win * 60000) { thirstDeath(p); dirty = true; continue; } }
     if (r.changed) { showPlant(p); dirty = true; if (fab.stage && !p.dead) fxOnce(fab.stage, at, 1, 3); }   // v2.6.6 🌟 ประกายตอนโตขึ้นขั้น
     if (fab.glow && !p.dead) fxOnce(fab.glow, at, 1, 6);   // 💡 เรืองแสงค้าง (ขึ้นใหม่ทุก 5 วิ จนเก็บ)
   }
+  defineAqua(false);   // v3.11.0 เพิ่งหาเอฟเฟกต์น้ำเจอ (คลังเอฟเฟกต์โหลดทีหลัง) = อัปเดตคาถา
   // v3.8.0 ถังหมักเสร็จ = ส่งข้อมูลใหม่ (ปุ่มเก็บขึ้น)
   for (const b of binData.list || []) { const r = binReady(b, now); if (b.job && b._ready !== r) { b._ready = r; dirty = true; } }
   if (dirty) { save("plants"); pushAll(); }
@@ -3166,6 +3286,7 @@ function startUp() {
   registerWithAdmin();
   registerWithBag();
   registerFxUsage();
+  defineAqua(true);   // v3.11.0 คาถา Aguamenti
   const now = Date.now();
   let gone = 0;
   for (const p of [...plantsData.list]) {
@@ -3195,11 +3316,11 @@ const ECO_PLANTS = [
   { key: "ChompingCabbage", en: "Cabbage", names: ["กะหล่ำ"], min: 8, y: [["ผล", 1, 3, 100, 16]] },
   { key: "Mandrake", en: "Mandrake", names: ["แมนเดรก"], min: 8, y: [["ผล", 1, 2, 100, 21]] },
   { key: "Roses", en: "Rose", names: ["กุหลาบ"], min: 10, leaf: false, y: [["ราก", 1, 1, 100, 24], ["ดอก", 1, 1, 5, 120]] },
-  { key: "Mallowsweet", en: "Mallowsweet", names: ["มัลโลว์"], min: 10, night: true, y: [["พุ่ม", 1, 3, 100, 24], ["ใบ", 1, 1, 100, 10]] },
+  { key: "Mallowsweet", en: "Mallowsweet", names: ["มัลโลว์"], min: 10, night: true, y: [["พุ่ม", 1, 3, 100, 40], ["ใบ", 1, 1, 100, 10]] },   // v3.11.0 พืชกลางคืนคุ้มเสี่ยง 24 → 40
   { key: "DittanyPlant", en: "Dittany", names: ["ดิตตานี"], min: 12, y: [["ช่อ", 1, 2, 100, 30]] },
   { key: "Fluxweed", en: "Fluxweed", names: ["น้ำประสาน", "ฟลักซ์วีด"], min: 15, y: [["ต้น|น้ำประสาน", 1, 2, 100, 37]] },
   { key: "Knotgrass", en: "Knotgrass", names: ["หญ้าเงื่อน", "น็อตกราส"], min: 15, y: [["ช่อ", 1, 3, 100, 13], ["กิ่ง", 1, 2, 40, 0]] },
-  { key: "Shrivelfig", en: "Shrivelfig", names: ["ชริเวลฟิก"], min: 22, night: true, y: [["ราก", 1, 2, 100, 25], ["ผล", 1, 1, 35, 0]] },
+  { key: "Shrivelfig", en: "Shrivelfig", names: ["ชริเวลฟิก"], min: 22, night: true, y: [["ราก", 1, 2, 100, 60], ["ผล", 1, 1, 35, 150]] },   // v3.11.0 ราก 25 → 60 · ผล (ของหายาก) รับซื้อ 150
 ];
 const ECO_KEYS = ["maxPerOwner", "ripeGoneMin", "compost"];
 const ecoType = (x) => typesData.list.find((t) => t.gameKey === x.key || t.id === gameKeyId(x.key)) || null;

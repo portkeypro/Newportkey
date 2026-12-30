@@ -21,6 +21,12 @@ function holdText(t, name) {
   return t.replace(/^\s*F(\s+|$)/i, "").replace(/\{ชื่อ\}/g, name || "").trim();
 }
 function status(p) {
+  const s = status0(p), now = Date.now() + defs.offset;
+  // v3.11.0 ถึงรอบรดน้ำ = บอกเวลาที่เหลือก่อนต้นตาย (ทั้งต้นที่โตอยู่และสุกแล้ว)
+  if (p.wDue && now >= p.wDue && p.wEnd) { s.text = `💧 รดน้ำ ${fmt(p.wEnd - now)}`; s.thirst = true; }
+  return s;
+}
+function status0(p) {
   const now = Date.now() + defs.offset;
   if (p.ripe) return { text: "พร้อมเก็บ", cls: "ripe" };
   const grown = p.done + (p.from != null ? Math.min(p.cur, Math.max(0, now - p.from)) : 0);
@@ -34,16 +40,16 @@ function build(p) {
     const grown = p.done + (p.from != null ? Math.min(p.cur, Math.max(0, now - p.from)) : 0);
     const pic = st.yieldImage ? `<img src="${esc(img(st.yieldImage))}" alt="">` : `<b>${esc((p.name || "?").slice(0, 1))}</b>`;
     return { magic: true, cls: `pl magic ${s.cls}${p.bin ? " bin" : ""}`, bg: "", key: `mg|${ripe}|${pic}`, mk: () => `${window.PKMagic.html(ripe, pic)}<div class="mgt"></div><div class="nm"></div>`,
-      pct: ripe ? 1 : grown / Math.max(1, p.total), top: ripe ? (p.bin ? "" : "พร้อมเก็บ") : s.text, name: p.name || "" };
+      pct: ripe ? 1 : grown / Math.max(1, p.total), top: s.thirst ? s.text : ripe ? (p.bin ? "" : "พร้อมเก็บ") : s.text, name: p.name || "", thirst: !!s.thirst };
   }
   if (st.frame === "game") {
     const pic = st.yieldImage ? `<img src="${esc(img(st.yieldImage))}" alt="">` : `<b>${esc((p.name || "?").slice(0, 1))}</b>`;
     // แบบในเกม: ข้าวหลามตัดเทาเข้ม ขอบทอง รูปผลผลิต · เวลาอยู่ล่างในกรอบ · ชื่อใต้กรอบ · โตเต็มที่มีแสงม่วง
-    return { cls: `pl game ${s.cls}`, bg: "", html: `<div class="dia"><div class="in"></div><div class="pic">${pic}</div><div class="t">${esc(s.cls === "ripe" ? "พร้อมเก็บ" : s.text)}</div><div class="orn"><i></i><b></b><i></i></div></div>
+    return { cls: `pl game ${s.cls}${s.thirst ? " thirst" : ""}`, bg: "", html: `<div class="dia"><div class="in"></div><div class="pic">${pic}</div><div class="t">${esc(s.cls === "ripe" && !s.thirst ? "พร้อมเก็บ" : s.text)}</div><div class="orn"><i></i><b></b><i></i></div></div>
       <div class="nm">${esc(p.name)}</div>` };
   }
   const diamonds = st.frame === "gold" ? `<span class="d" style="left:-4px;top:-4px"></span><span class="d" style="right:-4px;top:-4px"></span><span class="d" style="left:-4px;bottom:-4px"></span><span class="d" style="right:-4px;bottom:-4px"></span>` : "";
-  return { cls: `pl ${st.frame === "image" ? "image" : "gold"} ${s.cls}`, bg: st.frame === "image" && st.image ? `url("${img(st.image)}")` : "",
+  return { cls: `pl ${st.frame === "image" ? "image" : "gold"} ${s.cls}${s.thirst ? " thirst" : ""}`, bg: st.frame === "image" && st.image ? `url("${img(st.image)}")` : "",
     html: `${diamonds}<div class="n">${esc(p.name)}</div><div class="tm">${esc(s.text)}</div>` };
 }
 on("labels:defs", (d) => {
@@ -66,7 +72,7 @@ on("labels:frame", (f) => {
     if (el._k !== key) { el._k = key; el.innerHTML = b.magic ? b.mk() : b.html; el.className = b.cls; el.style.backgroundImage = b.bg; el._mg = null; if (b.magic) { window.PKMagic.init(el); el._mt = el.querySelector(".mgt"); el._mn = el.querySelector(".nm"); } }
     if (b.magic && el._mg) {
       el._mg.pct = b.pct;
-      if (el._mt.textContent !== b.top || el._mt._v !== !!b.top) { el._mt.textContent = b.top; el._mt._v = !!b.top; el._mt.style.display = b.top ? "" : "none"; }
+      if (el._mt.textContent !== b.top || el._mt._v !== !!b.top) { el._mt.textContent = b.top; el._mt._v = !!b.top; el._mt.style.display = b.top ? "" : "none"; } if (el._mt._th !== b.thirst) { el._mt._th = b.thirst; el._mt.classList.toggle("thirst", !!b.thirst); }
       if (el._mn.textContent !== b.name) el._mn.textContent = b.name;
     }
     el.classList.toggle("target", f.target === it.id);

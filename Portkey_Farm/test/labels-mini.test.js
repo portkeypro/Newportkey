@@ -61,6 +61,14 @@ const UI = path.join(__dirname, "..", "ui");
   ok("ถังพร้อมเก็บ: ชื่ออย่างเดียว (ไม่มีคำพร้อมเก็บ)", mg[2] && mg[2].ripe && mg[2].tv === "none" && mg[2].nm === "ปุ๋ยทอง", JSON.stringify(mg[2]));
   ok("รูปกรอบพร้อมเก็บโหลดได้", await page.$eval(".pl.magic.ripe img.mgr", (e) => e.complete && e.naturalWidth > 0));
   await page.screenshot({ path: "/tmp/farm-magic.png", clip: { x: 150, y: 220, width: 980, height: 280 } });
+  // v3.11.0 ถึงรอบรดน้ำ = 💧 รดน้ำ + เวลาที่เหลือก่อนต้นตาย (ทั้งแบบถังหมักและแบบในเกม)
+  await ev("labels:defs", { offset: 0, styles: { mandrake: { frame: "magic", image: "", yieldImage: "" }, g: { frame: "game", image: "", yieldImage: "" } }, imageBase: "/Portkey_Bag/ui/", hv: {},
+    plants: [{ id: "w1", type: "mandrake", name: "มัลโลว์", done: 0, cur: 600000, from: T, total: 600000, wDue: T - 1000, wEnd: T + 125000 }, { id: "w2", type: "g", name: "มัลโลว์", ripe: true, wDue: T - 1000, wEnd: T + 65000 }] });
+  await ev("labels:frame", { list: [{ id: "w1", x: 0.3, y: 0.5, s: 1, a: 1 }, { id: "w2", x: 0.7, y: 0.5, s: 1, a: 1 }], prompts: [{ kind: "water", key: "F", text: "💧 รดน้ำ", x: 0.3, y: 0.7, s: 1 }] });
+  await page.waitForTimeout(300);
+  const th = await page.evaluate(() => ({ m: document.querySelector(".pl.magic .mgt").textContent, mc: document.querySelector(".pl.magic .mgt").classList.contains("thirst"), g: document.querySelector(".pl.game").textContent, gc: document.querySelector(".pl.game").classList.contains("thirst"), pr: [...document.querySelectorAll(".fprompt")].find((e) => e.style.display !== "none" && /รดน้ำ/.test(e.textContent)) ? 1 : 0 }));
+  ok("ถึงรอบรดน้ำ: ป้ายบอก 💧 รดน้ำ + เวลาเหลือ (ตัวฟ้า)", /💧 รดน้ำ 2m/.test(th.m) && th.mc && /💧 รดน้ำ/.test(th.g) && th.gc, JSON.stringify(th));
+  ok("ปุ่ม F รดน้ำขึ้น", th.pr === 1, JSON.stringify(th));
   await ev("labels:frame", { list: [], prompts: [] });
   // v3.3.0 แผงวางหลายจุด (ui/gizmo.html): รายชื่อแม่แบบ อันที่เลือกเป็นแถบทอง + จำนวนที่วาง + สถานะข้ามลากปรับ
   const gp = await b.newPage({ viewport: { width: 1280, height: 720 } });

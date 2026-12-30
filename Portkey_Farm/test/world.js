@@ -32,6 +32,7 @@ function world(opts = {}) {
   const exportsMap = {};
   if (!opts.noHost) exportsMap["sixski-admin"] = host;
   if (!opts.noHud) exportsMap["sixski-hud"] = hud;
+  if (opts.skills) exportsMap["Portkey_Skills"] = opts.skills;
   const logs = [];
   const timers = [];
   const run = (name, file, dir) => {
@@ -45,6 +46,7 @@ function world(opts = {}) {
       PlayerManager: { getAll: () => players },
       WorldObject: { create: () => ({}), destroy() {} },
       Character: { create: () => ({ setVirtualWorld() {} }), destroy() {}, isAllowed: () => true },
+      ...(name === "Portkey_Farm" && opts.farmCtx ? opts.farmCtx : {}),   // v3.11.0 เช่น Spells / Pvp จำลอง
     };
     vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx, { filename: name + ".js" });
     return { client, on, run: (c) => vm.runInContext(c, ctx), fire: (n, ...a) => (on[n] || []).forEach((f) => f(...a)) };

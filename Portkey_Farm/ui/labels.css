@@ -167,3 +167,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .pl.magic .nm { font-size: 15px; opacity: 1; }
 .pl.magic.ripe .mgt { color: #ffd6ff; font-size: 15px; }
 .pl.magic.dead { filter: grayscale(1) brightness(.7); }
+
+/* v3.11.0 ถึงรอบรดน้ำ: ตัวหนังสือสีฟ้า กะพริบเบาๆ */
+.pl .mgt.thirst, .pl.thirst .t, .pl.thirst .tm { color: #8fdcff !important; animation: pkfThirst 1.2s ease-in-out infinite; }
+@keyframes pkfThirst { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
