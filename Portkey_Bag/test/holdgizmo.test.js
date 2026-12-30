@@ -300,7 +300,7 @@ test("เซิร์ฟ: ของที่ยังไม่อยู่ใน
   s.act("gizmoStart", { prop: before.path, hold: {} }); s.perm.ok = false; s.cl("pkbag:gizmoDone", { save: true, hold: { scale: 4 } }); assert.deepEqual(s.run("library.props[0]"), before, "ถูกถอดยศระหว่างปรับ บันทึกไม่ได้");
   s.act("gizmoStart", { prop: before.path, hold: {} }, s.q); assert.equal(s.gz(s.q), undefined);
   s.ev("chatCommand", s.p, "/holdcheck", "holdcheck"); assert.ok(s.p.out.some((x) => x[0] === "pkbag:holdcheck")); s.cl("pkbag:holdcheck", { r: true, l: true, br: 5, bl: 0, move: true, cam: true });
-  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.16\.3/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
+  assert.equal(s.p.chat.length, 4); assert.match(s.p.chat[0], /v2\.\d+\.\d+/); assert.match(s.p.chat[1], /ยังไม่เคยเปิด/); assert.match(s.p.chat[2], /5\/5/);
   s.cl("pkbag:holdcheck", { saw: "yes", pulls: 2, cal: { off: 0.8, rot: "a", flip: true } }); assert.match(s.p.chat[5], /ขึ้นจอแล้ว · ดึงกลับ 2 ครั้ง · หาทิศล่าสุดคลาด 0\.8 ซม\. แบบ a กลับด้าน · เกมบอกทิศเอง: ยังไม่ได้ลอง/); s.cl("pkbag:holdcheck", { auto: "far" }); assert.match(s.p.chat[9], /ไม่ติดมือ/);
   s.ev("playerDisconnect", s.p); assert.equal(s.run("gizmos.size"), 0);
 });

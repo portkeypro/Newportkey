@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.19.0";
+const VERSION = "2.20.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -883,6 +883,7 @@ function runCmd(player, itemId, key) {
 // รายชื่อท่าทาง / ของในมือทั้งหมดจากไฟล์เกม (gamedata/*.tsv อ่านครั้งเดียว)
 // ---------------------------------------------------------------------
 const game = { anims: [], props: [] };
+const nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/[_\W]+/g, " ").toLowerCase();
 function loadGameList(kind) {
   const file = path.join(RES_DIR, "gamedata", `${kind}.tsv`);
   const out = [];
@@ -891,18 +892,66 @@ function loadGameList(kind) {
       if (!line || line.startsWith("#")) continue;
       const tab = line.indexOf("\t");
       if (tab < 0) continue;
-      const p = line.slice(tab + 1).trim();
-      const name = p.slice(p.lastIndexOf("/") + 1).split(".")[0];
-      out.push({ cat: line.slice(0, tab), path: p, name, low: name.toLowerCase() });
+      const [p, hold, th] = line.slice(tab + 1).split("\t").map((v) => v.trim());   // v2.20.0 ของในมือ: + 1 = น่าจะถือได้ · คำค้นไทย
+      const name = p.slice(p.lastIndexOf("/") + 1).split(".")[0], cat = line.slice(0, tab);
+      out.push({ cat, path: p, name, low: name.toLowerCase(), ...(kind === "props" ? { hold: hold === "1", w: `${name.toLowerCase()} ${nameWords(name)} ${th || (hold === "1" ? cat : "")}` } : {}) });
     }
   } catch (e) { console.warn(`[${RES}] cannot read gamedata/${kind}.tsv: ${e.message}`); }
   game[kind] = out;
+  delete catCache[kind];
   return out;
 }
+const PROP_REST = "🧱 ของอื่นในเกม", PROP_CATS = ["🍺", "🧪", "🍞", "🍽️", "📖", "🪄", "🌿", "🔧", "⚔️", "🔭", "🕯️", "💎", "🎸", "👜", "🎒", "🧱"];
+const catCache = {};
 const CAT_ORDER = ["กิน", "ดื่ม", "นั่ง", "นอน", "ยืน", "อารมณ์", "ทำงาน", "อาหาร", "ยา", "วัตถุดิบ", "หนังสือ", "ของเล่น", "ของมีค่า", "ภารกิจ"];
-const catRank = (c) => { const i = CAT_ORDER.indexOf(c); return i < 0 ? (c === "อื่น ๆ" ? 999 : 500) : i; };
-const gameCats = (kind) => [...new Set(game[kind].map((x) => x.cat))].sort((a, b) => catRank(a) - catRank(b));
+const catRank = (c) => { const k = PROP_CATS.indexOf(c.split(" ")[0]); if (k >= 0) return k; const i = CAT_ORDER.indexOf(c); return i < 0 ? (c === "อื่น ๆ" ? 999 : 500) : i; };
+const gameCats = (kind) => (catCache[kind] = catCache[kind] || [...new Set(game[kind].map((x) => x.cat))].sort((a, b) => catRank(a) - catRank(b)));
 const LIB_KINDS = ["anims", "props"];
+// v2.20.0 บัญชีท่าอยู่ที่ Portkey_Emote v1.7.0+ (สแกน + ที่คนยืนยัน) · ไม่มี = ค้นด้วยชื่อไฟล์อย่างเดียว
+function poseBook() { try { const a = Exports.get("Portkey_Emote", "api"); return a && typeof a.poseSearch === "function" ? a : null; } catch { return null; } }
+// ของในมือที่คนยืนยัน: พาธ -> { v: "ok" ถือได้ | "big" ใหญ่ไป | "no" ไม่ใช่ของถือ, name, by, byId, at }
+const propNotes = store("propnotes", {});
+/** หมวดในคลังของเซิร์ฟ: "📖 หนังสือ / กระดาษ" -> "หนังสือ" */
+const libCat = (c) => { c = String(c || ""); return (c === PROP_REST ? "" : PROP_CATS.includes(c.split(" ")[0]) ? c.replace(/^\S+ /, "").split(" / ")[0] : c).slice(0, 20) || "อื่น ๆ"; };
+const propBad = (n) => !!n && (n.v === "big" || n.v === "no");
+function propView(x) {
+  const n = propNotes[x.path] || {};
+  return { path: x.path, name: x.name, cat: x.cat, th: n.name || "", v: n.v || "", by: n.by || "", hold: n.v ? n.v === "ok" : x.hold };
+}
+/** p = { q, cat, f: ["hold"], check, offset, only } */
+function propSearch(p) {
+  const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8), cat = String(p.cat || ""), only = Array.isArray(p.f) && p.f.includes("hold");
+  const notes = Object.values(propNotes), offset = Math.max(0, clampInt(p.offset, 0, 1e6, 0));
+  const out = game.props.filter((x) => {
+    const n = propNotes[x.path], v = (n && n.v) || "";
+    if (p.only && x.path !== p.only) return false;
+    if (p.check === "bad" ? !propBad(n) : propBad(n)) return false;
+    if ((p.check === "todo" && v) || (p.check === "ok" && v !== "ok")) return false;
+    if (only && p.check !== "bad" && !(x.hold || v === "ok")) return false;
+    return (!cat || x.cat === cat) && words.every((w) => x.w.includes(w) || (n && n.name && n.name.toLowerCase().includes(w)));
+  });
+  return { total: out.length, offset, rows: out.slice(offset, offset + 60).map(propView), count: { ok: notes.filter((n) => n.v === "ok").length, bad: notes.filter(propBad).length, hold: game.props.filter((x) => x.hold && !propBad(propNotes[x.path])).length, all: game.props.length } };
+}
+function propNote(who, pth, d) {
+  const x = game.props.find((y) => y.path === pth);
+  if (!x) return null;
+  const n = { ...(propNotes[x.path] || {}) };
+  if (d.name !== undefined) { const t = String(d.name || "").trim().slice(0, 40); if (t) n.name = t; else delete n.name; }
+  if (d.v !== undefined) { if (["ok", "big", "no"].includes(d.v)) n.v = d.v; else delete n.v; }
+  if (n.v || n.name) propNotes[x.path] = { ...n, by: who.name, byId: who.id, at: new Date().toISOString() }; else delete propNotes[x.path];
+  save("propnotes");
+  return propView(x);
+}
+function libFind(kind, p) {
+  const f = (Array.isArray(p.f) ? p.f : []).map(String).slice(0, 20), check = ["todo", "ok", "bad"].includes(p.check) ? p.check : "";
+  const ask = { q: String(p.q || "").slice(0, 80), cat: String(p.cat || ""), f, check, offset: Math.max(0, clampInt(p.offset, 0, 1e6, 0)), ...(p.only ? { only: String(p.only) } : {}) };
+  if (kind === "props") return { ...propSearch(ask), book: true };
+  const bk = poseBook();
+  if (bk) { try { return { ...bk.poseSearch(ask), book: true }; } catch (e) { console.warn(`[${RES}] poseSearch failed: ${e && e.message}`); } }
+  const words = ask.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = game.anims.filter((x) => (!ask.cat || x.cat === ask.cat) && words.every((w) => x.low.includes(w)));
+  return { total: all.length, offset: ask.offset, rows: all.slice(ask.offset, ask.offset + 60).map((x) => ({ name: x.name, path: x.path, cat: x.cat })), book: false };
+}
 
 // ---------------------------------------------------------------------
 // หน้า 🎒 กระเป๋า ในเมนู ADMIN (sixski-admin)
@@ -1226,13 +1275,21 @@ const extActions = {
   libSearch(actor, p) {
     if (!(can(actor, "library") || can(actor, "catalog"))) return err("คุณไม่มีสิทธิ์");
     const kind = LIB_KINDS.includes(p.kind) ? p.kind : "anims";
-    const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const cat = String(p.cat || "");
-    const inLib = new Set(library[kind].map((x) => x.path));
-    const all = game[kind].filter((x) => (!cat || x.cat === cat) && words.every((w) => x.low.includes(w)));
-    const offset = Math.max(0, clampInt(p.offset, 0, 1e6, 0));
-    const rows = all.slice(offset, offset + 60).map((x) => ({ name: x.name, path: x.path, cat: x.cat, inLib: inLib.has(x.path) }));
-    admin().sendToAdminUI(actor, "bag.lib", { kind, q: p.q || "", cat, offset, total: all.length, rows });
+    const inLib = new Set(library[kind].map((x) => x.path)), r = libFind(kind, p);
+    admin().sendToAdminUI(actor, "bag.lib", { kind, q: p.q || "", cat: String(p.cat || ""), offset: r.offset, total: r.total, count: r.count || null, book: r.book, rows: r.rows.map((x) => ({ ...x, inLib: inLib.has(x.path) })) });
+    return null;
+  },
+  // v2.20.0 ✔ ✎ ✖ ยืนยัน / แก้ข้อมูลท่าหรือของ 1 ชิ้น · d = เฉพาะช่องที่เปลี่ยน · keep = ยังตรงตัวกรองที่เปิดอยู่ไหม
+  libMark(actor, p) {
+    if (!can(actor, "library")) return err("คุณไม่มีสิทธิ์");
+    const kind = LIB_KINDS.includes(p.kind) ? p.kind : null, d = p.d && typeof p.d === "object" ? p.d : null, bk = kind === "anims" ? poseBook() : null;
+    if (!kind || !d || !isGamePath(p.path)) return err("ข้อมูลไม่ครบ");
+    if (kind === "anims" && !bk) return err("ต้องเปิด Portkey_Emote v1.7.0 ขึ้นไปก่อน");
+    const who = { name: String(actor.nickname || ""), id: String(actor.accountId || actor.nickname || "") };
+    const row = kind === "anims" ? bk.poseNote(who, p.path, d) : propNote(who, p.path, d);
+    if (!row) return err("ไม่พบรายการนี้ในไฟล์เกม");
+    const r = libFind(kind, { ...(p.find && typeof p.find === "object" ? p.find : {}), offset: 0, only: p.path });
+    admin().sendToAdminUI(actor, "bag.libRow", { kind, row: { ...row, inLib: library[kind].some((x) => x.path === row.path) }, keep: r.total > 0, count: r.count || null });
     return null;
   },
   libAdd(actor, p) {
@@ -1244,7 +1301,7 @@ const extActions = {
     const name = String(p.name || "").trim().slice(0, 40);
     if (!name) return err("ต้องตั้งชื่อก่อน");
     const g = game[kind].find((x) => x.path === pth);
-    const entry = { id: kind[0] + Date.now().toString(36), name, cat: String(p.cat || (g && g.cat) || "อื่น ๆ").slice(0, 20), path: pth };
+    const entry = { id: kind[0] + Date.now().toString(36), name, cat: libCat(p.cat || (g && g.cat)), path: pth };
     if (kind === "props" && p.hold) entry.hold = cleanHold(p.hold);   // v2.4.0 เก็บพร้อมตำแหน่ง/องศาที่ปรับในแผงไล่ดู
     if (kind === "props" && poseOk(p.pose)) entry.pose = p.pose;
     library[kind].push(entry);

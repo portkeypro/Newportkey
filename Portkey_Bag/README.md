@@ -44,4 +44,5 @@
 
 ## ข้อมูล
 - `data\Portkey_Bag\` (players, items, images, settings, library) · `shops.json` เดิมเก็บไว้ (Portkey_Shop ก๊อปไปใช้ตอนเปิดครั้งแรก)
+- `data\Portkey_Bag\propnotes.json` = ของในมือที่ยืนยัน / ตั้งชื่อแล้ว (v2.20.0) · บัญชีท่าอยู่ที่ `data\Portkey_Emote\`
 - `gamedata\anims.tsv` และ `props.tsv` คือรายชื่อท่าและของในมือที่ดึงจากไฟล์เกม (ใช้ฝั่งเซิร์ฟอย่างเดียว ผู้เล่นไม่ต้องโหลด)

@@ -106,6 +106,7 @@ Events.on("pkbag:hold", (raw) => {
 });
 function onHoldKey() { if (hold && !view && !adminOpen && !shopOpen) Events.emitServer("pkbag:holdStop", {}); }
 function playAnim(clips, seconds, keep, freeze) {   // v2.5.1 freeze = เล่นรอบเดียวแล้วค้างท่าสุดท้าย (แบบฟาร์ม)   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
+  try { Events.emit("portkey:poseBusy", RES); } catch { /* ไม่มีใครฟังก็ได้ */ }   // v2.20.0 กำลังสแกนท่า (/posebook) อยู่ = พักก่อน
   stopAnim();
   if (!clips || !clips.length) return;
   setTimeout(() => {
