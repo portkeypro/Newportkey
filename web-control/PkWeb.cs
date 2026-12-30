@@ -274,16 +274,43 @@ public static class PkWeb {
             return "";
         } catch (Exception e) { return Clean(e.Message, 400); }
     }
-    /// <summary>First line of the newest part of CHANGELOG.md: what this version changes.</summary>
-    static string Note(string name) {
+    /// <summary>What changed since version "old" (CHANGELOG.md or .txt): the newest part, and every older part that is still newer than old.</summary>
+    static List<string> Details(string name, string old) {
+        List<string> got = new List<string>(); int more = 0;
         try {
-            bool inside = false;
-            foreach (string line in Utf8.GetString(ReadAll(Path.Combine(repo, name, "CHANGELOG.md"))).Split('\n')) {
-                if (line.StartsWith("## ")) { if (inside) break; inside = true; }
-                else if (inside && Regex.IsMatch(line, @"^\s*[-*] ")) { string t = Clean(Regex.Replace(line.Trim().Substring(2), @"\*\*|`", ""), 400); return t.Length > 160 ? t.Substring(0, 160).TrimEnd() + "..." : t; }
+            string f = Path.Combine(repo, name, "CHANGELOG.md"); if (!File.Exists(f)) f = Path.ChangeExtension(f, ".txt");
+            Version from; if (!Version.TryParse(old, out from)) from = null;
+            bool inside = false, open = false;
+            foreach (string raw in Utf8.GetString(ReadAll(f)).Split('\n')) {
+                string line = raw.TrimEnd();
+                if (Regex.IsMatch(line, @"^(## |v?\d+\.\d+)")) {
+                    Version v;
+                    if (inside && (from == null || !Version.TryParse(Regex.Match(line, @"^(?:##\s+)?v?(\d+(?:\.\d+){1,3})").Groups[1].Value, out v) || v <= from)) break;
+                    inside = true; open = false;
+                } else if (inside && Regex.IsMatch(line, @"^\s*[-*] ")) {
+                    open = got.Count < 60; if (open) got.Add(line.Trim().Substring(2)); else more++;
+                } else if (open && Regex.IsMatch(line, @"^\s+\S")) got[got.Count - 1] += " " + line.Trim();      // the same point goes on
+                else open = false;
             }
         } catch { }
-        return "";
+        for (int i = 0; i < got.Count; i++) { string t = Clean(Regex.Replace(got[i], @"\*\*|`", ""), 1201); got[i] = t.Length > 1200 ? t.Substring(0, 1200).TrimEnd() + "..." : t; }
+        if (more > 0) got.Add("\u0e41\u0e25\u0e30\u0e2d\u0e35\u0e01 " + more + " \u0e02\u0e49\u0e2d");      // "and N more"
+        return got;
+    }
+    /// <summary>One short line for the list that every page asks for again and again. The full text is in /api/notes.</summary>
+    static string Note(string name) {
+        List<string> d = Details(name, ""); if (d.Count == 0) return "";
+        return d[0].Length > 160 ? d[0].Substring(0, 160).TrimEnd() + "..." : d[0];
+    }
+    static string NotesJson() {
+        List<string[]> list = new List<string[]>(); lock (gate) foreach (string[] p in pending.Values) if (p[3] != "dep") list.Add(new[] { p[0], p[1] });
+        StringBuilder b = new StringBuilder("{");
+        foreach (string[] p in list) {
+            b.Append(b.Length > 1 ? "," : "").Append(Q(p[0])).Append(":["); int n = 0;
+            foreach (string t in Details(p[0], p[1])) b.Append(n++ > 0 ? "," : "").Append(Q(t));
+            b.Append("]");
+        }
+        return b.Append("}").ToString();
     }
     /// <summary>Gets the latest code and lists what is new. Nothing is copied or loaded.</summary>
     static void Check() {
@@ -972,6 +999,7 @@ public static class PkWeb {
             byte[] list; try { list = ReadAll(Path.Combine(repo, "web-control", "commands.json")); } catch { Error(s, 404, "missing"); return; }
             Send(s, 200, "application/json; charset=utf-8", list, ""); return;
         }
+        if (q.Method == "GET" && q.Path == "/api/notes") { if (update) Json(s, 200, NotesJson()); else Error(s, 403, "rights"); return; }
         if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
