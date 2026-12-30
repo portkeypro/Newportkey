@@ -462,7 +462,8 @@ Events.on("pkfarm:herbIds", () => {
   } catch (e) { lines.push(`อ่านของในห้องไม่ได้: ${(e && e.message) || e}`); }
   try {
     if (typeof Brewing !== "undefined" && Brewing.recipes) {
-      const rs = Brewing.recipes() || [];
+      const raw = Brewing.recipes() || [];   // v3.13.0 เกมส่งมาเป็นกลุ่ม (เช่น ทำได้ / ยังล็อก) ไม่ใช่รายการเดียว
+      const rs = Array.isArray(raw) ? raw : Object.values(raw).flatMap((v) => (Array.isArray(v) ? v : v && typeof v === "object" ? [v] : []));
       chunk("ชื่อยาที่หม้อทำได้", uniq(rs.map((r) => r && (r.potionId || r.id))));
     }
   } catch (e) { lines.push(`อ่านสูตรยาไม่ได้: ${(e && e.message) || e}`); }

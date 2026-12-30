@@ -1,0 +1,83 @@
+// เทสแบบรดน้ำ "ฝนของเกม" + เอฟเฟกต์ใส่ปุ๋ยของเกม v3.13.0 (เซิร์ฟจำลอง): node Portkey_Farm/test/rain.test.js
+const { world, last, runner, eq, yes } = require("./world.js");
+const { t, done } = runner();
+const TYPE = { id: "t1", name: "มัลโลว์", enabled: true, size: "m", seed: "seed_test", night: true, stages: [{ model: "", scale: 1, sec: 600 }, { model: "", scale: 1, sec: 0 }], yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 100 }] };
+const POINT = { id: "pt1", name: "กระถาง", propId: "", model: "", x: 1000, y: 0, z: 0, yaw: 0, areaId: "Overland", slots: { s: [], m: [{ r: -20, f: 0, u: 30 }, { r: 20, f: 0, u: 30 }], l: [] } };
+const call = (w, p, ev, d) => w.farm.client[ev](p, d);
+const page = (w) => w.pages.find((x) => x.id === "farm");
+function herb() {
+  const log = [], live = new Map();
+  return { log, live, Herbology: {
+    place(size, x, y, z, opt) { const uid = 500 + log.length; log.push(["place", size, Math.round(x), Math.round(y), Math.round(z), opt]); live.set(uid, true); return uid; },
+    plant(uid, id) { log.push(["plant", uid, id]); return true; },
+    fertilize(uid, id) { log.push(["fert", uid, id]); return true; },
+    remove(uid) { log.push(["remove", uid]); live.delete(uid); return true; },
+    get: () => null, list: () => [], setGrowth: () => true, harvest: () => true, clear: () => true,
+  } };
+}
+function setup(settings = {}, withHerb = true) {
+  const h = herb();
+  const w = world({ perms: (p) => p.id === 99, farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] } }, farmCtx: withHerb ? { Herbology: h.Herbology } : {} });
+  const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ด" }); B.ensureItem("crop_test", { label: "ผล" }); B.ensureItem("fert_a", { label: "ปุ๋ย" });
+  const admin = w.mkP(99, "Admin", { x: 900, y: 0, z: 0 });
+  page(w).act(admin, "settingsSave", { ferts: settings.gfert ? [{ itemId: "fert_a", label: "ปุ๋ย" }] : [], ...settings });
+  w.farm.run("gameMinutes = () => 1200");
+  const p = w.mkP(1, "Harry", { x: 900, y: 0, z: 0 }); B.give(p, "seed_test", 5); B.give(p, "fert_a", 5);
+  return { w, h, B, p, admin };
+}
+const RAIN = { can: { style: "rain", rain: { size: "Medium_Plant", f: 0, r: 0, u: -30, sec: 5, plant: "Mandrake", clip: "/Game/Anim/Rain.Rain", clipSec: 2 } } };
+t("ค่าเริ่มต้น = บัวรดน้ำ (ไม่แตะกระถางเกม) · ค่าแปลกถูกตัด", () => {
+  const { w, h, p } = setup();
+  eq(w.farm.run("settings.can.style"), "can");
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" }); w.runTimers(1000);
+  eq(h.log.length, 0);
+  const { w: w2 } = setup({ can: { style: "x", rain: { size: "Huge", u: 9999, sec: 99, plant: "a b;c", clip: "javascript:1" } } });
+  const r = w2.farm.run("settings.can"); eq(r.style, "can"); eq([r.rain.size, r.rain.u, r.rain.sec, r.rain.plant, r.rain.clip], ["Small_Plant", 500, 20, "abc", ""]);
+});
+t("แบบฝน: ปลูก = วางกระถางเกมที่กระถางเรา (จมตามที่ตั้ง) + ปลูก + เอาออกตามวินาที · ไม่มีบัว · ท่าของแบบฝน", () => {
+  const { w, h, p } = setup(RAIN);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  w.runTimers(1000);
+  const pl = h.log.find((x) => x[0] === "place");
+  yes(pl, JSON.stringify(h.log)); eq([pl[1], pl[2], pl[4]], ["Medium_Plant", 1000, -30]); eq(pl[5].hideReadyIcon, true);
+  yes(h.log.some((x) => x[0] === "plant" && x[2] === "Mandrake"));
+  eq(h.live.size, 1);
+  w.runTimers(5000); eq(h.live.size, 0, "เอาออกแล้ว");
+  eq(last(p, "pkfarm:clip").clip, "/Game/Anim/Rain.Rain");
+  yes(!w.farm.run("cans.size"), "ไม่มีบัวลอย");
+});
+t("แบบฝน: กด F รดน้ำ = ฝน + ท่าแบบฝน", () => {
+  const { w, h, p } = setup(RAIN);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" }); w.runTimers(10000); h.log.length = 0;
+  w.farm.run("plantsData.list.forEach((x) => { x.wDue = Date.now() - 60000; })");
+  call(w, p, "pkfarm:water", { id: "pt1" });
+  yes(/รดน้ำแล้ว 2 ต้น/.test(last(p, "pkfarm:toast").msg));
+  yes(h.log.some((x) => x[0] === "place"), JSON.stringify(h.log));
+  eq(last(p, "pkfarm:clip").clip, "/Game/Anim/Rain.Rain");
+});
+t("เอฟเฟกต์ใส่ปุ๋ยของเกม: ปลูกพร้อมปุ๋ย = วาง + ปลูก + ใส่ปุ๋ยของเกม (แม้ใช้แบบบัว) · ปิด = ไม่มี", () => {
+  const { w, h, p } = setup({ gfert: { on: true, id: "MooncalfDungFertilizer", sec: 7 } });
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1", fert: "fert_a" });
+  w.runTimers(2000);
+  yes(h.log.some((x) => x[0] === "fert" && x[2] === "MooncalfDungFertilizer"), JSON.stringify(h.log));
+  const { w: w2, h: h2, p: p2 } = setup({ gfert: { on: false } });
+  call(w2, p2, "pkfarm:plant", { id: "pt1", type: "t1", fert: "fert_a" }); w2.runTimers(2000);
+  eq(h2.log.length, 0);
+});
+t("เซิร์ฟไม่มีระบบกระถางเกม + เลือกแบบฝน = ใช้บัวแทน ไม่พัง", () => {
+  const { w, p } = setup(RAIN, false);
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  w.runTimers(1000);
+  yes(/ปลูก/.test(last(p, "pkfarm:toast").msg));
+});
+t("ปุ่มลองในหน้าแอดมิน + /herbprobe rain ใช้กระถางฟาร์มใกล้สุด", () => {
+  const { w, h, admin } = setup(RAIN);
+  const r = page(w).act(admin, "previewCan", { can: { ...RAIN.can, rain: { ...RAIN.can.rain, size: "Large_Plant" } } });
+  yes(!(r && r.error), JSON.stringify(r));
+  const pl = h.log.find((x) => x[0] === "place"); eq([pl[1], pl[2]], ["Large_Plant", 1000]);
+  h.log.length = 0; w.notes.length = 0;
+  w.farm.fire("chatCommand", admin, "/herbprobe rain small 40", "herbprobe", ["rain", "small", "40"]);
+  const p2 = h.log.find((x) => x[0] === "place"); eq([p2[1], p2[4]], ["Small_Plant", -40]);
+  yes(w.notes.some((n) => /ฝนที่กระถางใกล้สุด/.test(n[1])), JSON.stringify(w.notes));
+});
+done();

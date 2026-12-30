@@ -101,6 +101,19 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     const st3 = { dd: !!(await page.$(".pkf-dd")), closed: await page.evaluate(() => window.menuClosed) };
     ok("Esc ปิดรายการ ไม่ปิดเมนู", !st3.dd && !st3.closed, JSON.stringify(st3));
   } else ok("หน้าตั้งค่าฟาร์มมีช่องเลือก", false);
+  // v3.13.0 แท็บบัว: เลือกแบบฝนของเกม → ช่องขนาด/ขยับโผล่ · ปุ่มลองส่ง previewCan แบบฝน
+  if (await page.$("[data-fp-settab='can']")) {
+    await page.click("[data-fp-settab='can']"); await page.waitForTimeout(60);
+    ok("แท็บบัว: มีกล่องแบบรดน้ำ (ทดลอง)", /แบบรดน้ำ/.test(await page.textContent("#pkf-page")));
+    await page.click("[data-fp-rst='style:rain']"); await page.waitForTimeout(40);
+    ok("เลือกฝนของเกม = ช่องขนาดกับขยับขึ้น", (await page.$$("[data-fp-rst^='size:']")).length === 3 && (await page.$$("[data-fp-rn]")).length >= 6);
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-tryrain]"); await page.waitForTimeout(40);
+    const ar = await page.evaluate(() => window.acts.find((x) => x[1] === "previewCan"));
+    ok("กดลองฝน = previewCan แบบฝน", !!ar && ar[2].can.style === "rain", JSON.stringify(ar));
+    await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(40);   // แก้ค้างไว้ = ถามก่อน · ยกเลิก = ทิ้งที่แก้
+    if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
+  } else ok("มีแท็บบัว", false);
   // v3.8.0 แท็บ 🪣 ถังหมักปุ๋ย: วางถัง (สั่งเซิร์ฟทันที) + เพิ่มสูตร (อยู่ในร่างตั้งค่า)
   if (await page.$("[data-fp-settab='bin']")) {
     await page.click("[data-fp-settab='bin']"); await page.waitForTimeout(60);
