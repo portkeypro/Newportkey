@@ -1,5 +1,6 @@
 // =====================================================================
 // Portkey_NPC v1.5.0: หน้า 🎭 แปลงร่าง ในเมนู ADMIN (เฉพาะ Head_Admin)
+// v1.6.0 ตั้งค่ากบ: สวิตช์บิน / ท่าโจมตี / เสียงร้อง · 🎨 ของแต่ละตัว: ช่องเสียงร้อง + ปุ่มลองฟัง
 // แท็บ: ตัวละคร · สัตว์ · ตั้งค่ากบ · แปลงร่างอยู่ (3 แท็บหลัง = 🐸 กบแปลงร่าง)
 // เลือกผู้เล่น · ค้นหา / หมวด · กดตัวละคร = แปลงทันที · คืนร่างเดิม
 // =====================================================================
@@ -41,7 +42,9 @@
     if (a.color && !colors.some(([c]) => c === a.color)) colors.push([a.color, a.color]);
     return `<div class="an-m"><label>สี <select class="in" data-an="color" data-id="${esc(a.id)}">${opts(colors, a.color)}</select></label>
       <label>เพศ <select class="in" data-an="gender" data-id="${esc(a.id)}">${opts([["", "ตามเกม"], ["male", "ผู้"], ["female", "เมีย"]], a.gender)}</select></label>
-      <label>ขนาด ${field(a, "size", a.size)} เท่า <span class="mu">(${F().lim.size[0]}-${F().lim.size[1]})</span></label></div>`;
+      <label>ขนาด ${field(a, "size", a.size)} เท่า <span class="mu">(${F().lim.size[0]}-${F().lim.size[1]})</span></label>
+      <label class="an-snd">🔊 เสียงร้อง <input class="in" data-an="sounds" data-id="${esc(a.id)}" data-keep="no" value="${esc(a.sounds.join(", "))}" placeholder="ชื่อเสียงของเกม คั่นด้วย , (สูงสุด ${F().lim.sounds})"><button class="btn sm" data-mp="fsnd" data-id="${esc(a.id)}">▶ ลองฟัง</button></label>
+      <div class="mu an-note">${a.canFly ? "🕊️ บินได้ · " : ""}${a.attacks ? `👹 ท่าโจมตี ${a.attacks} ท่า · ` : ""}ใส่หลายเสียง = สุ่มร้อง · เว้นว่าง = ไม่ร้อง</div></div>`;
   }
   function animals() {
     const f = F(), L = f.list.filter((a) => a.cat === fcat);
@@ -50,9 +53,9 @@
       <div class="an-hint mu">น้ำหนักสุ่ม: ยิ่งเลขมากยิ่งออกบ่อย ไม่ต้องรวมให้ได้ 100 <span class="grow"></span><button class="btn sm" data-mp="fall" data-v="1">เปิดทั้งหมวด</button><button class="btn sm" data-mp="fall" data-v="">ปิดทั้งหมวด</button></div>
       <div class="an-hd"><span>สัตว์</span><span>น้ำหนัก</span><span>โอกาสจริง</span><span>วินาที</span><span class="an-b"></span></div>
       ${L.map((a) => `<div class="an-r${a.on && a.ok ? "" : " off"}">${sw(a.on, `data-mp="ftog" data-id="${esc(a.id)}"`)}${pic(a)}
-        <div class="an-n"><b>${esc(a.th)}</b><small>${esc(a.id)}</small></div>
+        <div class="an-n"><b>${esc(a.th)}${a.canFly ? ' <span title="บินได้">🕊️</span>' : ""}${a.attacks ? ' <span title="มีท่าโจมตี">👹</span>' : ""}${a.sounds.length ? ' <span title="มีเสียงร้อง">🔊</span>' : ""}</b><small>${esc(a.id)}</small></div>
         ${field(a, "w", a.w)}<div class="an-bar" data-bar="${esc(a.id)}">${bar(a)}</div>${field(a, "sec", a.sec || "", `รวม ${f.sec}`)}
-        <div class="an-b"><button class="btn sm" data-mp="fmore" data-id="${esc(a.id)}" title="สี เพศ ขนาด">🎨</button><button class="btn sm" data-mp="ftry" data-id="${esc(a.id)}" ${a.ok ? "" : "disabled"}>▶ ลอง</button></div></div>${open === a.id ? more(a) : ""}`).join("")}`;
+        <div class="an-b"><button class="btn sm" data-mp="fmore" data-id="${esc(a.id)}" title="สี เพศ ขนาด เสียงร้อง">🎨</button><button class="btn sm" data-mp="ftry" data-id="${esc(a.id)}" ${a.ok ? "" : "disabled"}>▶ ลอง</button></div></div>${open === a.id ? more(a) : ""}`).join("")}`;
   }
   const row = (t, s, c) => `<div class="rw"><div class="t"><div class="a">${t}</div><div class="b">${s}</div></div>${c}</div>`;
   const secs = (k, v) => `<span class="an-u"><input class="in" data-an="${k}" data-keep="no" inputmode="decimal" value="${esc(v)}"> วินาที</span>`;
@@ -64,6 +67,12 @@
       + row("ให้กลับเป็นคนก่อนเวลาได้", "ผู้เล่นพิมพ์ <code>/human</code>", s("human"))
       + row("เดินช้าแบบสัตว์", "เดินอย่างเดียว วิ่งไม่ได้ จนกว่าจะกลับเป็นคน", s("slow"))
       + row("ห้ามใช้ในดันเจียน", "กินไม่ได้ และกบไม่หาย", s("noDungeon"))
+      + `<div class="sec h"><span class="grow">🐾 ท่าทางและเสียงของร่างสัตว์ · แก้แล้วมีผลทันที รวมคนที่เป็นสัตว์อยู่</span></div>`
+      + row("🕊️ บินได้", "นกฮูก เหยี่ยว ฟีนิกซ์ ฯลฯ · Space สองครั้ง = บิน · Ctrl ลง · ปิดตอนบิน = ค่อย ๆ ลง", s("fly"))
+      + row("👹 ท่าโจมตี", "มอนสเตอร์ (โทรลล์ หมาป่า แมงมุม ฯลฯ) คลิกซ้ายเล่นท่าโจมตีแบบสุ่ม · ดูอย่างเดียว ไม่โดนใคร", s("attack"))
+      + row("🔊 เสียงร้องอัตโนมัติ", `ร้องเองเป็นระยะ ใส่ชื่อเสียงของแต่ละตัวที่แท็บสัตว์ › 🎨${f.audio ? "" : " · ⚠️ เซิร์ฟนี้ไม่มี Audio เล่นเสียงไม่ได้"}`, s("sound"))
+      + row("ร้องห่างกัน", `สุ่มระหว่างต่ำสุดถึงสูงสุด · ${f.lim.cryMin[0]} ถึง ${f.lim.cryMax[1]} วินาที`, `<span class="an-u"><input class="in" data-an="fcryMin" data-keep="no" inputmode="decimal" value="${esc(f.cryMin)}"> ถึง <input class="in" data-an="fcryMax" data-keep="no" inputmode="decimal" value="${esc(f.cryMax)}"> วินาที</span>`)
+      + row("ได้ยินในระยะ", `${f.lim.cryM[0]} ถึง ${f.lim.cryM[1]} เมตร`, `<span class="an-u"><input class="in" data-an="fcryM" data-keep="no" inputmode="decimal" value="${esc(f.cryM)}"> เมตร</span>`)
       + `<div class="sec"><span class="grow">ไอเท็ม: ช็อกโกแลตกบ (<code>${esc(f.item)}</code>) · ใส่ขายได้ที่หน้าร้านค้า</span></div>${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}`;
   }
   const leftOf = (n) => Math.max(0, Math.ceil((n.left - (Date.now() - at)) / 1000));
@@ -86,9 +95,10 @@
     const v = e.target.value.trim(), id = e.target.dataset.id;
     const bad = (m) => { SX.toast(m, false); e.target.blur(); SX.renderAll(); return true; };
     if (k === "color" || k === "gender") { act("formSet", { id, [k]: v }); e.target.blur(); return true; }
+    if (k === "sounds") { act("formSet", { id, sounds: v }); return true; }
     if (k === "sec" && v === "") { act("formSet", { id, sec: 0 }); return true; }
     if (v === "" || !(Number(v) >= 0)) return bad("ใส่เป็นตัวเลข");
-    if (k === "fsec" || k === "fcool") act("frogSet", { [k.slice(1)]: Number(v) }); else act("formSet", { id, [k]: Number(v) });
+    if (["fsec", "fcool", "fcryMin", "fcryMax", "fcryM"].includes(k)) act("frogSet", { [k.slice(1)]: Number(v) }); else act("formSet", { id, [k]: Number(v) });
     return true;
   }
   function frogClick(a, d) {
@@ -98,6 +108,7 @@
     if (a === "ftog") { const x = F().list.find((y) => y.id === d.id); act("formSet", { id: d.id, on: !x.on }); return true; }
     if (a === "fall") { act("formCat", { cat: fcat, on: !!d.v }); return true; }
     if (a === "ftry") { act("formTry", { id: d.id }); return true; }
+    if (a === "fsnd") { const el = document.querySelector(`[data-an="sounds"][data-id="${CSS.escape(d.id)}"]`); act("formSound", { id: d.id, ...(el ? { sounds: el.value } : {}) }); return true; }
     if (a === "fset") { act("frogSet", { [d.k]: !F()[d.k] }); return true; }
     if (a === "fback") { act("formBack", { target: d.pid }); return true; }
     return false;

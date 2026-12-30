@@ -38,7 +38,11 @@ function makeWorld(opts = {}) {
     take: (p, id, n) => { const it = bag.items[p.accountId] || {}; if (!(it[id] >= n)) return false; it[id] -= n; return true; }, give: (p, id, n) => { const it = (bag.items[p.accountId] = bag.items[p.accountId] || {}); it[id] = (it[id] || 0) + n; return { ok: true }; }, closeBag: () => { bag.closed++; } };
   apis["sixski-hud"] = { isDown: (p) => down.has(p.id) };
   const species = opts.species || ALL_FORMS;
-  const PlayerClass = { animalForms: () => species.map((id) => ({ id, colors: id === "Kneazle" ? [{ id: "Tabby" }] : [] })) };
+  const FLIERS = ["Owl", "Kestrel", "Phoenix"], ATKS = { Troll_Forest: ["swing", "smash", "throw"], Wolf: ["bite"] };
+  const PlayerClass = { animalForms: () => species.map((id) => ({ id, colors: id === "Kneazle" ? [{ id: "Tabby" }] : [], canFly: FLIERS.includes(id), attacks: ATKS[id] || [] })) };
+  const sounds = [], badEv = opts.badSounds || [];
+  const AudioApi = { playSoundOnPlayer: (p, ev, o) => { if (badEv.includes(ev)) throw new Error("unknown event"); sounds.push(["on", p.id, ev, o.range]); return 1; },
+    playSoundForPlayer: (p, ev) => { if (badEv.includes(ev)) throw new Error("unknown event"); sounds.push(["for", p.id, ev]); return 1; } };
   const allowedIds = opts.allowed;   // undefined = ทุกชื่อ
   const coreApi = opts.noCore ? null : {
     characters: { active: (p) => (p.charId ? { id: p.charId } : null) },
@@ -57,7 +61,7 @@ function makeWorld(opts = {}) {
     Exports: { register: (n, v) => { ctx.__api = v; }, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players },
     Imports: { get: (n) => (n === "hmp-core" ? coreApi : null) },
-    ...(opts.noForms ? {} : { Player: PlayerClass }), Fx: { create: (k, a) => { fxs.push([k, a]); return {}; }, destroy: () => {} },
+    ...(opts.noForms ? {} : { Player: PlayerClass }), ...(opts.noAudio ? {} : { Audio: AudioApi }), Fx: { create: (k, a) => { fxs.push([k, a]); return {}; }, destroy: () => {} },
     ...(opts.noIsAllowed ? {} : { Character: { isAllowed: (id) => (allowedIds ? allowedIds.includes(id) : true) } }),
   };
   vm.createContext(ctx);
@@ -65,7 +69,7 @@ function makeWorld(opts = {}) {
   const fire = (n, ...a) => (handlers[n] || []).forEach((fn) => fn(...a));
   const player = (id) => {
     const p = { id, accountId: `acc${id}`, nickname: `P${id}`, charId: 100 + id, tm: "", chat: [], events: [],
-      form: null, dmg: 1, seat: null, get damageGivenMultiplier() { return this.dmg; }, setDamageGivenMultiplier(v) { this.dmg = v; }, beastSeat() { return this.seat; }, getAnimalForm() { return this.form; },
+      form: null, dmg: 1, seat: null, atks: [], playAnimalAttack(a) { this.atks.push(a); return 1; }, get damageGivenMultiplier() { return this.dmg; }, setDamageGivenMultiplier(v) { this.dmg = v; }, beastSeat() { return this.seat; }, getAnimalForm() { return this.form; },
       setAnimalForm(f) { if (f) { if (!species.includes(f.species) || (opts.refuse || []).includes(f.species)) throw new RangeError(`bad species ${f.species}`); if (f.color && !(f.look === "cat" ? /^(Default|Variation\d)$/ : /^Tabby$/).test(f.color)) throw new RangeError("bad color"); } this.form = f ? { ...f } : null; },
       setTransmog(x) { this.tm = String(x); }, getTransmog() { return this.tm; }, at: { x: 0, y: 0, z: 0, areaId: "Overland", regionId: "HOG_GreatHall" },
       sendChat(m) { this.chat.push(m); }, emit(ev, d) { this.events.push([ev, JSON.parse(d)]); },
@@ -85,7 +89,7 @@ function makeWorld(opts = {}) {
   const eat = (p) => bag.menus.pkfrog.run(p, "chocolate_frog", "eat");
   const pass = (sec) => { for (let i = 0; i < sec; i++) { clock.t += 1000; tick(1000); } };
   const formsSaved = () => JSON.parse(fs.readFileSync(path.join(root, "data", "Portkey_NPC", "forms.json"), "utf8"));
-  return { bag, fxs, down, clock, giveFrog, eat, pass, formsSaved, pages, notes, meta, morph, flush, root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
+  return { sounds, bag, fxs, down, clock, giveFrog, eat, pass, formsSaved, pages, notes, meta, morph, flush, root, apis, logs, warns, logged, fire, clientHandlers, player, runTimeouts, tick, admin, sent, last, saved, ctx, players, dataFile, start: () => fire("resourceStart", "Portkey_NPC") };
 }
 
 let pass = 0, fail = 0;
@@ -552,6 +556,73 @@ test("เซิร์ฟรุ่นเก่า / ไม่มีกระเ�
   eq([s.api, s.bag, s.sec], [false, false, 60]); assert.match(w.morph(p, "formTry", { id: "Owl" }).error, /รุ่นเก่า/);
   w.fire("chatCommand", p, "/morphcheck", "morphcheck"); assert.match(p.chat[2], /usable 0\/65.*animal API MISSING.*bag MISSING/);
   w.apis.Portkey_Bag = makeWorld().apis.Portkey_Bag; w.tick(2000); assert.strictEqual(w.pages.morph.state(p).frog.bag, true);
+});
+
+// ---------------- v1.6.0 บิน / ท่าโจมตี / เสียงร้อง ----------------
+test("v1.6.0 บิน: สัตว์ที่บินได้ได้ fly + ความเร็วตามขนาด · ตัวอื่นไม่ได้ · ปิดสวิตช์ = ส่งใหม่ทันที", () => {
+  const f = only("Owl", { size: 2 }); f.list.Cow = { on: true, w: 1 }; f.cool = 0;
+  const w = makeWorld({ forms: f }); w.start();
+  const p = w.player(1); w.morph(p, "formTry", { id: "Cow" }); const cow = w.last(p, "pknpc:form");
+  w.morph(p, "formTry", { id: "Owl" }); assert.ok(w.sent(p, "pknpc:land").length >= 1, "เปลี่ยนร่าง = สั่งลงก่อน");
+  eq([w.last(p, "pknpc:form").fly, w.last(p, "pknpc:form").speed, cow.fly], [true, 1800, false]);
+  const s = w.pages.morph.state(p).frog; eq([s.fly, s.attack, s.sound, s.list.find((x) => x.id === "Owl").canFly, s.list.find((x) => x.id === "Cow").canFly], [true, true, true, true, false]);
+  assert.match(w.morph(p, "frogSet", { fly: false }), /บิน ปิด/); assert.strictEqual(w.last(p, "pknpc:form").fly, false);
+  w.morph(p, "frogSet", { fly: true }); assert.strictEqual(w.last(p, "pknpc:form").fly, true);
+});
+
+test("v1.6.0 กลับเป็นคน = สั่งลงพื้นก่อนถอดร่าง (ตาย / หมดเวลา / /human)", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1); let order = [];
+  const set = p.setAnimalForm.bind(p); p.setAnimalForm = (x) => { if (!x) order.push("form-null"); return set(x); };
+  const emit = p.emit.bind(p); p.emit = (ev, d) => { if (ev === "pknpc:land") order.push("land"); return emit(ev, d); };
+  w.morph(p, "formTry", { id: "Owl" }); w.fire("playerDied", p); eq(order, ["land", "form-null"]);
+});
+
+test("v1.6.0 ท่าโจมตี: มอนสเตอร์สุ่มท่าของตัวเอง · กดถี่ได้วินาทีละครั้ง · สัตว์อื่น / ปิดสวิตช์ / เป็นคน = ไม่เล่น", () => {
+  const f = only("Troll_Forest"); f.list.Owl = { on: true, w: 1 };
+  const w = makeWorld({ forms: f }); w.start();
+  const p = w.player(1), hit = () => w.clientHandlers["pknpc:attack"](p, "{}");
+  hit(); eq(p.atks, [], "เป็นคนอยู่");
+  w.morph(p, "formTry", { id: "Troll_Forest" }); assert.strictEqual(w.last(p, "pknpc:form").attack, true);
+  hit(); hit(); assert.strictEqual(p.atks.length, 1, "ถี่เกิน"); assert.ok(["swing", "smash", "throw"].includes(p.atks[0]));
+  w.clock.t += 1000; hit(); assert.strictEqual(p.atks.length, 2);
+  w.morph(p, "frogSet", { attack: false }); assert.strictEqual(w.last(p, "pknpc:form").attack, false); w.clock.t += 1000; hit(); assert.strictEqual(p.atks.length, 2);
+  w.morph(p, "frogSet", { attack: true }); w.morph(p, "formTry", { id: "Owl" }); assert.strictEqual(w.last(p, "pknpc:form").attack, false); w.clock.t += 1000; hit(); assert.strictEqual(p.atks.length, 2);
+});
+
+test("v1.6.0 เสียงร้อง: ใส่ชื่อเสียง (ตรวจรูปแบบ · สูงสุด 8) · ร้องเองตามช่วงเวลา ระยะที่ตั้ง · ไม่มีเสียง = เงียบ · ปิดสวิตช์ = เงียบ", () => {
+  const f = only("Owl"); f.cryMin = 10; f.cryMax = 10; f.cryM = 25;
+  const w = makeWorld({ forms: f }); w.start();
+  const p = w.player(1);
+  assert.match(w.morph(p, "formSet", { id: "Owl", sounds: "owl_hoot, bad-name" }).message || JSON.stringify(w.morph(p, "formSet", { id: "Owl", sounds: "owl_hoot, bad-name" })), /bad-name/);
+  assert.match(JSON.stringify(w.morph(p, "formSet", { id: "Owl", sounds: Array.from({ length: 9 }, (_, i) => `s${i}`).join(",") })), /สูงสุด 8/);
+  w.morph(p, "formTry", { id: "Owl" }); w.pass(30); eq(w.sounds, [], "ยังไม่มีเสียง = เงียบ");
+  assert.match(w.morph(p, "formSet", { id: "Owl", sounds: "owl_hoot owl_hoot,Owl_Screech" }), /owl_hoot, Owl_Screech/);
+  assert.deepStrictEqual(w.formsSaved().list.Owl.sounds, ["owl_hoot", "Owl_Screech"]);
+  w.morph(p, "formTry", { id: "Owl" }); w.pass(9); eq(w.sounds, []); w.pass(1);
+  assert.strictEqual(w.sounds.length, 1); eq([w.sounds[0][0], w.sounds[0][1], w.sounds[0][3]], ["on", 1, 2500]); assert.ok(["owl_hoot", "Owl_Screech"].includes(w.sounds[0][2]));
+  w.pass(10); assert.strictEqual(w.sounds.length, 2);
+  w.morph(p, "frogSet", { sound: false }); w.pass(30); assert.strictEqual(w.sounds.length, 2);
+});
+
+test("v1.6.0 ลองฟัง: เล่นให้แอดมินคนเดียว · ใช้ช่องที่พิมพ์อยู่ได้ · เสียงที่เกมไม่รู้จัก = แจ้ง + เตือน console ครั้งเดียว · ไม่มี Audio = ไม่พัง", () => {
+  const w = makeWorld({ forms: only("Owl"), badSounds: ["nope"] }); w.start();
+  const p = w.player(1);
+  assert.match(JSON.stringify(w.morph(p, "formSound", { id: "Owl" })), /ยังไม่ได้ใส่/);
+  assert.match(w.morph(p, "formSound", { id: "Owl", sounds: "owl_hoot" }), /owl_hoot/); eq(w.sounds, [["for", 1, "owl_hoot"]]);
+  assert.match(JSON.stringify(w.morph(p, "formSound", { id: "Owl", sounds: "nope" })), /เล่นเสียง nope ไม่ได้/);
+  const v = makeWorld({ forms: only("Owl"), noAudio: true }); v.start(); const q = v.player(1);
+  assert.match(JSON.stringify(v.morph(q, "formSound", { id: "Owl", sounds: "owl_hoot" })), /ไม่ได้/); assert.strictEqual(v.pages.morph.state(q).frog.audio, false);
+});
+
+test("v1.6.0 ช่วงเวลาร้อง: ต่ำสุดเกินสูงสุด = ดันตาม · จำกัด 5-600 วินาที / 5-100 เมตร · /morphcheck บอกสถานะ", () => {
+  const w = makeWorld({ forms: only("Owl") }); w.start();
+  const p = w.player(1);
+  assert.match(w.morph(p, "frogSet", { cryMin: 90 }), /90-90 วินาที/);
+  w.morph(p, "frogSet", { cryMax: 3 }); w.morph(p, "frogSet", { cryM: 500 });
+  const s = w.pages.morph.state(p).frog; eq([s.cryMin, s.cryMax, s.cryM], [5, 5, 100]);
+  assert.match(JSON.stringify(w.morph(p, "frogSet", { cryM: "" })), /เมตร/);
+  w.fire("chatCommand", p, "/morphcheck", "morphcheck"); assert.ok(p.chat.some((m) => /Fly ON \(3 can fly\) · attacks ON \(2 have them\) · cries ON every 5-5s, 100 m/.test(m)), p.chat.join("\n"));
 });
 
 test("หยุด resource: คืนร่างทุกคน + เอาเมนูกบออก · /morphcheck บอกจำนวนสัตว์", () => {

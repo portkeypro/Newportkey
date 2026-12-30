@@ -9,6 +9,7 @@
 // - หน้า 🧑‍🎓 คนในเกม ในเมนู ADMIN (sixski-admin v1.9.0+) · /npccheck เช็กสถานะ
 // - v1.1.0 หน้า 🎭 แปลงร่าง (เฉพาะ Head_Admin) · /morphcheck
 // - v1.5.0 🐸 กบแปลงร่าง: กินช็อกโกแลตกบแล้วสุ่มเป็นสัตว์ (server/forms.js) · /human
+// - v1.6.0 ร่างสัตว์: บิน (สัตว์ที่บินได้) · ท่าโจมตี (มอนสเตอร์) · เสียงร้องอัตโนมัติ · เปิดปิดได้ในตั้งค่ากบ
 // ข้อมูลอยู่ที่ data/Portkey_NPC/config.json + morphs.json + forms.json
 // =====================================================================
 
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -383,12 +384,13 @@ function morph(actor, target, id) {
 const forms = require(path.join(findResDir(), "server", "forms.js"))({
   RES, readJson, writeJson, file: path.join(DATA_DIR, "forms.json"), num, all, send, chat, log, err, posOf, host, apiOf, nameOf, subOf,
   refresh: () => { try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ } },
-  PlayerClass: typeof Player !== "undefined" ? Player : null, Fx: typeof Fx !== "undefined" ? Fx : null,
+  PlayerClass: typeof Player !== "undefined" ? Player : null, Fx: typeof Fx !== "undefined" ? Fx : null, Audio: typeof Audio !== "undefined" ? Audio : null,
   setTimeout: (fn, ms) => setTimeout(fn, ms), now: () => Date.now(),
 });
 Events.on("playerDied", (p) => forms.back(p, "หมดสติ จึงกลับเป็นคน"));
 Events.on("playerDowned", (p) => forms.back(p, "หมดสติ จึงกลับเป็นคน"));
 Events.onClient("pknpc:ride", (p, raw) => forms.setRiding(p, parseD(raw).on === true));
+Events.onClient("pknpc:attack", (p) => forms.attack(p));
 Events.on("chatCommand", (p, message, command) => { if (String(command || "").toLowerCase() === "human") forms.human(p); });
 
 function morphState(p) {
