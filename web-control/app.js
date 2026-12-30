@@ -80,7 +80,6 @@ function drawUpdate(d) {
   if (!u) return;
   const is = (...s) => u.pending.filter((p) => s.includes(p[4])).length, find = is("find"), bad = is("bad"), run = is("wait", "load"), on = d.state === "on";
   const can = !u.busy && (on || d.state === "off"), ready = (p) => can && (p[4] === "find" || (on && p[4] !== "ok"));
-  $("ub").querySelector("b").textContent = $("wut").textContent = u.pick ? "เช็กอัปเดต" : "อัปเดตสคริปต์";
   $("us").hidden = !u.stale || u.busy;
   $("ut").className = u.error && !u.busy ? "bad" : "";
   $("ut").textContent = u.busy ? (u.checking || !run ? "กำลังเช็กของใหม่จาก GitHub" : is("load") ? `กำลังอัป เหลือ ${run} ตัว` : "กำลังลงไฟล์") : u.error ? `ไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
