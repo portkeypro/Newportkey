@@ -26,6 +26,11 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
 .l s{text-decoration:none;color:#8b8b8b;font-size:1.3rem;margin-right:.6rem}
 .l b{font-weight:600;color:#e8b44a;margin-right:.5rem}
 .me,.me b{color:#ffdd55}.do,.do b{color:#ff8a80}.ooc,.ooc b{color:#d2cdc3}
+/* v1.7.0 ก๊อบข้อความ (คนมียศ ตอนช่องพิมพ์เปิด) */
+#cp{display:none;align-self:flex-end;margin-bottom:.3rem;font:inherit;font-size:1.35rem;line-height:1.5;background:rgba(14,14,20,.92);border:1px solid #a8843f;border-radius:.5rem;color:#f2f0e7;padding:0 1rem;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.open.staff.has #cp{display:block}.open.staff.has #log{max-height:17.35rem}
+#cp:hover{background:#a8843f}#cp.ok{background:#3f7d4a;border-color:#3f7d4a}#cp.no{background:#8c3a34;border-color:#8c3a34}
+.open.staff .l{cursor:pointer;border-radius:.4rem}.open.staff .l:hover{background:rgba(232,180,74,.18)}.open.staff .l.sel{background:rgba(232,180,74,.34)}
 #type{display:none;position:absolute;left:0;right:0;bottom:0}
 .open #type{display:block}
 #in{display:block;width:100%;background:rgba(14,14,20,.88);color:#f2f0e7;border:1px solid #a8843f;border-radius:.6rem;padding:.7rem 1rem;font:inherit;outline:none}
@@ -42,6 +47,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
 </head>
 <body>
 <div id="chat" class="idle">
+  <button id="cp"></button>
   <div id="log"></div>
   <div id="type">
     <input id="in" maxlength="250" autocomplete="off" spellcheck="false" placeholder="พิมพ์ข้อความ... (Enter ส่ง, Esc ปิด)">
@@ -52,7 +58,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   </div>
 </div>
 <script>
-// Portkey_Chat v1.3.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
+// Portkey_Chat v1.7.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Chat]", n, e); } };
   window.addEventListener("error", (e) => send("c:error", { msg: String(e.message || "page error") }));
@@ -86,6 +92,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
     if (head) row.append(el("b", head + (d.mode === "sys" ? ":" : ""), c));
     row.append(el("span", String(d.text == null ? "" : d.text), head ? "" : c));
     log.append(row);
+    if (d.mode === "sys") reply([...row.children].slice(1).map((x) => x.textContent).join(" "));
     while (log.children.length > MAX_LINES) log.firstChild.remove();
     if (!open || near) bottom();   // เลื่อนอ่านข้อความเก่าอยู่ = ไม่ดึงลงมา
     wake();
@@ -107,18 +114,55 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   input.addEventListener("input", typed);
   function setOpen(v) {
     open = v;
-    chat.classList.toggle("open", v);
+    chat.classList.toggle("open", v); drop();
     input.value = "";
     typed();
     if (v) { openedAt = Date.now(); holdKey = true; input.focus(); send("c:opened"); } else input.blur();
     bottom(); wake();
   }
 
+  // ---- v1.7.0 ก๊อบข้อความ ----
+  const cp = $("cp"), REPLY_MS = 8000, REPLY_GAP_MS = 1500, REPLY_MAX = 300;
+  let cmd = "", cmdAt = 0, replyAt = 0, replies = [], cpTimer = 0, from = null, to = null, dragY = 0, dragTimer = 0;
+  const label = () => { cp.className = ""; cp.textContent = `ก๊อบคำตอบ ${cmd} (${replies.length} บรรทัด)`; };
+  /** บรรทัดระบบหลังคำสั่งล่าสุด: ภายใน 8 วินาที หรือต่อจากบรรทัดก่อนไม่เกิน 1.5 วินาที */
+  function reply(text) {
+    const now = Date.now(); if (!cmd || replies.length >= REPLY_MAX || (now - cmdAt > REPLY_MS && now - replyAt > REPLY_GAP_MS)) return;
+    replyAt = now; replies.push(text); if (!cpTimer) label();
+    if (!chat.classList.contains("has")) { const near = log.scrollHeight - log.scrollTop - log.clientHeight < 30; chat.classList.add("has"); if (near) bottom(); }
+  }
+  on("c:cmd", (d) => { cmd = String(d.name || "").slice(0, 30); cmdAt = Date.now(); replyAt = 0; replies = []; chat.classList.remove("has"); });
+  const copy = (list) => { if (list.length) { copying = list.length; send("c:copy", { text: list.join("\n") }); } };
+  let copying = 0;
+  on("c:copied", (d) => {
+    if (!copying) return;
+    clearTimeout(cpTimer); chat.classList.add("has"); cp.className = d.ok ? "ok" : "no"; cp.textContent = d.ok ? `✓ ก๊อบแล้ว ${copying} บรรทัด` : "ก๊อบไม่ได้ ลองใหม่อีกครั้ง"; copying = 0;
+    cpTimer = setTimeout(() => { cpTimer = 0; label(); chat.classList.toggle("has", replies.length > 0); }, 1500);
+  });
+  const lineText = (l) => [...l.children].slice(1).map((x) => x.textContent).join(" ");
+  const picked = () => { const r = [...log.children], a = Math.max(0, r.indexOf(from)), b = Math.max(0, r.indexOf(to)); return from ? r.slice(Math.min(a, b), Math.max(a, b) + 1) : []; };
+  const mark = () => { const s = new Set(picked()); for (const l of log.children) l.classList.toggle("sel", s.has(l)); };
+  const drop = () => { clearInterval(dragTimer); dragTimer = 0; from = to = null; mark(); };
+  log.addEventListener("mousedown", (e) => { const l = e.target.closest(".l"); if (!l || e.button !== 0 || !open || !chat.classList.contains("staff")) return; from = to = l; mark(); });
+  function drag() {
+    const b = log.getBoundingClientRect(); if (dragY < b.top + 10) log.scrollTop -= 12; else if (dragY > b.bottom - 10) log.scrollTop += 12;
+    const hit = document.elementFromPoint(b.left + b.width / 2, Math.min(b.bottom - 12, Math.max(b.top + 12, dragY))), l = hit && hit.closest(".l");
+    if (l && l !== to) { to = l; mark(); }
+  }
+  document.addEventListener("mousemove", (e) => {
+    if (!from) return;
+    if (!(e.buttons & 1)) return drop();   // ปล่อยเมาส์นอกหน้าไปแล้ว
+    dragY = e.clientY; drag(); if (!dragTimer) dragTimer = setInterval(drag, 60);   // ค้างที่ขอบ = เลื่อนต่อ
+  });
+  document.addEventListener("mouseup", () => { if (!from) return; const list = picked().map(lineText); drop(); copy(list); });
+  cp.addEventListener("click", () => copy(replies));
+
   on("c:line", add);
   on("c:open", () => setOpen(true));
   on("c:closed", () => setOpen(false));
   on("c:hide", (d) => { hidden = !!d.hide; chat.classList.toggle("hide", hidden); if (!hidden) { bottom(); if (!chat.classList.contains("idle")) wake(); } });
   on("c:config", (d) => {
+    chat.classList.toggle("staff", d.staff === true);
     mode = d.mode || "say"; range = [0, 1, 2].includes(d.range) ? d.range : 1;
     for (const b of document.querySelectorAll("[data-range]")) b.textContent = `${(d.ranges || [])[b.dataset.range] ?? "?"} ม.`;
     paint();
@@ -140,7 +184,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   document.addEventListener("mousedown", (e) => { if (open && e.target !== input && e.target !== log) { e.preventDefault(); input.focus(); } });
   document.addEventListener("click", (e) => {
     const b = e.target.closest && e.target.closest("button");
-    if (!open || !b) return;
+    if (!open || !b || b === cp) return;
     if (b.dataset.mode) mode = b.dataset.mode; else range = Number(b.dataset.range);
     paint(); input.focus();
     send("c:pick", { mode, range });

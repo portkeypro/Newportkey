@@ -1,8 +1,8 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งผู้เล่น)  v1.3.0
+// Portkey_Chat (ฝั่งผู้เล่น)  v1.7.0
 // - กด T เปิดช่องพิมพ์ · Enter ส่ง · Esc ปิด (ในหน้า ui/chat.html)
 // - ซ่อนแชทของเกม แล้ววาดกล่องของเราเองซ้ายบน · ไม่แสดงข้อความคนเข้า/ออกเซิร์ฟ
-// - /me /do /ooc และข้อความธรรมดา ส่งให้เซิร์ฟของ resource นี้ · คำสั่ง / อื่นส่งเข้าเกมตามเดิม
+// - /me /do /ooc และข้อความธรรมดา ส่งให้เซิร์ฟของ resource นี้ · คำสั่ง / อื่นถามเซิร์ฟก่อน (pkchat:cmd) ผ่านแล้วค่อยส่งเข้าเกม
 // - หน้าเปิดไม่ขึ้น = คืนแชทของเกมให้ใช้ ไม่ปล่อยให้พิมพ์ไม่ได้
 // คุยกับ resource อื่นในเครื่อง:
 //   "portkey:chatOpen" (true/false) = ช่องพิมพ์เปิด/ปิด · ส่ง "portkey:chatWho" มาถามได้ จะตอบ chatOpen กลับไป
@@ -10,7 +10,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;
@@ -98,6 +98,12 @@ function createView() {
     Web.on(id, "c:typing", (raw) => { if (view === id && open) setTyping(!!(parse(raw) || {}).on); });
     Web.on(id, "c:pick", (raw) => { if (view === id) pick(parse(raw)); });
     Web.on(id, "c:send", (raw) => { if (view !== id) return; const d = parse(raw) || {}; pick(d); closeInput(); submit(String(d.text || "")); });
+    Web.on(id, "c:copy", (raw) => {
+      if (view !== id || !config.staff) return;
+      const text = String((parse(raw) || {}).text || "").slice(0, 65000); let ok = false;
+      try { ok = !!text && Game.setClipboard(text) !== false; } catch (e) { err("setClipboard", e); }
+      ui("c:copied", { ok });
+    });
     Web.on(id, "c:error", (raw) => err("chat page", raw));
   } catch (e) { return fallback(e && e.message); }
   setTimeout(() => { if (view === id && !ready) fallback("page did not load"); }, 10000);
@@ -149,7 +155,7 @@ function submit(raw) {
   if (!text) return;
   const m = COMMAND.exec(text);
   if (m) toServer("pkchat:say", { mode: m[1].toLowerCase(), text: m[2] || "", range: config.range });
-  else if (text[0] === "/") { try { Chat.send(text); } catch (e) { err("Chat.send", e); } }
+  else if (text[0] === "/") toServer("pkchat:cmd", { text });
   else toServer("pkchat:say", { mode: config.mode, text, range: config.range });
 }
 
@@ -161,9 +167,14 @@ bind("enter", () => { if (openKey === "enter") openInput(); });
 // ข้อความเข้า
 // ---------------------------------------------------------------------
 Events.on("pkchat:line", (raw) => { const d = parse(raw); if (d) line({ mode: d.mode, name: d.name, text: d.text }); });
+Events.on("pkchat:run", (raw) => {
+  const text = String((parse(raw) || {}).text || ""); if (text[0] !== "/") return;
+  ui("c:cmd", { name: text.split(/\s/)[0] });   // บรรทัดระบบที่ตามมา = คำตอบของคำสั่งนี้
+  try { Chat.send(text); } catch (e) { err("Chat.send", e); }
+});
 Events.on("pkchat:config", (raw) => {
   const d = parse(raw); if (!d) return;
-  config = { mode: d.mode || "say", range: [0, 1, 2].includes(d.range) ? d.range : 1, ranges: Array.isArray(d.ranges) && d.ranges.length === 3 ? d.ranges : config.ranges };
+  config = { staff: d.staff === true, mode: d.mode || "say", range: [0, 1, 2].includes(d.range) ? d.range : 1, ranges: Array.isArray(d.ranges) && d.ranges.length === 3 ? d.ranges : config.ranges };
   if (d.pos && Number.isFinite(d.pos.x) && Number.isFinite(d.pos.y)) { pos = { x: d.pos.x, y: d.pos.y }; place(); }
   tellPos();
   ui("c:config", config);
@@ -175,7 +186,7 @@ Events.on("chatMessage", (m) => {
   if (!author && JOIN_LEAVE.test(text.trim())) return;
   line({ mode: "sys", name: author, text, color: Number(m.color) || 0 });
 });
-Events.on("pkchat:check", () => toServer("pkchat:report", { view: view !== null && ready, key: openKey, font: fontOk, native: nativeShown() }));
+Events.on("pkchat:check", () => toServer("pkchat:report", { view: view !== null && ready, key: openKey, font: fontOk, native: nativeShown(), copy: typeof Game.setClipboard === "function" }));
 
 // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
 let hudHid = false;

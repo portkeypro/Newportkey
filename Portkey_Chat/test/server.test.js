@@ -12,7 +12,7 @@ let now = 1e12; Date.now = () => now;
 let timers = [];
 global.setTimeout = (fn, ms) => { const t = { fn, ms }; timers.push(t); return t; };
 global.clearTimeout = (t) => { timers = timers.filter((x) => x !== t); };
-const ticks = new Set(); global.setInterval = (fn) => { ticks.add(fn); return fn; }; global.clearInterval = (fn) => ticks.delete(fn);
+const ticks = new Set(); const dotTicks = () => [...ticks].filter((f) => f.name === "tickDots").length; global.setInterval = (fn) => { ticks.add(fn); return fn; }; global.clearInterval = (fn) => ticks.delete(fn);
 const run = () => { const t = timers; timers = []; t.forEach((x) => x.fn()); };
 const errors = []; console.log = () => {}; console.warn = () => {}; console.error = (...a) => errors.push(a.join(" "));
 
@@ -25,7 +25,7 @@ const active = new Map(); global.Imports = { get: () => ({ characters: { active:
 let labels = [], labelFail = false;
 global.TextLabel = { create: (x, y, z, text, o) => { if (labelFail) throw new TypeError("bad option"); const l = { x, y, z, text, o, dead: false, setText(t) { this.text = t; }, update(u) { Object.assign(this.o, u); }, destroy() { this.dead = true; } }; labels.push(l); return l; } };
 const pages = new Map(), perms = [];
-const admin = { registerPerms: (r, l) => perms.push(...l), registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (i) => pages.delete(i), can: (p, k) => !!p.admin && k === "Portkey_Chat.manage", log() {}, refreshPage() {} };
+const admin = { registerPerms: (r, l) => perms.push(...l), registerPage: (d) => { pages.set(d.id, d); return true; }, unregisterPage: (i) => pages.delete(i), rankOf: (p) => (p.admin ? { name: "Head" } : null), can: (p, k) => !!p.admin && k === "Portkey_Chat.manage", log() {}, refreshPage() {} };
 global.Exports = { register() {}, get: (r) => (r === "sixski-admin" ? admin : null) };
 const mk = (id, name, x, extra = {}) => ({ id, nickname: name, position: { x, y: 0, z: 0 }, virtualWorld: 0, location: () => ({ x, y: 0, z: 0, areaId: "hogsmeade" }), sent: [], emit(e, d) { this.sent.push([e, JSON.parse(d)]); }, ...extra });
 const lines = (p) => p.sent.filter((s) => s[0] === "pkchat:line").map((s) => s[1]);
@@ -39,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.6.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, staff: true, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.7.0" });
 });
 const LOG = path.join(DATA, "log"), logs = () => { try { return fs.readdirSync(LOG).sort(); } catch { return []; } }, rows = (d) => fs.readFileSync(path.join(LOG, `${d}.txt`), "utf8").split("\n").slice(0, -1).map((l) => l.split("\t"));
 test("ประวัติแชท: เก็บทุกแบบพร้อมชื่อ ระยะ คนได้ยิน · รวมเขียนทีเดียว · วันตามเวลาไทย · เก็บ 7 วัน", () => {
@@ -57,6 +57,15 @@ test("คำสั่งที่พิมพ์: จดพร้อมบ้า
   const r = rows(logs()[0].slice(0, 10)); assert.deepStrictEqual(r.map((x) => [x[1], ...x.slice(3)]), [["c42|Ravenclaw", "Ada", "cmd", "", "", "/potioncheck a b"], ["c42|Ravenclaw", "Ada", "me", "20", "3", "โบกมือ"], ["acc-b", "Bob", "cmd", "", "", "/farmcheck"]]);
   now += 20000; for (let i = 0; i < 50; i++) fire("chatCommand", B, "/x", "x"); run(); assert.strictEqual(rows(logs()[0].slice(0, 10)).length, 23); now += 10001; fire("chatCommand", B, "/x", "x"); run(); assert.strictEqual(rows(logs()[0].slice(0, 10)).length, 24);
   global.Exports.get = get; delete B.accountId; active.delete(1); fs.rmSync(LOG, { recursive: true, force: true });
+});
+test("v1.7.0 คำสั่ง: ไม่มียศใช้ได้แค่ดาร์กโหมด · มียศได้ทุกตัว · sixski-admin ปิดอยู่ · ได้/เสียยศ ปุ่มก๊อบตามทันที", () => {
+  const cmd = (p, text) => { p.sent = []; told.length = 0; client.get("pkchat:cmd")(p, JSON.stringify({ text })); return [p.sent.filter((s) => s[0] === "pkchat:run").map((s) => s[1].text)[0], (told[0] || [])[1]]; };
+  assert.deepStrictEqual(cmd(A, "/potioncheck a"), ["/potioncheck a", undefined]); for (const c of ["/ondark", "/OffDark"]) assert.deepStrictEqual(cmd(B, c), [c, undefined]);
+  for (const c of ["/potioncheck", "/ondarkx", "/human", "/ondark/x"]) assert.deepStrictEqual(cmd(B, c), [undefined, "คำสั่งนี้สำหรับแอดมิน"], c);
+  for (const c of ["", "ondark", "/", null, {}]) assert.deepStrictEqual(cmd(A, c), [undefined, undefined]); client.get("pkchat:cmd")(null, "{}"); client.get("pkchat:cmd")(A, "พัง");
+  const get = global.Exports.get; global.Exports.get = () => { throw new Error("stopped"); }; assert.match(cmd(A, "/potioncheck")[1], /ระบบยศยังไม่พร้อม/); assert.deepStrictEqual(cmd(B, "/ondark"), ["/ondark", undefined]); global.Exports.get = get;
+  const staff = (p) => p.sent.filter((s) => s[0] === "pkchat:config").map((s) => s[1].staff); client.get("pkchat:hello")(B); clear(); ticks.forEach((f) => f()); assert.deepStrictEqual(staff(B), []);
+  B.admin = true; ticks.forEach((f) => f()); ticks.forEach((f) => f()); assert.deepStrictEqual(staff(B), [true]); B.admin = false; ticks.forEach((f) => f()); assert.deepStrictEqual(staff(B), [true, false]);
 });
 test("เขียนประวัติไม่ได้: แชทยังใช้ได้ และลองเขียนใหม่ครั้งถัดไป", () => {
   fs.rmSync(LOG, { recursive: true, force: true }); fs.writeFileSync(LOG, "ขวาง"); say(A, { mode: "say", text: "หนึ่ง", range: 1 }); run(); assert.strictEqual(lines(B).length, 1);
@@ -183,15 +192,15 @@ const typing = (p, on) => client.get("pkchat:typing")(p, JSON.stringify({ on }))
 test("กำลังพิมพ์: จุดขาว 3 จุดไม่มีกรอบ ไล่สว่าง คนในระยะเห็น · ส่งแล้วเปลี่ยนเป็นข้อความ", () => {
   typing(A, true); const d = labels[0];
   assert.strictEqual((d.text.match(/●|•/g) || []).length, 3); assert.ok(d.o.markup); assert.ok(!d.o.background); assert.deepStrictEqual(d.o.showTo, [A, B, C]);
-  assert.strictEqual(ticks.size, 1); const seen = new Set([d.text]); for (let i = 0; i < 3; i++) { now += 380; [...ticks].forEach((f) => f()); seen.add(d.text); } assert.strictEqual(seen.size, 3);
+  assert.strictEqual(dotTicks(), 1); const seen = new Set([d.text]); for (let i = 0; i < 3; i++) { now += 380; [...ticks].forEach((f) => f()); seen.add(d.text); } assert.strictEqual(seen.size, 3);
   B.position.x = 5000; now += 1000; typing(A, true); assert.strictEqual(labels.length, 1); assert.deepStrictEqual(d.o.showTo, [A, C]); B.position.x = 140;
   say(A, { mode: "say", text: "hi", range: 1 }); assert.ok(d.dead && !labels[1].dead);
-  typing(A, false); assert.ok(!labels[1].dead, "หยุดพิมพ์ไม่ลบข้อความ"); [...ticks].forEach((f) => f()); assert.strictEqual(ticks.size, 0);
+  typing(A, false); assert.ok(!labels[1].dead, "หยุดพิมพ์ไม่ลบข้อความ"); [...ticks].forEach((f) => f()); assert.strictEqual(dotTicks(), 0);
 });
 test("กำลังพิมพ์: เลิกพิมพ์ = หาย · ข่าวขาดหาย 6 วิ = หายเอง · ส่งรัวไม่สร้างซ้ำ · ข้อความเก่าโดนแทน", () => {
   say(A, { mode: "say", text: "old", range: 1 }); typing(A, true); assert.ok(labels[0].dead); typing(A, false); assert.ok(labels[1].dead);
   for (let i = 0; i < 20; i++) { typing(A, true); typing(A, false); } assert.strictEqual(labels.length, 2);
-  now += 1000; typing(A, true); now += 6100; [...ticks].forEach((f) => f()); assert.ok(labels[2].dead); assert.strictEqual(ticks.size, 0); assert.strictEqual(S.labels.size, 0);
+  now += 1000; typing(A, true); now += 6100; [...ticks].forEach((f) => f()); assert.ok(labels[2].dead); assert.strictEqual(dotTicks(), 0); assert.strictEqual(S.labels.size, 0);
   now += 1000; typing(A, true); fire("playerDisconnect", A); assert.ok(labels[3].dead);
   client.get("pkchat:typing")(A, "{"); client.get("pkchat:typing")(A, null);
 });
