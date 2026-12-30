@@ -198,8 +198,8 @@
     if (G.done) return; G.done = true;
     sendRes(G.round, res);
     const pts = G.pts;
-    if (res === "ms") { G.combo = 0; judge("ms", "MISS", "ยืนนิ่งรอบนี้"); }
-    else { G.combo++; judge(res, NAME[res], `💃 ${G.moves[G.round] || ""}${dt != null ? ` · ${dt > 0 ? "+" : ""}${Math.round(dt * 1000)} ms` : ""}`); }
+    if (res === "ms") { G.combo = 0; judge("ms", "MISS", "หยุดเต้น · กดติดรอบหน้าเริ่มท่าถัดไป"); }
+    else { G.combo++; judge(res, NAME[res], `💃 ${G.move || "เต้นต่อ"}${dt != null ? ` · ${dt > 0 ? "+" : ""}${Math.round(dt * 1000)} ms` : ""}`); }
     $("combo").textContent = `x${G.combo}`;
     void pts;
   }
@@ -207,7 +207,7 @@
     G.round = r; G.seq = G.seqs[r] || []; G.pos = 0; G.done = false;
     G.t0r = G.song.start + r * RB * G.beat;
     drawArrows();
-    $("next").textContent = `💃 รอบ ${r + 1}/${G.rounds} · ท่า: ${G.moves[r] || ""}`;
+    $("next").textContent = `💃 รอบ ${r + 1}/${G.rounds}${G.move ? ` · ท่า: ${G.move}` : G.nextMove ? ` · ท่าต่อไป: ${G.nextMove}` : ""}`;
   }
   function beatFx() { const L = $("lane"); L.classList.add("beat"); setTimeout(() => L.classList.remove("beat"), 100); }
   function tick() {
@@ -268,7 +268,7 @@
   }
   function begin(d) {
     const s = d.song || {};
-    G = { song: s, beat: 60 / (s.bpm || 120), rounds: d.rounds || 1, seqs: d.seqs || [], moves: d.moves || [], win: d.win || { pf: 80, gr: 150, gd: 250 },
+    G = { song: s, beat: 60 / (s.bpm || 120), rounds: d.rounds || 1, seqs: d.seqs || [], move: "", nextMove: (Array.isArray(d.cycle) && d.cycle[0] ? String(d.cycle[0].name || "") : ""), win: d.win || { pf: 80, gr: 150, gd: 250 },
       round: -1, seq: null, pos: 0, done: true, combo: 0, t0: performance.now() + (Number(d.startIn) || 4000), started: false, audioOn: false, noAudio: false, outro: false, over: false, beat0: -1, board: d.board || [] };
     au.src = s.src || ""; au.volume = Math.max(0, Math.min(1, (vol == null ? (d.volume ?? 80) : vol) / 100)); au.load();
     $("gsong").textContent = `🎵 ${s.name || ""}`; $("gscore").textContent = "0"; $("combo").textContent = "x0"; $("count").textContent = ""; $("next").textContent = "💃 เตรียมตัว";
@@ -338,6 +338,9 @@
   onEv("dn:rank", (d) => { if (!mode) show(""); rankCard(d); });
   onEv("dn:begin", (d) => begin(d));
   onEv("dn:board", (d) => { if (!G) return; drawBoard(Array.isArray(d) ? d : []); const me = S && S.room ? S.room.me : null; const x = (G.board || []).find((y) => y.id === me); if (x) $("gscore").textContent = x.score.toLocaleString(); });
+  // v1.2.0 ท่าที่ตัวเราเต้นอยู่ (กดติดเต้นต่อ · พลาดหยุด แล้วท่าถัดไปรอ)
+  onEv("dn:move", (d) => { if (!G || !d) return; if (d.on) { G.move = String(d.name || ""); G.nextMove = ""; } else { G.move = ""; G.nextMove = String(d.name || ""); }
+    const r = G.round; if (r != null && r >= 0) $("next").textContent = `💃 รอบ ${r + 1}/${G.rounds}${G.move ? ` · ท่า: ${G.move}` : G.nextMove ? ` · ท่าต่อไป: ${G.nextMove}` : ""}`; });
   onEv("dn:end", (d) => { show("game"); endCard(d); });
   onEv("dn:stop", (d) => { stopGame(); G = null; if (d.why) toast(d.why, false); show("lobby"); lobby(); });
   onEv("dn:msg", (d) => { if (d.msg) toast(d.msg, d.ok); });

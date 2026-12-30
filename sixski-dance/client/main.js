@@ -29,16 +29,23 @@
       const a = parse(raw) || {};
       if (a.type === "close") return closeView();
       if (a.type === "rank") return Events.emitServer("pkdance:rank", {});
-      if (a.type === "start") { try { const r = LocalPlayer.getRotation(); if (r && Number.isFinite(r.yaw)) a.yaw = r.yaw; } catch { /* ไม่เป็นไร */ } }
       Events.emitServer("pkdance:act", a);
     }));
     Web.on(id, "dn:res", safe("res", (raw) => {
       const d = parse(raw) || {};
       Events.emitServer("pkdance:res", { r: d.r, res: d.res });
       if (!playing) return;
-      const hit = d.res && d.res !== "ms";
-      // v1.1.0 กดโดน = เริ่มท่าใหม่ตรงจังหวะทุกครั้ง (แม้เป็นท่าเดิม) ตามความเร็วของท่า
-      if (hit) { lastClip = null; clipPlay(playing.clips[d.r], true, playing.rates[d.r]); } else clipPlay("", false);
+      const hit = d.res && d.res !== "ms", P = playing, n = P.cycle.length;
+      if (!n) return;
+      // v1.2.0 กดติด = เต้นท่าเดิมต่อเนื่อง (ไม่เริ่มใหม่) · พลาด = หยุดเต้น แล้วกดติดครั้งถัดไปเริ่มท่าถัดไปในลำดับ
+      if (hit) {
+        if (P.dancing) return;
+        const m = P.cycle[P.idx % n]; lastClip = null; clipPlay(m.clip, true, m.rate); P.dancing = true;
+        emit("dn:move", { name: m.name, on: true });
+      } else if (P.dancing) {
+        P.dancing = false; P.idx = (P.idx + 1) % n; clipPlay("", false);
+        emit("dn:move", { name: P.cycle[P.idx].name, on: false });
+      }
     }));
     Web.on(id, "dn:outro", safe("outro", () => { /* ท่อนจบ: ค้างท่าเดิมไว้ */ }));
     return true;
@@ -66,11 +73,11 @@
     if (ok === false) warn("clip not played", clip);
   }
   let anchored = false, inputStopped = false;
-  function lock(yaw) {
-    let pos = null, rot = null;
-    try { pos = LocalPlayer.getPosition(); rot = LocalPlayer.getRotation(); } catch { pos = null; }
-    const y = Number.isFinite(Number(yaw)) ? Number(yaw) : rot && Number.isFinite(rot.yaw) ? rot.yaw : 0;
-    if (pos) { try { anchored = LocalPlayer.anchor({ x: pos.x, y: pos.y, z: pos.z - 95, yaw: y, camera: false }) !== false; } catch { anchored = false; } }
+  // v1.2.0 ล็อกตัวโดยไม่หมุนตัวละคร (หันทางเดิม กล้องไม่เด้ง) เหมือนระบบท่าทาง
+  function lock() {
+    let pos = null;
+    try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
+    if (pos) { try { anchored = LocalPlayer.anchor({ x: pos.x, y: pos.y, z: pos.z - 95, camera: false }) !== false; } catch { anchored = false; } }
     if (!anchored) { try { inputStopped = LocalPlayer.stopPlayerInput() !== false; } catch { inputStopped = false; } warn(`anchor not available, input ${inputStopped ? "stopped" : "NOT locked"}`); }
   }
   function unlock() {
@@ -117,8 +124,9 @@
       const d = parse(raw) || {};
       if (!openView()) return;
       clearTimeout(endTimer);
-      playing = { clips: Array.isArray(d.clips) ? d.clips : [], rates: Array.isArray(d.rates) ? d.rates : [], endClip: String(d.endClip || "") };
-      lastClip = null; lock(d.yaw);
+      const cycle = (Array.isArray(d.cycle) ? d.cycle : []).filter((m) => m && m.clip).map((m) => ({ name: String(m.name || ""), clip: String(m.clip), rate: Number(m.rate) || 1 }));
+      playing = { cycle, idx: 0, dancing: false, endClip: String(d.endClip || "") };
+      lastClip = null; lock();
       emit("dn:begin", d);
     });
     on("pkdance:board", (raw) => emit("dn:board", parse(raw) || []));
