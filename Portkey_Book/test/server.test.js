@@ -80,8 +80,11 @@ const skillsApi = {
 };
 /** นักเรียนเล่นมินิเกม: ev ไปที่คาบ · ผ่าน = ได้คาถาแบบที่ Portkey_Skills ทำ */
 const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c.cb(ev, {}); const id = `${c.o.kind}:${c.o.key}`, had = skillsApi.lessonOwns(p, c.o.kind, c.o.key); if (c.o.give !== false) own(p).add(id); cards.delete(p.id); return c.cb("pass", { gained: !had, had }); };
+// sixski-party / Portkey_Board ปลอม
+let partyMod = null, boardMod = null; let parties = [];
+const partyApi = { partyOf: (p) => parties.find((x) => x.members.includes(p.id)) || null };
 let schoolUp = false, schoolApi = null;
-global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi })[res] || null) };
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, "sixski-party": partyMod, Portkey_Board: boardMod })[res] || null) };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -127,8 +130,8 @@ test("v1.0.1 สมุดดึง Portkey_School เองได้ (เปิ�
   schoolUp = true; fire("resourceStart", "Portkey_School"); flush();
   assert.strictEqual(S.bookView(harry).subjects.length, 8);
 });
-test("ค่าเริ่มต้น: แท็บ 5 (ของสะสม/อื่นๆ ปิด) · ดอง 2 บท · 10 บทต่อวิชา", () => {
-  assert.deepStrictEqual(S.settings.tabs.map((t) => [t.t, t.on]), [["info", true], ["study", true], ["hq", true], ["coll", false], ["other", false]]);
+test("ค่าเริ่มต้น: แท็บ 6 (ของสะสม/อื่นๆ ปิด) · ดอง 2 บท · 10 บทต่อวิชา", () => {
+  assert.deepStrictEqual(S.settings.tabs.map((t) => [t.t, t.on]), [["info", true], ["study", true], ["hq", true], ["dil", true], ["coll", false], ["other", false]]);
   assert.strictEqual(S.settings.limit, 2);
   const v = S.bookView(harry);
   assert.ok(v.subjects.every((s) => s.total === 10));
@@ -432,9 +435,9 @@ test("ผ่านครบทุกบท = finishedOf ส่งชื่อว
 // ---- ตั้งค่าสมุด ----
 test("ตั้งแท็บ: สูงสุด 6 · เปลี่ยนชื่อ/ปิดแท็บ สมุดเปลี่ยนตาม", () => {
   const tabs = S.settings.tabs.map((t) => ({ ...t }));
-  tabs[2].n = "ภารกิจ"; tabs[0].on = true; tabs.push({ n: "โน้ต", t: "notes", on: true, who: "all" });
+  tabs[2].n = "เควส"; tabs[0].on = true; tabs[4] = { n: "โน้ต", t: "notes", on: true, who: "all" };
   assert.match(act("bookSet", admin, "tabs", { tabs }), /บันทึก/);
-  assert.deepStrictEqual(S.bookView(harry).tabs.map((t) => t.n), ["ข้อมูลนักเรียน", "การเรียน", "ภารกิจ", "โน้ต"]);
+  assert.deepStrictEqual(S.bookView(harry).tabs.map((t) => t.n), ["ข้อมูลนักเรียน", "การเรียน", "เควส", "แต้มขยัน", "โน้ต"]);
   assert.ok(act("bookSet", admin, "tabs", { tabs: tabs.concat(tabs) }).error);
   assert.ok(act("bookSet", prof, "tabs", { tabs }).error);
 });
@@ -667,28 +670,29 @@ test("v2.0.0 /questsetup จุด หมวด แต้มขยัน เพ�
     bagApi.items = () => cat; bagApi.categories = () => [{ id: "food", label: "อาหาร" }, { id: "drink", label: "เครื่องดื่ม" }, { id: "other", label: "อื่น" }];
     act("bookQuest", admin, "save", { kind: "solo", name: "ตลาดเช้า", cond: { type: "sell", n: 9 }, rw: [] });   // แอดมินสร้างเองไว้ก่อน
     const out = cmd(admin, "questsetup");
-    assert.match(out, /added 62 of 63, 1 already made/); assert.match(out, /herb_roses/); assert.match(out, /pet_food/); assert.match(out, /places not set \(9\)/);
-    assert.strictEqual(S.pack.quests.length, 63); assert.strictEqual(new Set(S.pack.quests.map((q) => q.key)).size, 63); assert.strictEqual(Q("day_sell").cond.n, 9);
+    assert.match(out, /added 74 of 75, 1 already made/); assert.match(out, /herb_roses/); assert.match(out, /pet_food/); assert.match(out, /places not set \(1\): library/);
+    assert.strictEqual(S.pack.quests.length, 75); assert.strictEqual(new Set(S.pack.quests.map((q) => q.key)).size, 75); assert.strictEqual(Q("day_sell").cond.n, 9);
     const wait = Object.values(S.QDB.list).filter((q) => q.wait);
-    assert.strictEqual(wait.filter((q) => q.wait === "place").length, 12); assert.deepStrictEqual(wait.filter((q) => q.wait === "item").map((q) => q.pk), ["rare_rose"]);
+    assert.strictEqual(wait.filter((q) => q.wait === "place").length, 16); assert.deepStrictEqual(wait.filter((q) => q.wait === "item").map((q) => q.pk), ["rare_rose"]);
     assert.ok(wait.every((q) => q.on === false)); assert.strictEqual(Q("rare_squid").cond.v, "squid_x"); assert.deepStrictEqual(Q("day_letter").rw.at(-1), { t: "item", id: "mail1", n: 2 });
     assert.strictEqual(Q("day_food").cond.v, "cat:food,drink"); assert.strictEqual(Q("new_pet").missRw, "pet_food");
     for (const q of Object.values(S.QDB.list)) assert.ok(q.name && S.conds.has(q.cond.type) && q.rw.every((r) => r.n > 0), q.name);
     // พิมพ์ซ้ำ: ไม่ซ้ำ ไม่ทับที่แก้ ไม่คืนที่ลบ · ของที่ขาดมาแล้วเติมให้
     act("bookQuest", admin, "save", { ...Q("day_fish"), cond: { type: "fish", v: "", n: 7 } }); act("bookQuest", admin, "del", { id: Q("day_eel").id });
     const cnt = Object.keys(S.QDB.list).length; cat.push({ id: "herb_roses", label: "ดอกกุหลาบ", category: "other" }, { id: "pet_food", label: "อาหารสัตว์", category: "other" });
-    assert.match(cmd(admin, "questsetup"), /added 0 of 63, 3 fixed/); assert.strictEqual(Object.keys(S.QDB.list).length, cnt); assert.strictEqual(Q("day_fish").cond.n, 7); assert.ok(!Q("day_eel"));
+    assert.match(cmd(admin, "questsetup"), /added 0 of 75, 3 fixed/); assert.strictEqual(Object.keys(S.QDB.list).length, cnt); assert.strictEqual(Q("day_fish").cond.n, 7); assert.ok(!Q("day_eel"));
     assert.ok(Q("rare_rose").on && Q("rare_rose").cond.v === "herb_roses" && !Q("rare_rose").wait); assert.ok(Q("rare_hatch").rw.some((r) => r.id === "pet_food" && r.n === 10));
     assert.match(cmd(admin, "questsetup"), /nothing new/);
     const vt = Object.fromEntries(state("bookQuest", admin).quests.map((q) => [q.pk, q.ctext])); assert.match(vt.new_pet, /ฟักไข่ 1 ครั้ง/); assert.match(vt.day_dinner, /มื้อเย็น 5 นาที/); assert.match(vt.day_food, /หมวดอาหารหรือหมวดเครื่องดื่ม 2 ชิ้น/);
     // จุด
     assert.match(cmd(admin, "questplace nowhere"), /usage/); assert.match(cmd(admin, "questplace library abc"), /number/); assert.match(cmd(a, "questplace lake"), /admin only/); assert.ok(!Q("house_lake").on);
-    admin.position = { x: 50000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace library"), /used by 3 quests, opened 3/);
+    admin.position = { x: 50000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace library"), /used by 4 quests, opened 1/);
     assert.ok(Q("new_library").on && Q("day_library").cond.place.r === 25 && Q("house_library").cond.place.x === 50000);
-    admin.position = { x: 90000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace lake 60"), /radius 60 m\) - used by 2 quests/); assert.strictEqual(Q("house_lake").cond.place.r, 60);
+    admin.position = { x: 90000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace lake 60"), /radius 60 m\) - used by 3 quests/); assert.strictEqual(Q("house_lake").cond.place.r, 60);
     // รอจุดอยู่: เปลี่ยนชื่อได้ เปิดเองไม่ได้ · ตั้งจุดในเมนูแล้วเปิดให้เอง
     const hm = Q("day_hogsmeade"); assert.match(act("bookQuest", admin, "save", { ...hm, desc: "x" }), /บันทึก/); assert.ok(act("bookQuest", admin, "save", { ...Q("day_hogsmeade"), on: true }).error);
-    assert.match(act("bookQuest", admin, "save", { ...Q("day_hogsmeade"), cond: { type: "online", n: 10, place: { x: 1, y: 1, z: 1, r: 99 } } }), /เปิดใช้แล้ว/); assert.ok(Q("day_hogsmeade").on && !Q("day_hogsmeade").wait);
+    assert.match(act("bookQuest", admin, "save", { ...Q("day_hogsmeade"), cond: { type: "online", n: 10, place: { x: 1, y: 1, z: 1, r: 99 } } }), /บันทึก/); assert.ok(!Q("day_hogsmeade").on && !Q("day_hogsmeade").wait && Q("day_hogsmeade").hold);
+    assert.strictEqual(Object.values(S.QDB.list).filter((q) => q.hold).length, 15); act("bookQuest", admin, "save", { ...Q("day_library"), on: true }); assert.ok(Q("day_library").on && !Q("day_library").hold, "แอดมินเปิดข้อที่พักไว้เองได้");
     // สุ่มวันละ 3 ให้เลยหลังตั้ง · สัปดาห์นี้เห็นชุดเดียว
     const set = S.weekSet(), ra = S.recOf(a), solo = () => S.activeSolo(ra, "Hufflepuff", 1);
     assert.strictEqual(solo().filter((q) => q.pool).length, 3); assert.strictEqual(S.activeTeam("Hufflepuff").length, 1);
@@ -713,18 +717,88 @@ test("v2.0.0 /questsetup จุด หมวด แต้มขยัน เพ�
     st("ปรุงยา", 1); st("แปลงร่าง", 1); st("ดาราศาสตร์", 1); assert.strictEqual(S.dilOf(rb), 120, "คาบที่ 4 ไม่นับ");
     // อาจารย์ใส่แต้มขยันเองไม่ได้
     act("bookTeach", admin, "stamp", {}); assert.deepStrictEqual(S.cleanQuest({ rw: [{ t: "dp", n: 99 }] }, null, S.settings.caps).rw, []);
-    // ครั้งเดียว: เสร็จวันนี้ยังเห็น พรุ่งนี้หาย
-    assert.ok(S.bookView(a).solo.some((q) => q.name === "หลงทางในปราสาท" && q.done)); now += 86400000; assert.ok(!S.bookView(a).solo.some((q) => q.name === "หลงทางในปราสาท")); now -= 86400000;
+    // v3.0.0 คนใหม่: เสร็จแล้วหายจากสมุดทันที และไม่กลับมา
+    assert.ok(S.soloRec(ra, Q("new_library")).done); assert.ok(!S.bookView(a).solo.some((q) => q.name === "หลงทางในปราสาท")); now += 86400000; assert.ok(!S.bookView(a).solo.some((q) => q.name === "หลงทางในปราสาท")); now -= 86400000;
     a.position = { x: 0, y: 0, z: 0 }; Object.assign(bi, { rice: 2, water: 3 }); delete ra.sq[food]; ra.pick = { round: S.dayRound(), ids: [food, Q("day_trout").id, Q("day_library").id] }; pdump.book = S.bookView(a); pdump.quest = state("bookQuest", admin); pdump.set = state("bookSet", admin);
     // ขึ้นเดือนใหม่: ถึงขั้นต่ำและมากสุดของบ้าน · เซิร์ฟปิดข้ามเดือนก็ไม่หาย · แต้มแรกของเดือนใหม่ไม่ลบผลเดือนเก่า
     S.addDil("c501", 700 - S.dilOf(ra)); now += 1000; S.addDil("c502", 700 - S.dilOf(rb)); S.addDil("c503", 599); assert.deepStrictEqual(S.dilRank("Hufflepuff").map((x) => x.key), ["c501", "c502"], "เท่ากัน = ถึงก่อนอยู่บน");
     now = Date.UTC(2027, 0, 31, 17, 0, 1); S.addDil("c502", 5); const star = S.ST.stars["2027-01"];
     assert.deepStrictEqual(star, { Hufflepuff: { key: "c501", name: "S501", p: 700 } }); assert.strictEqual(S.dilOf(rb), 5); assert.strictEqual(S.dilOf(ra), 0); assert.ok(msgs(c).some((m) => /นักเรียนดีเด่น มกราคม 2027/.test(m)));
-    assert.strictEqual(S.monthTick(), false, "ประกาศครั้งเดียว"); assert.strictEqual(S.bookView(b).dil.last.name, "S501"); assert.strictEqual(S.bookView(b).dil.rank, 1);
+    assert.strictEqual(S.monthTick(), false, "ประกาศครั้งเดียว"); assert.ok(!("last" in S.bookView(b).dil) && !("top" in S.bookView(b).dil), "สมุดไม่บอกนักเรียนดีเด่น"); assert.strictEqual(S.bookView(b).dil.rank, 1);
     assert.match(cmd(admin, "questcheck"), /diligence 2027-02/);
   } finally {
     Date.now = realNow; S.settings.rnd.solo.same = oldSame; players = oldPlayers; bagApi.items = oldItems; delete bagApi.categories; admin.position = { x: 0, y: 0, z: 0 };
     for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k]; Object.assign(S.QDB.list, savedQ); S.ST.month = S.monthKey(); S.rollover(true);
+  }
+});
+// ================= v3.0.0 ภารกิจกลุ่ม · ภารกิจบนจอ · ประกาศนักเรียนดีเด่น · อัปเดตของเก่า =================
+test("v3.0.0 ภารกิจกลุ่ม ภารกิจบนจอ ประกาศบนบอร์ด", () => {
+  const realNow = Date.now; let now = Date.UTC(2027, 1, 10, 5, 0, 0); Date.now = () => now;   // พุธ 10 ก.พ. 2027
+  const savedQ = { ...S.QDB.list }, savedPack = S.QDB.pack; for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k];
+  const oldPlayers = players;
+  const mk = (id, cid, h) => { const p = mkPlayer(id, `P${cid}`, cid); houses.set(cid, h); return p; };
+  const a = mk(301, 601, "Gryffindor"), b = mk(302, 602, "Slytherin"), c = mk(303, 603, "Gryffindor"), d = mk(304, 604, "Ravenclaw"), e = mk(305, 605, "Ravenclaw");
+  players = [admin, a, b, c, d, e]; S.rollover(true); S.monthTick(); [a, b, c, d, e].forEach((p) => S.recOf(p));
+  const act2 = (p, m) => { client.get("pkbook:act")(p, JSON.stringify(m)); flush(); };
+  const mkQ = (o) => { act("bookQuest", admin, "save", { kind: "party", pool: false, time: "weekly", rw: [{ t: "sickle", n: 50 }, { t: "hp", n: 10 }, { t: "dp", n: 20 }], pmin: 2, pmax: 4, ...o }); return Object.values(S.QDB.list).find((q) => q.name === o.name); };
+  const got = (p) => S.dilOf(S.recOf(p)), G = (p, q) => S.bookView(p).group.find((x) => x.id === q.id), run = () => S.ST.runs[0];
+  const party = (...ps) => { parties = ps.length ? [{ id: 1, leader: ps[0].id, members: ps.map((x) => x.id) }] : []; };
+  try {
+    assert.ok(act("bookQuest", admin, "save", { kind: "party", name: "ผิด", cond: { type: "give", v: "mint", n: 1 }, rw: [] }).error, "เงื่อนไขที่ใช้กับกลุ่มไม่ได้");
+    const fish = mkQ({ name: "ปลากลุ่ม", cond: { type: "fish", v: "", n: 30 } }), dine = mkQ({ name: "โต๊ะกลุ่ม", cond: { type: "dine", v: "", n: 3 } });
+    assert.deepStrictEqual([fish.pmin, fish.pmax], [2, 4]);
+    // เริ่มไม่ได้: ระบบปาร์ตี้ปิด · ไม่มีปาร์ตี้ · คนเกิน · ไม่ใช่หัวหน้า
+    assert.match(S.bookView(a).party.why, /ยังไม่เปิด/); partyMod = partyApi; assert.match(S.bookView(a).party.why, /ยังไม่มีปาร์ตี้/);
+    party(a, b, c, d, e); assert.match(S.bookView(a).party.why, /เกิน 4 คน/);
+    party(a, b, c); assert.match(S.bookView(b).party.why, /รอหัวหน้า/); act2(b, { op: "start" }); assert.strictEqual(S.ST.runs.length, 0);
+    S.onEvent(a, "fish", { n: 5 }); assert.strictEqual(G(a, fish).c, 0, "ยังไม่กดเริ่ม = ไม่นับ");
+    act2(a, { op: "start" }); assert.deepStrictEqual(run().keys, ["c601", "c602", "c603"]); assert.ok(S.bookView(c).party.on); act2(a, { op: "start" }); assert.strictEqual(S.ST.runs.length, 1, "กดซ้ำไม่เริ่มใหม่");
+    // นับรวมกัน · ต้องช่วยถึง 10%
+    S.onEvent(a, "fish", { n: 12 }); assert.strictEqual(G(b, fish).c, 12); assert.strictEqual(G(b, fish).note, "คุณทำแล้ว 0/3"); S.onEvent(c, "fish", { n: 2 }); assert.strictEqual(G(c, fish).note, "คุณทำแล้ว 2/3");
+    S.onEvent(d, "fish", { n: 9 }); assert.strictEqual(G(a, fish).c, 14, "คนนอกไม่นับ");
+    // หลุด: หยุดนับ รอ 10 นาที ครบชุดเดิมนับต่อ
+    party(a, b); players = [admin, a, b, d, e]; S.partyTick(); assert.ok(run().wait > now); assert.deepStrictEqual(S.bookView(a).party.wait, ["P603"]); assert.strictEqual(S.bookView(a).party.left, 600000);
+    S.onEvent(a, "fish", { n: 3 }); assert.strictEqual(G(a, fish).c, 14, "ระหว่างรอไม่นับ"); now += 9 * 60000; S.partyTick(); assert.strictEqual(S.ST.runs.length, 1);
+    c.id = 390; active.set(390, 603); players.push(c); party(a, b, c); S.partyTick(); assert.strictEqual(run().wait, 0, "เข้าเกมใหม่ได้เลขใหม่ ก็นับเป็นคนเดิม"); S.onEvent(a, "fish", { n: 1 }); assert.strictEqual(G(a, fish).c, 15);
+    // ครบ: คนที่ช่วยไม่ถึงไม่ได้ · ได้แต้มบ้านตามบ้านตัวเอง
+    awards = []; const s0 = [a, b, c].map(got); S.onEvent(b, "fish", { n: 40 }); assert.ok(run().q[fish.id].done); assert.deepStrictEqual([a, b, c].map((p, i) => got(p) - s0[i]), [20, 20, 0]); assert.ok(msgs(c).some((m) => /ช่วยไม่ถึง 3/.test(m)));
+    assert.deepStrictEqual(awards.map((x) => [x[0], x[1]]).sort(), [["gryffindor", 10], ["slytherin", 10]]); S.onEvent(b, "fish", { n: 40 }); assert.strictEqual(got(b) - s0[1], 20, "ไม่ให้ซ้ำ");
+    // พร้อมกัน: ต้องครบทุกคน
+    S.onEvent(a, "dine", {}); S.onEvent(b, "dine", {}); assert.strictEqual(G(a, dine).c, 0); assert.match(G(a, dine).note, /รอ P603/); S.onEvent(c, "dine", {}); assert.strictEqual(G(a, dine).c, 1); S.onEvent(a, "dine", {}); assert.strictEqual(G(a, dine).c, 1, "นาทีเดียวนับครั้งเดียว");
+    for (let i = 0; i < 2; i++) { now += 60000; for (const p of [a, b, c]) S.onEvent(p, "dine", {}); } assert.ok(run().q[dine.id].done); assert.strictEqual(got(c) - s0[2], 20);
+    // ทำครบแล้วแยกย้าย = จบเงียบๆ · ไปกับปาร์ตี้ใหม่ช่วยได้แต่ไม่ได้ซ้ำ
+    const m0 = msgs(a).length; party(); S.partyTick(); assert.strictEqual(S.ST.runs.length, 0); assert.strictEqual(msgs(a).length, m0); assert.ok(G(a, fish).done);
+    party(d, a); act2(d, { op: "start" }); assert.match(G(a, fish).note, /รับแล้ว ช่วยเพื่อนได้/); const a1 = got(a), d1 = got(d); S.onEvent(a, "fish", { n: 20 }); S.onEvent(d, "fish", { n: 10 }); assert.strictEqual(got(a), a1); assert.strictEqual(got(d) - d1, 20);
+    // คนนอกเข้ามา = เริ่มใหม่ · รอเกิน 10 นาที = เริ่มใหม่
+    party(d, a, e); S.partyTick(); assert.strictEqual(S.ST.runs.length, 0); assert.ok(msgs(d).some((m) => /เปลี่ยน ภารกิจกลุ่มต้องเริ่มใหม่/.test(m)));
+    party(e, b); act2(e, { op: "start" }); S.onEvent(e, "fish", { n: 5 }); party(); S.partyTick(); now += 10 * 60000 + 1; S.partyTick(); assert.strictEqual(S.ST.runs.length, 0); assert.strictEqual(G(e, fish).c, 0);
+    // เซิร์ฟเปิดใหม่: เวลารอเริ่มนับใหม่ · ขึ้นสัปดาห์ใหม่ = จบ และรับรางวัลได้อีก
+    party(e, b); act2(e, { op: "start" }); run().wait = 1; S.party.boot(); assert.strictEqual(run().wait, 0); S.partyTick(); assert.strictEqual(S.ST.runs.length, 1); now += 7 * 86400000; S.rollover(false); assert.strictEqual(S.ST.runs.length, 0); assert.ok(!G(a, fish).done);
+    // ---- ภารกิจบนจอ ----
+    const solo = (n, x = {}) => { act("bookQuest", admin, "save", { kind: "solo", name: n, cond: { type: "letter", n: 2 }, rw: [], time: "daily", ...x }); return Object.values(S.QDB.list).find((q) => q.name === n).id; };
+    const ids = [1, 2, 3, 4, 5].map((i) => solo(`จอ${i}`)); a.sent = []; for (const id of [...ids, fish.id]) act2(a, { op: "pin", qid: id });
+    assert.deepStrictEqual(S.recOf(a).hud.pins, ids); assert.ok(msgs(a).some((m) => /พร้อมกัน 5 ข้อ/.test(m))); assert.strictEqual(last(a, "pkbook:hud").pins.length, 5); assert.ok(S.bookView(a).solo.filter((q) => ids.includes(q.id)).every((q) => q.pin));
+    act2(a, { op: "pin", qid: ids[4] }); act2(a, { op: "pin", qid: fish.id }); act2(a, { op: "pin", qid: "ไม่มีจริง" }); assert.deepStrictEqual(S.recOf(a).hud.pins, [...ids.slice(0, 4), fish.id]);
+    S.onEvent(a, "letter", { n: 2 }); flush(); assert.ok(last(a, "pkbook:hud").pins[0].done, "เสร็จแล้วยังค้างบนจอ");
+    act2(a, { op: "hud", x: 0.25, y: 0.5, min: true }); act2(a, { op: "hud", x: 9, y: "x", min: true }); act2(a, { op: "hello" }); assert.deepStrictEqual([last(a, "pkbook:hud").x, last(a, "pkbook:hud").y, last(a, "pkbook:hud").min], [0.25, 0.5, true]);
+    const once = solo("ครั้งเดียว", { time: "always", cond: { type: "letter", n: 1 } }); act2(a, { op: "pin", qid: ids[3] }); act2(a, { op: "pin", qid: once }); S.onEvent(a, "letter", { n: 1 }); assert.ok(S.pinsOf(a, S.recOf(a)).find((q) => q.id === once).done);
+    now += 86400000; S.rollover(false); assert.ok(!S.pinsOf(a, S.recOf(a)).some((q) => q.id === once), "ขึ้นวันใหม่หายเอง"); assert.deepStrictEqual(S.recOf(b).hud ? S.recOf(b).hud.pins : [], [], "แยกตามตัวละคร");
+    // ---- ประกาศนักเรียนดีเด่นบนบอร์ด: บอร์ดปิดอยู่ = ค้างไว้ ลองใหม่ ----
+    act("bookSet", admin, "rules", { dil: { cap: 200, min: 600, cls: 40, clsMax: 3, days: 99 } }); assert.strictEqual(S.settings.dil.days, 31); act("bookSet", admin, "rules", { dil: { days: 14 } }); assert.strictEqual(S.settings.dil.days, 14);
+    S.addDil("c601", 700); now = Date.UTC(2027, 2, 1, 5, 0, 0); S.monthTick(); assert.strictEqual(S.ST.post, "2027-02"); assert.strictEqual(S.postStars(), false);
+    const posted = [], dayset = []; boardMod = { notice: (t, o) => { posted.push([t, o]); return true; }, noticeDays: (t, n) => { dayset.push([t, n]); return true; } }; assert.ok(S.postStars()); assert.strictEqual(S.postStars(), false, "เดือนละแผ่น"); assert.strictEqual(posted.length, 1);
+    assert.deepStrictEqual([posted[0][0], posted[0][1].days], ["stars", 14]); assert.match(posted[0][1].title, /นักเรียนดีเด่น กุมภาพันธ์ 2027/); assert.match(posted[0][1].text, /กริฟฟินดอร์: P601 \(\d+ แต้มขยัน\)/); assert.strictEqual(posted[0][1].text.split("\n").length, 4);
+    act("bookSet", admin, "rules", { dil: { days: 7 } }); assert.deepStrictEqual(dayset, [["stars", 7]]); act("bookSet", admin, "rules", { dil: { days: 30 } });
+    // ---- ชุดภารกิจของ v2.0.0 อัปเดตเอง: เพิ่ม 12 ข้อกลุ่ม พักข้อตามจุด ครั้งเดียว ----
+    for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k]; S.QDB.pack = { seen: {}, places: {} }; assert.strictEqual(S.packUpdate(), false, "ไม่เคย /questsetup = ไม่ใส่ให้เอง"); S.pack.setup();
+    const P = S.QDB.pack; for (const k of Object.keys(P.seen)) if (/^party_/.test(k)) { delete S.QDB.list[P.seen[k]]; delete P.seen[k]; } delete P.v; const lib = S.QDB.list[P.seen.day_library]; Object.assign(lib, { on: true, cond: { ...lib.cond, place: { x: 1, y: 1, z: 1, r: 10 } } }); delete lib.wait; delete lib.hold;
+    assert.ok(S.packUpdate()); assert.strictEqual(Object.values(S.QDB.list).filter((q) => q.kind === "party").length, 12); assert.ok(lib.hold && lib.on === false); assert.strictEqual(S.activeParty().length, 2); assert.strictEqual(S.packUpdate(), false);
+    act("bookQuest", admin, "save", { ...lib, on: true }); S.packUpdate(); assert.ok(lib.on !== false || S.QDB.list[lib.id].on, "แอดมินเปิดกลับแล้วไม่ปิดซ้ำ");
+    // ข้อมูลไปเปิดหน้าจอ
+    const T = S.activeParty(); S.ST.runs.length = 0; party(a, b, c); act2(a, { op: "start" }); const sv = S.bookView(a); for (const q of [...sv.solo.slice(0, 3), T[0]]) act2(a, { op: "pin", qid: q.id }); pdump.party = S.bookView(a); parties = [{ id: 1, leader: 302, members: [302, 303] }]; S.ST.runs.length = 0; pdump.noparty = S.bookView(a); pdump.quest3 = state("bookQuest", admin); pdump.set3 = state("bookSet", admin);
+  } finally {
+    Date.now = realNow; players = oldPlayers; partyMod = boardMod = null; parties = []; S.ST.runs.length = 0; delete S.ST.post;
+    for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k]; Object.assign(S.QDB.list, savedQ); S.QDB.pack = savedPack; S.ST.month = S.monthKey(); S.rollover(true);
   }
 });
 test("ไม่มี error ใน console", () => assert.strictEqual(errors.length, 0, errors.join("\n")));
@@ -739,7 +813,7 @@ if (process.env.PKBOOK_DUMP) {
 }
 test("v1.9.0 Log ของเว็บ: ภารกิจเดี่ยว ร่วมของบ้าน บทเรียน และผลดวล", () => {
   const q = webLog.filter((x) => x[0] === "questDone"), d = webLog.filter((x) => x[0] === "duel"), kinds = new Set(q.map((x) => x[3].kind.split(" ")[0]));
-  assert.deepStrictEqual([...kinds].sort(), ["บทเรียน", "ภารกิจเดี่ยว", "ภารกิจร่วมของบ้าน"].sort()); assert.ok(q.every((x) => x[3].name && x[3].quest && !/undefined|NaN/.test(JSON.stringify(x[3]))));
+  assert.deepStrictEqual([...kinds].sort(), ["บทเรียน", "ภารกิจเดี่ยว", "ภารกิจร่วมของบ้าน", "ภารกิจกลุ่ม"].sort()); assert.ok(q.every((x) => x[3].name && x[3].quest && !/undefined|NaN/.test(JSON.stringify(x[3]))));
   assert.ok(q.filter((x) => !/^บ้าน/.test(x[3].name)).every((x) => /^c\d+$/.test(x[3].who)), "ผูกกับตัวละคร"); assert.ok(d.length > 0 && d.every((x) => x[1] && x[2] && x[1] !== x[2] && /^\d+:\d+$|ลำแสงชนกัน/.test(x[3].score)));
 });
 console.info(`\n${pass} passed`);

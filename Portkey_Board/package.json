@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Board",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "author": "Portkey",
   "description": "บอร์ดประกาศ 5 บอร์ด (4 บ้าน + HOGWARTS): เดินใกล้แล้วกด F อ่านและแปะประกาศ ใส่รูปได้ · ? สีแดงลอยหน้าบอร์ดเมื่อมีของที่ยังไม่ได้อ่าน · ตั้งจุดในเมนู Home (sixski-admin) · /checkboard ตรวจ",
   "scripts": {

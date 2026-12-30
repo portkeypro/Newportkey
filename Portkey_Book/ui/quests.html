@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ภารกิจบนจอ</title>
+<!-- Portkey_Book v3.0.0: กล่องภารกิจบนจอ · J หุบ/กาง · ลากย้ายได้เฉพาะตอนกด "จัดตำแหน่งบนจอ" ในสมุด -->
+<style>
+@font-face{font-family:Pridi;font-weight:400;src:url(fonts/pridi-400-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Pridi;font-weight:400;src:url(fonts/pridi-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Pridi;font-weight:600;src:url(fonts/pridi-600-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Pridi;font-weight:600;src:url(fonts/pridi-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Pridi;font-weight:700;src:url(fonts/pridi-700-thai.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Pridi;font-weight:700;src:url(fonts/pridi-700-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+html,body{margin:0;height:100%;background:transparent;overflow:hidden;font-family:Pridi,serif}
+.tip button{font:600 15px Pridi,serif;color:#2b1705;background:#e9c46a;border:0;border-radius:8px;padding:0 16px;cursor:pointer}.tip button:hover{background:#f6d98a}
+.hud.edit{cursor:grab;box-shadow:0 0 0 2px #e9c46a,0 0 22px #e9c46a66}.hud .hd kbd{order:2;font:600 11px/16px Pridi,serif;color:#fbeac0;border:1px solid #e9c46a88;border-radius:4px;padding:0 5px}
+.tip{position:fixed;left:50%;top:16vh;transform:translateX(-50%);z-index:7;display:none;align-items:center;gap:12px;background:#0a1226e6;border:1px solid #e9c46a;border-radius:10px;padding:8px 10px 8px 16px;font-size:16px;color:#fbeac0;white-space:nowrap}.tip.on{display:flex}.tip button{min-height:36px}
+.hud{position:fixed;right:1.4vw;top:46%;transform:translateY(-50%);width:215px;z-index:5;pointer-events:none;color:#fff;text-shadow:0 1px 2px #000,0 0 6px #000c;transition:opacity .3s;padding:9px 12px 11px 14px;background:linear-gradient(90deg,#0a1226b8,#0a122680 65%,#0a122600)}
+.hud::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:linear-gradient(#e9c46a00,#e9c46a 18%,#e9c46a 82%,#e9c46a00)}
+.hud.off,.hud.none{opacity:0;pointer-events:none!important}.hud{pointer-events:auto;touch-action:none;user-select:none}.hud.drag{cursor:grabbing;transition:none;box-shadow:0 0 0 1px #e9c46a88,0 0 18px #e9c46a44}
+.hud .hd button{all:unset;order:3;box-sizing:border-box;width:26px;height:22px;margin:-4px -4px -4px 0;display:grid;place-items:center;cursor:pointer;border-radius:5px;color:#e9c46a}.hud .hd button:hover{background:#e9c46a33}.hud .hd button:focus-visible{outline:2px solid #f2c75c}
+.hud .hd button svg{fill:none;stroke:#e9c46a;stroke-width:2.5;transition:transform .25s}.hud.min .hd button svg{transform:rotate(-90deg)}.hud .hd em{font-style:normal;font-weight:400;color:#fff;font-size:11.5px;white-space:nowrap}
+.hud.min{width:auto;min-width:128px;padding-bottom:9px}.hud.min .hd{margin:0}.hud.min .q{display:none}
+.hud .hd{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px;line-height:1.2;color:#e9c46a;margin-bottom:7px}.hud .hd::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,#e9c46a99,#e9c46a00)}
+.hud svg{display:block;fill:#e9c46a;filter:drop-shadow(0 0 3px #f2c75c99)}
+.hud .q{animation:hin .45s ease-out both;transition:opacity .5s,transform .5s}.hud .q+.q{margin-top:9px}
+.hud .t{font-weight:600;font-size:14px;line-height:1.3;color:#fbeac0}.hud .d{display:flex;gap:8px;font-size:12px;line-height:1.4}.hud .d span{flex:1}.hud .d b{font-weight:700;color:#fbeac0}
+.hud .b{position:relative;height:5px;border-radius:3px;background:#000a;box-shadow:0 0 0 1px #e9c46a55;margin:3px 8px 0 0}
+.hud .b i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#8a5f22,#f2cf74);transition:width .6s ease-out}
+.hud .b svg{position:absolute;top:50%;margin:-7px 0 0 -7px;fill:#fff3c9;transition:left .6s ease-out}
+.hud .q.up .d b{animation:hpop .5s}.hud .q.up .b svg{animation:hstar .6s}
+.hud .q.done .t,.hud .q.done .d b{color:#b9e6a4}.hud .q.done .b i{background:linear-gradient(90deg,#3f7a38,#a5dc8c)}.hud .q.go{opacity:0;transform:translateX(40px)}
+@keyframes hin{from{opacity:0;transform:translateX(-24px)}}@keyframes hpop{40%{transform:scale(1.45)}}@keyframes hstar{40%{transform:scale(2) rotate(90deg);filter:drop-shadow(0 0 8px #ffe9a0)}}
+@media(prefers-reduced-motion:reduce){.hud *{animation:none!important;transition:none!important}}
+.hud.off .hd button{pointer-events:none}
+</style>
+</head>
+<body>
+<div class="hud none" id="hud"></div>
+<div class="tip" id="tip">ลากกล่องภารกิจไปวางตรงที่อยากได้ แล้วกด Esc<button id="tipok">เสร็จ</button></div>
+<script>
+(() => {
+"use strict";
+const $ = (i) => document.getElementById(i), H = $("hud");
+const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
+const STAR = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0c1.2 7.6 3.4 10.8 12 12-8.6 1.2-10.8 4.4-12 12-1.2-7.6-3.4-10.8-12-12C8.6 10.8 10.8 7.6 12 0z"/></svg>`;
+H.innerHTML = `<div class="hd">${STAR(11)}ภารกิจ<em></em><kbd>J</kbd><button id="hmin" aria-label="หุบหรือกางภารกิจ"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4"/></svg></button></div>`;
+const cl = (v, m) => Math.min(Math.max(0, m), Math.max(0, v)), num = (v) => typeof v === "number" && Number.isFinite(v);
+let pins = [], pos = { min: false }, hid = false, editing = false, g = null;
+const show = () => { H.classList.toggle("off", hid && !editing); H.classList.toggle("none", !pins.length && !editing); };
+/** ตำแหน่งเป็นสัดส่วนของที่ว่างบนจอ: เปลี่ยนขนาดจอแล้วไม่หลุดขอบ · ไม่เคยย้าย = กลางขวา */
+function put() {
+  H.classList.toggle("min", !!pos.min); $("hmin").setAttribute("aria-expanded", String(!pos.min));
+  if (!num(pos.x) || !num(pos.y)) { H.style.cssText = ""; return; }
+  const w = innerWidth - H.offsetWidth, h = innerHeight - H.offsetHeight;
+  H.style.cssText = `left:${cl(pos.x * w, w)}px;top:${cl(pos.y * h, h)}px;right:auto;transform:none`;
+}
+const keep = () => send("hud:save", { x: pos.x, y: pos.y, min: !!pos.min });
+function draw() {
+  H.querySelectorAll(".q").forEach((e) => { if (!pins.some((x) => x.id === e.dataset.q)) e.remove(); });
+  H.querySelector("em").textContent = pins.length ? `เสร็จ ${pins.filter((x) => x.done).length}/${pins.length}` : "";
+  for (const x of pins) {
+    let e = [...H.querySelectorAll(".q")].find((k) => k.dataset.q === x.id);
+    if (!e) { e = document.createElement("div"); e.className = "q"; e.dataset.q = x.id; e.innerHTML = `<div class="t"></div><div class="d"><span></span><b></b></div><div class="b"><i></i>${STAR(14)}</div>`; }
+    H.append(e);
+    const c = x.done ? x.g : x.c, n = `${c}/${x.g}`, b = e.querySelector("b"), w = Math.min(100, (c / x.g) * 100) + "%";
+    if (b.textContent && b.textContent !== n) { e.classList.remove("up"); void e.offsetWidth; e.classList.add("up"); }
+    b.textContent = n; e.querySelector(".d span").textContent = x.text; e.querySelector(".t").textContent = (x.done ? "✓ " : "") + x.name;
+    e.classList.toggle("done", !!x.done); e.querySelector("i").style.width = w; e.querySelector(".b svg").style.left = w;
+  }
+  show(); if (!g) put();
+}
+const fold = () => { pos.min = !pos.min; put(); keep(); };
+function edit(v) { if (editing === v) return; editing = v; g = null; H.classList.remove("drag"); H.classList.toggle("edit", v); $("tip").classList.toggle("on", v); show(); put(); if (!v) send("hud:done", {}); }
+H.addEventListener("pointerdown", (e) => { if (!editing || e.button || e.target.closest("button")) return; const r = H.getBoundingClientRect(); g = { dx: e.clientX - r.left, dy: e.clientY - r.top }; H.setPointerCapture(e.pointerId); H.classList.add("drag"); });
+H.addEventListener("pointermove", (e) => { if (!g) return; const w = innerWidth - H.offsetWidth, h = innerHeight - H.offsetHeight; pos.x = w > 0 ? cl(e.clientX - g.dx, w) / w : 0; pos.y = h > 0 ? cl(e.clientY - g.dy, h) / h : 0; put(); });
+for (const n of ["pointerup", "pointercancel"]) H.addEventListener(n, () => { if (!g) return; g = null; H.classList.remove("drag"); keep(); });
+$("hmin").addEventListener("click", fold); $("tipok").addEventListener("click", () => edit(false));
+addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); edit(false); } });
+addEventListener("resize", put); new ResizeObserver(() => { if (!g) put(); }).observe(H);
+on("hud:data", (d) => { pins = Array.isArray(d.pins) ? d.pins : []; if (!g) pos = { x: d.x, y: d.y, min: !!d.min }; draw(); });
+on("hud:hide", (d) => { hid = !!d.on; show(); });
+on("hud:fold", fold);
+on("hud:edit", (d) => edit(!!d.on));
+send("hud:ready", null);
+})();
+</script>
+</body>
+</html>

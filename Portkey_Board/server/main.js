@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Board (ฝั่งเซิร์ฟ)  v1.1.0: บอร์ดประกาศ
+// Portkey_Board (ฝั่งเซิร์ฟ)  v1.2.0: บอร์ดประกาศ
 // - 5 บอร์ด: 4 บ้าน + HOGWARTS (ส่วนรวม) · บอร์ดเดียวกันวางได้หลายจุด เห็นประกาศชุดเดียวกัน
 // - ทุกคนแปะได้ทุกบอร์ด (ข้อความ / รูป / ทั้งสองอย่าง) อยู่ได้ 1, 7 หรือ 30 วัน แล้วหายเอง
 // - แผ่นใหม่อยู่หน้าแรก · แอดมินปักไว้บนสุดได้ · ไม่บอกชื่อคนแปะ (เห็นเฉพาะแอดมินในเมนู Home)
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Board";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const PAGE = "board", PERM = "board";
 const SCOPES = [["gryffindor", "กริฟฟินดอร์"], ["slytherin", "สลิธีริน"], ["ravenclaw", "เรเวนคลอ"], ["hufflepuff", "ฮัฟเฟิลพัฟ"], ["common", "HOGWARTS (ส่วนรวม)"]];
@@ -544,8 +544,29 @@ Events.on("resourceStop", (name) => {
   try { const a = admin(); if (a) a.unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
 });
 
-/** ให้ resource อื่นถามได้ว่ามีประกาศที่ยังไม่อ่านไหม */
-const api = { version: VERSION, unread: (player) => unreadMap(keyOf(player)), count: (scope) => live(scope).length };
+// v1.2.0 ประกาศจากระบบ (เช่น นักเรียนดีเด่นจาก Portkey_Book): เรื่องละ 1 แผ่น แผ่นใหม่แทนแผ่นเก่า · แอดมินลบหรือปักได้เหมือนแผ่นอื่น
+const sysDays = (v) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(31, n) : 30; };
+const sysNote = (tag) => db.list.find((n) => n.sys === String(tag)) || null;
+function notice(tag, d = {}) {
+  tag = String(tag || ""); const scope = d.scope || "common", title = cleanLine(d.title, TITLE_MAX), text = cleanText(d.text, TEXT_MAX);
+  if (!/^[a-z0-9_-]{1,40}$/i.test(tag) || !isScope(scope) || (!title && !text)) return false;
+  const old = sysNote(tag), now = Date.now(), days = sysDays(d.days), at = old ? old.scope : "";
+  if (old) removeNote(old, "expire", "");
+  const n = { id: newId(), seq: ++db.seq, scope, title, text, img: null, by: `sys:${tag}`, sys: tag, name: "ระบบ", at: now, exp: now + days * DAY_MS, days, pin: false };
+  db.list.push(n); record("post", n, n.name, null);
+  if (at && at !== scope) changed(at);
+  changed(scope);
+  return true;
+}
+/** เปลี่ยนจำนวนวันของแผ่นที่ติดอยู่ (นับจากวันที่ติด) */
+function noticeDays(tag, v) {
+  const n = sysNote(tag); if (!n) return false;
+  n.days = sysDays(v); n.exp = n.at + n.days * DAY_MS;
+  if (!tick()) changed(n.scope);
+  return true;
+}
+/** ให้ resource อื่นถามได้ว่ามีประกาศที่ยังไม่อ่านไหม · notice / noticeDays = ติดประกาศจากระบบ */
+const api = { version: VERSION, notice, noticeDays, unread: (player) => unreadMap(keyOf(player)), count: (scope) => live(scope).length };
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 
 if (typeof module === "object" && module && module.exports) module.exports = { VERSION, syncWeb, cfg, db, seen, history, views, editing, ACT, adminState, tick, unread, ordered, checkLines, startUp, flushAll, jpegSize, distTo, watchAreas, IMG_DIR, DAY_MS };
