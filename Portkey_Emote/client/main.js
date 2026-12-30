@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.7.0
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.7.1
 // v1.7.0 /posebook ไล่เล่นทุกท่า วัดหัวกับมือ ส่งให้เซิร์ฟจดลงบัญชีท่า (แทน /pointscan /pointshow)
 // v1.6.2 · /pointprobe ดูข้างใน wand
 // v1.6.1 ชี้แล้วหมุนกล้องได้ ตัวไม่หันตาม · ท่าขยับเป็นธรรมชาติขึ้น · /pointtry จับจังหวะชี้นิ้วกลางท่า · /pointspeed · /pointprobe
@@ -364,8 +364,8 @@ Events.on("pkemote:previewStop", () => {
 // ---------------------------------------------------------------------
 const POINT_ID = "point";
 const POINT_KEY = "b";
-const POINT_CLIP = "/Game/Animation/Human/Stations/Silver/Hamlets/HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm.HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm";
-let pointRate = 0.5;            // v1.6.1 ช้าลงครึ่งหนึ่ง มือไม่โยกมาก แต่ตัวยังขยับหายใจ (0.1 = แข็งเหมือนสิ่งของ) · แอดมินลองเลขอื่นได้ด้วย /pointspeed
+const POINT_CLIP = "/Game/Animation/Human/Stations/Standing/AD_STN_STAND_Clean_Shelves_Loop_ANM.AD_STN_STAND_Clean_Shelves_Loop_ANM";   // v1.7.1 เดิมเป็นท่าส่องไฟ
+let pointRate = 0.15;           // v1.7.1 ท่าเช็ดชั้นวางเล่นช้ามาก มือจะได้ไม่เช็ดไปมา แต่ตัวยังขยับหายใจ · แอดมินลองเลขอื่นได้ด้วย /pointspeed
 const POINT_TICK_MS = 100;
 const POINT_STILL_TICKS = 3;    // ยืนนิ่งกี่รอบถึงยกมือใหม่หลังเดิน
 const POINT_MOVE_CM = 4;        // ขยับเกินนี้ต่อรอบ = กำลังเดิน

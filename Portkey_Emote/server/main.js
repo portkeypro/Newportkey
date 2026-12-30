@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.7.0";
+const VERSION = "1.7.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -412,16 +412,29 @@ const nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)
 const GUESS_B = [["sit", /\b(sit|sitting|seated|sat|chair|bench|sofa|couch)\b/], ["lie", /\b(lay|laying|lie|lying|sleep|sleeping|asleep|bed)\b/], ["crouch", /\b(crouch|crouching|kneel|kneeling|squat|sneak)\b/]];
 const GUESS_OWN = /\b(prop|oprop|drink|drinking|sip|eat|eating|food|read|reading|book|write|writing|quill|sweep|sweeping|broom|mop|mug|cup|tea|goblet|bottle|potion|carry|carrying|holding|stir|cook|cooking|paint|painting|basket|bucket|tray|plate|newspaper|letter|parchment|map|knit|knitting|hammer|shovel|rake|water|watering|telescope|violin|flute|drum|guitar|lute|umbrella|lantern|cards|chess|knife|fork|spoon|bag|box)\b/;
 const THAI = { "ดื่ม": "drink sip mug cup tea goblet", "กิน": "eat food", "อ่าน": "read book newspaper", "เขียน": "write quill", "กวาด": "sweep broom", "นั่ง": "sit seated", "นอน": "sleep lay lie bed", "ยืน": "stand standing", "คุย": "talk chat convers gossip", "พูด": "talk speak speech", "เต้น": "dance dancing", "หัวเราะ": "laugh giggle", "ร้องไห้": "cry sob weep", "โกรธ": "angry anger mad", "เศร้า": "sad", "ดีใจ": "happy cheer celebrat", "ปรบมือ": "clap applau", "โบกมือ": "wave waving", "ชี้": "point", "สั่ง": "order command", "เถียง": "argu", "ทะเลาะ": "argu", "คิด": "think ponder", "พิง": "lean", "ซื้อ": "shop buy browse", "ขาย": "vendor sell", "ทำอาหาร": "cook stir", "ปรุงยา": "potion brew stir", "ต้นไม้": "plant herb garden", "ดนตรี": "music violin flute drum guitar lute", "ร้องเพลง": "sing", "มองหา": "look search", "กอด": "hug", "โค้ง": "bow curtsy", "คุกเข่า": "kneel", "ย่อ": "crouch squat", "กลัว": "scare fear afraid", "ตกใจ": "shock surpris startl", "หาว": "yawn", "หนาว": "cold shiver", "ทำความสะอาด": "clean wipe scrub", "ซ่อม": "repair fix hammer", "ถือ": "hold carry", "รอ": "wait idle", "เล่น": "play", "วาด": "paint draw", "ไม้กายสิทธิ์": "wand", "ส่องไฟ": "lumos" };
-let poseCache = null, posePaths = null;
+/** v1.7.1 ชุดเดียวกัน = โฟลเดอร์และชื่อเดียวกัน ต่างแค่ เริ่ม/วน/จบ ทิศ หรือเลขแบบ · ชื่อสั้นเกินไปไม่จับชุด */
+const SET_CUT = /^(anm|enter|exit|loop|start|stop|end|intro|outro|in|out|into|to|trans|idle|break|idlebreak|fidget|var|variation|left|right|fwd|bwd|back|[lrbf]|v?\d+[a-z]?|(idle|loop|break|fidget|enter|exit|var)\d+)$/;
+function setKey(p, name) {
+  const t = name.toLowerCase().split("_").filter((w) => w && !SET_CUT.test(w));
+  return `${p.slice(0, p.lastIndexOf("/"))}|${t.length >= 3 ? t.join("_") : name}`;
+}
+let poseCache = null, posePaths = null, poseSets = null;
 function poseList() {
   if (poseCache && poseCache.length === game.anims.length) return poseCache;
-  posePaths = null;
+  posePaths = null; poseSets = new Map();
   poseCache = game.anims.map((x, i) => {
     const w = nameWords(x.name), g = GUESS_B.find(([, rx]) => rx.test(w));
-    return { i, path: x.path, name: x.name, cat: x.cat, w: `${x.low} ${w}`, layer: POSE_LAYER.test(x.name), later: POSE_LATER.test(x.name), gb: g ? g[0] : x.cat === "นั่ง" ? "sit" : x.cat === "นอน" ? "lie" : "", gown: GUESS_OWN.test(w) || x.cat === "ดื่ม" || x.cat === "กิน" };
+    return { i, path: x.path, name: x.name, cat: x.cat, w: `${x.low} ${w}`, layer: POSE_LAYER.test(x.name), later: POSE_LATER.test(x.name), gb: g ? g[0] : x.cat === "นั่ง" ? "sit" : x.cat === "นอน" ? "lie" : "", gown: GUESS_OWN.test(w) || x.cat === "ดื่ม" || x.cat === "กิน", set: setKey(x.path, x.name) };
   });
+  for (const x of poseCache) if (!x.layer) { const l = poseSets.get(x.set); if (l) l.push(x); else poseSets.set(x.set, [x]); }
+  // ลำดับในหน้าค้นหา: ท่าที่เดาว่ามีของขึ้นก่อน · ท่าเดิน วิ่ง ต่อสู้ อยู่ท้าย (ลำดับคงที่ กดยืนยันแล้วไม่ขยับ)
+  poseOrder = [...poseCache].sort((a, b) => poseRank(a) - poseRank(b) || a.i - b.i);
+  poseOrder.forEach((x, o) => { x.o = o; });
   return poseCache;
 }
+let poseOrder = [];
+const poseRank = (x) => (x.later ? 2 : x.gown ? 0 : 1);
+const setOf = (x) => (x.layer ? [x] : poseSets.get(x.set));
 const poseAt = (p) => { const l = poseList(); if (!posePaths) posePaths = new Map(l.map((x) => [x.path, x])); return posePaths.get(p); };
 const scanned = (r) => !!r && !!(r.b || r.bad);
 
@@ -544,9 +557,9 @@ Events.on("resourceStop", (name) => { if (!name || name === RES) flushPose(); })
 /** รวมที่สแกน ที่คนยืนยัน และที่เดาจากชื่อ · sure = ช่องที่คนยืนยันแล้ว */
 function poseView(x) {
   const r = scanned(poseRows[x.path]) ? poseRows[x.path] : null, n = poseNotes[x.path] || {};
-  const v = { path: x.path, name: x.name, cat: x.cat, scan: !!r, th: n.name || "", prop: n.prop || "", v: n.v || "", by: n.by || "" };
+  const v = { path: x.path, name: x.name, cat: x.cat, scan: !!r, th: n.name || "", prop: n.prop || "", v: n.v || "", by: n.by || "", set: setOf(x).length };
   v.b = n.b || (r && r.b !== "sunk" && r.b) || x.gb; v.bGuess = !n.b && !r && !!x.gb;
-  v.own = n.own === undefined ? x.gown : n.own; v.ownGuess = n.own === undefined;
+  v.own = n.own === undefined ? x.gown : n.own; if (n.from) v.from = true; v.ownGuess = n.own === undefined;
   v.bad = n.v === "bad" ? "mark" : n.v === "ok" ? "" : (r && r.bad) || (x.layer ? "layer" : "");
   if (r && r.b) {
     v.r = r.r; v.l = r.l; v.still = r.mv < 8; v.sec = r.s; v.cut = !!r.cut; v.go = r.go || 0; v.un = !!r.un;
@@ -567,48 +580,70 @@ const POSE_F = {
   up_r: (v) => (v.r || "").includes("u"), up_l: (v) => (v.l || "").includes("u"), front: (v) => ((v.r || "") + (v.l || "")).includes("f"), point: (v) => !!(v.point && v.point.length),
   still: (v) => v.still === true, move: (v) => v.still === false, loop: (v) => v.loop === true,
 };
+/** คนตอบแล้ว: กด ✔ ✖ หรือบอกแล้วว่ามือเปล่า/มีของ (รวมที่ได้คำตอบจากท่าในชุด) */
+const sureNote = (n) => !!n && (!!n.v || n.own !== undefined);
 const POSE_GROUPS = [["stand", "sit", "crouch", "lie"], ["empty", "own"], ["up_r", "up_l", "front", "point"], ["still", "move"], ["loop"]];
-/** p = { q, cat, f: [ปุ่มกรอง], check: "" | "todo" | "ok" | "bad", offset, limit, only: พาธ (ถามว่าท่านี้ยังตรงตัวกรองไหม) } */
+/** p = { q, cat, f: [ปุ่มกรอง], check: "" | "todo" | "ok" | "bad", offset, limit, only: พาธหรือหลายพาธ (ถามว่ายังตรงตัวกรองไหม),
+ *        after / before: พาธ = หน้าถัดไป / ก่อนหน้าของท่านั้น (นับใหม่ทุกครั้ง ท่าที่หลุดจากตัวกรองไปแล้วไม่ทำให้ข้าม) } */
 function poseSearch(p) {
   p = p || {};
   const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8), cat = String(p.cat || "");
   const f = (Array.isArray(p.f) ? p.f : []).map(String), groups = POSE_GROUPS.map((g) => g.filter((k) => f.includes(k))).filter((g) => g.length);
   const hit = (x, v, w) => x.w.includes(w) || (v.th && v.th.toLowerCase().includes(w)) || (THAI[w] || "").split(" ").some((e) => e && x.w.includes(e));
-  const out = [], count = { ok: 0, bad: 0, scan: 0, all: 0 };
-  for (const x of poseList()) {
+  const out = [], count = { ok: 0, bad: 0, scan: 0, all: 0 }, only = p.only ? new Set([].concat(p.only).map(String)) : null;
+  poseList();
+  const edge = poseAt(String(p.after || p.before || "")); let cut = 0;   // จำนวนที่อยู่ก่อนหน้าที่จะแสดง
+  for (const x of poseOrder) {
     const n = poseNotes[x.path];
     count.all++;
-    if (n && n.v === "ok") count.ok++; else if (n && n.v === "bad") count.bad++;
+    if (n && n.v === "bad") count.bad++; else if (sureNote(n)) count.ok++;
     const v = poseView(x);
     if (v.scan) count.scan++;
-    if (p.only && x.path !== p.only) continue;
+    if (only && !only.has(x.path)) continue;
     if (p.check === "bad" ? !v.bad : v.bad) continue;
-    if (p.check === "todo" && v.v) continue;
-    if (p.check === "ok" && v.v !== "ok") continue;
+    if (p.check === "todo" && sureNote(n)) continue;
+    if (p.check === "ok" && !sureNote(n)) continue;
     if ((cat && x.cat !== cat) || !words.every((w) => hit(x, v, w)) || !groups.every((g) => g.some((k) => POSE_F[k](v)))) continue;
     out.push(v);
+    if (edge && (p.after ? x.o <= edge.o : x.o < edge.o)) cut++;
   }
-  const offset = clampInt(p.offset, 0, 1e6, 0), limit = clampInt(p.limit, 1, 100, 60);
+  const limit = clampInt(p.limit, 1, 100, 60), offset = edge ? (p.after ? cut : Math.max(0, cut - limit)) : clampInt(p.offset, 0, 1e6, 0);
   return { total: out.length, offset, rows: out.slice(offset, offset + limit), count };
 }
-/** ยืนยัน / แก้ 1 ท่า · who = { name, id } (id ถาวร) · d = { v, b, own, name, prop } ใส่เฉพาะช่องที่เปลี่ยน · v "" = ล้างการยืนยัน */
+/** ยืนยัน / แก้ 1 ท่า · who = { name, id } (id ถาวร) · d = { v, b, own, name, prop, set } ใส่เฉพาะช่องที่เปลี่ยน · v "" = ล้างการยืนยัน
+ *  set = true (v1.7.1): คำตอบ own ใช้กับทุกท่าในชุด · ไม่ทับท่าที่คนตอบเองทีละท่า · คืน also = พาธอื่นที่เปลี่ยนตาม */
 function poseNote(who, p, d) {
   const x = poseAt(String(p || ""));
   if (!x || !isObj(d)) return null;
   const n = { ...(poseNotes[x.path] || {}) }, seen = poseView(x);
   if (d.b !== undefined) { if (["stand", "sit", "crouch", "lie"].includes(d.b)) n.b = d.b; else delete n.b; }
+  if (d.own !== undefined || d.v) delete n.from;   // คนตอบท่านี้เองแล้ว
   if (d.own !== undefined) { if (typeof d.own === "boolean") n.own = d.own; else delete n.own; }
   if (d.name !== undefined) { const t = String(d.name || "").trim().slice(0, 40); if (t) n.name = t; else delete n.name; }
   if (d.prop !== undefined) { if (isGamePath(d.prop)) n.prop = d.prop; else delete n.prop; }
   if (d.v === "ok") { n.v = "ok"; if (n.b === undefined && seen.b) n.b = seen.b; if (n.own === undefined) n.own = seen.own; }   // ✔ = ป้ายที่เห็นอยู่ถูกหมด
   else if (d.v === "bad") n.v = "bad";
   else if (d.v === "") { delete n.v; if (d.b === undefined) delete n.b; if (d.own === undefined) delete n.own; }
+  if (n.own === undefined) delete n.from;
   if (Object.keys(n).some((k) => !["by", "byId", "at"].includes(k))) {
     n.by = String((who && who.name) || "").slice(0, 40); n.byId = String((who && who.id) || ""); n.at = new Date().toISOString();
     poseNotes[x.path] = n;
   } else delete poseNotes[x.path];
+  const also = [], stamp = { by: String((who && who.name) || "").slice(0, 40), byId: String((who && who.id) || ""), at: new Date().toISOString() };
+  for (const y of setOf(x)) {
+    if (y === x) continue;
+    const m = poseNotes[y.path] || {};
+    if (d.set === true && typeof d.own === "boolean") {
+      if (m.v || (m.own !== undefined && !m.from)) continue;
+      poseNotes[y.path] = { ...m, own: d.own, from: x.path, ...stamp };   // from = ได้มาจากท่าไหนในชุด
+    } else if (d.v === "" && m.from === x.path) {
+      delete m.own; delete m.from;
+      if (!m.name && !m.prop && !m.b) delete poseNotes[y.path];
+    } else continue;
+    also.push(y.path);
+  }
   savePose("posenotes");
-  return poseView(x);
+  return { ...poseView(x), also };
 }
 /** ระบบอื่นถามก่อนให้ถือของ: own = true และ ownGuess = false แปลว่าท่านี้มีของติดมาแล้ว ไม่ต้องใส่เพิ่ม */
 function poseInfo(p) { const x = poseAt(String(p || "")); return x ? poseView(x) : null; }

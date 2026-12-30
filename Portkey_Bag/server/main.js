@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.20.0";
+const VERSION = "2.20.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -944,7 +944,7 @@ function propNote(who, pth, d) {
 }
 function libFind(kind, p) {
   const f = (Array.isArray(p.f) ? p.f : []).map(String).slice(0, 20), check = ["todo", "ok", "bad"].includes(p.check) ? p.check : "";
-  const ask = { q: String(p.q || "").slice(0, 80), cat: String(p.cat || ""), f, check, offset: Math.max(0, clampInt(p.offset, 0, 1e6, 0)), ...(p.only ? { only: String(p.only) } : {}) };
+  const ask = { q: String(p.q || "").slice(0, 80), cat: String(p.cat || ""), f, check, offset: Math.max(0, clampInt(p.offset, 0, 1e6, 0)), ...(p.only ? { only: Array.isArray(p.only) ? p.only.map(String) : String(p.only) } : {}), ...(isGamePath(p.after) ? { after: p.after } : isGamePath(p.before) ? { before: p.before } : {}) };
   if (kind === "props") return { ...propSearch(ask), book: true };
   const bk = poseBook();
   if (bk) { try { return { ...bk.poseSearch(ask), book: true }; } catch (e) { console.warn(`[${RES}] poseSearch failed: ${e && e.message}`); } }
@@ -1288,8 +1288,11 @@ const extActions = {
     const who = { name: String(actor.nickname || ""), id: String(actor.accountId || actor.nickname || "") };
     const row = kind === "anims" ? bk.poseNote(who, p.path, d) : propNote(who, p.path, d);
     if (!row) return err("ไม่พบรายการนี้ในไฟล์เกม");
-    const r = libFind(kind, { ...(p.find && typeof p.find === "object" ? p.find : {}), offset: 0, only: p.path });
-    admin().sendToAdminUI(actor, "bag.libRow", { kind, row: { ...row, inLib: library[kind].some((x) => x.path === row.path) }, keep: r.total > 0, count: r.count || null });
+    // v2.20.1 also = ท่าอื่นในชุดที่ได้คำตอบเดียวกัน (Portkey_Emote v1.7.1)
+    const also = Array.isArray(row.also) ? row.also.slice(0, 59) : []; delete row.also;
+    const r = libFind(kind, { ...(p.find && typeof p.find === "object" ? p.find : {}), offset: 0, only: also.length ? [row.path, ...also] : row.path, after: "", before: "" });
+    const keep = new Set(r.rows.map((x) => x.path)), out = (x) => ({ row: { ...x, inLib: library[kind].some((y) => y.path === x.path) }, keep: keep.has(x.path) });
+    admin().sendToAdminUI(actor, "bag.libRow", { kind, ...out(row), count: r.count || null, more: also.map((q) => bk.poseInfo(q)).filter(Boolean).map(out) });
     return null;
   },
   libAdd(actor, p) {

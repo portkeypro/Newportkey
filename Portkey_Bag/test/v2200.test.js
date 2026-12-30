@@ -57,6 +57,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
 (async () => {
   const S = server();
   const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(5000);
   const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); if (process.env.DBG) console.log("C", m.text()); });
   // ส่ง act ไปเซิร์ฟจำลองแล้วคืน event + state ใหม่ (แบบที่ sixski-admin ทำ)
   await page.exposeFunction("srv", (t, d) => { const out = S.act(t, d); return JSON.stringify({ r: out.r, events: out.events, state: S.state() }); });
@@ -80,7 +81,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const C = async (k) => { await page.click(`[data-bag-libcheck="${k}"]`); await settle(); };
   await page.click('#content .tabs button:has-text("ค้นหาคลัง")'); await page.click('[data-bag-libmode="game"]'); await settle();
   let R = await rows();
-  ok("ป้ายของท่าที่สแกนแล้ว · ท่าจมดินถูกซ่อน", R.length === 60 && R.some((x) => /🧍 ยืน.*🖐️ มือเปล่า\?.*นิ่ง.*5 วิ/.test(x.t)) && !R.some((x) => /จมดิน/.test(x.t)), R[0].t);
+  ok("ป้ายของท่าที่สแกนแล้ว · ท่าจมดินถูกซ่อน", R.length === 60 && R.some((x) => /🧍 ยืน.*(🖐️ มือเปล่า|🥤 มีของ)\?.*นิ่ง.*5 วิ/.test(x.t)) && !R.some((x) => /จมดิน/.test(x.t)), R[0].t);
   await shot("1-list");
   await F("stand"); await F("point"); R = await rows();
   ok("กรองยืน + ชี้นิ้ว: ไม่มีท่ายื่นแขนที่นิ้วไม่ชี้", R.length > 5 && R.every((x) => /🧍 ยืน/.test(x.t) && /👉 ชี้นิ้ว/.test(x.t)));
@@ -101,6 +102,8 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.fill("#bag-lq", ""); await page.waitForTimeout(600); await C("todo");
   R = await rows(); const all = EAPI.poseSearch({ check: "todo", limit: 100 }).rows.map((x) => x.path);
   await page.click(`[data-bag-try="${R[0].p}"]`); await settle(); await shot("4-browse");
+  // ส่วนนี้เทสทีละท่า · ทั้งชุดอยู่ใน v2201
+  await page.evaluate(() => { const e = document.createElement("input"); e.type = "checkbox"; e.dataset.bagBrset = "1"; (document.querySelector("#pkb-shrink .mark") || document.body).appendChild(e); e.checked = false; e.dispatchEvent(new Event("change", { bubbles: true })); });
   await page.evaluate(() => window.dispatchEvent(new KeyboardEvent("keydown", { code: "Digit1", key: "ๅ" }))); await settle();
   ok("ปุ่ม 1 (แป้นไทย) = มือเปล่า แล้วไปท่าถัดไป", EAPI.poseInfo(all[0]).own === false && EAPI.poseInfo(all[0]).v === "ok" && (await lastAct("preview")).clips[0] === all[1]);
   await page.keyboard.press("2"); await settle(); await page.keyboard.press("3"); await settle();
