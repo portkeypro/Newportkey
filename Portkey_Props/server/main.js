@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -122,7 +122,7 @@ function levelHide(key, info) {
 }
 function levelShow(key) {
   if (!levelData.hidden[key]) return false;
-  try { if (hasLevelApi()) LevelObjects.show(key); } catch { /* ไม่เป็นไร */ }
+  try { if (hasLevelApi() && !hall.tables.holds(key)) LevelObjects.show(key); } catch { /* ไม่เป็นไร */ }   // v1.15.0 โต๊ะที่เก็บอยู่ยังซ่อนต่อ
   delete levelData.hidden[key]; save("level-edits");
   return true;
 }
@@ -130,7 +130,7 @@ function levelNoF(key, off, info) {
   if (!LEVEL_KEY_RX.test(key) || !hasLevelApi()) return false;
   try {
     if (off) { LevelObjects.disableInteraction(key); levelData.noF[key] = { ...(info || {}), at: Date.now() }; }
-    else { LevelObjects.enableInteraction(key); delete levelData.noF[key]; }
+    else { if (!hall.tables.holdsF(key)) LevelObjects.enableInteraction(key); delete levelData.noF[key]; }
   } catch (e) { console.warn(`[${RES}] interaction ${key}: ${e.message}`); return false; }
   save("level-edits");
   return true;
@@ -563,7 +563,7 @@ const PERMS = [
   ["propsSeats", "จัดการจุดนั่ง (เพิ่ม / ปรับ / เลือกท่า)"],
   ["propsRites", "จัดการจุดพิธี 🎩 (กด F เดินไปนั่ง + หมวก)"],
   ["propsMeals", "ตั้งค่าอาหารในห้องโถง"],
-  ["propsEvents", "จัดอีเวนต์ในห้องโถง + ขอบเขตห้อง"],
+  ["propsEvents", "จัดอีเวนต์ในห้องโถง + ขอบเขตห้อง + เก็บโต๊ะ"],
 ];
 const HALL_PERMS = ["propsMeals", "propsSeats", "propsEvents"];
 const anyPerm = (player) => PERMS.some(([k]) => k !== "propsMeals" && k !== "propsEvents" && can(player, k));   // หน้าพร็อพ
@@ -598,6 +598,7 @@ function pageState(player, opts) {
     seats: can(player, "propsSeats") ? seatsState(player, opts || {}) : null,
     rites: !inHallPage && can(player, "propsRites") ? ritesState(player) : null,
     meal: inHallPage && can(player, "propsMeals") ? mealState(player, opts) : null,
+    tablesOut: inHallPage && hall.tables.isOut(),
     hall: inHallPage && can(player, "propsEvents") ? hall.state(player, opts) : null,
     level: !inHallPage && can(player, "propsLevel") ? {
       api: hasLevelApi(),
@@ -744,7 +745,7 @@ const extActions = {
       const was = settings.levelEdit !== false; settings.levelEdit = !!p.levelEdit;
       if (hasLevelApi() && was !== settings.levelEdit) {
         if (settings.levelEdit) applyLevelEdits();
-        else { for (const k of Object.keys(levelData.hidden)) { try { LevelObjects.show(k); } catch { /* ไม่เป็นไร */ } } for (const k of Object.keys(levelData.noF)) { try { LevelObjects.enableInteraction(k); } catch { /* ไม่เป็นไร */ } } }
+        else { for (const k of Object.keys(levelData.hidden)) { try { if (!hall.tables.holds(k)) LevelObjects.show(k); } catch { /* ไม่เป็นไร */ } } for (const k of Object.keys(levelData.noF)) { try { if (!hall.tables.holdsF(k)) LevelObjects.enableInteraction(k); } catch { /* ไม่เป็นไร */ } } }
       }
     }
     if (p.selectLight !== undefined) settings.selectLight = !!p.selectLight;
@@ -937,7 +938,7 @@ function seatPayload(s) {
 const riteSeatOf = (seatId) => { try { return ritesData.list.find((r) => r.seatId === seatId) || null; } catch { return null; } };
 function seatsClientData() {
   return {
-    list: seatsData.list.filter((x) => !riteSeatOf(x.id)).map(seatPayload).filter(Boolean),
+    list: seatsData.list.filter((x) => !riteSeatOf(x.id) && !hall.tables.seatOff(x.id)).map(seatPayload).filter(Boolean),
     busy: [...sitting.values()].map((v) => v.seatId).concat([...riting.values()].map((v) => v.seatId)),
     poses: POSES.map(([id, group, th, path]) => ({ id, group, th, path })),
     groups: SEAT_GROUPS, range: num(settings.seatRangeCm, 50, 500, 150), barFadeSec: num(settings.seatBarFadeSec, 0, 120, 5),
@@ -965,7 +966,7 @@ function pushSeats() {
 }
 function schedulePushSeats() { if (typeof schedulePushRites === "function") schedulePushRites(); if (seatsTimer) return; seatsTimer = setTimeout(() => { seatsTimer = null; pushSeats(); }, 300); }
 saveHooks.props = schedulePushSeats;
-saveHooks.seats = schedulePushSeats;
+saveHooks.seats = () => { hall.tables.seatsChanged(); schedulePushSeats(); };   // v1.15.0 ที่นั่งเปลี่ยน = ดูใหม่ว่าอันไหนเป็นของโต๊ะที่เก็บอยู่
 function standUp(player, reason) {
   const v = sitting.get(player.id); if (!v) return false;
   sitting.delete(player.id);
@@ -984,6 +985,7 @@ function sitDown(player, s, opts = {}) {
   const lim = opts.far ? 3000 : num(settings.seatRangeCm, 50, 500, 150) + 150;
   // พิธี: เพิ่งเดินหรือวาร์ปมาถึง ตำแหน่งที่เซิร์ฟเห็นอาจยังเก่า จึงไม่เช็กระยะ
   if (!opts.rite && (Math.hypot(at.x - w.x, at.y - w.y) > lim || Math.abs(at.z - num(settings.groundOffsetCm, 0, 300, 95) - w.z) > (opts.far ? 3000 : 250))) return "อยู่ไกลจุดนั่งเกินไป";
+  if (hall.tables.seatOff(s.id)) return "โต๊ะในห้องโถงถูกเก็บอยู่";
   const taker = seatTaker(s.id);
   if (taker != null && taker !== player.id && onlineById(taker)) return "มีคนนั่งแล้ว";
   if (!opts.rite && riteReserved(s.id, player.id)) return "มีคนกำลังเดินมานั่ง";
@@ -1413,7 +1415,7 @@ function ritesClientData() {
 let ritesTimer = null;
 function pushRites() { ritesTimer = null; const d = ritesClientData(); for (const pl of PlayerManager.getAll()) send(pl, "pkprops:rites", d); }
 function schedulePushRites() { if (!ritesTimer) ritesTimer = setTimeout(pushRites, 300); }
-saveHooks.rites = () => { schedulePushRites(); schedulePushSeats(); };
+saveHooks.rites = () => { hall.tables.seatsChanged(); schedulePushRites(); schedulePushSeats(); };
 // ---------------- หมวก ----------------
 const hatKey = (pl) => `${RES}-hat-${pl.id}`;
 function headSpot(s) { const w = seatWorld(s); return w ? { x: w.x, y: w.y, z: w.z + 128, yaw: w.yaw, areaId: w.areaId } : null; }
@@ -1869,12 +1871,19 @@ const hall = require(path.join(RES_DIR, "server", "hall.js"))({
   RES, store, save, need, err, log, toast, send, posOf, onlineById, keyOf: mealKey, sitting, isMealSeat, seatById, apiOf, hold, release, refresh: refreshMenus,
   clock: () => Date.now(),
   online: () => { try { return PlayerManager.getAll(); } catch { return []; } },
+  // v1.15.0 เก็บโต๊ะ: ของที่ซ่อนไว้ในหน้า 🪄 ไม่ไปคืนให้ · จุดนั่งที่ติดพร็อพและจุดพิธีไม่ปิด
+  level: {
+    api: () => (hasLevelApi() ? LevelObjects : null), rx: LEVEL_KEY_RX, hidden: (k) => settings.levelEdit !== false && !!levelData.hidden[k], noF: (k) => settings.levelEdit !== false && !!levelData.noF[k],
+    seats: () => seatsData.list.filter((s) => !s.propId && !riteSeatOf(s.id)).map((s) => ({ ...seatWorld(s), id: s.id })),
+    onSeats: () => { for (const [pid, v] of [...sitting]) if (!v.lock && hall.tables.seatOff(v.seatId)) { const p = onlineById(pid); if (p) standUp(p, "tables"); } schedulePushSeats(); },
+  },
   world: () => (typeof World === "undefined" ? null : World),
   busy: (player) => edits.has(player.id) || scenes.has(player.id),
 });
 Object.assign(extActions, hall.actions);
 setInterval(() => { try { hall.tick(); } catch (e) { console.warn(`[${RES}] hall event: ${e.message}`); } }, 5000);
 Events.onClient("pkprops:zoneop", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.pinOp(player, String((d && d.op) || "")); });
+Events.onClient("pkprops:tscan", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.tables.scanned(player, d); });
 Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallcheck") return;

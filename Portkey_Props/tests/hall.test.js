@@ -14,6 +14,9 @@ function world(o = {}) {
     fs.writeFileSync(path.join(data, "seats.json"), JSON.stringify({ list: [{ id: "t1", x: 0, y: 0, z: 0, yaw: 0, group: "table", pose: "table_eat", areaId: "Overland" }] }));
   }
   const w = { root, data, now: o.now || FRI_1955, players: [], full: new Set(), notes: [], ribbons: [], held: [], back: [], ev: {}, cl: {}, pages: {}, timers: [], bagOn: true, hud: true, emote: true, banner: o.banner || "game" };
+  // ฉากของเกม: hidden อยู่ข้ามการ restart resource (o.hid = ของที่ซ่อนค้างจากรอบก่อน)
+  w.hid = o.hid || new Set(); w.nof = o.nof || new Set(); w.refuse = new Set();
+  w.level = { hide: (k) => (w.refuse.has(k) ? false : (w.hid.add(k), true)), show: (k) => w.hid.delete(k), isHidden: (k) => w.hid.has(k), disableInteraction: (k) => (w.nof.add(k), true), enableInteraction: (k) => w.nof.delete(k), isInteractionDisabled: (k) => w.nof.has(k) };
   const cat = { pie: "พาย", candy: "ลูกอม", wand: "ไม้" };
   const bag = { accountKey: (p) => "a:" + p.char, categories: () => [{ id: "food", label: "อาหาร" }], items: () => Object.keys(cat).map((id) => ({ id, label: cat[id], icon: "x", category: "food" })), item: (id) => (cat[id] ? { id } : null), itemLabel: (id) => cat[id],
     give: (p, id) => { if (w.full.has(id)) return { ok: false }; p.bag.push(id); return { ok: true }; } };
@@ -25,7 +28,7 @@ function world(o = {}) {
     setTimeout: () => 0, clearTimeout() {}, setInterval: (f, ms) => { w.timers.push([f, ms]); return 0; }, clearInterval() {},
     Events: { on: (n, f) => (w.ev[n] ||= []).push(f), onClient: (n, f) => { w.cl[n] = f; }, emit() {} },
     Exports: { get: (r) => (api[r] ? api[r]() : null), register: (n, a) => { w.api = a; } },
-    PlayerManager: { getAll: () => w.players }, WorldObject: { create: () => ({ destroy() {} }) } };
+    ...(o.noLevel ? {} : { LevelObjects: w.level }), PlayerManager: { getAll: () => w.players }, WorldObject: { create: () => ({ destroy() {} }) } };
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
   w.ev.resourceStart.forEach((f) => f("Portkey_Props"));
   w.join = (id, char, x = 0, y = 0) => { const p = { id, char, nickname: "p" + id, accountId: "a" + id, x, y, z: 95, area: "Overland", bag: [], sent: [], chat: [], location: () => ({ x: p.x, y: p.y, z: p.z, yaw: 0, areaId: p.area }), emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat: (t) => p.chat.push(t), equipProp() {}, clearProp() {} }; w.players.push(p); return p; };
@@ -137,4 +140,76 @@ test("เครื่องผู้เล่น: วาดเส้น ผู�
   keys.f(); keys.enter(); keys.escape(); keys.backspace(); assert.deepEqual(sent.map((x) => x[1]), ["pin", "save", "cancel", "undo"]);
   zone({ on: true, pts: [{ x: 500, y: 500, z: 95 }] }); assert.equal(shapes.size, 1); me = { x: 900, y: 500, z: 95 }; tick(); assert.equal(shapes.size, 2); zone({ on: true, pts: [{ x: 500, y: 500, z: 95 }, { x: 1500, y: 500, z: 95 }] }); assert.equal(shapes.size, 5); assert.equal(views, 1);
   zone({ on: false }); assert.deepEqual([shapes.size, views, swallowed.size, Object.keys(keys).length, tick], [0, 0, 0, 0, null]);
+});
+
+// ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ ----------------
+const L = "SUB_GreatHall:";
+const ITEMS = [
+  [L + "T1", "SM_HW_GH_Table", "main", 0, 100, 40, 300, 50, 0], [L + "B.b#0", "SM_HW_GH_BenchFrame", "main", 0, 0, 20, 0, 0, 0], [L + "B.b#1", "SM_HW_GH_BenchFrame", "main", 0, 200, 20, 0, 0, 0],
+  [L + "P1", "SM_Plate", "top", 0, 100, 90, 10, 10, 0], [L + "ST", "BP_GH_TableStation", "main", 50, 100, 40, 10, 10, 1],
+  [L + "F1", "SM_HW_GH_Chair_Faculty", "staff", 0, 800, 40, 40, 40, 0],
+];
+const find = (w, items = ITEMS) => {
+  const A = w.admin; Object.assign(A, { x: 0, y: 0, z: 95 }); assert.equal(w.act(A, "tableScan"), null);
+  const q = A.sent.filter((x) => x[0] === "pkprops:tscan").at(-1)[1];
+  items.forEach((it, i) => w.cl["pkprops:tscan"](A, JSON.stringify({ tok: q.tok, items: [it], last: i === items.length - 1 }))); return q;
+};
+const keys = (w) => [...w.hid].map((k) => k.replace(L, "")).sort();
+const seatIds = (w, p) => { w.cl["pkprops:hello"](p, {}); return p.sent.filter((x) => x[0] === "pkprops:seats").at(-1)[1].list.map((s) => s.id).sort(); };
+const ready = (o) => { const w = world(o); w.zone(); find(w); return w; };
+
+test("เก็บโต๊ะ: ต้องปักห้อง อยู่ในห้อง ค้นหาก่อน · เก็บเฉพาะที่ติ๊ก โต๊ะอาจารย์ไม่เก็บ · คืนครบ ปุ่ม F กลับมา", () => {
+  const w = world(), A = w.admin;
+  assert.match(w.act(A, "tableScan").error, /ปักขอบเขต/); assert.match(w.act(A, "tableOut").error, /ยังไม่ได้ค้นหา/);
+  w.zone(); assert.match(w.act(A, "tableScan").error, /ไปยืนในห้อง/);
+  const q = find(w); assert.deepEqual([q.x0, q.x1, q.y0, q.y1], [-1000, 1000, -1000, 1000]);
+  const t = w.st().tables; assert.deepEqual([t.found, t.n, t.out, t.scanning, t.groups.map((g) => g.id)], [6, 5, false, false, ["main", "top", "staff"]]);
+  assert.equal(w.act(A, "tableOut"), "เก็บโต๊ะแล้ว"); assert.deepEqual(keys(w), ["B.b#0", "B.b#1", "P1", "ST", "T1"]); assert.deepEqual([...w.nof], [L + "ST"]);
+  assert.ok(w.act(A, "tableOut").error); assert.match(w.act(A, "tableScan").error, /คืนโต๊ะก่อน/);
+  w.act(A, "tablePick", { group: "staff", on: true }); assert.ok(w.hid.has(L + "F1")); w.act(A, "tablePick", { id: "top:SM_Plate", on: false }); assert.ok(!w.hid.has(L + "P1"));
+  w.act(A, "tablePick", { group: "staff", on: false }); assert.match(w.act(A, "tablePick", { group: "main", on: false }).error, /อย่างน้อย 1/); assert.ok(w.hid.has(L + "T1"));
+  assert.equal(w.act(A, "tableBack"), "คืนโต๊ะแล้ว"); assert.deepEqual([w.hid.size, w.nof.size], [0, 0]); assert.ok(!w.notes.some((n) => n[0] === "warn"));
+});
+test("เก็บโต๊ะ: ค้นหาใหม่จำที่ติ๊กไว้ · ของนอกห้อง / ห้องข้างล่าง / key แปลก / token ผิด / ไม่มีสิทธิ์ ไม่รับ · ไม่เจอโต๊ะ ของเดิมอยู่ครบ", () => {
+  const w = ready(), A = w.admin; w.act(A, "tablePick", { group: "top", on: false });
+  find(w, [...ITEMS.slice(0, 4), [L + "out", "SM_Table", "main", 5000, 0, 40, 0, 0, 0], [L + "kitchen", "SM_HW_K_Table_GreatHall", "main", 0, 0, -600, 0, 0, 0], ["bad key", "SM_Table", "main", 0, 0, 40, 0, 0, 0], [L + "g", "SM_Table", "zzz", 0, 0, 40, 0, 0, 0]]);
+  assert.deepEqual([w.st().tables.found, w.st().tables.n], [4, 3]);
+  w.cl["pkprops:tscan"](A, { tok: "t1", items: ITEMS, last: true }); assert.equal(w.st().tables.found, 4);
+  find(w, [ITEMS[3]]); assert.ok(w.said(A, /ไม่เจอโต๊ะ/)); assert.equal(w.st().tables.found, 4);
+  const p = w.join(1, "h"); for (const a of ["tableScan", "tableOut", "tableBack", "tablePick"]) assert.match(w.act(p, a, {}).error, /สิทธิ์/);
+});
+test("เก็บโต๊ะ: คนนั่งอยู่ลุก · จุดนั่งของม้านั่งที่เก็บปิด โต๊ะอาจารย์ยังนั่งได้ · คืนแล้วนั่งได้อีก", () => {
+  const root = world().root; fs.writeFileSync(path.join(root, "data", "Portkey_Props", "seats.json"), JSON.stringify({ list: [["t1", 0, 30], ["staff", 0, 790], ["far", 900, -900]].map(([id, x, y]) => ({ id, x, y, z: 0, yaw: 0, group: "table", pose: "table_eat", areaId: "Overland" })) }));
+  const w = ready({ root }), p = w.join(1, "h"); assert.deepEqual(seatIds(w, p), ["far", "staff", "t1"]);
+  w.cl["pkprops:sit"](p, { id: "t1" }); assert.ok(p.sent.some((x) => x[0] === "pkprops:sitok")); w.act(w.admin, "tableOut");
+  assert.equal(p.sent.filter((x) => x[0] === "pkprops:sitend").length, 1); assert.deepEqual(seatIds(w, p), ["far", "staff"]);
+  const n = p.sent.filter((x) => x[0] === "pkprops:sitok").length; w.cl["pkprops:sit"](p, { id: "t1" }); assert.equal(p.sent.filter((x) => x[0] === "pkprops:sitok").length, n);
+  w.ev.chatCommand.forEach((f) => f(p, "/hallcheck", "hallcheck")); assert.ok(p.chat.some((t) => /โต๊ะ: เก็บอยู่ · เลือกไว้ 5 จาก 6 ชิ้น · ซ่อนอยู่ 5 ชิ้น · จุดนั่งที่ปิด 1 ที่/.test(t)), p.chat.join("\n"));
+  w.act(w.admin, "tableBack"); assert.deepEqual(seatIds(w, p), ["far", "staff", "t1"]); w.cl["pkprops:sit"](p, { id: "t1" }); assert.equal(p.sent.filter((x) => x[0] === "pkprops:sitok").length, n + 1);
+});
+test("เก็บโต๊ะระหว่างงาน: เริ่มเก็บ จบคืน · งานนั่งโต๊ะเปิดสวิตช์ไม่ได้และเก็บระหว่างงานไม่ได้ · เก็บเองไว้ก่อน จบงานยังเก็บต่อ · คืนกลางงานได้", () => {
+  const w = ready(), A = w.admin; w.mk("evroom", { need: "room", tables: true, long: 2 }); w.mk("evtable", { need: "table", tables: true });
+  assert.deepEqual(plain(w.st().list.map((e) => e.tables)), [true, false]);
+  w.act(A, "hallStart", { id: "evroom" }); assert.equal(w.hid.size, 5); assert.deepEqual([w.st().tables.out, w.st().tables.event], [true, "งานevroom"]); w.run(130); assert.deepEqual([w.st().run, w.hid.size], [null, 0]);
+  w.act(A, "hallStart", { id: "evtable" }); assert.match(w.act(A, "tableOut").error, /ผู้เล่นต้องใช้โต๊ะ/); w.act(A, "hallEnd");
+  w.act(A, "tableOut"); assert.match(w.act(A, "hallStart", { id: "evtable" }).error, /โต๊ะถูกเก็บอยู่/);
+  w.act(A, "hallStart", { id: "evroom" }); w.act(A, "hallEnd"); assert.equal(w.hid.size, 5); w.act(A, "tableBack"); assert.equal(w.hid.size, 0);
+  w.act(A, "hallStart", { id: "evroom" }); w.act(A, "tableBack"); assert.deepEqual([w.hid.size, w.st().tables.out, w.st().run.id], [0, false, "evroom"]); w.act(A, "hallEnd"); assert.equal(w.hid.size, 0);
+  w.act(A, "hallSet", { id: "evroom", need: "table" }); assert.equal(w.st().list[0].tables, false);
+});
+test("เก็บโต๊ะ: ข้าม restart · งานจบตอนปิดอยู่ = เปิดมาคืนให้ · เซิร์ฟเปิดใหม่ (ของกลับมาหมด) เก็บต่อ", () => {
+  const w = ready(); w.act(w.admin, "tableOut"); w.stop();
+  const w2 = world({ root: w.root, now: w.now, hid: w.hid, nof: w.nof }); assert.deepEqual([w2.hid.size, w2.st().tables.out], [5, true]); w2.stop();
+  const w3 = world({ root: w.root, now: w.now }); assert.equal(w3.hid.size, 5); w3.act(w3.admin, "tableBack"); assert.equal(w3.hid.size, 0);
+  w3.mk("evroom", { need: "room", tables: true, long: 2 }); w3.act(w3.admin, "hallStart", { id: "evroom" }); assert.equal(w3.hid.size, 5); w3.stop();
+  const w4 = world({ root: w.root, now: w3.now + 3600e3, hid: w3.hid, nof: w3.nof }); assert.deepEqual([w4.st().run, w4.hid.size, w4.nof.size], [null, 0, 0]);
+});
+test("เก็บโต๊ะ: ของที่ซ่อนในหน้า 🪄 ไม่คืนให้ · คืนจากหน้า 🪄 ตอนเก็บอยู่ โต๊ะไม่โผล่ · เกมไม่ยอมซ่อน / ไม่มีคำสั่งซ่อน บอกเหตุผล", () => {
+  const root = ready().root, f = path.join(root, "data", "Portkey_Props", "level-edits.json"), x = { name: "", mesh: "", x: 1, y: 1, z: 1 };
+  fs.writeFileSync(path.join(root, "data", "Portkey_Props", "hall-tables.json"), JSON.stringify({ kinds: [{ id: "main:SM_Table", label: "SM_Table", group: "main", on: true }], items: [[L + "T1", 0, 0, 0, 0, 0, 0, 0], [L + "T2", 0, 0, 0, 0, 0, 0, 0]] }));
+  fs.writeFileSync(f, JSON.stringify({ hidden: { [L + "T1"]: x, [L + "other"]: x }, noF: {} }));
+  const w = world({ root }), A = w.admin; w.act(A, "tableOut"); assert.deepEqual(keys(w), ["T1", "T2", "other"]); w.act(A, "tableBack"); assert.deepEqual(keys(w), ["T1", "other"]);
+  w.act(A, "tableOut"); w.pages.props.act(A, "levelShowAll", {}); assert.deepEqual(keys(w), ["T1", "T2"]); w.act(A, "tableBack"); assert.deepEqual(keys(w), []);
+  w.refuse.add(L + "T1"); assert.match(w.act(A, "tableOut"), /ซ่อนไม่ได้ 1 ชิ้น/); w.act(A, "tableBack"); w.refuse.add(L + "T2"); assert.match(w.act(A, "tableOut").error, /เกมไม่ยอมซ่อน/); assert.equal(w.st().tables.out, false);
+  const o = world({ noLevel: true }); assert.equal(o.st().tables.api, false); assert.match(o.act(o.admin, "tableOut").error, /รุ่นนี้/);
 });

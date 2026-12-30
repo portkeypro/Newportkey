@@ -21,7 +21,7 @@
   let tab = "add";              // add | placed | seats | level | settings
   let seatGroup = "", seatSel = "", seatOrder = [], pullTok = "";   // v1.10.0 กลุ่มที่เปิดดูอยู่ · ที่นั่งที่เลือก ("*" = ทั้งกลุ่ม) · ลำดับเลขที่นั่ง (ไม่สลับระหว่างเปิดหน้า)
   let mealMore = false, mealAll = false, mealWait = false, mealCat = null, mealQ = "";   // หน้าอาหาร: กางตั้งค่าเพิ่มเติม · เปิดหน้าต่างเลือกของ
-  let evId = "", evMore = false, evNew = "", pickFor = null;   // v1.12.0 อีเวนต์ที่เปิดแก้อยู่ · กางตั้งค่าเพิ่มเติม · เพิ่งสร้าง รอเซิร์ฟ · หน้าต่างเลือกของเปิดให้ใคร ("meal" / "event")
+  let evId = "", evMore = false, evNew = "", pickFor = null, tbOpen = "";   // v1.12.0 อีเวนต์ที่เปิดแก้อยู่ · กางตั้งค่าเพิ่มเติม · เพิ่งสร้าง รอเซิร์ฟ · หน้าต่างเลือกของเปิดให้ใคร ("meal" / "event")
   let seatProp = "";            // v1.4.0 หน้าจุดนั่ง: ดูเฉพาะของพร็อพนี้ ("" = ทุกจุดใกล้ตัว)
   let src = "curated";          // curated | fav | recent | hidden | <หมวด>
   let type = -1;                // ชนิด (-1 = ทั้งหมด)
@@ -121,7 +121,7 @@
   }
   // หน้า 🏛 ห้องโถงใหญ่: แท็บของตัวเอง
   function hallTabs() {
-    const T = [["meal", "🍽 อาหาร", P("propsMeals")], ["seats", "💺 ที่นั่ง", P("propsSeats")], ["event", "🎉 อีเวนต์", P("propsEvents")]].filter((t) => t[2]);
+    const T = [["meal", "🍽 อาหาร", P("propsMeals")], ["seats", "💺 ที่นั่ง", P("propsSeats")], ["event", "🎉 อีเวนต์", P("propsEvents")], ["tables", "🪑 โต๊ะ", P("propsEvents")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "meal";
     return `<div class="pp-chips pp-htabs">${T.map(([k, l]) => chip(tab === k, `data-pp="tab" data-v="${k}"`, l)).join("")}</div>`;
   }
@@ -337,7 +337,7 @@
     const box = (t, k) => `<input id="ml-${k}-${t.id}" class="in pp-evt" data-keep="no" value="${t[k]}" maxlength="5">`;
     const time = (t) => `<div class="rw pp-row"><span class="ic">${t.id === "breakfast" ? "🌅" : "🌙"}</span><div class="t"><div class="a">${esc(t.name)}</div><div class="b">เวลาในเกม · ยาว ${t.long} นาทีจริง</div></div><span class="pp-num">${box(t, "from")}<b>–</b>${box(t, "to")}</span></div>`;
     return `${SX.row("", `<span class="ic">🍽</span>`, "แจกอาหารในห้องโถง", `${M.open ? `ตอนนี้${esc(M.open)}` : "ไม่ใช่เวลาอาหาร"} · ${esc(M.now || "?")}`, SX.sw(M.on, 'data-pp="mlon"'), false)}
-      ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}
+      ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}${X.tablesOut ? `<div class="pp-warn">⚠️ โต๊ะถูกเก็บอยู่ ผู้เล่นนั่งโต๊ะที่เก็บไม่ได้</div>` : ""}
       <div class="sec h">ของที่สุ่ม</div>
       <div class="pp-mg">${M.items.map((x) => `<button class="gi on" data-pp="mladd" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="mladd"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
       ${SX.row('data-pp="mlrec"', `<span class="ic">✨</span>`, "สร้างของแจกที่แนะนำ", "น้ำ 3 อย่าง อาหาร 2 อย่าง เพิ่มชิ้นละ 20 · ขายในตลาดกลางไม่ได้", "›")}
@@ -410,11 +410,12 @@
       <div class="sec h">รางวัล</div>
       <div class="pp-mg">${e.items.map((x) => `<button class="gi on" data-pp="evpick" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="evpick"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
       ${evStep(e, "min", "⏱", e.items.length ? "ได้รางวัลเมื่อร่วมครบ" : "ร่วมงานครบเมื่อ", e.min > e.long ? "⚠️ นานกว่าเวลาจัดงาน จะไม่มีใครได้" : e.items.length > 1 ? "ได้ครบทุกชิ้น คนละ 1 ครั้งต่องาน" : "คนละ 1 ครั้งต่องาน")}
-      ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}`, evMore ? "▴" : "▾")}
+      ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}${e.tables ? " · เก็บโต๊ะ" : ""}`, evMore ? "▴" : "▾")}
       ${!evMore ? "" : `${when}
       ${evStep(e, "long", "⏳", "จัดงานนาน", "")}
       ${SX.row("", `<span class="ic">🎀</span>`, "ประกาศริบบิ้นตอนเริ่ม", "ทุกคนในเซิร์ฟเห็น", SX.sw(e.ribbon, 'data-pp="evrib"'), false)}
       ${SX.row('data-pp="evflag"', `<span class="ic">🚩</span>`, "ธงบ้านหัวห้องโถงระหว่างงาน", "จบงานแล้วกลับเป็นธงเดิม", `<span class="v">${flag}</span><span class="ch">›</span>`)}
+      ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะระหว่างงาน", "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
       <div class="pp-chips pp-evadd"><button class="btn sm d" data-pp="evdel">🗑 ลบอีเวนต์นี้</button></div>`}`;
   }
   function eventClick(a, d) {
@@ -438,8 +439,47 @@
       const n = Number(d.v), l = e.when.days; evSet({ when: { days: l.includes(n) ? l.filter((x) => x !== n) : l.concat(n) } }); return true;
     }
     if (a === "evrib") { evSet({ ribbon: !e.ribbon }); return true; }
+    if (a === "evtables") { evSet({ tables: !e.tables }); return true; }
     if (a === "evflag") { SX.pickList("ธงบ้านระหว่างงาน", FLAGS, e.banner, (v) => evSet({ banner: v })); return true; }
     if (a === "evdel") { SX.askText("ลบอีเวนต์", `ลบ ${e.name} ? (ย้อนกลับไม่ได้)`, null, () => { act("hallDel", { id: e.id }); evId = ""; }, { ok: "ลบ", danger: true }); return true; }
+    return true;
+  }
+
+  // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ ----------------
+  const TB = { main: ["🪑", "โต๊ะและม้านั่ง"], top: ["🍽", "ของบนโต๊ะ"], staff: ["🎓", "โต๊ะอาจารย์"] };
+  const HOUSE_TH = [[/gryff/i, "กริฟฟินดอร์"], [/huff/i, "ฮัฟเฟิลพัฟ"], [/rav/i, "เรเวนคลอ"], [/slyth/i, "สลิธีริน"]];
+  const tbName = (l) => {
+    const h = HOUSE_TH.find(([r]) => r.test(l)), t = /runner|cloth/i.test(l) ? "ผ้าปูโต๊ะ" : /station/i.test(l) ? "" : /bench/i.test(l) ? "ม้านั่ง" : /chair/i.test(l) ? "เก้าอี้" : /stool/i.test(l) ? "เก้าอี้ไม่มีพนัก" : /table/i.test(l) ? "โต๊ะ" : "";
+    return t ? t + (h ? h[1] : "") : niceName(l);
+  };
+  function tablesTab() {
+    const T = X.hall && X.hall.tables, z = X.hall && X.hall.zone;
+    if (!T) return `<div class="empty">ต้องมีสิทธิ์ จัดอีเวนต์ในห้องโถง</div>`;
+    if (!T.api) return `<div class="empty">เซิร์ฟรุ่นนี้ซ่อนของในเกมไม่ได้</div>`;
+    const zone = `<div class="rw pp-row"><span class="ic">📐</span><div class="t"><div class="a">ขอบเขตห้อง</div><div class="b">${z ? `ปักแล้ว ${z.n} มุม · ตอนนี้คุณ${z.here ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "ปักก่อน ระบบจะได้ไม่เก็บของห้องอื่น"}</div></div><button class="btn sm${z ? "" : " p"}" data-pp="tbzone">📍 ${z ? "ปักใหม่" : "ปักมุมห้อง"}</button></div>`;
+    const off = !z || !z.here || T.out || T.scanning;
+    const find = `<div class="rw pp-row"><span class="ic">🔍</span><div class="t"><div class="a">ค้นหาโต๊ะ</div><div class="b">${T.scanning ? "กำลังค้นหา…" : T.out ? "คืนโต๊ะก่อนแล้วค่อยค้นหา" : z && !z.here ? "ไปยืนในห้องโถงใหญ่ก่อน" : T.found ? `เจอแล้ว ${T.found.toLocaleString()} ชิ้น` : "ยังไม่ได้ค้นหา"}</div></div><button class="btn sm${T.found || off ? "" : " p"}" data-pp="tbscan" ${off ? "disabled" : ""}>${T.found ? "ค้นหาใหม่" : "ค้นหา"}</button></div>`;
+    if (!T.found) return zone + find;
+    const main = `<div class="rw pp-row"><span class="ic">🪑</span><div class="t"><div class="a">${T.out ? "โต๊ะถูกเก็บอยู่" : "โต๊ะอยู่ในห้อง"}</div><div class="b">${T.event ? `เก็บระหว่าง${esc(T.event)} จบงานแล้วคืนให้เอง` : `${T.n.toLocaleString()} ชิ้นที่เลือกไว้`}</div></div>${T.out ? `<button class="btn p" data-pp="tbback">คืนโต๊ะ</button>` : `<button class="btn p" data-pp="tbout" ${T.n ? "" : "disabled"}>เก็บโต๊ะ</button>`}</div>`;
+    const rows = T.groups.map((g) => {
+      const on = g.kinds.filter((k) => k.on).length, open = tbOpen === g.id, [ic, name] = TB[g.id];
+      return `<div class="rw pp-row" data-pp="tbopen" data-v="${g.id}"><span class="ic">${ic}</span><div class="t"><div class="a">${name}</div><div class="b">${on === g.kinds.length ? "เก็บทุกชนิด" : on ? `เก็บ ${on} จาก ${g.kinds.length} ชนิด` : "ไม่เก็บ"}</div></div>${SX.sw(on > 0, `data-pp="tbgroup" data-v="${g.id}"`)}<span class="ch">${open ? "▴" : "▾"}</span></div>${!open ? "" : g.kinds.map((k) => `<div class="rw pp-row pp-tk"><div class="t"><div class="a">${esc(tbName(k.label))}</div><div class="b">${k.n.toLocaleString()} ชิ้น · ${esc(k.label)}</div></div>${SX.sw(k.on, `data-pp="tbkind" data-id="${esc(k.id)}"`)}</div>`).join("")}`;
+    }).join("");
+    return `${main}<div class="sec h">เลือกว่าจะเก็บอะไร</div>${rows}<div class="sec h">ห้อง</div>${zone}${find}`;
+  }
+  function tablesClick(a, d, el) {
+    const on = !el.classList.contains("on");
+    if (a === "tbopen") { tbOpen = tbOpen === d.v ? "" : d.v; SX.renderAll(); return true; }
+    if (a === "tbzone") { act("hallZone", {}); return true; }
+    if (a === "tbscan") { act("tableScan", {}); return true; }
+    if (a === "tbgroup") { act("tablePick", { group: d.v, on }); return true; }
+    if (a === "tbkind") { act("tablePick", { id: d.id, on }); return true; }
+    if (a === "tbout") { act("tableOut", {}); return true; }
+    if (a === "tbback") {
+      const n = X.hall.tables.people, go = () => act("tableBack", {});
+      if (n) SX.askText("คืนโต๊ะ", `มีคนอยู่ในห้อง ${n} คน ใครยืนตรงที่โต๊ะอยู่อาจติดในโต๊ะ`, null, go, { ok: "คืนโต๊ะ" }); else go();
+      return true;
+    }
     return true;
   }
 
@@ -593,7 +633,7 @@
 
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    if (isHall()) { const t = hallTabs(); return `<div class="pp">${t}${tab === "event" ? eventTab() : tab === "seats" ? seatsTab() : mealTab()}</div>`; }
+    if (isHall()) { const t = hallTabs(); return `<div class="pp">${t}${tab === "event" ? eventTab() : tab === "tables" ? tablesTab() : tab === "seats" ? seatsTab() : mealTab()}</div>`; }
     const head = tabs();   // เลือกแท็บให้ถูกก่อนวาดเนื้อหา
     const body = tab === "placed" ? placedTab() : tab === "seats" ? seatsTab() : tab === "rites" ? ritesTab() : tab === "level" ? levelTab() : tab === "settings" ? settingsTab() : addTab();
     return `<div class="pp">${topBar()}${head}${body}</div>`;
@@ -645,6 +685,7 @@
     if (!el || el.disabled) return !!e.target.closest(".pp");
     const d = el.dataset, a = d.pp;
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
+    if (a.startsWith("tb")) return tablesClick(a, d, el);
     if (a === "scene") { act("sceneStart", { adminKey: X.key }); return true; }
     if (a === "src") { src = d.v; type = -1; page = 0; q = ""; SX.renderAll(); return true; }
     if (a === "area") {
