@@ -101,6 +101,18 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     const st3 = { dd: !!(await page.$(".pkf-dd")), closed: await page.evaluate(() => window.menuClosed) };
     ok("Esc ปิดรายการ ไม่ปิดเมนู", !st3.dd && !st3.closed, JSON.stringify(st3));
   } else ok("หน้าตั้งค่าฟาร์มมีช่องเลือก", false);
+  // v3.8.0 แท็บ 🪣 ถังหมักปุ๋ย: วางถัง (สั่งเซิร์ฟทันที) + เพิ่มสูตร (อยู่ในร่างตั้งค่า)
+  if (await page.$("[data-fp-settab='bin']")) {
+    await page.click("[data-fp-settab='bin']"); await page.waitForTimeout(60);
+    ok("แท็บถังหมักปุ๋ย: เห็นถังในแมพ + สูตร", /ถังในแมพ/.test(await page.textContent("#pkf-page")) && /สูตรทำปุ๋ย/.test(await page.textContent("#pkf-page")));
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-binadd]"); await page.waitForTimeout(40);
+    ok("กดวางถัง = สั่ง binPlace", (await page.evaluate(() => window.acts)).some((x) => x[1] === "binPlace"));
+    await page.click("[data-fp-cpradd]"); await page.waitForTimeout(40);
+    ok("เพิ่มสูตร = แถวใหม่ + ช่องของที่ต้องใส่ + ปุ่มบันทึกขึ้น", (await page.$$("[data-fp-cprdel]")).length === 1 && (await page.$$("[data-fp-cpi]")).length >= 2 && !(await page.$eval(".msave", (e) => e.classList.contains("clean"))));
+    await page.click("[data-fp-cpiadd='0']"); await page.waitForTimeout(40);
+    ok("เพิ่มของในสูตร", (await page.$$("[data-fp-cpidel]")).length === 2);
+  } else ok("มีแท็บถังหมักปุ๋ย", false);
   // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag
   await page.evaluate(() => { window.acts = []; window.PKAdmin.act("bag.imagesRescan", {}); window.PKAdmin.act("farm.settingsSave", { a: 1 }); });
   const a3 = await page.evaluate(() => window.acts);

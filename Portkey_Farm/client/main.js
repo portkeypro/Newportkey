@@ -198,7 +198,7 @@ function frame() {
       const at = proj({ x: c.x, y: c.y, z: c.z + (g.kind === "harvest" ? Number(st.harvestZ ?? 45) : Number(st.plantZ ?? 45)) });
       const prog = press && press.harvest ? Math.min(1, (now - press.t) / Math.max(1, st.harvestHoldMs)) : 0;
       const nm = g.kind === "harvest" ? [...new Set(pts.map((p) => p.name))].join(", ") : "";
-      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind)), prog, name: nm, text: g.kind === "plant" ? st.plantText || "ปลูก" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
+      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind)), prog, name: nm, text: g.kind === "plant" ? (g.pot && g.pot.text) || st.plantText || "ปลูก" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
     }
   }
   if (hpPrev && cam && cam.position && cam.rotation) {   // ตัวอย่างตอนแอดมินปรับ (หน้าต่างแอดมินเปิดอยู่ก็โชว์)
@@ -293,15 +293,20 @@ function closePicker() {
 }
 // v3.4.0 ปลูกสำเร็จ = ปิด · มานาไม่พอ = เตือนล่างจอ (หน้าต่างยังเปิดอยู่)
 Events.on("pkfarm:pickDone", () => closePicker());
-Events.on("pkfarm:pickWarn", (raw) => {
+Events.on("pkfarm:compostDone", () => closePicker());   // v3.8.0 ถังหมักปุ๋ย ใช้หน้าต่างเดียวกัน
+const pickWarn = (raw) => {
   const d = parse(raw) || {};
   if (!picker) return notify(String(d.text || "").replace(/\n/g, " "));
   if (picker.wait) { clearTimeout(picker.wait); picker.wait = null; }
   Web.emit(picker.id, "pick:warn", d);
-});
-Events.on("pkfarm:picker", (raw) => {
+};
+Events.on("pkfarm:pickWarn", pickWarn);
+Events.on("pkfarm:compostWarn", pickWarn);
+Events.on("pkfarm:picker", (raw) => openPicker(raw));
+Events.on("pkfarm:compost", (raw) => openPicker(raw));
+function openPicker(raw) {
   const d = parse(raw); if (!d) return;
-  if (picker) { picker.data = d; Web.emit(picker.id, "pick:data", d); return; }
+  if (picker) { picker.data = d; Web.emit(picker.id, "pick:data", d); return; }   // v3.8.0 ถังหมักก็ใช้หน้าต่างนี้
   let id;
   try { id = Web.createView(PICKER, { focus: true, zIndex: 120 }); } catch (e) { notify(`[${RES}] เปิดหน้าต่างปลูกไม่ได้`); return; }
   picker = { id, data: d };
@@ -314,15 +319,16 @@ Events.on("pkfarm:picker", (raw) => {
   Web.on(id, "pick:ok", (payload) => {
     const p = parse(payload) || {};
     if (!picker) return;
-    Events.emitServer("pkfarm:plant", { id: picker.data.id, type: String(p.type || ""), fert: String(p.fert || "") });
+    if (picker.data.mode === "compost") Events.emitServer("pkfarm:compostStart", { id: picker.data.id, recipe: String(p.type || "") });
+    else Events.emitServer("pkfarm:plant", { id: picker.data.id, type: String(p.type || ""), fert: String(p.fert || "") });
     if (picker.wait) clearTimeout(picker.wait);
     picker.wait = setTimeout(() => closePicker(), 1500);   // ปลูกไม่ได้ด้วยเหตุอื่น (มีข้อความแจ้งแล้ว) = ปิดเอง
   });
   Web.on(id, "pick:prev", (payload) => {
     const p = parse(payload) || {};
-    if (picker) Events.emitServer("pkfarm:pickPrev", { id: picker.data.id, type: String(p.type || ""), n: Number(p.n) || 0 });
+    if (picker && picker.data.mode !== "compost") Events.emitServer("pkfarm:pickPrev", { id: picker.data.id, type: String(p.type || ""), n: Number(p.n) || 0 });
   });
-});
+}
 
 // ---------------------------------------------------------------------
 // v2.6.3 📐 หน้าต่างตั้งตำแหน่งการ์ดแจ้งเตือน (ลากบนจอ)
