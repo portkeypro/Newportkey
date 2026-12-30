@@ -86,6 +86,25 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   await page.click("[data-pp='evrib']"); s = await last(); ok("ปิดริบบิ้น", /"ribbon":false/.test(s), s);
   await page.click("[data-pp='evicon']"); await page.click("[data-pick='🎄']"); s = await last(); ok("ไอคอน", /"icon":"🎄"/.test(s), s);
 
+  // v1.15.0 🪑 โต๊ะ
+  await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room" })] })); if (!(await page.$("[data-pp='evflag']"))) await page.click("[data-pp='evmore']");
+  await page.click("[data-pp='evtables']"); s = await last(); ok("สวิตช์เก็บโต๊ะระหว่างงาน", /"tables":true/.test(s), s);
+  await data(hall()); ok("งานนั่งโต๊ะไม่มีสวิตช์", !(await page.$("[data-pp='evtables']")));
+  const kind = (group, label, n, on) => ({ id: `${group}:${label}`, label, group, n, on }), tb = (o) => ({ api: true, found: 412, n: 396, out: false, event: "", people: 0, scanning: false, groups: [{ id: "main", kinds: [kind("main", "SM_HW_GH_BenchFrame", 96, true), kind("main", "SM_HW_GH_Table", 48, true), kind("main", "SM_HW_GH_TableRunnerGryff", 12, true)] }, { id: "top", kinds: [kind("top", "SM_HW_Plate_Gold", 240, true), kind("top", "SM_HW_Goblet_A", 96, false)] }, { id: "staff", kinds: [kind("staff", "SM_HW_GH_Chair_Faculty", 16, false)] }], ...o });
+  await data(hall({ tables: tb({ found: 0, n: 0, groups: [] }) })); await page.click("[data-pp='tab'][data-v='tables']");
+  t = await text(); ok("โต๊ะ: ยังไม่ปักห้อง ค้นหาไม่ได้", /ปักมุมห้อง/.test(t) && !!(await page.$("[data-pp='tbscan'][disabled]")) && !/เก็บโต๊ะ/.test(t), t);
+  await page.click("[data-pp='tbzone']"); s = await last(); ok("โต๊ะ: ปักมุมห้อง", /hallZone/.test(s), s);
+  const Z = { n: 4, here: true };
+  await data(hall({ zone: Z, tables: tb({ found: 0, n: 0, groups: [] }) })); await page.click("[data-pp='tbscan']"); s = await last(); ok("โต๊ะ: ค้นหา", /tableScan/.test(s), s);
+  await data(hall({ zone: Z, tables: tb() })); await page.click("[data-pp='tbopen'][data-v='main']");
+  t = await text(); ok("โต๊ะ: ชื่อไทยและจำนวน", /ม้านั่ง/.test(t) && /ผ้าปูโต๊ะกริฟฟินดอร์/.test(t) && /396 ชิ้นที่เลือกไว้/.test(t) && /เก็บ 1 จาก 2 ชนิด/.test(t), t);
+  await shot("tables");
+  await page.click("[data-pp='tbkind'][data-id='main:SM_HW_GH_Table']"); s = await last(); ok("โต๊ะ: ติ๊กชนิด", /tablePick/.test(s) && /"id":"main:SM_HW_GH_Table"/.test(s) && /"on":false/.test(s), s);
+  await page.click("[data-pp='tbgroup'][data-v='staff']"); s = await last(); ok("โต๊ะ: ติ๊กทั้งหมวด", /"group":"staff"/.test(s) && /"on":true/.test(s), s);
+  await page.click("[data-pp='tbout']"); s = await last(); ok("โต๊ะ: เก็บ", /tableOut/.test(s), s);
+  await data(hall({ zone: Z, tables: tb({ out: true, people: 7 }) })); await shot("tables-out"); await page.click("[data-pp='tbback']"); t = await page.$eval("#sheet", (e) => e.innerText); await page.click("#sheet [data-ok]"); s = await last(); ok("โต๊ะ: คืน (เตือนคนในห้อง)", /7 คน/.test(t) && /tableBack/.test(s), [t, s]);
+  await data(hall()); await page.click("[data-pp='tab'][data-v='event']"); await page.waitForTimeout(100);
+
   await page.click(".gi.add"); s = await last(); ok("ขอรายการไอเทมของอีเวนต์", /"hallAll":true/.test(s) && /"mealAll":false/.test(s), s);
   await data(hall({ all: ALL, cats: [{ id: "food", label: "อาหาร", icon: "🍎" }, { id: "other", label: "อื่นๆ", icon: "" }] })); await page.waitForTimeout(100);
   ok("หน้าต่างเลือกรางวัล", /เลือกรางวัล/.test(await page.innerText("#sheet-box")) && (await page.innerText("#ml-done")) === "เสร็จ (2)");

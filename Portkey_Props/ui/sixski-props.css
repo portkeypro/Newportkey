@@ -32,6 +32,7 @@
 .pp kbd, .pp-tip kbd { background: var(--c2a2a2f, #2a2a2f); border: 1px solid var(--c3a3a3f, #3a3a3f); border-radius: 5px; padding: 0 5px; color: var(--tececee, #ececee); font-family: inherit; font-size: 11px; }
 .pp .cx { color: var(--tff6b6b, #ff6b6b); font-weight: 700; } .pp .cy { color: var(--t5dff70, #5dff70); font-weight: 700; } .pp .cz { color: var(--t6f9bff, #6f9bff); font-weight: 700; }
 .pp-row { gap: 6px; }
+.pp-tk { padding-left: 34px; }
 .pp-row .btn.sm { padding: 4px 8px; }
 /* v1.4.0 จุดนั่ง */
 .pp-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 4px; }

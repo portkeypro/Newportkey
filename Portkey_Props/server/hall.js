@@ -24,7 +24,7 @@ function cleanEvent(e) {
     min: clampInt(e.min, 1, 240, 5), long: clampInt(e.long, 1, 480, 20),
     // days ว่าง = ทุกวัน
     when: { on: !!w.on, days: days.length === 7 ? [] : days, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(w.time) ? w.time : "20:00" },
-    ribbon: e.ribbon !== false, banner: BANNERS.includes(e.banner) ? e.banner : "", last: String(e.last || ""),
+    ribbon: e.ribbon !== false, banner: BANNERS.includes(e.banner) ? e.banner : "", tables: !!e.tables && (e.need === "room" || e.need === "dance"), last: String(e.last || ""),
   };
 }
 /** จุดอยู่ในรูปหลายเหลี่ยมไหม */
@@ -48,7 +48,7 @@ function crossed(pts) {
 }
 
 module.exports = function createHall(o) {
-  const { RES, store, save, need, err, log, toast, send, posOf, onlineById, online, keyOf, sitting, isMealSeat, seatById, apiOf, hold, release, refresh, world, busy, clock } = o;
+  const { RES, store, save, need, err, log, toast, send, posOf, onlineById, online, keyOf, sitting, isMealSeat, seatById, apiOf, hold, release, refresh, world, busy, clock, level } = o;
   const data = store("events", { list: [], zone: null, run: null });
   data.list = (Array.isArray(data.list) ? data.list : []).filter((e) => e && e.id).map(cleanEvent);
   const byId = (id) => data.list.find((e) => e.id === String(id || ""));
@@ -56,10 +56,19 @@ module.exports = function createHall(o) {
 
   // ---------------- ขอบเขตห้อง ----------------
   const pins = new Map();   // player.id -> { pts, areaId } กำลังปักมุม
+  const inZone = (x, y, z, down = ZONE_DOWN, up = ZONE_UP) => !!data.zone && z >= data.zone.minZ - down && z <= data.zone.maxZ + up && inside(data.zone.pts, x, y);
   function inHall(player) {
     const z = data.zone, at = z && posOf(player);
-    return !!at && at.areaId === z.areaId && at.z >= z.minZ - ZONE_DOWN && at.z <= z.maxZ + ZONE_UP && inside(z.pts, at.x, at.y);
+    return !!at && at.areaId === z.areaId && inZone(at.x, at.y, at.z);
   }
+  // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ (server/tables.js) ----------------
+  const tables = require("./tables.js")({
+    RES, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
+    zone: () => data.zone, seats: () => (data.zone ? level.seats().filter((s) => s.areaId === data.zone.areaId) : []), onSeats: level.onSeats,
+    people: () => (data.zone ? online().filter(inHall).length : 0),
+    running: () => { const e = data.run && byId(data.run.id); return e ? { name: e.name, need: e.need, tables: !!data.run.tables } : null; },
+    endEvent: () => { if (data.run && data.run.tables) { data.run.tables = false; saveAll(); } },
+  });
   const pinSend = (player, p) => send(player, "pkprops:zone", { on: true, pts: p.pts });
   function pinEnd(player, back) { if (!pins.delete(player.id)) return; send(player, "pkprops:zone", { on: false }); release(player, back); }
   function pinOp(player, op) {
@@ -100,6 +109,8 @@ module.exports = function createHall(o) {
     if (e.need !== "table" && !data.zone) return "ยังไม่ได้ปักขอบเขตห้อง";
     if (e.need === "dance" && !emote()) return "ต้องใช้ Portkey_Emote v1.5.3 ขึ้นไป";
     if (e.items.length && !bag()) return "ไม่พบ Portkey_Bag";
+    if (e.need === "table" && tables.isOut() && !(data.run && data.run.tables)) return "โต๊ะถูกเก็บอยู่ คืนโต๊ะก่อน";
+    if (e.tables && tables.why()) return `เก็บโต๊ะไม่ได้: ${tables.why()}`;
     return "";
   }
 
@@ -118,13 +129,13 @@ module.exports = function createHall(o) {
     }
   }
   function begin(e, now) {
-    data.run = { id: e.id, start: now, end: now + e.long * 60000, seen: now, banner: e.banner, by: {} };
-    hang(data.run); saveAll();
+    data.run = { id: e.id, start: now, end: now + e.long * 60000, seen: now, banner: e.banner, tables: e.tables, by: {} };
+    hang(data.run); saveAll(); if (e.tables) tables.sync();
     if (e.ribbon) ribbon(e);
   }
   function finish() {
     const run = data.run; if (!run) return;
-    const e = byId(run.id); data.run = null; unhang(run); saveAll();
+    const e = byId(run.id); data.run = null; unhang(run); saveAll(); if (run.tables) tables.sync();
     if (e) for (const p of online()) { const r = run.by[keyOf(p)]; if (r) toast(p, r.done || !itemsOf(e).length ? `${e.name} จบแล้ว ขอบคุณที่มาร่วมงาน` : `${e.name} จบแล้ว`); }
     refresh();
   }
@@ -173,13 +184,14 @@ module.exports = function createHall(o) {
     return {
       list: data.list.map((e) => ({ ...e, why: why(e), items: itemsOf(e).map((id) => slim(im.get(id) || { id, label: id, icon: "📦" })) })),
       run: run ? { id: run.id, left: Math.max(0, Math.ceil((run.end - now) / 60000)), joined: Object.keys(run.by).length, done: Object.values(run.by).filter((r) => r.done).length } : null,
-      zone: data.zone ? { n: data.zone.pts.length, here: inHall(player) } : null, bag: !!b,
+      zone: data.zone ? { n: data.zone.pts.length, here: inHall(player) } : null, bag: !!b, tables: tables.state(player),
       all: opts && opts.hallAll ? all.map(slim) : null, cats: opts && opts.hallAll && b && typeof b.categories === "function" ? b.categories() : null,
     };
   }
   const guard = (fn) => (actor, p) => need(actor, "propsEvents") || fn(actor, p);
   const running = (e) => !!data.run && data.run.id === e.id;
   const actions = {
+    ...tables.actions,
     hallNew: guard((actor, p) => {
       const id = String(p.id || "");
       if (!/^ev[a-z0-9]{4,20}$/.test(id) || byId(id)) return err("สร้างไม่ได้ ลองใหม่อีกครั้ง");
@@ -190,8 +202,8 @@ module.exports = function createHall(o) {
     }),
     hallSet: guard((actor, p) => {
       const e = byId(p.id); if (!e) return err("ไม่พบอีเวนต์");
-      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner"]) if (p[k] !== undefined) x[k] = p[k];
-      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
+      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner", "tables"]) if (p[k] !== undefined) x[k] = p[k];
+      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined || x.tables !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
       if (p.when && typeof p.when === "object") { x.when = { ...e.when, ...p.when }; x.last = ""; }   // แก้เวลาใหม่ = วันนี้เริ่มได้อีก
       Object.assign(e, cleanEvent({ ...e, ...x })); saveAll(); log("props", actor, null, { hallSet: e.name, ...x });
       return null;
@@ -241,13 +253,14 @@ module.exports = function createHall(o) {
     return [
       `อีเวนต์ ${data.list.length} งาน · เวลาไทย ${String(Math.floor(t.min / 60)).padStart(2, "0")}:${String(t.min % 60).padStart(2, "0")} · ขอบเขตห้อง ${data.zone ? `${data.zone.pts.length} มุม · คุณ${inHall(player) ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "ยังไม่ได้ปัก"} · ${pl}`,
       e ? `กำลังจัด ${e.name} · ${goal(e)} · ตอนนี้${doing(player, e.need) ? "นับเวลาอยู่" : "ยังไม่นับ"} · ร่วมแล้ว ${r ? `${Math.floor(r.sec / 60)} นาที ${Math.floor(r.sec % 60)} วินาที${r.done ? " · ครบแล้ว" : ""}` : "0 นาที"}` : "ตอนนี้ไม่มีงาน",
+      tables.check(),
     ];
   }
-  function start() { if (data.run && byId(data.run.id) && clock() < data.run.end) hang(data.run); }
+  function start() { tables.start(); if (data.run && byId(data.run.id) && clock() < data.run.end) hang(data.run); }
   // ปิด resource: คืนธง (เปิดใหม่ระหว่างงานจะแขวนให้อีก) · ปล่อยคนที่ปักมุมค้าง
   function stop() {
     for (const pid of [...pins.keys()]) { const p = onlineById(pid); if (p) pinEnd(p, false); else pins.delete(pid); }
     if (data.run) { unhang(data.run); delete data.run.prev; }
   }
-  return { actions, state, tick, pinOp, inHall, check, start, stop, leave: (id) => { pins.delete(id); told.delete(id); } };
+  return { actions, state, tick, pinOp, inHall, tables, check, start, stop, leave: (id) => { tables.leave(id); pins.delete(id); told.delete(id); } };
 };
