@@ -3,118 +3,106 @@
 <head>
 <meta charset="utf-8">
 <title>ห้องเต้น</title>
+<link rel="stylesheet" href="pridi.css">
 <style>
-  /* sixski-dance v1.0.0 — หน้าต่างห้องเต้น / เกมเต้น / อันดับ แบบ HUD (ดำโปร่ง ขอบทอง ฟอนต์ Sarabun ขอบดำ) */
-  @font-face { font-family: SxThai; font-weight: 600 800; src: url(fonts/sarabun-600-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
-  @font-face { font-family: SxThai; font-weight: 600 800; src: url(fonts/sarabun-600-latin.woff2) format("woff2"); unicode-range: U+0000-00FF; }
-  :root { --gold: rgba(214,178,98,.9); --gold2: rgba(201,162,74,.55); --cream: #f3e3b5; --mu: #cbb98a; }
+  /* sixski-dance v1.3.0 — ธีมน้ำตาลครีมทองของเซิร์ฟ (เหมือนร้านค้า) · สว่าง/มืดตาม /ondark /offdark · ย่อขยายตามจอด้วย --k (ออกแบบบนจอ 1600x900) */
+  :root { --k: 1; --fr: #4b3730; --in: #604a41; --ln: #d1aa6c; --tx: #f2f0e7; --mu: #d8c9b4; --card: #f2f0e7; --ct: #3f2a22; --cm: #72665e; --cl: #d9cdb6; --on: #faefd9; --pr: #80602c; --b1: #e2bf87; --b2: #c39b60; --bt: #3a261c; --tube: #2a1c14; }
+  body.dark { --fr: #15150c; --in: #212014; --ln: #b98f4e; --tx: #f0e6d4; --mu: #b5aa94; --card: #212014; --ct: #f0e6d4; --cm: #b5aa94; --cl: #37351d; --on: #2f2b18; --pr: #dcb87c; --b1: #dcb87c; --b2: #b2874a; --bt: #1a190e; --tube: #0a0a06; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: transparent; font-family: SxThai, "Leelawadee UI", Tahoma, sans-serif; font-weight: 600; font-size: 14px; color: #fff; overflow: hidden; user-select: none; }
-  button { font-family: inherit; font-weight: 700; font-size: 14px; color: var(--cream); cursor: pointer; min-height: 34px; padding: 4px 14px; border-radius: 10px; border: 1px solid var(--gold); background: rgba(20,14,8,.92); }
-  button:hover { border-color: #ffe3a0; } button:disabled { opacity: .45; cursor: default; }
-  button.gold { background: linear-gradient(#e9c46a, #b98f3a); color: #1c1710; border-color: #e9c46a; text-shadow: none; }
-  button.red { border-color: #c0574a; color: #ffb3a8; }
-  button.sm { min-height: 26px; padding: 1px 10px; font-size: 12.5px; }
-  .o, .pane { text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 4px #000; }
-  .pane { border-radius: 14px; background: rgba(15,8,8,.78); border: 1px solid var(--gold); box-shadow: 0 0 0 1px rgba(0,0,0,.7), 0 8px 30px rgba(0,0,0,.5); }
+  html, body { margin: 0; height: 100%; background: transparent; font-family: Pridi, "Leelawadee UI", Tahoma, sans-serif; font-weight: 400; font-size: 16px; color: var(--tx); overflow: hidden; user-select: none; }
   .hide { display: none !important; }
-  /* ---------- ห้อง ---------- */
-  #lobby { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.2); }
-  .win { width: 460px; max-width: 94vw; max-height: 90vh; display: flex; flex-direction: column; padding: 16px 18px 14px; }
-  .hd { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--gold2); }
-  .hd b { flex: 1; font-size: 22px; font-weight: 800; color: var(--cream); }
-  .x { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; }
-  .body { overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: rgba(214,178,98,.5) transparent; }
-  .sec { margin: 12px 2px 6px; font-size: 13px; color: var(--mu); display: flex; align-items: center; gap: 8px; }
-  .sec::after { content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--gold2), transparent); }
-  .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(214,178,98,.25); margin-bottom: 6px; }
-  .row.me { border-color: var(--gold); background: rgba(233,196,106,.08); }
-  .row.pick { cursor: pointer; } .row.pick.on { border-color: #ffd166; background: rgba(255,209,102,.12); }
-  .row .t { flex: 1; min-width: 0; } .row .t b { display: block; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row .t small { display: block; font-size: 11.5px; color: var(--mu); }
-  .bar2 { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; } .bar2 .sp { flex: 1; }
-  .empty { color: var(--mu); font-size: 13px; padding: 8px 4px; }
-  .inv { padding: 10px 12px; border-radius: 12px; border: 1px solid #ffd166; background: rgba(255,209,102,.1); margin-top: 10px; display: flex; gap: 8px; align-items: center; }
-  .inv b { flex: 1; }
-  .opt { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--mu); margin-top: 8px; }
-  .opt input[type=range] { flex: 1; accent-color: #e9c46a; }
-  /* ---------- เกม ---------- */
+  svg { width: 1em; height: 1em; vertical-align: -.14em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  button { font: 400 16px Pridi, "Leelawadee UI", Tahoma, sans-serif; color: var(--tx); cursor: pointer; padding: 7px 16px; border-radius: 6px; border: 1px solid var(--ln); background: var(--in); white-space: nowrap; }
+  button:hover:not(:disabled) { filter: brightness(1.1); } button:disabled { opacity: .45; cursor: default; }
+  button.gold { background: linear-gradient(var(--b1), var(--b2)); color: var(--bt); border-color: var(--b1); font-weight: 500; }
+  button.sm { padding: 3px 13px; font-size: 15px; } button.quiet { background: none; border-color: transparent; color: var(--mu); }
+  button.big { padding: 9px 46px; font-size: 19px; }
+  /* ---------- หน้าต่าง (ห้อง / จบเพลง / อันดับ) ---------- */
+  #lobby { position: absolute; inset: 0; }
+  .win { zoom: var(--k); position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-height: calc(94vh / var(--k)); display: flex; flex-direction: column; background: var(--fr); border-radius: 10px; padding: 22px 26px 24px; box-shadow: 0 0 0 1px rgba(0,0,0,.4), 0 18px 50px rgba(0,0,0,.6); }
+  .win::before { content: ""; position: absolute; inset: 6px; border: 1px solid var(--ln); opacity: .65; border-radius: 6px; pointer-events: none; }
+  .hd { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; }
+  .hd h1 { margin: 0; flex: 1; min-width: 0; font-weight: 500; font-size: 27px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .hd h1 small { font-size: 15px; font-weight: 400; color: var(--mu); margin-left: 10px; }
+  .cols { display: grid; grid-template-columns: 330px 390px; gap: 16px; }
+  .scr { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ln) transparent; min-height: 0; }
+  #lbody { min-height: 0; display: flex; flex-direction: column; } .cols > div { max-height: calc(66vh / var(--k)); }
+  .sec { display: flex; justify-content: space-between; align-items: center; margin: 0 0 8px; min-height: 32px; font-size: 16px; font-weight: 500; color: var(--mu); } .sec span { font-weight: 400; font-size: 14px; } .row + .sec, .empty + .sec { margin-top: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 13px; margin-bottom: 7px; background: var(--card); color: var(--ct); border: 1px solid var(--cl); border-radius: 7px; }
+  .row b { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .row small { color: var(--cm); font-size: 14px; text-align: right; }
+  .row button { background: none; color: var(--ct); } .row .i { color: var(--pr); font-size: 20px; width: 22px; text-align: center; }
+  .row.on { background: var(--on); box-shadow: inset 0 0 0 1.5px var(--ln); } .row.song { min-height: 64px; } .row.pick { cursor: pointer; } .row.pick:hover { background: var(--on); } .row.off { opacity: .6; }
+  .empty { color: var(--mu); font-size: 15px; padding: 4px 2px 8px; max-width: 420px; line-height: 1.55; }
+  .inv { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin-bottom: 14px; background: var(--on); color: var(--ct); border-radius: 7px; box-shadow: inset 0 0 0 1.5px var(--ln); } .inv b { flex: 1; font-weight: 500; } .inv button:not(.gold) { background: none; color: var(--ct); }
+  .opts { display: flex; gap: 24px; margin-top: 14px; } .opt { flex: 1; font-size: 14px; color: var(--mu); } .opt span { float: right; color: var(--tx); }
+  .opt input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 16px; margin: 6px 0 0; background: linear-gradient(90deg, var(--ln) var(--v, 50%), var(--in) var(--v, 50%)) center / 100% 5px no-repeat; cursor: pointer; }
+  .opt input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ln); border: 2px solid var(--fr); }
+  .ft { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--in); } .ft .sp { flex: 1; } .ft .wait { color: var(--mu); }
+  /* ---------- ตอนเต้น ---------- */
   #game { position: absolute; inset: 0; pointer-events: none; }
-  #game .pane, #game button { pointer-events: auto; }
-  .top { position: absolute; left: 50%; top: 16px; transform: translateX(-50%); display: flex; gap: 22px; align-items: center; padding: 8px 20px; }
-  .top .song { font-size: 16px; color: var(--cream); max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .stat { text-align: center; } .stat b { display: block; font-size: 24px; font-weight: 800; line-height: 1; } .stat small { font-size: 11px; color: var(--mu); }
-  #combo { color: #ffd166; }
-  .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; } .prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e9c46a, #b98f3a); }
-  .board { position: absolute; right: 16px; top: 90px; width: 230px; padding: 10px 12px; }
-  .board h3 { margin: 0 0 6px; font-size: 14px; color: var(--cream); }
-  .pl { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-top: 1px solid rgba(214,178,98,.2); font-size: 13.5px; }
-  .pl b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl .c { color: #ffd166; font-size: 12px; }
-  .pl.me b { color: #ffe08a; } .pl.ms b { opacity: .55; } .pl.left { opacity: .4; }
-  .pl.r1 b, .pl.r1 .v { color: #ffd34d; } .pl.r2 b, .pl.r2 .v { color: #a9c4e0; } .pl.r3 b, .pl.r3 .v { color: #e39a5c; }
-  .pl.r1 { background: linear-gradient(90deg, rgba(255,211,77,.16), transparent); } .pl.r2 { background: linear-gradient(90deg, rgba(169,196,224,.14), transparent); } .pl.r3 { background: linear-gradient(90deg, rgba(227,154,92,.14), transparent); }
-  .judge { position: absolute; left: 0; right: 0; top: 26%; text-align: center; font-size: 46px; font-weight: 800; letter-spacing: 2px; opacity: 0; transition: opacity .15s; }
-  .judge small { display: block; font-size: 17px; color: #fff; letter-spacing: 0; } .judge.show { opacity: 1; }
-  .pf { color: #ffe08a; } .gr { color: #9ee6a8; } .gd { color: #8ecbff; } .ms { color: #ff8a7a; }
-  .count { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: 72px; font-weight: 800; color: #ffe3a0; }
-  .count.four { color: #ffd166; font-size: 84px; }
-  .next { position: absolute; left: 16px; top: 90px; font-size: 15px; color: var(--cream); max-width: 34vw; }
-  .stage { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(760px, 92vw); padding: 14px 18px 12px; text-align: center; }
-  .arrows { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; min-height: 60px; margin-bottom: 12px; }
-  .ar { width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 800; border: 2px solid var(--gold); background: radial-gradient(circle at 50% 40%, rgba(40,32,24,.78), rgba(8,6,4,.85)); }
-  .ar.ok { background: radial-gradient(circle at 50% 40%, #f5d27a, #a77a26); color: #1c1710; text-shadow: none; border-color: #ffe3a0; box-shadow: 0 0 14px rgba(255,210,110,.8); }
-  .ar.cur { transform: scale(1.12); border-color: #fff; }
-  .arrows.bad .ar { border-color: #d0574a; animation: shake .25s; }
+  #game.done > * { display: none; }   /* จบเพลงแล้วเหลือแค่การ์ดผล */
+  .bar { zoom: var(--k); position: absolute; background: var(--fr); border-radius: 8px; box-shadow: 0 0 0 1px var(--ln), 0 6px 20px rgba(0,0,0,.45); }
+  .top { left: 50%; top: 22px; transform: translateX(-50%); display: flex; align-items: center; gap: 26px; padding: 9px 26px 13px; overflow: hidden; white-space: nowrap; }
+  .top div { line-height: 1.25; } .top b { display: block; font-weight: 500; font-size: 18px; max-width: 300px; overflow: hidden; text-overflow: ellipsis; } .top small { color: var(--mu); font-size: 14px; }
+  .top .stat { text-align: center; min-width: 58px; } .top .stat b { font-size: 26px; line-height: 1.05; font-variant-numeric: tabular-nums; } #combo { color: var(--b1); }
+  .prog { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; } .prog i { display: block; height: 100%; width: 0; background: var(--ln); }
+  .board { right: 24px; top: 300px; width: 232px; padding: 8px 14px; }
+  .pl { display: flex; gap: 9px; align-items: baseline; padding: 5px 0; font-size: 15.5px; } .pl + .pl { border-top: 1px solid var(--in); }
+  .pl i { font-style: normal; width: 18px; color: var(--mu); } .pl b { flex: 1; min-width: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pl .v { font-variant-numeric: tabular-nums; }
+  .pl.me, .pl.me b { color: var(--b1); font-weight: 500; } .pl.ms b { opacity: .55; } .pl.left { opacity: .4; }
+  .stage { zoom: var(--k); position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); width: 724px; }
+  .judge { position: absolute; left: 0; right: 0; bottom: 100%; margin-bottom: 12px; text-align: center; font-weight: 600; font-size: 44px; line-height: 1; text-shadow: 0 2px 0 #3a261c, 0 0 12px rgba(0,0,0,.65); opacity: 0; transition: opacity .15s; }
+  .judge small { display: block; margin-top: 7px; font-size: 17px; font-weight: 400; color: #f2f0e7; text-shadow: 0 1px 4px #000; } .judge.show { opacity: 1; }
+  .judge.pf { color: #f4d79c; } .judge.gr { color: #a5d8b5; } .judge.gd { color: #b9d2e4; } .judge.ms { color: #ee9c92; }
+  .arrows { display: flex; gap: 10px; width: max-content; min-height: 72px; margin: 0 auto 16px; padding: 5px; border-radius: 50px; background: #c39b60; box-shadow: inset 0 2px 0 rgba(255,255,255,.33), 0 3px 8px rgba(0,0,0,.4); } .arrows:empty { visibility: hidden; }
+  .ar { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; font-size: 42px; color: #f2f0e7; border: 4px solid #f2f0e7; background: radial-gradient(ellipse 80% 45% at 50% 16%, rgba(255,255,255,.27), rgba(255,255,255,0)), linear-gradient(#7a6053, #4b3730); box-shadow: 0 2px 5px rgba(0,0,0,.4); }
+  .ar svg { fill: currentColor; stroke-width: 1.6; }
+  .ar.ok { background: radial-gradient(ellipse 80% 45% at 50% 16%, rgba(255,255,255,.47), rgba(255,255,255,0)), linear-gradient(#efc77f, #b37a2c); border-color: #fff3d6; }
+  .ar.cur { transform: scale(1.16); margin: 0 6px; box-shadow: 0 0 0 3px #4b3730, 0 0 16px 5px #ffe2a4; }
+  .arrows.bad { animation: shake .25s; } .arrows.bad .ar { border-color: #d6756e; }
   @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
-  .lane { position: relative; height: 32px; border-radius: 16px; background: rgba(0,0,0,.6); border: 1px solid rgba(201,162,74,.85); overflow: hidden; }
-  .lane.inz { box-shadow: 0 0 14px rgba(255,209,102,.7); }
-  .zone { position: absolute; top: 0; bottom: 0; background: rgba(233,196,106,.25); border-left: 2px solid #ffd166; border-right: 2px solid #ffd166; }
-  .zone.p { background: rgba(255,240,180,.5); border: 0; }
-  .tick { position: absolute; top: 8px; bottom: 8px; width: 2px; background: rgba(255,255,255,.22); }
-  .lane.beat .tick { background: rgba(255,230,160,.6); }
-  .num { position: absolute; top: 50%; transform: translate(6px, -50%); font-size: 12px; font-weight: 800; color: rgba(243,227,181,.55); } .num.hit { color: #ffd166; }
-  .cursor { position: absolute; top: -4px; bottom: -4px; width: 6px; margin-left: -3px; border-radius: 3px; background: #fff; box-shadow: 0 0 10px #fff; }
-  .hint { margin-top: 8px; font-size: 13px; color: var(--mu); }
-  kbd { padding: 0 7px; border-radius: 6px; border: 1px solid var(--gold); background: rgba(20,14,8,.92); color: var(--cream); font: 800 12px SxThai, sans-serif; }
-  .cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 170px; font-weight: 800; color: #ffe3a0; }
+  .lane { position: relative; height: 36px; border-radius: 18px; background: var(--tube); overflow: hidden; box-shadow: 0 4px 14px rgba(0,0,0,.55); }
+  .lane::after { content: ""; position: absolute; inset: 0; border: 1.5px solid var(--ln); border-radius: 18px; } .lane.inz::after { border-color: #ffe2a4; box-shadow: inset 0 0 12px #ffe2a4; }
+  .tick { position: absolute; top: 9px; bottom: 9px; width: 2px; background: rgba(242,240,231,.22); } .lane.beat .tick { background: rgba(255,226,164,.65); }
+  .zone { position: absolute; top: 0; bottom: 0; background: rgba(209,170,108,.33); border: solid #e2bf87; border-width: 0 2px; } .zone.p { background: rgba(240,216,171,.8); border: 0; }
+  .cursor { position: absolute; top: 0; bottom: 0; width: 6px; margin-left: -3px; border-radius: 3px; background: #fffaf0; box-shadow: 0 0 10px 2px #ffe9bd; }
+  .tip { display: flex; justify-content: space-between; gap: 20px; margin: 10px 14px 0; font-size: 14.5px; color: #efe6d6; text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8); } .tip b { font-weight: 500; color: #fff8ea; }
+  .cd { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(150px * var(--k)); font-weight: 600; color: #f4d79c; text-shadow: 0 4px 0 #3a261c, 0 0 24px rgba(0,0,0,.7); }
   /* ---------- การ์ด (จบเพลง / อันดับ) ---------- */
-  .over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.45); }
-  .card { width: 440px; max-width: 94vw; max-height: 88vh; overflow-y: auto; padding: 18px 20px; text-align: center; }
-  .card h2 { margin: 0 0 10px; font-size: 24px; color: var(--cream); }
-  .card .pl { text-align: left; }
-  .res { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 12px 0; }
-  .res div { padding: 8px 4px; border-radius: 10px; background: rgba(0,0,0,.35); border: 1px solid rgba(214,178,98,.25); } .res b { display: block; font-size: 22px; }
-  .card .mu { color: var(--mu); font-size: 13px; }
-  .toast { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 7px 16px; border-radius: 10px; background: rgba(15,8,8,.9); border: 1px solid var(--gold); color: var(--cream); font-size: 14px; opacity: 0; transition: opacity .2s; z-index: 9; pointer-events: none; }
-  .toast.show { opacity: 1; } .toast.bad { border-color: #c0574a; color: #ffb3a8; }
+  .over { position: absolute; inset: 0; } #card { width: 500px; }
+  .sum { flex: none; text-align: center; padding: 14px 18px 16px; margin-bottom: 12px; background: var(--card); color: var(--ct); border: 1px solid var(--cl); border-radius: 7px; } .sum > b { display: block; font-size: 46px; font-weight: 600; line-height: 1.1; color: var(--pr); }
+  .res { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--cl); } .res b { display: block; font-size: 23px; font-weight: 500; line-height: 1.3; } .res small { font-size: 13.5px; color: var(--cm); }
+  .tbl { background: var(--card); color: var(--ct); border: 1px solid var(--cl); border-radius: 7px; } .tbl .pl { padding: 9px 13px; font-size: 16px; } .tbl .pl + .pl { border-color: var(--cl); }
+  .tbl .pl i { width: 30px; color: var(--cm); font-weight: 500; } .tbl .pl b { font-weight: 500; } .tbl .pl .v { font-weight: 500; }
+  .tbl .r1 i, .tbl .r2 i, .tbl .r3 i { color: var(--pr); font-size: 19px; } .tbl .pl.me { background: var(--on); box-shadow: inset 0 0 0 1.5px var(--ln); color: var(--ct); } .tbl .pl.me b { color: var(--ct); }
+  .note { text-align: center; margin: 14px 0 0; font-size: 15px; color: var(--mu); }
+  .toast { zoom: var(--k); position: absolute; left: 50%; top: 112px; transform: translateX(-50%); padding: 9px 22px; border-radius: 8px; background: var(--fr); box-shadow: 0 0 0 1px var(--ln), 0 6px 20px rgba(0,0,0,.45); opacity: 0; transition: opacity .2s; z-index: 9; pointer-events: none; }
+  .toast.show { opacity: 1; } .toast.bad { box-shadow: 0 0 0 1.5px #d6756e, 0 6px 20px rgba(0,0,0,.45); }
 </style>
 </head>
 <body>
-<div id="toast" class="toast o"></div>
+<div id="toast" class="toast"></div>
 
-<div id="lobby" class="hide"><div class="win pane">
-  <div class="hd"><b>💃 ห้องเต้น</b><button class="sm" data-a="rank">🏆 อันดับ</button><button class="x" data-a="close" title="ปิด (Esc)">✕</button></div>
-  <div class="body" id="lbody"></div>
+<div id="lobby" class="hide"><div class="win">
+  <div class="hd"><h1>ห้องเต้น</h1><button class="sm" data-a="rank"><svg viewBox="0 0 24 24"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 3 1.5 5 4 5M16 6h4c0 3-1.5 5-4 5M12 14v4M8 20h8"/></svg> อันดับ</button><button class="sm" data-a="close" title="ปิด (Esc)"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div id="lbody"></div>
 </div></div>
 
 <div id="game" class="hide">
-  <div class="top pane"><span class="song o" id="gsong"></span>
-    <div class="stat"><b class="o" id="gscore">0</b><small>คะแนน</small></div>
-    <div class="stat"><b class="o" id="combo">x0</b><small>คอมโบ</small></div>
+  <div class="bar top"><div><b id="gsong"></b><small id="ground"></small></div>
+    <div class="stat"><b id="gscore">0</b><small>คะแนน</small></div>
+    <div class="stat"><b id="combo">x0</b><small>คอมโบ</small></div>
     <div class="prog"><i id="prog"></i></div></div>
-  <div class="next o" id="next"></div>
-  <div class="board pane"><h3 class="o">🏆 อันดับในห้อง</h3><div id="gboard"></div></div>
-  <div class="judge o" id="judge"></div>
-  <div class="count o" id="count"></div>
-  <div class="stage pane">
+  <div class="bar board" id="gboard"></div>
+  <div class="stage">
+    <div class="judge" id="judge"></div>
     <div class="arrows" id="arrows"></div>
     <div class="lane" id="lane"><div class="zone" id="zone"></div><div class="zone p" id="zoneP"></div><div class="cursor" id="cursor"></div></div>
-    <div class="hint o">นับ 1 2 3 4 · 1 2 3 4 · ระหว่างนับกดลูกศร <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> ให้ครบ แล้วกด <kbd>Space</kbd> ตรง "4" ตัวที่สอง · ตัวเลข ms ติดลบ = กดเร็วไป</div>
+    <div class="tip"><span id="next"></span><span>กดลูกศรให้ครบ แล้วกด <b>Space</b> ตอนเส้นถึงช่องทอง</span></div>
   </div>
-  <div class="cd o hide" id="cd"></div>
+  <div class="cd hide" id="cd"></div>
 </div>
 
-<div id="over" class="over hide"><div class="card pane" id="card"></div></div>
+<div id="over" class="over hide"><div class="win" id="card"></div></div>
 
 <audio id="au" preload="auto"></audio>
 <script>
@@ -125,7 +113,12 @@
   const sendRes = (r, res) => { if (typeof callEvent === "function") callEvent("dn:res", JSON.stringify({ r, res })); };
   const report = (m) => { console.error("[sixski-dance ui]", m); };
   window.addEventListener("error", (e) => report(e.message || "page error"));
-  const KEYS = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r" }, GLYPH = { u: "↑", d: "↓", l: "←", r: "→" };
+  const KEYS = { ArrowUp: "u", ArrowDown: "d", ArrowLeft: "l", ArrowRight: "r" }, TURN = { u: 0, r: 90, d: 180, l: 270 };
+  const svg = (d) => `<svg viewBox="0 0 24 24">${d}</svg>`;
+  const IC = { host: svg('<path d="M4 18h16M4 15L3 7l5 4 4-6 4 6 5-4-1 8z"/>'), man: svg('<circle cx="12" cy="8" r="3.5"/><path d="M5 20c.5-4 3-6 7-6s6.5 2 7 6"/>'), note: svg('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'), cup: svg('<path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4c0 3 1.5 5 4 5M16 6h4c0 3-1.5 5-4 5M12 14v4M8 20h8"/>'), x: svg('<path d="M6 6l12 12M18 6L6 18"/>') };
+  // ย่อขยายทั้งหน้าตามขนาดจอ (ออกแบบบน 1600x900)
+  const fit = () => document.documentElement.style.setProperty("--k", String(Math.max(0.6, Math.min(3, Math.min(innerWidth / 1600, innerHeight / 900)))));
+  fit(); window.addEventListener("resize", fit);
   const NAME = { pf: "PERFECT", gr: "GREAT", gd: "GOOD", ms: "MISS" };
   const RB = 8, HIT = 7 / RB;
   let S = null, near = [], mode = "", card = "", G = null, raf = 0, toastT = 0;
@@ -143,35 +136,39 @@
   function show(m) { mode = m; $("lobby").classList.toggle("hide", m !== "lobby"); $("game").classList.toggle("hide", m !== "game"); }
   function showCard(html, kind) { card = kind || ""; $("card").innerHTML = html; $("over").classList.toggle("hide", !html); }
   const rankCls = (i) => (i < 3 ? ` r${i + 1}` : "");
-  const medal = (i) => ["🥇", "🥈", "🥉"][i] || String(i + 1);
+  const plRow = (x, i, me, val) => `<div class="pl${rankCls(i)}${me ? " me" : ""}"><i>${i + 1}</i><b>${esc(x.name)}</b><span class="v">${Number(val || 0).toLocaleString()}</span></div>`;
+  const mmss = (n) => `${Math.floor(n / 60)}:${String(Math.floor(n % 60)).padStart(2, "0")}`;
 
   // ---------------- ห้อง ----------------
   function lobby() {
     if (!S) return;
-    const R = S.room, cfg = S.cfg || {}, out = [];
+    const R = S.room, cfg = S.cfg || {}, out = [], keep = [...document.querySelectorAll("#lbody .scr")].map((e) => e.scrollTop);
     if (S.invite) { const left = Math.max(0, Math.ceil((invUntil - Date.now()) / 1000));
-      out.push(`<div class="inv"><b>✉️ ${esc(S.invite.from)} ชวนมาเต้น</b><small class="o" data-inv-left>${left} วิ</small><button class="gold sm" data-a="accept">เข้าห้อง</button><button class="sm" data-a="decline">ไม่ไป</button></div>`); }
+      out.push(`<div class="inv"><b>${esc(S.invite.from)} ชวนมาเต้น</b><small data-inv-left>${left} วิ</small><button class="gold sm" data-a="accept">เข้าห้อง</button><button class="sm" data-a="decline">ไม่ไป</button></div>`); }
     if (!R) {
-      out.push(`<div class="empty o">ยังไม่ได้อยู่ในห้องเต้น · สร้างห้องแล้วชวนเพื่อนที่อยู่ใกล้ ๆ ได้สูงสุด ${cfg.max || 8} คน</div>`);
-      out.push(`<div class="bar2"><button class="gold" data-a="create">💃 สร้างห้อง</button></div>`);
+      out.push(`<div class="empty">ยังไม่ได้อยู่ในห้องเต้น สร้างห้องแล้วชวนเพื่อนที่อยู่ใกล้ๆ ได้สูงสุด ${cfg.max || 8} คน</div>`);
+      out.push(`<div class="ft"><span class="sp"></span><button class="gold big" data-a="create">สร้างห้อง</button></div>`);
     } else {
-      const H = R.isHost, songs = S.songs || [], cur = songs.find((s) => s.id === R.song);
-      out.push(`<div class="sec o">👥 คนในห้อง ${R.members.length}/${R.max}</div>`);
-      out.push(R.members.map((m) => `<div class="row${m.me ? " me" : ""}"><span>${m.host ? "👑" : "💃"}</span><div class="t"><b class="o">${esc(m.name)}</b></div>${H && !m.me ? `<button class="sm red" data-a="kick" data-id="${m.id}">เชิญออก</button>` : ""}</div>`).join(""));
-      out.push(`<div class="sec o">🎵 เพลง${H ? " (หัวห้องเลือก)" : ""}</div>`);
-      if (!songs.length) out.push(`<div class="empty o">ยังไม่มีเพลง ให้แอดมินเพิ่มที่ ADMIN › ห้องเต้น</div>`);
-      else if (H) out.push(songs.map((s) => `<div class="row pick${s.id === R.song ? " on" : ""}" data-a="song" data-id="${esc(s.id)}"><span>${s.id === R.song ? "▶" : "🎵"}</span><div class="t"><b class="o">${esc(s.name)}</b><small>${s.bpm} BPM · ${Math.floor(s.len / 60)}:${String(s.len % 60).padStart(2, "0")}</small></div></div>`).join(""));
-      else out.push(`<div class="row"><span>🎵</span><div class="t"><b class="o">${esc(cur ? cur.name : "-")}</b><small>${cur ? `${cur.bpm} BPM` : ""}</small></div></div>`);
+      const H = R.isHost, songs = S.songs || [], cur = songs.find((s) => s.id === R.song), L = [], M = [];
+      L.push(`<div class="sec">ในห้อง <span>${R.members.length} / ${R.max}</span></div>`);
+      L.push(R.members.map((m) => `<div class="row${m.me ? " on" : ""}"><span class="i">${m.host ? IC.host : IC.man}</span><b>${esc(m.name)}</b>${m.host ? "<small>หัวห้อง</small>" : ""}${H && !m.me ? `<button class="sm" data-a="kick" data-id="${m.id}">เชิญออก</button>` : ""}</div>`).join(""));
       if (H) {
-        out.push(`<div class="sec o">✉️ ชวนคนใกล้ ๆ <button class="sm" data-a="near">↻</button></div>`);
-        out.push(near.length ? near.map((x) => `<div class="row"><span>🧙</span><div class="t"><b class="o">${esc(x.name)}</b><small>${x.d} ม.${x.busy ? " · อยู่ห้องอื่น" : ""}</small></div><button class="sm" data-a="invite" data-id="${x.id}"${x.busy || R.members.length >= R.max ? " disabled" : ""}>ชวน</button></div>`).join("") : `<div class="empty o">ไม่มีใครอยู่ใกล้ ๆ</div>`);
+        L.push(`<div class="sec">ชวนคนใกล้ๆ <button class="sm" data-a="near">ค้นหาใหม่</button></div>`);
+        L.push(near.length ? near.map((x) => `<div class="row${x.busy ? " off" : ""}"><b>${esc(x.name)}</b><small>${x.busy ? "อยู่ห้องอื่น" : `${x.d} ม.`}</small>${x.busy ? "" : `<button class="sm" data-a="invite" data-id="${x.id}"${R.members.length >= R.max ? " disabled" : ""}>ชวน</button>`}</div>`).join("") : `<div class="empty">ไม่มีใครอยู่ใกล้ๆ</div>`);
       }
-      if (R.last) out.push(`<div class="sec o">🏁 รอบที่แล้ว · ${esc(R.last.song)}</div>` + R.last.board.map((x, i) => `<div class="pl${rankCls(i)}"><span>${medal(i)}</span><b class="o">${esc(x.name)}</b><span class="v o">${x.score.toLocaleString()}</span></div>`).join(""));
-      out.push(`<div class="opt o">⏱ เลื่อนจังหวะ <input type="range" id="off" min="-250" max="250" step="10" value="${offMs}"><span id="offv">${offMs} ms</span></div>`);
-      out.push(`<div class="opt o">🔊 เสียงเพลง <input type="range" id="vol" min="0" max="100" step="5" value="${vol == null ? (cfg.volume ?? 80) : vol}"></div>`);
-      out.push(`<div class="bar2">${H ? `<button class="gold" data-a="start"${songs.length ? "" : " disabled"}>▶ เริ่มเต้น</button>` : `<span class="o" style="color:var(--mu);align-self:center">รอหัวห้องกดเริ่ม…</span>`}<span class="sp"></span><button class="red" data-a="leave">ออกจากห้อง</button></div>`);
+      const song = (s, pick) => `<div class="row song${s.id === R.song ? " on" : ""}${pick ? " pick" : ""}"${pick ? ` data-a="song" data-id="${esc(s.id)}"` : ""}><span class="i">${IC.note}</span><b>${esc(s.name)}</b><small>${s.bpm} BPM<br>${mmss(s.len || 0)}</small></div>`;
+      M.push(`<div class="sec">${H ? "เลือกเพลง" : "เพลง"}</div>`);
+      if (!songs.length) M.push(`<div class="empty">ยังไม่มีเพลง ให้แอดมินเพิ่มที่ ADMIN › ห้องเต้น</div>`);
+      else M.push(H ? songs.map((s) => song(s, true)).join("") : cur ? song(cur) : `<div class="empty">หัวห้องยังไม่ได้เลือกเพลง</div>`);
+      if (R.last) M.push(`<div class="sec">รอบที่แล้ว <span>${esc(R.last.song)}</span></div><div class="tbl">${R.last.board.map((x, i) => plRow(x, i, false, x.score)).join("")}</div>`);
+      const v = vol == null ? (cfg.volume ?? 80) : vol;
+      out.push(`<div class="cols"><div class="scr">${L.join("")}</div><div class="scr">${M.join("")}
+        <div class="opts"><label class="opt">เสียงเพลง <span id="volv">${v}</span><input type="range" id="vol" min="0" max="100" step="5" value="${v}" style="--v:${v}%"></label>
+        <label class="opt">เลื่อนจังหวะ <span id="offv">${offMs} ms</span><input type="range" id="off" min="-250" max="250" step="10" value="${offMs}" style="--v:${(offMs + 250) / 5}%"></label></div></div></div>`);
+      out.push(`<div class="ft"><button class="quiet" data-a="leave">ออกจากห้อง</button><span class="sp"></span>${H ? `<button class="gold big" data-a="start"${songs.length ? "" : " disabled"}>เริ่มเต้น</button>` : `<span class="wait">รอหัวห้องกดเริ่ม…</span>`}</div>`);
     }
     $("lbody").innerHTML = out.join("");
+    document.querySelectorAll("#lbody .scr").forEach((e, i) => { e.scrollTop = keep[i] || 0; });
   }
 
   // ---------------- เกม ----------------
@@ -187,36 +184,43 @@
   // เวลาในเพลง: ใช้เสียงเป็นหลัก · ถ้าเล่นเสียงไม่ได้ ใช้นาฬิกาเครื่องแทน
   const songNow = () => (G.noAudio ? (performance.now() - G.t0) / 1000 : G.audioOn ? audioTime() : (performance.now() - G.t0) / 1000) - offMs / 1000;
   function laneSetup() {
-    const L = $("lane"); L.querySelectorAll(".tick,.num").forEach((e) => e.remove());
-    for (let i = 0; i < RB; i++) {
+    const L = $("lane"); L.querySelectorAll(".tick").forEach((e) => e.remove());
+    for (let i = 1; i < RB - 1; i++) {
       const t = document.createElement("span"); t.className = "tick"; t.style.left = `${(i / RB) * 100}%`; L.prepend(t);
-      const n = document.createElement("span"); n.className = "num" + (i === RB - 1 ? " hit" : ""); n.textContent = (i % 4) + 1; n.style.left = `${(i / RB) * 100}%`; L.prepend(n);
     }
     const len = RB * G.beat, span = G.win.gd / 1000 / len, sp = G.win.pf / 1000 / len;
     Object.assign($("zone").style, { left: `${(HIT - span) * 100}%`, width: `${span * 200}%` });
     Object.assign($("zoneP").style, { left: `${(HIT - sp) * 100}%`, width: `${sp * 200}%` });
   }
-  function judge(cls, txt, sub) { const j = $("judge"); j.className = `judge o show ${cls}`; j.innerHTML = `${txt}<small class="o">${esc(sub || "")}</small>`; clearTimeout(j._t); j._t = setTimeout(() => j.classList.remove("show"), 700); }
-  function drawArrows() { const A = $("arrows"); if (!G || !G.seq) { A.innerHTML = ""; return; } A.innerHTML = G.seq.map((k, i) => `<div class="ar o${i < G.pos ? " ok" : i === G.pos ? " cur" : ""}">${GLYPH[k]}</div>`).join(""); }
+  function judge(cls, txt, sub) { const j = $("judge"); j.className = `judge show ${cls}`; j.innerHTML = `${txt}<small>${esc(sub || "")}</small>`; clearTimeout(j._t); j._t = setTimeout(() => j.classList.remove("show"), 700); }
+  function drawArrows() { const A = $("arrows"); if (!G || !G.seq) { A.innerHTML = ""; return; } A.innerHTML = G.seq.map((k, i) => `<div class="ar${i < G.pos ? " ok" : i === G.pos ? " cur" : ""}" data-k="${k}"><svg viewBox="0 0 24 24" style="transform:rotate(${TURN[k]}deg)"><path d="M12 4.5l7 7.2h-4.2V19H9.2v-7.3H5z"/></svg></div>`).join(""); }
   function drawBoard(b) {
     if (b) G.board = b;
     const me = S && S.room ? S.room.me : null;
-    $("gboard").innerHTML = (G.board || []).map((x, i) => `<div class="pl${rankCls(i)}${x.id === me ? " me" : ""}${x.missed ? " ms" : ""}${x.left ? " left" : ""}"><span>${medal(i)}</span><b class="o">${esc(x.name)}</b><span class="c o">x${x.combo}</span><span class="v o">${x.score.toLocaleString()}</span></div>`).join("");
+    const all = (G.board || []).map((x, i) => ({ x, i }));
+    // คนเยอะ: โชว์ 8 แถว ถ้าเราอยู่ต่ำกว่านั้น แถวสุดท้ายเป็นเรา
+    const mine = all.find((r) => r.x.id === me), rows = all.length > 8 && mine && mine.i > 7 ? [...all.slice(0, 7), mine] : all.slice(0, 8);
+    $("gboard").classList.toggle("hide", !rows.length);
+    $("gboard").innerHTML = rows.map(({ x, i }) => `<div class="pl${x.id === me ? " me" : ""}${x.missed ? " ms" : ""}${x.left ? " left" : ""}"><i>${i + 1}</i><b>${esc(x.name)}</b><span class="v">${x.score.toLocaleString()}</span></div>`).join("");
   }
   function myResult(res, dt) {
     if (G.done) return; G.done = true;
     sendRes(G.round, res);
     const pts = G.pts;
-    if (res === "ms") { G.combo = 0; judge("ms", "MISS", "หยุดเต้น · กดติดรอบหน้าเริ่มท่าถัดไป"); }
-    else { G.combo++; judge(res, NAME[res], `💃 ${G.move || "เต้นต่อ"}${dt != null ? ` · ${dt > 0 ? "+" : ""}${Math.round(dt * 1000)} ms` : ""}`); }
+    if (res === "ms") { G.combo = 0; judge("ms", "MISS", "หยุดเต้น กดติดรอบหน้าเริ่มท่าถัดไป"); }
+    else { G.combo++; judge(res, NAME[res], dt != null ? `${dt > 0 ? "+" : ""}${Math.round(dt * 1000)} ms` : ""); }
     $("combo").textContent = `x${G.combo}`;
     void pts;
+  }
+  function moveText() {
+    $("ground").textContent = G.round >= 0 ? `รอบ ${G.round + 1} / ${G.rounds}` : `${G.rounds} รอบ`;
+    if (!G.outro) $("next").innerHTML = G.move ? `กำลังเต้น <b>${esc(G.move)}</b>` : G.nextMove ? `ท่าต่อไป <b>${esc(G.nextMove)}</b>` : "";
   }
   function newRound(r) {
     G.round = r; G.seq = G.seqs[r] || []; G.pos = 0; G.done = false;
     G.t0r = G.song.start + r * RB * G.beat;
     drawArrows();
-    $("next").textContent = `💃 รอบ ${r + 1}/${G.rounds}${G.move ? ` · ท่า: ${G.move}` : G.nextMove ? ` · ท่าต่อไป: ${G.nextMove}` : ""}`;
+    moveText();
   }
   function beatFx() { const L = $("lane"); L.classList.add("beat"); setTimeout(() => L.classList.remove("beat"), 100); }
   function tick() {
@@ -232,15 +236,14 @@
     if (bb !== G.beat0) { G.beat0 = bb; beatFx(); }
     if (t < s.start) {
       const left = Math.ceil(s.start - t);
-      $("next").textContent = `🎶 ท่อนขึ้น · รอบแรกเริ่มใน ${left} วิ`;
-      $("count").textContent = left <= 2 ? String(left) : ""; $("count").className = "count o";
+      $("next").textContent = `รอบแรกเริ่มใน ${left} วิ`;
       $("cursor").style.left = "0%"; return;
     }
     if (t >= s.start + G.rounds * RB * G.beat) {
       if (!G.outro) {
         G.outro = true; if (!G.done) myResult("ms");
-        G.seq = null; drawArrows(); $("cursor").style.left = "0%"; $("count").textContent = ""; $("lane").classList.remove("inz");
-        $("next").textContent = "🎶 ท่อนจบ ลากยาว · ค้างท่าไว้"; if (typeof callEvent === "function") callEvent("dn:outro", null);
+        G.seq = null; drawArrows(); $("cursor").style.left = "0%";  $("lane").classList.remove("inz");
+        $("next").textContent = "ท่อนจบ ค้างท่าไว้"; if (typeof callEvent === "function") callEvent("dn:outro", null);
       }
       return;
     }
@@ -248,8 +251,6 @@
     if (r !== G.round) { if (G.round >= 0 && !G.done) myResult("ms"); newRound(r); }
     const frac = (t - G.t0r) / (RB * G.beat);
     $("cursor").style.left = `${frac * 100}%`;
-    const inR = Math.floor(frac * RB), C = $("count");
-    C.textContent = inR === RB - 1 ? "4 กด!" : String((inR % 4) + 1); C.className = "count o" + (inR === RB - 1 ? " four" : "");
     const hitT = G.t0r + HIT * RB * G.beat;
     $("lane").classList.toggle("inz", Math.abs(t - hitT) <= G.win.gd / 1000 && !G.done);
     if (!G.done && t - hitT > G.win.gd / 1000) myResult("ms");
@@ -280,29 +281,29 @@
     G = { song: s, beat: 60 / (s.bpm || 120), rounds: d.rounds || 1, seqs: d.seqs || [], move: "", nextMove: (Array.isArray(d.cycle) && d.cycle[0] ? String(d.cycle[0].name || "") : ""), win: d.win || { pf: 80, gr: 150, gd: 250 },
       round: -1, seq: null, pos: 0, done: true, combo: 0, t0: performance.now() + (Number(d.startIn) || 4000), started: false, audioOn: false, noAudio: false, outro: false, over: false, beat0: -1, board: d.board || [] };
     au.src = s.src || ""; au.volume = Math.max(0, Math.min(1, (vol == null ? (d.volume ?? 80) : vol) / 100)); au.load();
-    $("gsong").textContent = `🎵 ${s.name || ""}`; $("gscore").textContent = "0"; $("combo").textContent = "x0"; $("count").textContent = ""; $("next").textContent = "💃 เตรียมตัว";
-    laneSetup(); drawArrows(); drawBoard(); showCard(""); show("game");
+    $("gsong").textContent = s.name || ""; $("gscore").textContent = "0"; $("combo").textContent = "x0";  $("next").textContent = "เตรียมตัว";
+    $("ground").textContent = `${G.rounds} รอบ`; $("judge").className = "judge";
+    $("game").classList.remove("done"); laneSetup(); drawArrows(); drawBoard(); showCard(""); show("game");
     cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
   }
   function stopGame() { if (G) G.over = true; try { au.pause(); } catch { /* ไม่เป็นไร */ } cancelAnimationFrame(raf); $("cd").classList.add("hide"); }
   function endCard(d) {
     stopGame();
     const m = d.mine, b = d.board || [];
-    const html = `<h2 class="o">🎉 จบเพลง</h2>
-      ${m ? `<div class="o">อันดับ ${d.place} ของห้อง · <b style="color:#ffe08a">${m.score.toLocaleString()}</b> คะแนน${m.best ? " · 🌟 สถิติใหม่" : ""}</div>
-      <div class="res">${["pf", "gr", "gd", "ms"].map((k) => `<div><b class="${k} o">${m.cnt[k]}</b><small>${NAME[k]}</small></div>`).join("")}</div>
-      <div class="mu o">คอมโบสูงสุด x${m.maxc} · คะแนนสะสม ${m.total.toLocaleString()}${d.rank ? ` · อันดับเซิร์ฟ #${d.rank.place}` : ""}</div>` : ""}
-      <div style="margin-top:10px">${b.map((x, i) => `<div class="pl${rankCls(i)}${m && x.id === m.id ? " me" : ""}"><span>${medal(i)}</span><b class="o">${esc(x.name)}</b><span class="v o">${x.score.toLocaleString()}</span></div>`).join("")}</div>
-      <div class="bar2" style="justify-content:center"><button data-a="rank">🏆 อันดับเซิร์ฟ</button><button class="gold" data-a="back">กลับห้อง</button></div>`;
+    const html = `<div class="hd"><h1>จบเพลง<small>${esc(G && G.song ? G.song.name || "" : "")}</small></h1></div>
+      ${m ? `<div class="sum">อันดับ ${d.place} ของห้อง${m.best ? " · สถิติใหม่" : ""}<b>${m.score.toLocaleString()}</b>คะแนน
+      <div class="res">${["pf", "gr", "gd", "ms"].map((k) => `<div><b>${m.cnt[k]}</b><small>${NAME[k]}</small></div>`).join("")}</div></div>` : ""}
+      <div class="tbl scr">${b.map((x, i) => plRow(x, i, m && x.id === m.id, x.score)).join("")}</div>
+      ${m ? `<div class="note">คอมโบสูงสุด x${m.maxc} · คะแนนสะสม ${m.total.toLocaleString()}${d.rank ? ` · อันดับเซิร์ฟ ${d.rank.place}` : ""}</div>` : ""}
+      <div class="ft"><button data-a="rank">${IC.cup} อันดับเซิร์ฟ</button><span class="sp"></span><button class="gold" data-a="back">กลับห้อง</button></div>`;
     showCard(html, "end");
   }
   function rankCard(d) {
     const top = d.top || [], me = d.me || {};
     const inTop = top.some((x) => x.me);
-    const html = `<h2 class="o">🏆 อันดับนักเต้นทั้งเซิร์ฟ</h2>
-      ${top.length ? top.map((x, i) => `<div class="pl${rankCls(i)}${x.me ? " me" : ""}"><span style="width:28px">${medal(i)}</span><b class="o">${esc(x.name)}</b><span class="v o">${x.total.toLocaleString()}</span></div>`).join("") : `<div class="empty o">ยังไม่มีใครเต้น</div>`}
-      ${!inTop ? `<div class="pl me" style="margin-top:6px"><span style="width:28px">${me.place || "-"}</span><b class="o">${esc(me.name || "คุณ")}</b><span class="v o">${(me.total || 0).toLocaleString()}</span></div>` : ""}
-      <div class="bar2" style="justify-content:center"><button data-a="rankx">ปิด</button></div>`;
+    const html = `<div class="hd"><h1>อันดับนักเต้น<small>คะแนนสะสมทั้งเซิร์ฟ</small></h1><button class="sm" data-a="rankx" title="ปิด (Esc)">${IC.x}</button></div>
+      ${top.length ? `<div class="tbl scr">${top.map((x, i) => plRow(x, i, x.me, x.total)).join("")}</div>` : `<div class="empty">ยังไม่มีใครเต้น</div>`}
+      ${!inTop ? `<div class="tbl" style="margin-top:10px;flex:none"><div class="pl me"><i>${me.place || "-"}</i><b>${esc(me.name || "คุณ")}</b><span class="v">${(me.total || 0).toLocaleString()}</span></div></div>` : ""}`;
     showCard(html, "rank");
   }
   function closeCard() {
@@ -324,8 +325,8 @@
     send(a, id ? { id: Number(id) } : {});
   });
   document.addEventListener("input", (e) => {
-    if (e.target.id === "off") { offMs = Number(e.target.value) || 0; $("offv").textContent = `${offMs} ms`; try { localStorage.setItem("sixski-dance-offset", String(offMs)); } catch { /* ไม่เป็นไร */ } }
-    if (e.target.id === "vol") { vol = Number(e.target.value); au.volume = vol / 100; try { localStorage.setItem("sixski-dance-volume", String(vol)); } catch { /* ไม่เป็นไร */ } }
+    if (e.target.id === "off") { offMs = Number(e.target.value) || 0; $("offv").textContent = `${offMs} ms`; e.target.style.setProperty("--v", `${(offMs + 250) / 5}%`); try { localStorage.setItem("sixski-dance-offset", String(offMs)); } catch { /* ไม่เป็นไร */ } }
+    if (e.target.id === "vol") { vol = Number(e.target.value); $("volv").textContent = String(vol); e.target.style.setProperty("--v", `${vol}%`); au.volume = vol / 100; try { localStorage.setItem("sixski-dance-volume", String(vol)); } catch { /* ไม่เป็นไร */ } }
   });
   let escAt = 0;
   document.addEventListener("keydown", (e) => {
@@ -349,9 +350,10 @@
   onEv("dn:board", (d) => { if (!G) return; drawBoard(Array.isArray(d) ? d : []); const me = S && S.room ? S.room.me : null; const x = (G.board || []).find((y) => y.id === me); if (x) $("gscore").textContent = x.score.toLocaleString(); });
   // v1.2.0 ท่าที่ตัวเราเต้นอยู่ (กดติดเต้นต่อ · พลาดหยุด แล้วท่าถัดไปรอ)
   onEv("dn:move", (d) => { if (!G || !d) return; if (d.on) { G.move = String(d.name || ""); G.nextMove = ""; } else { G.move = ""; G.nextMove = String(d.name || ""); }
-    const r = G.round; if (r != null && r >= 0) $("next").textContent = `💃 รอบ ${r + 1}/${G.rounds}${G.move ? ` · ท่า: ${G.move}` : G.nextMove ? ` · ท่าต่อไป: ${G.nextMove}` : ""}`; });
-  onEv("dn:end", (d) => { show("game"); endCard(d); });
+    if (G.round >= 0) moveText(); });
+  onEv("dn:end", (d) => { show("game"); $("game").classList.add("done"); endCard(d); });
   onEv("dn:stop", (d) => { stopGame(); G = null; if (d.why) toast(d.why, false); show("lobby"); lobby(); });
+  onEv("dn:dark", (d) => document.body.classList.toggle("dark", !!d.on));
   onEv("dn:msg", (d) => { if (d.msg) toast(d.msg, d.ok); });
   onEv("dn:invited", () => { if (mode === "lobby") lobby(); });
   if (typeof callEvent === "function") callEvent("dn:ready", null);

@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dance (ฝั่งผู้เล่น)  v1.0.0 — 💃 ห้องเต้นตามจังหวะ
+// sixski-dance (ฝั่งผู้เล่น)  v1.3.0 — 💃 ห้องเต้นตามจังหวะ
 // - /dance เปิดหน้าต่างห้อง · ปุ่ม U เปิดอันดับทั้งเซิร์ฟ (แอดมินเปลี่ยนปุ่มได้)
 // - ตอนเต้น: ยืนล็อกกับที่ หันทางเดียวกับหัวห้อง · หน้าต่างรับลูกศร / Space เอง
 // - กดโดน = เล่นท่าเต้นของรอบนั้น (คนอื่นเห็น) · พลาด = ยืนนิ่ง · จบเพลง = ท่าจบพร้อมกัน แล้วปล่อยตัว
@@ -18,6 +18,7 @@
   // ---------------- หน้าต่าง (ห้อง / เต้น / อันดับ ใช้หน้าเดียวกัน) ----------------
   let view = null, ready = false, queue = [], cfg = { rankKey: "u", roomKey: "" };
   let otherUi = false, selfUi = false; // เมนูของระบบอื่นเปิดอยู่ไหม (ไม่เด้งหน้าต่างทับ)
+  let dark = false;   // โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
   let playing = null; // { clips, endClip } ระหว่างเต้น
   function emit(ev, d) { if (view !== null && ready) { try { Web.emit(view, ev, d); } catch (e) { warn("emit", e && e.message); } } else queue.push([ev, d]); }
   function openView() {
@@ -25,7 +26,7 @@
     try { view = Web.createView(URL, { focus: true, zIndex: 140 }); } catch (e) { notify(`เปิดหน้าต่างห้องเต้นไม่ได้: ${e && e.message ? e.message : e}`); view = null; return false; }
     const id = view;
     selfUi = true; try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } selfUi = false;
-    Web.on(id, "dn:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
+    Web.on(id, "dn:ready", safe("ready", () => { if (view !== id) return; ready = true; Web.emit(id, "dn:dark", { on: dark }); const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
     Web.on(id, "dn:act", safe("act", (raw) => {
       const a = parse(raw) || {};
       if (a.type === "close") return closeView();
@@ -140,6 +141,8 @@
       if (otherUi) { warn(`invite from ${d.from}: another menu is open, chat message only`); return; }
       if (openView()) emit("dn:win", { ...(d.state || {}), invited: true });
     });
+    on("portkey:dark", (v) => { dark = v === true || v === "true"; if (view !== null && ready) emit("dn:dark", { on: dark }); });
+    try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
     on("portkey:uiOpen", (v) => { if (!selfUi) otherUi = v === true || v === "true"; });
     on("pkdance:notify", (raw) => { const d = parse(raw) || {}; if (!d.msg) return; if (view !== null && ready) Web.emit(view, "dn:msg", d); else notify(d.msg); });
     on("pkdance:try", (raw) => {

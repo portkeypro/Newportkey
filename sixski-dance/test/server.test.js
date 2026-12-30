@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.2.1: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.3.0: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -163,7 +163,7 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.2\.1/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.3\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
 
