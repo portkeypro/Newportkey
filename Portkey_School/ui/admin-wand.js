@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.7.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
+// Portkey_School v1.8.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
 //   v1.4.0 จุดร้าน + NPC ย้ายไป ADMIN › 🏪 ร้านค้า (ระบบร้าน = ร้านไม้กายสิทธิ์) · เปิดแบบไม้เลือกเจ้าของเสมอ
 //   📍 ร้าน · 🪄 ทรงไม้ · ✋ ด้าม (ชื่อ รหัส ราคา) · ⚙️ กติกา (ราคาไม้ เงิน/ไอเท็ม) · ❓ คำถาม · 👥 ใครมีไม้ + 🎁 แจกสกิน · 🔎 รหัสในเกม
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
@@ -40,8 +40,8 @@
         <label class="sch-mu" style="margin-left:10px"><input type="checkbox" id="wd-p-on" ${w.on ? "checked" : ""}> เปิดขาย</label></div>
       <div class="sch-lb">สีและรหัสในเกม</div>${[...w.colors, { code: "", name: "", hex: "#6b4428" }].map(row).join("")}
       <div class="sch-mu">ช่องรหัสว่าง = ไม่บันทึกสีนั้น · "ลองถือ" เปลี่ยนไม้ในมือคุณ 60 วินาที ถ้าไม่ตรงชื่อ ให้แก้รหัส</div>
-      <div class="sch-row" style="justify-content:flex-end">${w.key ? `<button class="btn d sm" data-wd="del" data-v="${esc(w.key)}">🗑 เอาออกจากร้าน</button>` : ""}<button class="btn p" data-wd="save" data-v="${esc(w.key)}">💾 บันทึก</button></div></div>` : `<div class="sch-card sch-mu">กด${what}ทางซ้ายเพื่อแก้ชื่อ รหัส และราคา<br>ราคาไม้ = ราคาทรง + ราคาด้าม</div>`;
-    return `<div class="sch-cols"><div><div class="sch-card">${cards}<div class="sch-row"><button class="btn" data-wd="sel" data-v="new">＋ เพิ่ม${what}</button></div></div></div><div>${ed}</div></div>`;
+      <div class="sch-row" style="justify-content:flex-end">${w.key ? `<button class="btn d sm" data-wd="del" data-v="${esc(w.key)}">🗑 เอาออกจากร้าน</button>` : ""}<button class="btn p" data-wd="save" data-v="${esc(w.key)}">💾 บันทึก</button></div></div>` : `<div class="sch-card sch-mu">กด${what}ทางซ้ายเพื่อแก้ชื่อ รหัส และราคา<br>ผู้เล่นซื้อทรงและด้ามแยกชิ้น จ่ายเฉพาะชิ้นที่ซื้อ · 1 ชิ้น = 1 สี</div>`;
+    return `<div class="sch-cols"><div><div class="sch-card">${cards}<div class="sch-row"><button class="btn" data-wd="sel" data-v="new">＋ เพิ่ม${what}</button><button class="btn" data-wd="prices">💰 ใช้ราคาที่แนะนำ</button></div></div></div><div>${ed}</div></div>`;
   }
   function idsTab() {
     const s = q.trim().toLowerCase(), l = X.ids.filter((x) => !s || x.toLowerCase().includes(s));
@@ -56,7 +56,7 @@
     const r = X.rule, item = r.payBy === "item";
     const items = X.items.map((x) => opt(x.id, r.item, `${x.label} (${x.id})`)).join("") || opt("", "", "ไม่มีไอเท็มในกระเป๋า");
     return `<div class="sch-card"><div class="sch-h">วิธีได้ไม้: ไม้เลือกเจ้าของ</div>
-      <div class="sch-mu">ตอบคำถาม แล้วไม้เลือกชนิดไม้ แกน ความยาว และความยืดหยุ่นให้ · ได้ไม้ทรง Classic สีเทาอมน้ำตาล อยากได้ทรงหรือด้ามอื่นให้ซื้อสกินที่ร้าน</div></div>
+      <div class="sch-mu">ตอบคำถาม แล้วไม้เลือกชนิดไม้ แกน ความยาว และความยืดหยุ่นให้ · ได้ไม้ทรง Classic สีดำ อยากได้ทรงหรือด้ามอื่นให้ซื้อที่ร้าน</div></div>
       <div class="sch-card"><div class="sch-h">ราคาไม้ (ไม้เลือกเจ้าของ) · ตอนนี้ ${esc(X.price)}</div>
       <label class="sch-ln"><input type="radio" name="wd-pay" value="money" ${item ? "" : "checked"}> จ่ายเงิน</label>
       <div class="sch-row"><select id="wd-cur">${opt("g", r.cur, X.gName)}${opt("s", r.cur, X.sName)}</select><input class="in" id="wd-price" type="number" min="0" value="${esc(r.price)}" style="width:90px"></div>
@@ -115,6 +115,7 @@
       act("tryRow", { row: tab === "handles" ? `${X.styles[0].colors[0].code}_${code}` : `${code}_${X.handles[0].colors[0].code}` });
       return true;
     }
+    if (a === "prices") { SX.askText("ใช้ราคาที่แนะนำ", "ราคาทรงและด้ามตั้งต้นทั้ง 22 แบบจะเปลี่ยนเป็นราคาที่แนะนำ (500-2,500) แล้วแก้ทีละแบบต่อได้", null, () => act("suggestPrices", {}), { ok: "ใช้ราคานี้" }); return true; }
     if (a === "tryRow") { act("tryRow", { row: $("wd-row").value.trim() }); return true; }
     if (a === "ask") { act("askIds", {}); return true; }
     if (a === "give") { act("giveSkin", { key: $("wd-g-key").value, style: $("wd-g-style").value, handle: $("wd-g-handle").value }); return true; }

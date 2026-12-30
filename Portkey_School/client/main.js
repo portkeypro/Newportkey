@@ -1,9 +1,9 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.7.0
+// Portkey_School (ฝั่งผู้เล่น)  v1.8.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
-// - หน้าร้านไม้ (ui/wand-shop.html): เลือกแบบไม้ ซื้อ และปุ่มดูไม้จริงในมือ (กล้องซูมไปที่มือ)
+// - หน้าร้านไม้ (ui/wand-shop.html): ซื้อทรงและด้ามแยกชิ้น และปุ่มลองถือ (กล้องซูมไปที่มือ) · v1.8.0 มีโหมดมืด
 // - v1.3.0 ไม้เลือกเจ้าของ (ui/wand-quiz.html): intro › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้เลือกคุณ › รับไม้
 // แสดงผลอย่างเดียว ทุกการตัดสินใจอยู่ที่เซิร์ฟ
 // =====================================================================
@@ -13,6 +13,7 @@ const UI = (p) => `fw://resources/${RES}/ui/${p}.html`;
 let spots = [], keyName = "F";
 let near = null;           // จุดที่ยืนใกล้ที่สุดตอนนี้
 let panel = null;          // { id, ready, data }
+let dark = false;          // โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
 let otherUi = false;       // หน้าต่างอื่นเปิดอยู่ (กระเป๋า / เมนู ADMIN / ร้าน)
 function parse(raw) { if (raw == null) return null; if (typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return null; } }
 // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
@@ -26,6 +27,8 @@ Events.on("portkey:hudHide", (raw) => {
   for (const v of [promptId]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
 });
 Events.on("portkey:uiOpen", (open) => { if (!panel) otherUi = !!open && open !== "false"; });
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (panel && panel.ready) { try { Web.emit(panel.id, "sc:dark", { on: dark }); } catch { /* ไม่เป็นไร */ } } });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 Events.on("portkey:adminOpen", (open) => { otherUi = !!open && open !== "false"; });
 
 // ---------------- ป้าย F ----------------
@@ -78,15 +81,15 @@ function openPanel(data) {
   panel = { id, page, ready: false, data };
   try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ }
   Events.emit("portkey:uiOpen", true);
-  Web.on(id, "sc:ready", () => { if (!panel || panel.id !== id) return; panel.ready = true; push(); });
+  Web.on(id, "sc:ready", () => { if (!panel || panel.id !== id) return; panel.ready = true; try { Web.emit(id, "sc:dark", { on: dark }); } catch { /* ไม่เป็นไร */ } push(); });
   Web.on(id, "sc:close", () => closePanel(true));
   Web.on(id, "sc:act", (raw) => {
     const d = parse(raw); if (!d) return;
     if (d.op === "enroll") Events.emitServer("pkschool:enroll", { subject: String(d.subject || "").slice(0, 60) });
     if (d.op === "promote") Events.emitServer("pkschool:promote", {});
-    if (d.op === "buy") Events.emitServer("pkschool:buy", { ...choice(d), wood: cut(d.wood), core: cut(d.core), flex: cut(d.flex), len: Number(d.len) || 0, price: Number(d.price) || 0 });
+    if (d.op === "buy") Events.emitServer("pkschool:buy", { kind: cut(d.kind), key: cut(d.key), code: cut(d.code), price: Number(d.price) || 0 });
     if (d.op === "try") Events.emitServer("pkschool:try", choice(d));
-    if (d.op === "untry") endHandCam();
+    if (d.op === "untry") { endHandCam(); Events.emitServer("pkschool:untry", {}); }
     if (d.op === "quizStart") Events.emitServer("pkschool:quizStart", {});
     if (d.op === "quizDone") Events.emitServer("pkschool:quizDone", { answers: (Array.isArray(d.answers) ? d.answers : []).slice(0, 20).map((x) => Number(x) || 0) });
     if (d.op === "quizQuit") Events.emitServer("pkschool:quizQuit", {});
@@ -133,7 +136,7 @@ function endHandCam() {
 Events.on("pkschool:tried", (raw) => {
   const d = parse(raw); if (!d || !panel || panel.page !== "wand-shop") return;
   const cam = d.ok ? startHandCam() : false;
-  try { Web.emit(panel.id, "sc:tried", { ok: !!d.ok && cam, msg: d.ok ? (cam ? "" : "เปลี่ยนไม้ในมือแล้ว แต่ซูมกล้องไม่ได้ ปิดหน้านี้เพื่อดูไม้") : String(d.msg || "") }); } catch { /* ไม่เป็นไร */ }
+  try { Web.emit(panel.id, "sc:tried", { ok: !!d.ok, msg: d.ok ? (cam ? "" : "เปลี่ยนไม้ในมือแล้ว แต่ซูมกล้องไม่ได้") : String(d.msg || "") }); } catch { /* ไม่เป็นไร */ }
 });
 // แอดมินขอรหัสไม้ทั้งหมดที่เกมรู้จัก (สมุดภาคสนามของเกม หมวด WandStyle)
 Events.on("pkschool:askids", () => {
