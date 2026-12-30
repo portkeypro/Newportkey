@@ -14,6 +14,9 @@
   - เช็กอัปเดต: ดึงโค้ดล่าสุดแล้วโชว์รายชื่อตัวที่ใหม่ก่อน (ยังไม่ลง) เลือกอัปทีละตัวหรือทั้งหมด แล้วโหลดเข้าเซิร์ฟเอง (`ensure` ทีละตัว ตัวใหม่ `refresh` ก่อน) บอกผล ✅ / ❌ ทีละตัว · ตัวที่ลงไฟล์ด้วย `update-all.bat` ไว้แล้วแต่ยังไม่โหลดก็โหลดให้ด้วย · ถ้า `start-server` หรือระบบเว็บมีรุ่นใหม่ ต้องปิดแล้วเปิด `start-server.bat` เอง
   - รีหรือปิดเซิร์ฟต้องใส่เหตุผลเสมอ ดูได้ใน "ใครทำอะไรล่าสุด" (รวมที่สั่งจากในเกม)
   - ประวัติแชท: อ่านจาก `data/Portkey_Chat/log` ที่ Portkey_Chat เก็บไว้ 7 วัน · ให้สิทธิ์ "ดูประวัติแชทของผู้เล่นในเว็บ" เฉพาะคนที่ไว้ใจ
+  - สถานะเครื่อง: `data/Portkey_Status/web-health.txt` (1 ชั่วโมง) และ `web-state.txt` (เปิด / รี / เด้ง 2 วัน)
+  - คำสั่งในเกม: รายการอยู่ใน `web-control/commands.json` เพิ่มคำสั่งใหม่ในสคริปต์ไหน เพิ่มในไฟล์นี้ด้วย
+  - Log ในเซิร์ฟ: อยู่ใน Discord ดู Portkey_DiscordLog
   - ปิดเว็บ: ลบ `data/Portkey_Status/web.json` แล้วเปิด `start-server.bat` ใหม่ และพิมพ์ `tailscale funnel reset` ใน Command Prompt
   - Tailscale จะให้ล็อกอินใหม่ทุกประมาณ 6 เดือน ถ้าไม่กด Disable key expiry ที่ https://login.tailscale.com/admin/machines
 - ประวัติการเปิด/ปิด: `data/Portkey_Status/launcher.log`

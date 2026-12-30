@@ -2,16 +2,16 @@
 // Listens on 127.0.0.1 only; Tailscale Funnel (setup-web.bat) puts it on the internet with HTTPS.
 // Files in data\Portkey_Status (tab separated, one entry per line):
 //   web-codes.txt     code, account, expiry ms         written by the resource (/webcode in the game chat)
-//   web-access.txt    account, name, rights (v p c u b h a l i)   written by the resource from the ranks in sixski-admin
+//   web-access.txt    account, name, rights (v p c u b h a i)   written by the resource from the ranks in sixski-admin
 //   web-live.json     players online                   written by the resource, passed on as it is
 //   web-people.txt    key, steam id, JSON            details of players online, only for right i
 //   web-sessions.txt  sha256(token), account, expiry   written here
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
 //   web-game.log      time ms, name, action            written by the resource (restarts asked in the game), taken into web-audit.log
-//   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character|house, name, player name, mode (cmd = a typed command, only in the server log), range, heard by, text
-//   ..\sixski-admin\log\yyyy-MM-dd.txt and house.txt   server log, written by sixski-admin: time ms, topic, name, text, small text, house, who, to whom
+//   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character|house, name, player name, mode (cmd = a typed command, not shown), range, heard by, text
 //   web-errors\yyyy-MM-dd.txt   script errors taken from the server's own log, written here: time ms, script, message, how many times
+//   web-health.txt    a row a minute for the last hour: time ms, cpu %, memory MB, ping ms, slow ticks, longest ms     web-state.txt   time ms, on|restart|stop|crash|gone
 //   web-announce.request   JSON { at, acc, name, text, st }   written here, taken by the resource
 //   base-version.txt  version, size of ArcaneMPServer.exe   written here after an update of the game server
 using System;
@@ -23,6 +23,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -34,6 +35,7 @@ public static class PkWeb {
     const int IpFails = 5, AllFails = 30;            // wrong codes allowed: per address in 10 minutes / everyone in 1 minute
     const int Rounds = 200000, FreshMinutes = 10;    // password hashing / a login this recent may replace an existing password
     public static string Shell = "powershell.exe";
+    public static int SampleMs = 5000;
     public static volatile string State = "off";     // on, pending, stopping, off (set by start-server.ps1)
     public static long StartedAt;
     public static int LoadWaitSec = 60;             // how long one script may take to start
@@ -61,7 +63,7 @@ public static class PkWeb {
     /// <summary>{ "restart" | "stop" | "start" | "cancel", name, minutes, reason[, exact time] } or null</summary>
     public static string[] NextPower() { string[] s; return powers.TryDequeue(out s) ? s : null; }
     static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds; }
-    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; runs++; State = "on"; string s; while (commands.TryDequeue(out s)) { } 
+    public static void MarkStarted(int secondsAgo) { StartedAt = Now() - secondsAgo * 1000L; runs++; State = "on"; Moment(StartedAt, "on"); string s; while (commands.TryDequeue(out s)) { } 
         if (secondsAgo == 0) lock (gate) { updatedAt = 0; foreach (string k in new List<string>(pending.Keys)) if (pending[k][4] != "find") pending.Remove(k); }      // a fresh server runs everything that was copied
     }
 
@@ -82,7 +84,7 @@ public static class PkWeb {
         foreach (string n in new[] { "core.js", "ribbon.js", "pridi-x.css", "band.png", "left.png", "right.png" })      // the banner the players see
             pages["/sixski-hud/ui/note/" + n] = new[] { Path.Combine(repoDir, "sixski-hud", "ui", "note", n), n.EndsWith(".js") ? "text/javascript; charset=utf-8" : n.EndsWith(".css") ? "text/css; charset=utf-8" : "image/png" };
         foreach (string n in new[] { "castle", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff" }) pages["/img/" + n + ".webp"] = new[] { Path.Combine(web, "img", n + ".webp"), "image/webp" };
-        BaseInit();
+        BaseInit(); HealthInit();
         lock (gate) {
             sessions.Clear(); audit.Clear(); logins.Clear();
             foreach (string[] r in Rows("web-logins.txt", 5) ?? new List<string[]>()) logins[r[0]] = r;
@@ -95,6 +97,7 @@ public static class PkWeb {
         Thread t = new Thread(Accept); t.IsBackground = true; t.Start(l);
         Background(delegate() { while (listener == l) { try { TakeNotes(); } catch { } Thread.Sleep(1000); } });
         Background(delegate() { ErrorWatch w = new ErrorWatch(); while (listener == l) { try { w.Step(); } catch { } Thread.Sleep(2000); } });
+        Background(delegate() { HealthWatch w = new HealthWatch(); while (listener == l) { try { w.Step(); } catch { } Thread.Sleep(SampleMs); } });
     }
     public static void Stop() { TcpListener l = listener; listener = null; if (l != null) l.Stop(); }
 
@@ -721,7 +724,7 @@ public static class PkWeb {
         return b.Append("]}").ToString();
     }
 
-    // ---- server log ----
+    // ---- errors in scripts, for Portkey_DiscordLog ----
     const int LogDays = 30;
     static string ErrorDir { get { return Path.Combine(data, "web-errors"); } }
     static string ThaiDay(long t) { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(t + 7 * 3600000L).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture); }
@@ -745,6 +748,7 @@ public static class PkWeb {
             Save();
         }
         void Take(string line) {
+            SlowTick(line);
             Match m = Regex.Match(line, @"^\[[^\]]*\] \[Scripting\] \[error\] \[([^\]]{1,80})\] (.+)$"); if (!m.Success) return;
             string name = m.Groups[1].Value, text = m.Groups[2].Value;
             if (text.StartsWith("[" + name + "] ")) text = text.Substring(name.Length + 3);
@@ -817,89 +821,98 @@ public static class PkWeb {
         wait = old == ""; return old;
     }
 
-    // { time, topic, name, text, small text, house, who, to whom, picture or nothing }
-    static string[] GameRow(string line) { string[] p = line.Split('\t'); return (p.Length == 8 || p.Length == 9) && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
-    /// <summary>One line of the chat history. [6] who, [7] house, [8] player name.</summary>
-    static string[] ChatLogRow(string line) {
-        string[] p = line.Split('\t'); if (p.Length != 8 || Num(p[0]) <= 0 || (p[4] != "cmd" && Array.IndexOf(ChatModes, p[4]) < 0)) return null;
-        int cut = p[1].IndexOf('|');
-        return new[] { p[0], "chat." + p[4], p[2], p[7], p[4] == "cmd" ? "" : p[5] + " ม. · ได้ยิน " + Num(p[6]) + " คน", cut < 0 ? "" : p[1].Substring(cut + 1), cut < 0 ? p[1] : p[1].Substring(0, cut), p[3] };
-    }
-    static string[] ErrorRow(string line) {
-        string[] p = line.Split('\t'); if (p.Length != 4 || Num(p[0]) <= 0) return null;
-        return new[] { p[0], "server.error", p[1], "ข้อผิดพลาดในสคริปต์", p[2] + (Num(p[3]) > 1 ? " · เกิด " + p[3] + " ครั้ง" : ""), "" };
-    }
-    /// <summary>One line of web-audit.log. The page turns the action into words. Announcements are in the game's own log.</summary>
-    static string[] AuditRow(string line) {
-        string[] p = line.Split('\t'); if (p.Length != 3 || Num(p[0]) <= 0 || p[2].StartsWith("announce")) return null;
-        string w = p[2], k = w.StartsWith("auto:crash") ? "server.crash" : Regex.IsMatch(w, "^(update|db)") ? "server.update" : Regex.IsMatch(w, "^(auto:|restart|stop|start|cancel)") ? "server.power" : "server.web";
-        string say = ""; foreach (string[] s in AuditWords) if (w.StartsWith(s[0])) { say = s[1]; break; }
-        return new[] { p[0], k, p[1], w, "", "", say };
-    }
-    static readonly string[][] AuditWords = {      // only for searching
-        new[] { "auto:crash", "เซิร์ฟเด้ง" }, new[] { "auto:", "รีเซิร์ฟ" }, new[] { "restart", "รีเซิร์ฟ" }, new[] { "stop", "ปิดเซิร์ฟ" }, new[] { "start", "เปิดเซิร์ฟ" }, new[] { "cancel", "ยกเลิกรี ปิดเซิร์ฟ" },
-        new[] { "update", "อัปสคริปต์" }, new[] { "login", "เข้าเว็บ" }, new[] { "password", "ตั้งรหัสผ่าน" }, new[] { "> ", "พิมพ์คำสั่ง" }, new[] { "db", "Update Database" } };
-    class LogPart { public long Len, Seen; public string Find; public List<string[]> Rows; }
-    static readonly Dictionary<string, LogPart> logParts = new Dictionary<string, LogPart>();      // matching rows by file, read again only when the file has changed
-    static readonly object logGate = new object();
-    static List<string> LogFiles() {
-        List<string> list = new List<string>(); string dir = Path.GetFullPath(Path.Combine(data, "..", "sixski-admin", "log"));
-        foreach (string d in new[] { dir, ErrorDir }) try { foreach (string f in Directory.GetFiles(d, "*.txt")) if (Regex.IsMatch(Path.GetFileName(f), @"^(\d{4}-\d\d-\d\d|house)\.txt$")) list.Add(f); } catch { }
-        foreach (string f in new[] { "web-audit.log", "web-audit.log.old" }) if (File.Exists(Path.Combine(data, f))) list.Add(Path.Combine(data, f));
-        return list;
-    }
-    static List<string[]> LogRows(string file, string find, string[] who) {
-        FileInfo i = new FileInfo(file); long len = i.Length ^ i.LastWriteTimeUtc.Ticks; LogPart part; string id = file + "|" + string.Join(",", who) + "|" + find;
-        if (logParts.TryGetValue(id, out part) && part.Len == len) { part.Seen = Now(); return part.Rows; }
-        string text; try { text = Utf8.GetString(ReadAll(file)); } catch { return part == null ? new List<string[]>() : part.Rows; }
-        bool audits = Path.GetFileName(file).StartsWith("web-audit"), chats = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(file))) == "Portkey_Chat", errors = Path.GetDirectoryName(file) == Path.GetFullPath(ErrorDir) || file.StartsWith(ErrorDir);
-        part = new LogPart(); part.Len = len; part.Seen = Now(); part.Find = find + string.Join(",", who); part.Rows = new List<string[]>();
-        string[] lines = text.Split('\n');
-        for (int n = 0; n < lines.Length - 1; n++) {      // the last piece is a line that is still being written, or empty
-            string line = lines[n].TrimEnd('\r'); string[] p = audits ? AuditRow(line) : errors ? ErrorRow(line) : chats ? ChatLogRow(line) : GameRow(line);
-            if (p == null) continue;
-            if (who.Length > 0 && (audits || errors || (Array.IndexOf(who, p[6]) < 0 && (chats || Array.IndexOf(who, p[7]) < 0)))) continue;
-            if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[4].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && (!audits || p[6].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0) && (!chats || p[7].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0)) continue;
-            part.Rows.Add(p);
-        }
-        logParts[id] = part; return part.Rows;
-    }
-    /// <summary>body: "how many\ntopic (admin.give), group (admin) or empty\nstamp of the last answer or empty\ndays, 0 = all\nsearch text\nonly these people (c12,account) or nothing". Newest first, with how many each topic has.</summary>
-    static string ServerLogJson(string body, bool chat) {
-        string[] part = body.Split(new[] { '\n' }, 6); int max, days; string only = part.Length == 6 ? part[5] : "";
-        if (part.Length < 5 || !Regex.IsMatch(only, @"\A([\w:-]{1,60}(,[\w:-]{1,60})?)?\z") || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || !Regex.IsMatch(part[1], @"^([a-z]+(\.[a-z]+)?)?$") || !int.TryParse(part[3], out days) || days < 0 || days > 400) return null;
-        string[] who = only == "" ? new string[0] : only.Split(',');
-        string find = Clean(part[4], 100), today = ThaiDay(Now()); long since = 0;
-        if (days > 0) since = (long)(DateTime.ParseExact(today, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).AddDays(1 - days) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - 7 * 3600000L;
-        List<string> files = LogFiles(); if (chat) files.AddRange(ChatFiles()); StringBuilder mark = new StringBuilder(today);
-        foreach (string f in files) try { FileInfo i = new FileInfo(f); mark.Append('|').Append(Path.GetFileName(f)).Append(i.Length).Append(':').Append(i.LastWriteTimeUtc.Ticks); } catch { }
-        string stamp = Hash(mark.ToString()).Substring(0, 16); if (part[2] == stamp) return "{\"same\":true}";
-        SortedDictionary<string, int> counts = new SortedDictionary<string, int>(StringComparer.Ordinal); List<string[]> rows = new List<string[]>(); int all = 0;
-        lock (logGate) {
-            foreach (string f in files) {
-                string day = Path.GetFileNameWithoutExtension(f);
-                if (since > 0 && day.Length == 10 && char.IsDigit(day[0]) && string.CompareOrdinal(day, ThaiDay(since)) < 0) continue;
-                List<string[]> some; try { some = LogRows(f, find, who); } catch { continue; }
-                foreach (string[] p in some) {
-                    if (Num(p[0]) < since) continue;
-                    int c; counts.TryGetValue(p[1], out c); counts[p[1]] = c + 1;
-                    if (part[1] == "" || p[1] == part[1] || p[1].StartsWith(part[1] + ".", StringComparison.Ordinal)) { rows.Add(p); all++; }
-                }
+    // ---- health of the machine: a sample every 5 seconds, one row a minute for the last hour, starts and stops of the last day ----
+    [StructLayout(LayoutKind.Sequential)] struct MemStatus { public uint Length, Load; public ulong Total, Free, PageTotal, PageFree, VirtualTotal, VirtualFree, Extended; }
+    [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MemStatus m);
+    [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    public static volatile int GamePid;      // set by start-server.ps1
+    static readonly List<string[]> minutes = new List<string[]>();      // time, cpu %, memory MB, ping ms, slow ticks, longest ms. -1 = not known
+    static List<string[]> moments;                                       // time, on|restart|stop|crash|gone
+    static double gameCpu = -1, gameRam = -1, hostCpu = -1, hostUsed = -1, hostTotal = -1, diskUsed = -1, diskTotal = -1; static string diskName = "";
+    static long cpuAt, idleWas, busyWas; static double cpuWas; static int cpuPid;
+    static int slowCount, slowLongest;
+    static string N(double v, int digits) { return Math.Round(v, digits).ToString("0.##", CultureInfo.InvariantCulture); }
+
+    static void HealthInit() {
+        lock (gate) {
+            if (moments != null) return;
+            moments = Rows("web-state.txt", 2) ?? new List<string[]>();
+            minutes.Clear(); long now = Now();
+            foreach (string[] m in Rows("web-health.txt", 6) ?? new List<string[]>()) if (Num(m[0]) > now - 3600000 && Num(m[0]) <= now) minutes.Add(m);
+            // this window was closed, or the machine went off, while the server was running
+            if (moments.Count > 0 && moments[moments.Count - 1][1] == "on") {
+                long seen = Num(moments[moments.Count - 1][0]); try { seen = Math.Max(seen, (long)(File.GetLastWriteTimeUtc(Path.Combine(data, "web-health.txt")) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds); } catch { }
+                Moment(Math.Min(seen, now), "gone");
             }
-            foreach (string k in new List<string>(logParts.Keys)) if (Now() - logParts[k].Seen > (logParts[k].Find == "" ? 120000 : 20000)) logParts.Remove(k);      // nobody is looking any more
         }
-        // newest first; rows of one moment keep the order they were written in
-        int[] order = new int[rows.Count]; long[] keys = new long[rows.Count];
-        for (int i = 0; i < order.Length; i++) { order[i] = i; keys[i] = Num(rows[i][0]); }
-        Array.Sort(order, delegate(int a, int b2) { int c = keys[b2].CompareTo(keys[a]); return c != 0 ? c : b2.CompareTo(a); });
-        StringBuilder b = new StringBuilder("{\"stamp\":").Append(Q(stamp)).Append(",\"more\":").Append(all > max ? "true" : "false").Append(",\"counts\":{"); int m = 0;
-        foreach (KeyValuePair<string, int> c in counts) b.Append(m++ > 0 ? "," : "").Append(Q(c.Key)).Append(':').Append(c.Value);
-        b.Append("},\"rows\":[");
-        for (int i = 0; i < Math.Min(max, order.Length); i++) {
-            string[] p = rows[order[i]];
-            b.Append(i > 0 ? "," : "").Append("[").Append(Num(p[0])).Append(",").Append(Q(p[1])).Append(",").Append(Q(p[2])).Append(",").Append(Q(p[3])).Append(",").Append(Q(p[4])).Append(",").Append(Q(p[5])).Append(p.Length == 9 ? "," + Q(p[8]) : "").Append("]");
+    }
+    static void Moment(long time, string kind) {
+        lock (gate) {
+            if (moments == null) return;
+            string[] last = moments.Count == 0 ? null : moments[moments.Count - 1];
+            if (last != null && last[1] == "on" && kind == "on") return;      // only the web started again
+            if (last != null) time = Math.Max(time, Num(last[0]));
+            moments.Add(new[] { time.ToString(), kind });
+            long old = Now() - 2 * DayMs; while (moments.Count > 1 && Num(moments[1][0]) < old) moments.RemoveAt(0);
+            SaveRows("web-state.txt", moments);
         }
-        return b.Append("]}").ToString();
+    }
+    /// <summary>Called by start-server.ps1 when the server has closed: restart, stop or crash.</summary>
+    public static void Closed(string kind) { GamePid = 0; Moment(Now(), kind); }
+    static void SlowTick(string line) {
+        Match m = Regex.Match(line, @"^\[[^\]]*\] \[Server\] \[warning\] Server tick took (\d{1,7}) ms against .*?\((\d{1,6}) slow tick"); if (!m.Success) return;
+        lock (gate) { slowCount += int.Parse(m.Groups[2].Value); slowLongest = Math.Max(slowLongest, int.Parse(m.Groups[1].Value)); }
+    }
+    static void Sample() {
+        double cpu = -1, ram = -1; int pid = GamePid; long now = Now();
+        if (pid != 0) try {
+            using (Process p = Process.GetProcessById(pid)) {
+                double used = p.TotalProcessorTime.TotalMilliseconds; ram = p.WorkingSet64 / 1048576.0;
+                if (cpuPid == pid && now > cpuAt) cpu = Math.Max(0, Math.Min(100, (used - cpuWas) / (now - cpuAt) / Environment.ProcessorCount * 100));
+                cpuPid = pid; cpuWas = used; cpuAt = now;
+            }
+        } catch { ram = -1; }
+        double whole = -1, memUsed = -1, memTotal = -1, dUsed = -1, dTotal = -1; string name = "";
+        try {
+            long idle, kernel, user;      // kernel time includes idle time
+            if (GetSystemTimes(out idle, out kernel, out user)) { long busy = kernel + user; if (busyWas > 0 && busy > busyWas) whole = Math.Max(0, Math.Min(100, 100.0 * (1 - (double)(idle - idleWas) / (busy - busyWas)))); idleWas = idle; busyWas = busy; }
+            MemStatus m = new MemStatus(); m.Length = (uint)Marshal.SizeOf(typeof(MemStatus));
+            if (GlobalMemoryStatusEx(ref m)) { memTotal = m.Total / 1048576.0; memUsed = memTotal - m.Free / 1048576.0; }
+        } catch { }      // not Windows
+        try { DriveInfo d = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(data))); dTotal = d.TotalSize / 1073741824.0; dUsed = dTotal - d.TotalFreeSpace / 1073741824.0; name = d.Name.TrimEnd('\\'); } catch { }
+        lock (gate) { gameCpu = cpu; gameRam = ram; hostCpu = whole; hostUsed = memUsed; hostTotal = memTotal; diskUsed = dUsed; diskTotal = dTotal; diskName = name; }
+    }
+    static double Ping() {
+        try {
+            string f = Path.Combine(data, "web-live.json"); if (State == "off" || (DateTime.UtcNow - File.GetLastWriteTimeUtc(f)).TotalSeconds >= 20) return -1;
+            Match m = Regex.Match(Utf8.GetString(ReadAll(f)), "\"ping\":(\\d{1,6})[,}]"); return m.Success ? Num(m.Groups[1].Value) : -1;
+        } catch { return -1; }
+    }
+    class HealthWatch {
+        long minute = Now() / 60000; double cpu, ram, ping; int cpus, rams, pings;
+        public void Step() {
+            Sample(); double p = Ping(), c, r; lock (gate) { c = gameCpu; r = gameRam; }
+            if (c >= 0) { cpu += c; cpus++; } if (r >= 0) { ram += r; rams++; } if (p >= 0) { ping += p; pings++; }
+            long now = Now() / 60000; if (now == minute) return;
+            lock (gate) {
+                minutes.Add(new[] { (minute * 60000).ToString(), cpus == 0 ? "-1" : N(cpu / cpus, 1), rams == 0 ? "-1" : N(ram / rams, 0), pings == 0 ? "-1" : N(ping / pings, 0), slowCount.ToString(), slowLongest.ToString() });
+                while (minutes.Count > 0 && (minutes.Count > 60 || Num(minutes[0][0]) < (now - 61) * 60000)) minutes.RemoveAt(0);
+                slowCount = slowLongest = 0; SaveRows("web-health.txt", minutes);
+            }
+            minute = now; cpu = ram = ping = 0; cpus = rams = pings = 0;
+        }
+    }
+    static string HealthJson() {
+        lock (gate) {
+            StringBuilder b = new StringBuilder("{\"now\":").Append(Now()).Append(",\"cpu\":").Append(N(gameCpu, 0)).Append(",\"ram\":").Append(N(gameRam, 0)).Append(",\"cores\":").Append(Environment.ProcessorCount)
+                .Append(",\"host\":[").Append(N(hostCpu, 0)).Append(",").Append(N(hostUsed, 0)).Append(",").Append(N(hostTotal, 0)).Append("],\"disk\":[").Append(Q(diskName)).Append(",").Append(N(diskUsed, 1)).Append(",").Append(N(diskTotal, 1))
+                .Append("],\"slow\":[").Append(slowCount).Append(",").Append(slowLongest).Append("],\"mins\":[");
+            for (int i = 0; i < minutes.Count; i++) b.Append(i > 0 ? ",[" : "[").Append(string.Join(",", minutes[i])).Append("]");
+            b.Append("],\"moments\":[");
+            int from = 0; for (int i = 0; i < moments.Count; i++) if (Num(moments[i][0]) <= Now() - DayMs) from = i;      // the last one before that day still counts
+            for (int i = from; i < moments.Count; i++) b.Append(i > from ? ",[" : "[").Append(Num(moments[i][0])).Append(",").Append(Q(moments[i][1])).Append("]");
+            return b.Append("]}").ToString();
+        }
     }
 
     // ---- http ----
@@ -976,9 +989,7 @@ public static class PkWeb {
         }
         if (!q.Path.StartsWith("/api/")) { Error(s, 404, "missing"); return; }
         // only our own page can send this header, so another site cannot press buttons for a logged in admin
-        // (a picture in the page cannot send it; it only reads, and the login cookie is SameSite=Strict)
-        bool picture = q.Method == "GET" && q.Path == "/api/logimg";
-        if (!picture && !q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
+        if (!q.Head.ContainsKey("X-Pk")) { Error(s, 400, "header"); return; }
         bool post = q.Method == "POST";
 
         if (post && q.Path == "/api/login") {
@@ -1009,10 +1020,15 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, slog = me[2].IndexOf('l') >= 0, info = me[2].IndexOf('i') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, info = me[2].IndexOf('i') >= 0;
 
         if (q.Method == "GET" && q.Path == "/api/finder") { Finder(s, q); return; }
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, slog, info, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/health") { Json(s, 200, HealthJson()); return; }
+        if (q.Method == "GET" && q.Path == "/api/commands") {      // the chat commands of the game, for the list on the page
+            byte[] list; try { list = ReadAll(Path.Combine(repo, "web-control", "commands.json")); } catch { Error(s, 404, "missing"); return; }
+            Send(s, 200, "application/json; charset=utf-8", list, ""); return;
+        }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
             string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
@@ -1048,19 +1064,9 @@ public static class PkWeb {
             if (!chat) { Error(s, 403, "rights"); return; }
             string found = ChatJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
         }
-        if (post && q.Path == "/api/log") {
-            if (!slog) { Error(s, 403, "rights"); return; }
-            string found = ServerLogJson(q.Body, chat); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
-        }
         if (post && q.Path == "/api/player") {
             if (!info) { Error(s, 403, "rights"); return; }
             string found = PlayerJson(q.Body.Trim()); if (found == null) Error(s, 404, "gone"); else Json(s, 200, found); return;
-        }
-        if (picture) {      // copies of notice board pictures, written by sixski-admin
-            if (!slog) { Error(s, 403, "rights"); return; }
-            if (!Regex.IsMatch(q.Query, @"\A[a-z0-9]{1,30}-[a-z0-9]{1,12}-(full|thumb)\z")) { Error(s, 400, "what"); return; }
-            byte[] body; try { body = ReadAll(Path.GetFullPath(Path.Combine(data, "..", "sixski-admin", "log", "img", q.Query + ".jpg"))); } catch { Error(s, 404, "missing"); return; }
-            Send(s, 200, "image/jpeg", body, ""); return;
         }
         if (post && q.Path == "/api/base") { if (bas) BaseRequest(s, me, q.Body); else Error(s, 403, "rights"); return; }
         if (post && q.Path == "/api/cmd") {
@@ -1100,7 +1106,7 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool slog, bool info, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool info, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
@@ -1114,8 +1120,7 @@ public static class PkWeb {
         lock (gate) b.Append(",\"ver\":").Append(Q(bCur)).Append(",\"ann\":").Append(news ? "true" : "false");
         if (bas) BaseJson(b);
         if (chat) b.Append(",\"chat\":{\"last\":").Append(Q(ChatLast())).Append("}");
-        if (slog) b.Append(",\"slog\":true");
-        if (slog && chat) b.Append(",\"clog\":true");
+        lock (gate) b.Append(",\"cmds\":true,\"health\":{\"cpu\":").Append(N(gameCpu, 0)).Append(",\"ram\":").Append(N(gameRam, 0)).Append("}");
         if (info) b.Append(",\"info\":true");
         b.Append(",\"web\":").Append(Q(Regex.Match(Manifest("Portkey_Status"), "\"version\"\\s*:\\s*\"([\\d.]{1,20})\"").Groups[1].Value));
         lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }

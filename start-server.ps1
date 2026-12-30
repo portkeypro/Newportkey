@@ -1,4 +1,4 @@
-# start-server 1.12.0
+# start-server 1.13.0
 # Run by start-server.bat. Starts ArcaneMPServer.exe in this window and keeps it running:
 #  - Portkey_Status writes data\Portkey_Status\restart.request -> type "stop", wait, start again
 #  - the server closes with an error (crash)                   -> start again after 10 seconds
@@ -13,7 +13,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.12.0"
+$Version = "1.13.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
@@ -201,13 +201,13 @@ try {
             continue
         }
         [PkConsole]::IgnoreCtrlC($true)
-        if ($WebLoaded) { [PkWeb]::MarkStarted(0) }
+        if ($WebLoaded) { [PkWeb]::GamePid = $proc.Id; [PkWeb]::MarkStarted(0) }
         $began = Get-Date; $asked = ""; $beatAt = Get-Date; $typeAt = Get-Date; $webAsk = $null; $webSince = $null; $webMins = 0; $webAlone = $false
         Say "Server started"
         while (-not $proc.WaitForExit(250)) {
             if (((Get-Date) - $beatAt).TotalSeconds -ge 10) {
                 $beatAt = Get-Date
-                if (-not (Test-Web)) { Start-Web; if (Test-Web) { [PkWeb]::MarkStarted([int]((Get-Date) - $began).TotalSeconds) } }
+                if (-not (Test-Web)) { Start-Web; if (Test-Web) { [PkWeb]::GamePid = $proc.Id; [PkWeb]::MarkStarted([int]((Get-Date) - $began).TotalSeconds) } }
                 Write-Beat
                 if ($WebLoaded -and [PkWeb]::BaseVerdict([int]((Get-Date) - $began).TotalSeconds) -eq "silent") { $asked = "undo" }
             }
@@ -247,6 +247,7 @@ try {
         Set-Web "off"
         $code = $proc.ExitCode
         $ran = [int]((Get-Date) - $began).TotalSeconds
+        if ($WebLoaded) { [PkWeb]::Closed($(if ($asked -eq "stop" -or (-not $asked -and $code -eq 0)) { "stop" } elseif ($asked) { "restart" } else { "crash" })) }
         if ($asked -eq "undo") { [void](Undo-Base "silent"); $fast = 0; Start-Sleep -Seconds 3; continue }
         if (-not $asked -and ($code -ne 0 -or $ran -lt 30) -and (Undo-Base "exit $code $ran")) { $fast = 0; continue }
         if ($asked -eq "stop") { $fast = 0; Say "Server stopped"; Wait-ForR; continue }
