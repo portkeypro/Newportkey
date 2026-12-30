@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap (ฝั่งผู้เล่น)  v1.1.0
+// Portkey_Snap (ฝั่งผู้เล่น)  v1.2.0
 // - ใช้สำรับไพ่: เช็กพื้นตรงที่ยืนว่าราบและกว้างพอไหม แล้วบอกเซิร์ฟ
 // - กด Alt ค้างใกล้กองไพ่ = เพชรขึ้น ปล่อย = ร่วมวง (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งวง รอเพื่อน เล่น จบเกม (ui/snap.html รับเมาส์และปุ่ม F / Space)
@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
  try {
-  const RES = "Portkey_Snap", FEET = 95, PICK_R = 0.42, FLOOR_CM = 200, RING = 105;
+  const RES = "Portkey_Snap", FEET = 95, PICK_R = 0.42, FLOOR_CM = 200;
   const UI = (p) => `fw://resources/${RES}/ui/${p}.html`;
   const warn = (what, e) => console.warn(`[${RES}] ${what}:`, e && e.message ? e.message : e);
   const quiet = (fn) => { try { return fn(); } catch { return undefined; } };
@@ -78,7 +78,7 @@
     const hear = (n, fn) => Web.on(id, `s:${n}`, safe(n, (raw) => { if (page && page.id === id) fn(parse(raw)); }));
     hear("ready", () => { page.ready = true; for (const [e, x] of page.queue.splice(0)) quiet(() => Web.emit(id, e, x)); });
     hear("close", () => { if (!game) { tell("cancel"); closePage(); } });
-    for (const n of ["open", "accept", "start", "leave", "top", "flip", "slap"]) hear(n, (x) => tell(n, x));
+    for (const n of ["open", "accept", "start", "leave", "top", "flip", "slap", "pose"]) hear(n, (x) => tell(n, x));
     hear("fps", (x) => { fps = Math.round(Number(x.v) || 0); });
   }
   function closePage() {
@@ -95,7 +95,7 @@
   function sit(d, tries, seq) {
     if (seq !== sitSeq) return;
     if (!hold1(d)) { if (tries > 0) setTimeout(safe("sit", () => sit(d, tries - 1, seq)), 400); else { walking = false; tell("sat", { ok: false }); } return; }
-    walking = false; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair); tell("sat", { ok: true });
+    walking = false; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair); checkFeet(); tell("sat", { ok: true });
   }
   function stand() { sitSeq++; walking = false; if (!chair) return; const c = chair; chair = null; if (quiet(() => LocalPlayer.getAnchor()) !== null) release(c.exit); else quiet(() => LocalPlayer.stopEmote()); }
   /** โดนดึงออกจากที่นั่ง: นั่งใหม่ */
@@ -112,8 +112,8 @@
   const toward = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
   /** จุดนี้มีน้ำเหนือพื้นไหม */
   const wet = (p, z) => { const h = quiet(() => World.lineTrace({ x: p.x, y: p.y, z: z + 250 }, { x: p.x, y: p.y, z: z - 5 }, { objectTypes: ["shallowWater", "deepWater"] })); return !!(h && /water/i.test(String(h.objectType || ""))); };
-  /** วงบนพื้นตรงหน้า: ที่ 1 คือจุดที่ยืนอยู่ กองไพ่อยู่ข้างหน้า 105 ซม. ต้องราบและไม่มีกำแพงคั่น */
-  function findFloor(at) {
+  /** วงบนพื้นตรงหน้า: ที่ 1 คือจุดที่ยืนอยู่ กองไพ่อยู่ข้างหน้า ต้องราบและไม่มีกำแพงคั่น */
+  function findFloor(at, RING) {
     const feet = at.z - FEET, yaw = myYaw(), x = at.x + Math.cos(yaw) * RING, y = at.y + Math.sin(yaw) * RING;
     const mine = drop(at.x, at.y, feet + 60, feet - 40), z = drop(x, y, feet + 90, feet - 60);
     if (mine === null) return { no: "none" };
@@ -123,17 +123,49 @@
     const seats = [[r1(at.x), r1(at.y), r1(mine), r1((yaw * 180) / Math.PI)]];
     for (let i = 1; i < 6; i++) {
       const a = yaw + Math.PI + (i * Math.PI) / 3, sx = x + Math.cos(a) * RING, sy = y + Math.sin(a) * RING, sz = drop(sx, sy, z + 90, z - 60);
-      if (sz === null || Math.abs(sz - z) > 18 || trace({ x, y, z: z + 45 }, { x: x + Math.cos(a) * 140, y: y + Math.sin(a) * 140, z: z + 45 })) continue;
+      if (sz === null || Math.abs(sz - z) > 18 || trace({ x, y, z: z + 45 }, { x: x + Math.cos(a) * (RING + 35), y: y + Math.sin(a) * (RING + 35), z: z + 45 })) continue;
       seats.push([r1(sx), r1(sy), r1(sz), r1(toward({ x: sx, y: sy }, { x, y }))]);
     }
     return seats.length >= 2 ? { x, y, z, seats } : { no: "wall" };
   }
   const NO = { none: "ไม่เจอพื้น", steep: "พื้นเอียง", wall: "ติดกำแพงหรือแคบ", water: "อยู่ในน้ำ" };
   on("pksnap:scan", (raw) => {
-    const d = parse(raw), at = myPos(), f = (at && quiet(() => findFloor(at))) || { no: "none" };
+    const d = parse(raw), at = myPos(), f = (at && quiet(() => findFloor(at, Number(d.far) || 105))) || { no: "none" };
     lastScan = f.no ? NO[f.no] : `ที่นั่ง ${f.seats.length}`;
     tell("scan", { ...f, tok: d.tok });
   });
+
+  // ---------------- เท้าไม่ทับของตรงกลาง ----------------
+  // ชื่อกระดูกเท้าของแต่ละโครงตัวไม่เหมือนกัน ลองไปทีละชื่อ · ไม่เจอเลย = ใช้ระยะที่เซิร์ฟคำนวณไว้
+  const ANKLE = [["foot_l", "LeftFoot", "L_Foot", "Foot_L", "l_foot", "lFoot", "SKT_LeftFootSocket"], ["foot_r", "RightFoot", "R_Foot", "Foot_R", "r_foot", "rFoot", "SKT_RightFootSocket"]];
+  const TOE = [["ball_l", "LeftToeBase", "LeftToe", "L_Toe", "Toe_L", "l_toe", "toe_l", "L_Ball"], ["ball_r", "RightToeBase", "RightToe", "R_Toe", "Toe_R", "r_toe", "toe_r", "R_Ball"]];
+  const bone = (names) => { for (const n of names) { const v = quiet(() => LocalPlayer.getBonePosition(n)); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) return v; } return null; };
+  let feetLog = "";
+  /** ข้อเท้า โคนนิ้ว และปลายรองเท้าของทั้งสองข้าง */
+  function feet(c) {
+    const out = [];
+    for (const i of [0, 1]) {
+      const a = bone(ANKLE[i]), t = bone(TOE[i]); if (a) out.push(a); if (t) out.push(t);
+      let dx = Math.cos(rad(c.yaw)), dy = Math.sin(rad(c.yaw)); if (a && t) { const l = Math.hypot(t.x - a.x, t.y - a.y); if (l > 3) { dx = (t.x - a.x) / l; dy = (t.y - a.y) / l; } }
+      const from = t || a, far = t ? 9 : 22; if (from) out.push({ x: from.x + dx * far, y: from.y + dy * far });
+    }
+    return out;
+  }
+  /** วัดเท้าจริงหลังนั่ง ใกล้ของตรงกลางไป = ถอยออกเอง (ไม่ถอยลงเหวหรือเข้ากำแพง) */
+  function clearFeet(seq) {
+    const c = chair; if (seq !== sitSeq || !c || !c.guard) return;
+    const q = c.guard, l = Math.hypot(c.x - q.x, c.y - q.y); if (!(l > 1)) return;
+    const ux = (c.x - q.x) / l, uy = (c.y - q.y) / l, pts2 = feet(c).filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < 200); if (!pts2.length) { feetLog = "อ่านเท้าไม่ได้ ใช้ระยะที่คำนวณไว้"; return; }
+    let need = 0; for (const p of pts2) { const x = p.x - q.x, y = p.y - q.y, u = x * ux + y * uy, v = Math.abs(y * ux - x * uy); if (v < q.hv + q.gap) need = Math.max(need, q.hu + q.gap - u); }
+    if (need < 1) { feetLog = `เท้าพ้นแล้ว${c.moved ? ` ถอยไป ${Math.round(c.moved)} ซม.` : ""}`; return; }
+    const by = Math.min(need + 1, 45 - (c.moved || 0)), to = { x: c.x + ux * by, y: c.y + uy * by };
+    if (by < 1 || trace({ x: c.x, y: c.y, z: c.z + 45 }, { x: to.x + ux * 25, y: to.y + uy * 25, z: c.z + 45 })) { feetLog = "เท้ายังใกล้ แต่ข้างหลังไม่มีที่ถอย"; return; }
+    const z = drop(to.x, to.y, c.z + 60, c.z - 60); if (z === null || Math.abs(z - c.z) > 40) { feetLog = "เท้ายังใกล้ แต่พื้นข้างหลังไม่เรียบ"; return; }
+    if (!hold1({ ...c, ...to })) return;
+    Object.assign(c, to, { moved: (c.moved || 0) + by }); pose(c); feetLog = `ถอยออก ${Math.round(c.moved)} ซม. ให้เท้าพ้น`;
+  }
+  /** ท่าต้องโหลดก่อน เท้าจึงอยู่ที่จริง: วัดหลายรอบ */
+  function checkFeet() { const seq = sitSeq; feetLog = ""; for (const ms of [900, 1900, 3500]) setTimeout(safe("feet", () => clearFeet(seq)), ms); }
 
   // ---------------- จากเซิร์ฟ ----------------
   on("pksnap:list", (raw) => { const d = parse(raw); list = (Array.isArray(d.list) ? d.list : []).filter((t) => t && [t.x, t.y, t.z].every(Number.isFinite)); nearCm = Number(d.near) || 250; });
@@ -146,7 +178,7 @@
   on("pksnap:card", (raw) => { const d = parse(raw); tell("ack", { n: d.n }); toPage("s:card", d); });
   for (const n of ["won", "wrong", "burn", "out", "turn", "top"]) on(`pksnap:${n}`, (raw) => toPage(`s:${n}`, parse(raw)));
   on("pksnap:end", () => { game = false; closePage(); stand(); });
-  on("pksnap:check", () => { scan(); tell("check", { list: list.length, near: near.length, view: ovReady, alt: altOk, scan: lastScan, fps }); });
+  on("pksnap:check", () => { scan(); tell("check", { list: list.length, near: near.length, view: ovReady, alt: altOk, scan: lastScan, fps, feet: feetLog }); });
   on("portkey:hudHide", (raw) => { hudHid = raw === true || raw === "true"; draw(); });
 
   // ---------------- เริ่ม / หยุด ----------------

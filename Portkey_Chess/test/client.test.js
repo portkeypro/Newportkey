@@ -30,7 +30,7 @@ const T = { id: "t1", x: 0, y: 0, z: 78 };
 ok("ชุดพกพา: ที่ 1 คือจุดที่ยืน กระดานอยู่กลาง อีกฝั่งหันเข้าหา · กำแพง ทางลาด บันได เหว น้ำ บอกเหตุผล", () => {
   const pos = g.LocalPlayer.pos; g.LocalPlayer.pos = { x: 10, y: 20, z: 95 }; let gz = () => 0, wall = null, sea = false;
   g.trace = (a, b, o) => { if (o && o.objectTypes) return sea ? { objectType: "deepWater", location: a } : null; if (a.x === b.x && a.y === b.y) { const z = gz(a.x, a.y); return z === null || z > a.z || z < b.z ? null : { location: { x: a.x, y: a.y, z } }; } return wall && wall(a, b) ? { location: b } : null; };
-  const kit = () => { srv("kit", { tok: "k" }); return server.at(-1)[1]; }; let f = kit(); assert.deepEqual([f.tok, f.x, f.y, f.z], ["k", 100, 20, 0]); assert.deepEqual(f.seats, [[10, 20, 0, 0], [190, 20, 0, 180]]);
+  const kit = () => { srv("kit", { tok: "k", far: 90 }); return server.at(-1)[1]; }; let f = kit(); assert.deepEqual([f.tok, f.x, f.y, f.z], ["k", 100, 20, 0]); assert.deepEqual(f.seats, [[10, 20, 0, 0], [190, 20, 0, 180]]);
   gz = (x) => x * 0.05; assert(!kit().no); gz = (x) => x * 0.4; assert.equal(kit().no, "steep"); gz = (x) => (x > 100 ? 12 : 0); assert.equal(kit().no, "steep"); gz = (x) => (x > 150 ? null : 0); assert.equal(kit().no, "steep"); gz = () => null; assert.equal(kit().no, "none"); gz = () => 0;
   wall = (a, b) => b.x > 200; assert.equal(kit().no, "wall"); wall = (a) => a.z < 30; assert.equal(kit().no, "wall"); wall = null; sea = true; assert.equal(kit().no, "water"); g.trace = null; g.LocalPlayer.pos = pos; server.length = 0;
 });
@@ -50,6 +50,15 @@ ok("เดินไปนั่ง: ปล่อยท่าเดิม นั�
   anchor = {}; srv("go"); assert.equal(anchor, null); canSit = false; srv("sit", SEAT); step(1000); assert.equal(sent("sat").length, 0); canSit = true; step(500); assert.deepEqual(sent("sat"), [["sat", { ok: true }]]); assert.equal(g.clip, "/P.P");
   srv("wait", { bet: 0, mins: 3 }); assert(lastOv().wait); step(1000); keys["e|down"](); assert.equal(sent("leave").length, 1); srv("end"); assert.equal(anchor, null); assert.deepEqual(g.exit.y, 70); assert.equal(lastOv().wait, null);
   canSit = false; srv("sit", SEAT); step(4500); assert.equal(sent("sat").at(-1)[1].ok, false); canSit = true;
+});
+ok("เท้าใกล้ของตรงกลาง = ถอยออกเองจนพ้น ทุกส่วนสูง · พ้นแล้วไม่ขยับ · อ่านเท้าไม่ได้หรือหลังติดกำแพงก็นั่งต่อได้", () => {
+  const box = { x: 0, y: 0, hu: 31, hv: 31, gap: 8 }, G0 = { id: "z", z: 0, pose: "/P.P", exit: { x: -108, y: 0, z: 0 }, guard: box }; let names = ["foot_l", "foot_r", "ball_l", "ball_r"], reach = 70, wallBack = false;
+  const old = g.trace; g.trace = (a, b, o) => (o ? null : a.x === b.x && a.y === b.y ? { location: { x: a.x, y: a.y, z: 0 } } : wallBack ? { location: b } : null);
+  g.LocalPlayer.getBonePosition = (n) => { const i = names.indexOf(n); if (i < 0 || i > 3 || !anchor) return null; const a = anchor.yaw * Math.PI / 180, f = reach - (i < 2 ? 14 : 0), s = i % 2 ? 9 : -9; return { x: anchor.x + Math.cos(a) * f - Math.sin(a) * s, y: anchor.y + Math.sin(a) * f + Math.cos(a) * s, z: 5 }; };
+  const sit = (x, yaw) => { srv("end"); srv("sit", { ...G0, x, y: 0, yaw }); step(4500); assert(anchor); return Math.round(-anchor.x); }, tip = () => -anchor.x - (reach + 9);
+  for (const k of [0.9, 1, 1.1]) { reach = 70 * k; assert.equal(sit(-108, 45), 108, `สูง ${k}`); const moved = sit(-80, 0); assert(tip() >= box.hu + 8 - 0.01, `สูง ${k} ปลายเท้าห่าง ${tip()}`); assert(moved > 80 && moved <= 125); }
+  reach = 70; names = ["LeftFoot", "RightFoot"]; assert(sit(-80, 0) > 80); names = []; assert.equal(sit(-80, 0), 80); names = ["foot_l", "foot_r", "ball_l", "ball_r"]; wallBack = true; assert.equal(sit(-80, 0), 80); wallBack = false;
+  srv("end"); step(4000); assert.equal(anchor, null); server.length = 0; g.trace = old;
 });
 const START = "RNBQKBNRPPPPPPPP" + ".".repeat(32) + "pppppppprnbqkbnr", sq = (x) => "abcdefgh".indexOf(x[0]) + (Number(x[1]) - 1) * 8;
 const ST = { id: "t1", gid: "g1", phase: "play", side: "w", geo: { x: 0, y: 0, z: 78, yaw: 30, cell: 6.5, deep: 6.2, dist: 2.4, pitch: 66 }, board: START, turn: "w", ply: 0, last: null, check: -1, legal: [[sq("e2"), sq("e4"), 0], [sq("e2"), sq("e3"), 0], [sq("g1"), sq("f3"), 0]] };

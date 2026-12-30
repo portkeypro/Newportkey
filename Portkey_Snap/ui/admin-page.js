@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap v1.1.0: หน้า "ไพ่ไฟตำนาน" ในเมนู Home (sixski-admin)
+// Portkey_Snap v1.2.0: หน้า "ไพ่ไฟตำนาน" ในเมนู Home (sixski-admin)
 //   วงที่เล่นอยู่ · ตั้งค่า · เขตห้ามเล่น · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -17,9 +17,9 @@
       <div class="sn-mu">${c.names.map(esc).join(", ")}${c.bet ? ` · เดิมพันคนละ ${num(c.bet)} ${esc(X.coin)}` : ""}</div><div class="sn-row" style="justify-content:flex-end">${b("stop", "เก็บวงนี้ คืนเงิน", "sm d", `data-id="${esc(c.id)}" data-name="${esc(c.host)}"`)}</div></div>`).join("") || `<div class="empty">ตอนนี้ไม่มีใครเล่น</div>`}`;
   const field = (k, label, unit) => `<div class="sn-row"><span class="sn-lb">${label}</span><input class="in" type="number" id="sn-${k}" data-keep="no" value="${X.set[k]}" style="width:100px"> ${unit} ${b("set", "ตั้ง", "sm", `data-k="${k}"`)}</div>`;
   const sw = (k, label) => `<div class="sn-row"><span class="sn-lb">${label}</span>${b("sw", X.set[k] ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set[k] ? "sm p" : "sm", `data-k="${k}"`)}</div>`;
-  const pose = (k, label) => `<div class="sn-row"><span class="sn-lb">${label}</span><select id="sn-${k}">${X.poses[k].map(([i, n]) => `<option value="${esc(i)}" ${i === X.set[k] ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+  const pose = (k, label) => `<div class="sn-row"><span class="sn-lb">${label}</span><select id="sn-${k}">${X.poses.map(([i, n]) => `<option value="${esc(i)}" ${i === X.set[k] ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
   const setTab = () => `<div class="sn-card"><div class="sn-h">เปิดปิด</div>${sw("on", "ไพ่ไฟตำนาน")}${sw("betOn", "เล่นแบบเดิมพัน")}${sw("botOn", "เล่นกับบอท")}${sw("sound", "เสียงให้คนรอบวงได้ยิน")}${field("betMax", "วางได้สูงสุด", esc(X.coin))}</div>
-    <div class="sn-card"><div class="sn-h">ท่านั่ง</div><div class="sn-mu">นั่งอยู่ในวงแล้วปรับ จะเห็นผลทันที · ลอย = ใส่ค่าลบ จม = ใส่ค่าบวก</div>${pose("floor", "ท่านั่ง")}${field("floorZ", "ความสูง", "ซม.")}${field("botZ", "ความสูงบอท", "ซม. (มีผลวงถัดไป)")}</div>
+    <div class="sn-card"><div class="sn-h">ท่านั่ง</div><div class="sn-mu">ผู้เล่นเปลี่ยนท่าเองได้ · นั่งอยู่ในวงแล้วปรับ จะเห็นผลทันที · ลอย = ใส่ค่าลบ จม = ใส่ค่าบวก</div>${pose("floor", "ท่าเริ่มต้น")}${pose("botPose", "ท่าบอท")}${field("turn", "ตัวเฉียง", "องศา")}${field("ring", "ห่างกองไพ่", "ซม. (มีผลวงถัดไป)")}${field("floorZ", "ความสูง", "ซม.")}${field("botZ", "ความสูงบอท", "ซม. (มีผลวงถัดไป)")}</div>
     <div class="sn-card"><div class="sn-h">กองไพ่</div>${field("near", "เห็นเพชรในระยะ", "ซม.")}</div>`;
   const zoneTab = () => `<div class="sn-card"><div class="sn-h">เพิ่มเขตห้ามเล่น</div><div class="sn-mu">ยืนกลางห้อง ใส่ชื่อกับรัศมี แล้วกดเพิ่ม เช่น ห้องเรียนปรุงยา · ใช้กับชุดหมากรุกพกพาด้วย</div><div class="sn-row"><input class="in" id="sn-zname" maxlength="40" placeholder="ชื่อเขต" style="flex:1;min-width:140px"><input class="in" type="number" id="sn-zr" value="15" style="width:80px"> เมตร ${b("zoneAdd", "เพิ่มตรงนี้", "p")}</div></div>
     ${X.zones.map((z) => `<div class="sn-card"><div class="sn-row"><b style="flex:1">${esc(z.name)}</b>${z.inside ? `<span class="sn-tag">คุณอยู่ในเขตนี้</span>` : ""}<span class="sn-tag">รัศมี ${z.r} ม.</span>${b("zoneDel", "ลบ", "sm d", `data-id="${esc(z.id)}" data-name="${esc(z.name)}"`)}</div></div>`).join("") || `<div class="empty">ยังไม่มีเขตห้ามเล่น เล่นได้ทุกที่</div>`}`;
@@ -40,6 +40,6 @@
     else act(a, { id: d.id });
     return true;
   }
-  function change(e) { if (e.target.id !== "sn-floor") return false; act("set", { k: "floor", v: e.target.value }); return true; }
+  function change(e) { if (!["sn-floor", "sn-botPose"].includes(e.target.id)) return false; act("set", { k: e.target.id.slice(3), v: e.target.value }); return true; }
   SX.registerPage(ID, { render, click, change, data(d) { X = d; return true; } });
 })();

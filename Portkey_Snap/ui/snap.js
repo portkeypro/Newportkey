@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap v1.1.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
+// Portkey_Snap v1.2.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
 // แสดงผลและส่งปุ่มอย่างเดียว · เวลาตบนับจากตอนที่ไพ่หงายบนจอเครื่องนี้
 // =====================================================================
 (() => {
@@ -52,7 +52,7 @@
     return `<div class="panel mid" style="width:580px">${back(s.deck)}${head(r ? "จบเกม" : "ไพ่ไฟตำนาน", "", s.bet ? `คนละ ${num(s.bet)} ${esc(s.coin)}` : s.bot ? "เล่นกับบอท" : "เล่นเฉยๆ")}<div class="body">${res}
       <div class="lb">คนในวง ${s.list.length} จาก ${int(s.seats)} ที่</div><div class="seats">${s.list.map((x) => `<div class="card ${x.me ? "me" : ""}">${esc(x.name)}${x.me ? " (คุณ)" : ""}${x.sit ? "" : ` <span class="mu">กำลังมา</span>`}</div>`).join("")}${s.bot ? "" : Array.from({ length: empty }, () => `<div class="card mu">ว่าง</div>`).join("")}</div>
       <div class="mu" style="margin:10px 0 4px;min-height:20px">${s.host ? (ready ? "พร้อมแล้ว กดเริ่มได้เลย" : s.list.length > 1 ? "รอให้ทุกคนนั่งก่อน" : "คนอื่นกด Alt ที่กองไพ่เพื่อร่วมวง ครบ 2 คนเริ่มได้") : `รอ ${esc(s.hostName)} กดเริ่ม`}</div>
-      <div class="row">${btn("leave", s.host ? "เก็บไพ่" : "ลุก", "fix bad")}${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเล่น", "fix")}${s.host ? btn("start", r ? `เล่นอีกตา ${s.list.length} คน` : `เริ่มเกม ${s.list.length} คน`, "gold", ready ? "" : "disabled") : ""}</div></div></div>`;
+      <div class="row">${btn("leave", s.host ? "เก็บไพ่" : "ลุก", "fix bad")}${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเล่น", "fix")}${btn("pose", "เปลี่ยนท่า", "fix")}${s.host ? btn("start", r ? `เล่นอีกตา ${s.list.length} คน` : `เริ่มเกม ${s.list.length} คน`, "gold", ready ? "" : "disabled") : ""}</div></div></div>`;
   }
   function render() {
     const play = G && G.phase === "play";
@@ -123,7 +123,7 @@
       + `<div class="panel hs" id="info" style="left:1335px;top:520px">ในกอง <b id="cnt">0</b> / ${int(G.cap)}</div>${G.pot ? `<div class="panel hs" style="left:1335px;top:580px">กองกลาง <b class="g">${num(G.pot)} ${esc(G.coin)}</b></div>` : ""}
       <div class="panel hs" id="say" style="left:960px;top:300px"></div>
       <div class="panel hs" id="keys" style="left:1335px;top:1012px"><span><span class="key" id="kF">F</span>เปิดไพ่</span><span><span class="key" id="kS">Space</span>ตบ</span></div>
-      <div class="panel hs" style="left:610px;top:1012px"><b id="time" style="font-variant-numeric:tabular-nums"></b>${btn("mute", mute ? "เปิดเสียง" : "ปิดเสียง", "", `id="mute"`)}${btn("ask", "ออก", "bad")}</div>`;
+      <div class="panel hs" style="left:610px;top:1012px"><b id="time" style="font-variant-numeric:tabular-nums"></b>${btn("mute", mute ? "เปิดเสียง" : "ปิดเสียง", "", `id="mute"`)}${btn("pose", "เปลี่ยนท่า")}${btn("ask", "ออก", "bad")}</div>`;
     hud();
   }
   function askBox() { const a = $("askbox"); if (a) a.innerHTML = ask ? `<div class="panel ask" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)"><b>ออกจากเกมจริงไหม</b><br><span class="mu">นับว่าแพ้${G.pot ? " และไม่ได้เงินคืน" : ""}</span><div class="row" style="margin-top:12px">${btn("noask", "เล่นต่อ")}${btn("leave", "ออก", "bad")}</div></div>` : ""; }
@@ -210,6 +210,7 @@
     else if (a === "open") return once("open", { bet: pick.mode === "bet" ? pick.n : 0, bot: pick.mode === "bot" ? pick.lv : null, count: pick.count });
     else if (a === "accept") return once("accept", { id: join.id, bet: join.bet });
     else if (a === "start" || a === "leave") return once(a, {}); else if (a === "close") return send("close");
+    else if (a === "pose") return once("pose", {});
     else if (a === "ask" || a === "noask") { ask = a === "ask"; return askBox(); }
     else if (a === "mute") { mute = !mute; try { localStorage.setItem("snapMute", mute ? "1" : "0"); } catch { /* จำไม่ได้ */ } el.textContent = mute ? "เปิดเสียง" : "ปิดเสียง"; return; }
     render();

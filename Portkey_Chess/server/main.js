@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.4.0: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.5.0: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -32,8 +32,10 @@ const POSES = [
   ["tea", "จิบชา", "HU_STN_Sit_DrinkTea_Loop_V2_ANM"], ["focus", "ตั้งใจเรียน", "STU_STN_SIT_Desk_MMI_Study_Idle_ANM"], ["sleepy", "ง่วง", "STU_STN_SIT_Desk_Idle_Sleepy_ANM"], ["chin", "หลับเท้าคาง", "STU_STN_SIT_ArmChair_Sleep_HeadInHand_ANM"],
 ];
 // ท่านั่งพื้นตอนใช้ชุดหมากรุกพกพา
-const FLOOR_POSES = [["relax", "นั่งพื้นสบายๆ", "HUM_STN_SIT_RelaxOnFloor_Loop_ANM"], ["relaxf", "นั่งพื้นสบายๆ (หญิง)", "HUF_STN_SIT_RelaxOnFloor_Loop_ANM"], ["cross", "นั่งขัดสมาธิ", "HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM"]];
-const floorPose = () => { const p = FLOOR_POSES.find(([k]) => k === S.floorPose) || FLOOR_POSES[0]; return `${SIT}${p[2]}.${p[2]}`; };
+const FLOOR_POSES = [["relax", "นั่งพื้น (ชาย)", "HUM_STN_SIT_RelaxOnFloor_Loop_ANM"], ["relaxf", "นั่งพื้น (หญิง)", "HUF_STN_SIT_RelaxOnFloor_Loop_ANM"]];
+const isFloorPose = (id) => FLOOR_POSES.some(([k]) => k === id);
+const floorPose = (id) => { const p = FLOOR_POSES.find(([k]) => k === id) || FLOOR_POSES[0]; return `${SIT}${p[2]}.${p[2]}`; };
+const FOOT_GAP = 8, FRAME_CM = 3;          // เท้าต้องห่างขอบกระดานอย่างน้อยเท่านี้ · ขอบไม้รอบช่องหมาก (ซม.)
 const KIT = "chess_set";                  // ไอเท็มชุดหมากรุกพกพา
 const isPose = (id) => POSES.some(([k]) => k === id);
 const posePath = (id) => { const p = POSES.find(([k]) => k === id) || POSES[0]; return `${SIT}${p[2]}.${p[2]}`; };
@@ -108,6 +110,7 @@ const LIMITS = {
   cell: [7.05, 1, 100], cellY: [6.85, 1, 100], top: [2.5, -50, 100], pieceScale: [1, 0.05, 20], boardTurn: [0, 0, 270], pieceTurn: [0, 0, 270],
   camDist: [2.4, 1, 6], camPitch: [66, 35, 88], boardX: [-0.8, -20, 20], boardY: [0, -20, 20], botZ: [0, -80, 80], near: [250, 100, USE_CM],
   camDistF: [2.4, 1, 6], camPitchF: [66, 35, 88], floorZ: [0, -80, 80], botFloorZ: [0, -80, 80],
+  turnF: [45, -90, 90], seatF: [108, 85, 130],   // นั่งพื้น: ตัวเฉียงกี่องศา และห่างกลางกระดานกี่ ซม.
 };
 const cfg = store("config", { settings: {}, tables: [] });
 if (!plain(cfg.settings)) cfg.settings = {};
@@ -119,7 +122,7 @@ delete S.reward; delete S.rewardMax;   // v1.3.1 เล่นเฉยๆ ไม
 if (typeof S.betOn !== "boolean") S.betOn = true;
 if (typeof S.botOn !== "boolean") S.botOn = true;
 if (typeof S.kitOn !== "boolean") S.kitOn = true;
-if (!FLOOR_POSES.some(([k]) => k === S.floorPose)) S.floorPose = FLOOR_POSES[0][0];
+for (const k of ["floorPose", "botPose"]) if (!isFloorPose(S[k])) S[k] = FLOOR_POSES[0][0];
 if (!BOT_BODIES.some(([k]) => k === S.bot)) S.bot = "PercivalPippin";
 if (!isPose(S.pose)) S.pose = POSES[0][0];
 // "" = ปิดเสียงจังหวะนั้น · ยังไม่เคยเลือก = เสียงแรกที่แนะนำ
@@ -132,6 +135,7 @@ const ledger = store("ledger", { escrow: {}, owed: {} });
 if (!plain(ledger.escrow)) ledger.escrow = {};
 if (!plain(ledger.owed)) ledger.owed = {};
 const stats = store("stats", {});         // "c<เลขตัวละคร>" -> { name, w, l, d, drop, rw, rl, rd }  (r* = นับอันดับ คู่เดิมวันละครั้ง)
+const poses = store("poses", {});         // "c<เลขตัวละคร>" -> ท่านั่งพื้นที่เลือกไว้
 const daily = store("daily", { day: "" });
 const history = store("log", []);
 
@@ -333,10 +337,10 @@ function putBot(t, rt, side, label) {
   for (const id of new Set([S.bot, "PercivalPippin", "T3TownspersonMale3"])) {
     try {
       if (typeof Character.isAllowed === "function" && !Character.isAllowed(id)) continue;
-      const c = Character.create(botKey(rt), id, { x: s.x, y: s.y, z: r2(s.z + FEET + (t.floor ? S.botFloorZ : S.botZ)), yaw: s.yaw, ...(label ? { label } : {}) }); if (!c) continue;
+      const c = Character.create(botKey(rt), id, { x: s.x, y: s.y, z: r2(s.z + FEET + (t.floor ? S.botFloorZ : S.botZ)), yaw: sitYaw(t, s), ...(label ? { label } : {}) }); if (!c) continue;
       rt.body = { c, side };
       try { c.setVirtualWorld(t.world || 0, t.areaId); } catch { /* โลกปกติ */ }
-      try { c.playClip(poseAt(t, s), { loop: true }); } catch (e) { console.warn(`[${RES}] bot pose: ${e && e.message}`); }
+      try { c.playClip(t.floor ? floorPose(S.botPose) : poseAt(t, s), { loop: true }); } catch (e) { console.warn(`[${RES}] bot pose: ${e && e.message}`); }
       return true;
     } catch (e) { console.warn(`[${RES}] bot body ${id}: ${e && e.message}`); }
   }
@@ -396,7 +400,13 @@ function fellKing(t, rt, color) {
 }
 
 // ---- เก้าอี้ ----
-const poseAt = (t, s) => (t.floor ? floorPose() : posePath(isPose(s.pose) ? s.pose : S.pose));
+const poseAt = (t, s, key) => (t.floor ? floorPose(poseOfKey(key)) : posePath(isPose(s.pose) ? s.pose : S.pose));
+/** ท่านั่งพื้นของตัวละครนี้ · ยังไม่เคยเลือก = ท่าเริ่มต้นของแอดมิน */
+const poseOfKey = (key) => (key && Object.hasOwn(poses, key) && isFloorPose(poses[key]) ? poses[key] : S.floorPose);
+/** นั่งพื้นตัวเฉียง ขาจะพ้นไปข้างกระดาน · s.yaw ยังหันตรงเข้ากระดานเสมอ */
+const sitYaw = (t, s) => (t.floor ? wrap(s.yaw + S.turnF) : s.yaw);
+/** กรอบกระดานที่เท้าห้ามเข้า วัดจากกลางกระดาน: hu = ทางเข้าหาคนนั่ง hv = ทางข้าง */
+const guardOf = (t) => { const c = cellsOf(t); return { x: t.x, y: t.y, hu: r2(c.d * 4 + FRAME_CM), hv: r2(c.w * 4 + FRAME_CM), gap: FOOT_GAP }; };
 const apart = (a, b) => Math.abs(wrap(a - b));
 const bearing = (t, s) => (Math.atan2(s.y - t.y, s.x - t.x) * 180) / Math.PI;
 /** คู่เก้าอี้ เรียงจากเหมาะสุด: ตรงข้ามกันก่อน แล้วใกล้กระดานสุด */
@@ -454,7 +464,7 @@ function stateFor(t, rt, side) {
     board: g.board.map((p) => p || ".").join(""), turn: g.turn, last: rt.last || null, taken: rt.took || false, ply: rt.ply, check: R.inCheck(g) ? R.kingAt(g.board, g.turn) : -1,
     legal: mine ? R.legal(g).map((m) => [m.from, m.to, m.promo ? 1 : 0]).filter((m) => { const k = m.join(); return !seen.has(k) && seen.add(k); }) : [],
     names: { w: nameAt(rt, "w"), b: nameAt(rt, "b") }, clock: { w: c[colorSide(rt, "w")], b: c[colorSide(rt, "b")] }, run: running(rt),
-    bet: rt.bet, bot: !!rt.bot, coin: coin(), watchers: rt.watchers.size,
+    floor: !!t.floor, bet: rt.bet, bot: !!rt.bot, coin: coin(), watchers: rt.watchers.size,
     away: a ? { me: side !== null && rt.sides[side] === a, name: a.name, left: Math.max(0, AWAY_MS - (Date.now() - a.awayAt)) } : null,
     offer: rt.offer === null || rt.phase !== "play" ? null : side === null ? null : rt.offer === side ? "me" : "them",
     over: rt.over ? overFor(rt, side) : null,
@@ -512,7 +522,7 @@ function retry(t, rt, side, s, why) {
   for (const h of s.timers) clearTimeout(h);
   s.timers = [setTimeout(() => walk(t, rt, side, s), 700)];
 }
-const sitData = (t, side, at) => { const s = seatOf(t, side); return { x: s.x, y: s.y, z: t.floor ? r2(s.z + S.floorZ) : s.z, yaw: s.yaw, pose: poseAt(t, s), exit: besideSeat(s, at) }; };
+const sitData = (t, side, at, key) => { const s = seatOf(t, side); return { x: s.x, y: s.y, z: t.floor ? r2(s.z + S.floorZ) : s.z, yaw: sitYaw(t, s), pose: poseAt(t, s, key), exit: besideSeat(s, at), ...(t.floor ? { guard: guardOf(t) } : {}) }; };
 /** ถึงเก้าอี้ (หรือเดินติดนานเกิน): สั่งนั่ง แล้วรอเครื่องผู้เล่นตอบว่านั่งได้ */
 function arrive(t, rt, side, s) {
   if (!stillWalking(rt, side, s) || s.sent) return;
@@ -520,7 +530,7 @@ function arrive(t, rt, side, s) {
   for (const h of s.timers) clearTimeout(h);
   try { p.stopMoving(OWNER); } catch { /* หยุดแล้ว */ }
   s.sent = true;
-  send(p, "pkchess:sit", { id: t.id, ...sitData(t, side, posOf(p)), wait: rt.phase === "open" });
+  send(p, "pkchess:sit", { id: t.id, ...sitData(t, side, posOf(p), s.key), wait: rt.phase === "open" });
   s.timers = [setTimeout(() => { if (stillWalking(rt, side, s)) { toast(p, "นั่งไม่ได้ตอนนี้ ลองใหม่อีกครั้ง"); noSeat(t, rt, side); } }, 8000)];
 }
 function noSeat(t, rt, side) { if (rt.phase === "play") { const s = rt.sides[side]; stopWalk(s); s.phase = "away"; s.sent = false; const p = playerOf(s); if (p) s.timers = [setTimeout(() => { if (rt.sides[side] === s && s.phase === "away" && playerOf(s)) { s.phase = "walk"; s.tries = 0; goSit(t, rt, side); } }, 5000)]; push(t, rt); } else leave(t, rt, side); }
@@ -543,6 +553,12 @@ onClient("pkchess:sat", (player, d) => {
   Object.assign(s, { timers: [], phase: "sit", sent: false, farAt: 0 });
   if (rt.phase === "open") { if (rt.sides.every((q) => q && q.phase === "sit")) return begin(t, rt); return send(player, "pkchess:wait", { bet: rt.bet, mins: rt.mins, coin: coin() }); }
   push(t, rt); botTurn(t, rt);
+});
+/** เปลี่ยนท่านั่งพื้นระหว่างเล่น จำไว้กับตัวละคร */
+onClient("pkchess:pose", (player) => {
+  const x = mine(player); if (!x || !x.t.floor || x.s.phase !== "sit" || !x.s.key) return;
+  const i = FLOOR_POSES.findIndex(([k]) => k === poseOfKey(x.s.key)), [id, name] = FLOOR_POSES[(i + 1) % FLOOR_POSES.length];
+  poses[x.s.key] = id; save("poses"); send(player, "pkchess:repose", sitData(x.t, x.side, posOf(player), x.s.key)); toast(player, name, true);
 });
 
 // ---------------------------------------------------------------------
@@ -725,7 +741,7 @@ function useKit(player, test) {
   const no = whyNot(player, posOf(player)); if (no) return no;
   const q = kitScans.get(player.id); if (q && Date.now() - q.t < 1500) return "";
   endWatch(player.id);
-  const tok = newId(); kitScans.set(player.id, { tok, test: !!test, t: Date.now() }); send(player, "pkchess:kit", { tok }); return "";
+  const tok = newId(); kitScans.set(player.id, { tok, test: !!test, t: Date.now() }); send(player, "pkchess:kit", { tok, far: S.seatF }); return "";
 }
 onClient("pkchess:kit", (player, d) => {
   const q = kitScans.get(player.id); if (!q || q.tok !== d.tok || Date.now() - q.t > 15000) return;
@@ -735,7 +751,7 @@ onClient("pkchess:kit", (player, d) => {
   const bad = () => toast(player, "หาที่วางกระดานไม่ได้ ลองขยับไปที่อื่น"), feet = at.z - FEET;
   const seats = (Array.isArray(d.seats) ? d.seats : []).slice(0, 2).filter((s) => Array.isArray(s) && s.length >= 4 && s.slice(0, 4).every(fin)).map((s) => ({ x: r1(s[0]), y: r1(s[1]), z: r1(s[2]), yaw: wrap(s[3]), floor: true }));
   if (![d.x, d.y, d.z].every(fin) || Math.abs(d.z - feet) > 60 || seats.length < 2 || Math.hypot(seats[0].x - at.x, seats[0].y - at.y) > 80) return bad();
-  if (seats.some((s) => { const far = Math.hypot(s.x - d.x, s.y - d.y); return far < 60 || far > 130 || Math.abs(s.z - feet) > 60; }) || Math.hypot(seats[0].x - seats[1].x, seats[0].y - seats[1].y) < 140) return bad();
+  if (seats.some((s) => { const far = Math.hypot(s.x - d.x, s.y - d.y); return far < 60 || far > LIMITS.seatF[2] + 5 || Math.abs(s.z - feet) > 60; }) || Math.hypot(seats[0].x - seats[1].x, seats[0].y - seats[1].y) < 140) return bad();
   const t = { id: `kit-${newId()}`, floor: true, name: `ชุดพกพาของ ${nameOf(player)}`, x: r2(d.x), y: r2(d.y), z: r2(d.z), yaw: 0, scale: 1, areaId: at.areaId, world: at.world, native: [], seats, pair: [0, 1] };
   turnToPair(t);
   if (q.test) return can(player) ? startTry(player, t) : undefined;
@@ -760,8 +776,10 @@ function startTry(p, t) {
   stopTry(p.id); stopEdit(p.id); floors.set(t.id, t); tries.set(p.id, { t, peek: true });
   const rt = rtOf(t); rt.edit = true; rt.white = 0; layTable(t, rt, R.create().board); showTry(p); pushTablesAll(); refreshPage();
 }
+/** ขยับที่นั่งทั้งสองฝั่งให้ห่างกลางกระดานตามที่ตั้ง */
+function spread(t) { for (const s of t.seats) { const l = Math.hypot(s.x - t.x, s.y - t.y) || 1; s.x = r1(t.x + ((s.x - t.x) / l) * S.seatF); s.y = r1(t.y + ((s.y - t.y) / l) * S.seatF); } }
 /** cam = ปรับแค่กล้อง ไม่ต้องวางตัวละครใหม่ */
-function showTry(p, cam) { const q = tries.get(p.id); if (!q) return; if (!cam) { putBot(q.t, rtOf(q.t), 1, "บอท"); send(p, "pkchess:trysit", { on: true, ...sitData(q.t, 0, posOf(p)) }); } send(p, "pkchess:peek", { on: q.peek, geo: geo(q.t) }); }
+function showTry(p, cam) { const q = tries.get(p.id); if (!q) return; if (!cam) { putBot(q.t, rtOf(q.t), 1, "บอท"); send(p, "pkchess:trysit", { on: true, ...sitData(q.t, 0, posOf(p), keyOf(p)) }); } send(p, "pkchess:peek", { on: q.peek, geo: geo(q.t) }); }
 function stopTry(pid) {
   const q = tries.get(pid); if (!q) return;
   tries.delete(pid); const p = byId(pid), rt = live.get(q.t.id); send(p, "pkchess:peek", { on: false }); send(p, "pkchess:trysit", { on: false });
@@ -1028,7 +1046,7 @@ const ACT = {
   },
   set(p, d) {
     if (d.k === "betOn" || d.k === "botOn" || d.k === "kitOn") S[d.k] = !!d.v;
-    else if (d.k === "floorPose") { if (!FLOOR_POSES.some(([k]) => k === d.v)) return err("ไม่มีท่านี้"); S.floorPose = d.v; showTry(p); }
+    else if (d.k === "floorPose" || d.k === "botPose") { if (!isFloorPose(d.v)) return err("ไม่มีท่านี้"); S[d.k] = d.v; showTry(p); }
     else if (d.k === "bot") { if (!BOT_BODIES.some(([k]) => k === d.v)) return err("ไม่มีตัวละครนี้"); S.bot = d.v; const t = edited(p); if (t) relay(t); }
     else if (d.k === "pose") { if (!isPose(d.v)) return err("ไม่มีท่านี้"); S.pose = d.v; const t = edited(p); if (t) tryPush(p, t); }
     else if (["betMax", "near"].includes(d.k)) { const v = Number(d.v), [, lo, hi] = LIMITS[d.k]; if (d.v === "" || !Number.isInteger(v) || v < lo || v > hi) return err(`ใส่ตัวเลข ${lo} ถึง ${hi}`); S[d.k] = v; }
@@ -1037,8 +1055,10 @@ const ACT = {
   },
   /** ชุดพกพา: ค่ากล้องและความสูงตอนนั่งพื้น เห็นผลทันทีทั้งคนลองและคนที่กำลังเล่น */
   kitTune(p, d) {
-    if (!["camDistF", "camPitchF", "floorZ", "botFloorZ"].includes(d.k)) return null;
-    const [, lo, hi] = LIMITS[d.k]; S[d.k] = clamp(r2(S[d.k] + (Number(d.by) || 0)), lo, hi); save("config"); showTry(p, d.k.startsWith("cam"));
+    if (!["camDistF", "camPitchF", "floorZ", "botFloorZ", "turnF", "seatF"].includes(d.k)) return null;
+    const [, lo, hi] = LIMITS[d.k]; S[d.k] = clamp(r2(S[d.k] + (Number(d.by) || 0)), lo, hi); save("config");
+    if (d.k === "seatF") { const q = tries.get(p.id); if (q) spread(q.t); }
+    showTry(p, d.k.startsWith("cam"));
     if (d.k.startsWith("cam")) for (const t of floors.values()) { const rt = live.get(t.id); if (rt) push(t, rt); }
     return null;
   },
@@ -1104,7 +1124,7 @@ function checkLines(p, c) {
     `${RES} v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋าเงิน ${yn(bag())} · ตัวละคร ${key ? `เลข ${key.slice(1)} ✅` : "ยังโหลดไม่เสร็จ ❌"}`,
     `โต๊ะ ${cfg.tables.length} โต๊ะ · กำลังเล่น ${[...live.values()].filter((r) => r.phase === "play").length} · คุณชนะ ${st.w} แพ้ ${st.l} เสมอ ${st.d} หลุด ${st.drop}${owed ? ` · เงินค้างรับ ${owed} ${coin()}` : ""}`,
   ];
-  { const no = seatedAt(key) ? "" : whyNot(p, at); out.push(`ชุดพกพา: อยู่ในคลังไอเท็ม ${yn(bagOk)} · กางอยู่ ${floors.size} · ${seatedAt(key) ? "คุณเล่นอยู่" : no ? `กางตรงนี้ไม่ได้ เพราะ${no}` : "กางตรงนี้ได้ ✅"}${c && c.kit ? ` · เช็กพื้นล่าสุด: ${String(c.kit).slice(0, 60)}` : ""}`); }
+  { const no = seatedAt(key) ? "" : whyNot(p, at); out.push(`ชุดพกพา: อยู่ในคลังไอเท็ม ${yn(bagOk)} · กางอยู่ ${floors.size} · ${seatedAt(key) ? "คุณเล่นอยู่" : no ? `กางตรงนี้ไม่ได้ เพราะ${no}` : "กางตรงนี้ได้ ✅"}${c && c.kit ? ` · เช็กพื้นล่าสุด: ${String(c.kit).slice(0, 60)}` : ""}${c && c.feet ? ` · เท้า: ${String(c.feet).slice(0, 60)}` : ""}`); }
   if (!n) out.push(cfg.tables.length ? "ไม่มีโต๊ะในห้องหรือชั้นนี้" : "ยังไม่มีโต๊ะ (เมนู Home › หมากรุกพ่อมด)");
   else {
     const rt = live.get(n.t.id), taken = [0, 1].filter((i) => seatTaken(n.t, seatOf(n.t, i), null)).length;
