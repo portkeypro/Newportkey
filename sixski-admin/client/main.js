@@ -174,6 +174,7 @@
   // v1.9.1 หน้าเสริม (เช่น 🪑 พร็อพ): จัดวางเสร็จแล้วเปิดเมนูกลับมาที่หน้าเดิม
   Events.on("sixski:reopen", (raw) => { const d = parse(raw) || {}; reopenPage = String(d.page || ""); if (view) { ui("ui:go", { page: reopenPage }); reopenPage = ""; } else openMenu(); });
   Events.on("sixski:exts", (raw) => ui("ui:exts", parse(raw) || []));
+  Events.on("sixski:extn", (raw) => ui("ui:extn", parse(raw) || {}));
   Events.on("sixski:denied", () => notify("SIXSKI_Admin: คุณไม่มีสิทธิ์เปิดเมนูนี้"));
   Events.on("sixski:players", (raw) => ui("ui:playersList", parse(raw) || []));
   Events.on("sixski:state", (raw) => ui("ui:state", parse(raw) || {}));

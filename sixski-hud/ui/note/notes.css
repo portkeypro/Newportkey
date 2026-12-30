@@ -5,7 +5,7 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #stage{position:absolute;left:0;top:0;width:1600px;height:900px;transform-origin:0 0;color:#33241d;font-family:Pridi,serif}
 #stage.off{visibility:hidden}#stage.off *{visibility:hidden!important}
 /* มีหน้าต่างเปิดอยู่: ซ่อนป้ายที่ค้างบนจอ เหลือการ์ดกับกระดาษข้อความ */
-#stage.busy :is(#que,#dgn,#rsf:not(.try),#poi,#car,#clu,#lob,#bld,.hand,.spot.near){visibility:hidden}#stage.busy :is(#que,#dgn,#rsf:not(.try),#poi,#car,#clu,#lob,#bld,.hand,.spot.near) *{visibility:hidden!important}
+#stage.busy :is(#que,#dgn,#rsf:not(.try),#poi,#car,#clu,#lob,#bld,.hand,.spot.near,.place){visibility:hidden}#stage.busy :is(#que,#dgn,#rsf:not(.try),#poi,#car,#clu,#lob,#bld,.hand,.spot.near,.place) *{visibility:hidden!important}
 /* แจ้งเตือน */
 #list{position:absolute;width:174px;display:flex;flex-direction:column;gap:6px}
 @keyframes up{from{opacity:0;transform:translateY(46px)}}#list{height:318px;justify-content:flex-end}#list .n{flex:none;animation:up .32s cubic-bezier(.2,.8,.3,1)}#list .n.nud{animation:nud .32s ease-out}#list .n.out{animation:none}@media (prefers-reduced-motion:reduce){#list .n{animation:none}}
@@ -211,3 +211,6 @@ box-shadow:1px 1px 0 #cdbfa8,2px 2px 0 #b8aa95,5px 7px 10px rgba(0,0,0,.3),14px 
 .p.slow{animation:in .2s ease-out,slow 2s ease-in-out .2s infinite}@media (prefers-reduced-motion:reduce){.p.slow{animation:none}}
 #list .n span{overflow-wrap:anywhere}#list .n .nb{white-space:nowrap;display:inline;font:inherit;color:inherit}
 #clu.sys b:empty,#clu.sys small:empty{display:none}
+
+/* v3.11.0 ชื่อสถานที่: หมุดซ้าย · อยู่ใบบนสุด (column-reverse) */
+.p.place{order:2;display:flex;align-items:center;gap:12px;padding:13px 40px 15px 32px}.p.place .pin{display:block;width:30px;height:30px;flex:none;color:#7d5208}.p.place .pin svg{width:100%;height:100%;display:block}

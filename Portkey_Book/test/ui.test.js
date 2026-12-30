@@ -280,6 +280,12 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await tclick("duelRandom"); ok("กดสุ่มคู่", (await lastAct())[1] === "duelRandom"); await shot(page, "teach-duel.png"); await tclick("duelEnd"); ok("กดจบคาบ", (await lastAct())[1] === "duelEnd");
   await page.evaluate((d) => window.show("bookTeach", d), { ...X.teachDuel, lessons: [], duel: null }); if (!(await page.$('#content [data-bk="ctype"]'))) await tclick("lqnew"); await page.selectOption('#content [data-bk="ctype"]', "duel"); await tclick("cwin", "1"); await tclick("csize", "short"); await page.fill('#content [data-bk="nqname"]', "ดวลครั้งแรก"); await tclick("nqadd"); la = await lastAct();
   ok("มอบภารกิจดวล = ส่งค่าครบ", la[2].quest.cond.type === "duel" && la[2].quest.cond.win === true && la[2].quest.cond.size === "short" && la[2].quest.cond.ok === "auto", JSON.stringify(la));
+  { // v3.1.0 หลายที่ + เลือกจากหน้าสถานที่
+    const Z = X.pack.quest4, id = Z.quests.find((q) => q.pk === "new_library").id; Z.areas.push({ id: "gh", name: "ห้องโถงใหญ่", en: "Great Hall", x: 5, y: 5, z: 5, r: 0 });
+    await page.evaluate((d) => window.show("bookQuest", d), Z); await click('[data-bk="qp"][data-v="lib"]'); await click('[data-bk="qk"][data-v="solo"]'); await click(`[data-bk="qpick"][data-v="${id}"]`); await shot(page, "admin-places.png");
+    ok("ภารกิจไปหลายที่: เห็น 3 ที่", (await page.$$('#content [data-bk="plx"]')).length === 3 && /ต้องไปให้ครบทุกที่/.test(await content()));
+    await page.selectOption('#content [data-bk="parea"]', "gh"); ok("เพิ่มจากหน้าสถานที่", (await page.$$('#content [data-bk="plx"]')).length === 4 && /ห้องโถงใหญ่/.test(await content())); await click('[data-bk="plx"][data-j="0"]'); ok("เอาออกทีละที่", (await page.$$('#content [data-bk="plx"]')).length === 3 && !/หอสมุดใหญ่<\/b>/.test(await page.innerHTML("#content")));
+  }
   await page.evaluate((d) => window.show("bookQuest", d), X.quest); await page.click('#content [data-bk="qp"][data-v="lib"]'); if (!(await page.$('#content [data-bk="ctype"]'))) await tclick("qnew");
   ok("ภารกิจบ้านเลือกวาดคาถา / ดวลไม่ได้", !(await page.$$eval('#content [data-bk="ctype"] option', (x) => x.map((o) => o.value))).some((v) => v === "draw" || v === "duel"));
 

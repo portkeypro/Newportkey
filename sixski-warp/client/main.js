@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งผู้เล่น)  v1.4.0 — เตาผงฟลู
+// sixski-warp (ฝั่งผู้เล่น)  v1.5.0 — เตาผงฟลู ชื่อสถานที่ และหมุดบนแผนที่
 // - ป้ายกระดาษลอยเหนือเตา: ไกล = ชื่อ · ใกล้ = ปุ่ม F (ระยะมองเห็นตั้งที่ Portkey_Props)
 // - กด F ที่เตา = เปิดหน้าต่างเลือกสถานที่ (ลากย้ายได้ จำตำแหน่ง · โหมดมืดตาม /ondark)
 // - เตาผงฟลู (alt): ไม่มีป้าย ไม่มีปุ่ม F · เดินไปใกล้แล้วกด Alt · ป้ายและ F มีเฉพาะเสาของแอดมิน (เซิร์ฟส่งให้แอดมินเท่านั้น)
@@ -89,6 +89,15 @@
   }
   function winAlt() { const id = winData && winData.station && winData.station.id, s = stations.find((x) => x.id === id); return !!(s && s.alt); }
 
+  // ---------------- v1.5.0 หมุดบนแผนที่ (หมุดใช้ร่วมกันทุก resource และค้างหลังปิด resource จึงต้องเก็บเอง) ----------------
+  const PIN = "pkwarp:area:"; let pins = new Set();
+  function setPins(list) {
+    const next = new Set();
+    for (const a of list) if (a && a.id && [a.x, a.y, a.z].every(Number.isFinite)) { next.add(a.id); try { Blips.setMarker(PIN + a.id, a.x, a.y, a.z, undefined, String(a.n || "")); } catch { /* เกมรุ่นเก่า */ } }
+    for (const id of pins) if (!next.has(id)) { try { Blips.remove(PIN + id); } catch { /* ไม่เป็นไร */ } }
+    pins = next;
+  }
+
   // ---------------- หน้าต่างรายชื่อสถานที่ ----------------
   let win = null, winReady = false, winData = null, typing = false;
   function winOpen(d) {
@@ -143,6 +152,9 @@
     on("pkwarp:done", () => winClose(true));
     on("pkwarp:found", (raw) => { const d = parse(raw) || {}; if (d.name) notify(`ค้นพบ ${d.name} · เดินทางมาที่นี่ด้วยผงฟลูได้แล้ว`, true); });
     on("pkwarp:notify", (raw) => { const d = parse(raw) || {}; if (d.msg) notify(d.msg, d.ok !== false); });
+    on("pkwarp:pins", (raw) => { const d = parse(raw) || {}; setPins(Array.isArray(d.list) ? d.list : []); });
+    on("pkwarp:area", (raw) => { const d = parse(raw) || {}; if (d.th && !note({ ev: "place:in", d: { th: String(d.th), en: String(d.en || "") } })) notify(d.th, true); });
+    on("playerRegionChanged", (r) => { Events.emitServer("pkwarp:region", { r: String(r || "").slice(0, 60) }); });
     on("portkey:fClaim", (raw) => { const c = parse(raw); if (c && c.res && c.res !== RES) claims[c.res] = { d: Number(c.d), t: Date.now() }; });
     on("portkey:dark", (raw) => { dark = isTrue(raw); if (win !== null && winReady) Web.emit(win, "warp:dark", { on: dark }); });
     try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
@@ -150,7 +162,7 @@
     on("portkey:hudHide", (raw) => { const h = isTrue(raw); if (!h && !hudHid) return; hudHid = h; if (hud !== null && hudReady) { if (h) Web.hideView(hud); else Web.showView(hud); } });
     on("resourceStop", (name) => {
       if (name !== RES) return;
-      winClose(true); swallow(false);
+      winClose(true); swallow(false); setPins([]);
       if (hud !== null) { try { Web.destroyView(hud); } catch { /* ไม่เป็นไร */ } hud = null; }
     });
     try { Events.emitServer("pkwarp:hello", {}); } catch { /* ไม่เป็นไร */ }

@@ -15,6 +15,11 @@ srv.listen(0, async () => {
   const shows = async (n, d, re, ms = 500) => { await fresh(); await note(d); await wait(ms); const t = await text(); ok(n, re.test(t), t.slice(0, 300)); if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, `note-${n.split(" ")[0]}.png`) }); };
   await shows("bag ของเข้ากระเป๋า", { res: "Portkey_Bag", ev: "gain", d: { items: [{ label: "มะเขือเทศ", qty: 3 }] } }, /มะเขือเทศ[\s\S]*x3/);
   await shows("gift ของขวัญ", { res: "Portkey_Bag", ev: "gift", d: { items: [{ label: "ดิตทานี", qty: 2 }] } }, /ให้[\s\S]*คุณ/);
+  await shows("place ชื่อสถานที่", { res: "sixski-warp", ev: "place:in", d: { th: "ห้องโถงใหญ่", en: "Great Hall" } }, /ห้องโถงใหญ่\s+Great Hall/);
+  await note({ res: "Portkey_Fishing", ev: "fish:near", d: { near: true, name: "ทะเลสาบ", fade: 5 } }); await wait(400);
+  const two = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), a = r("#low .place"), b = r("#low .near"), i = r("#low .place .pin"), t = r("#low .place span"); return { gap: b.top - a.bottom, left: i.right <= t.left, w: i.width, n: document.querySelectorAll("#low .p").length }; }); ok("ชื่อสถานที่อยู่เหนือกระดาษจุดตกปลา ไม่ทับกัน หมุดอยู่ซ้าย", two.n === 2 && two.gap >= 0 && two.left && two.w > 10, two);
+  if (process.env.SHOT) await p.screenshot({ path: path.join(process.env.SHOT, "note-place2.png") });
+  await note({ res: "sixski-warp", ev: "place:in", d: { th: "ห้องสมุด", en: "ห้องสมุด" } }); await wait(300); ok("เข้าที่ใหม่ = เปลี่ยนใบ ชื่อซ้ำกันขึ้นบรรทัดเดียว", (await p.$$eval("#low .place", (x) => x.map((e) => e.innerText.trim()).join("|"))) === "ห้องสมุด"); await wait(5300); ok("หายเองใน 5 วินาที", (await p.$$("#low .place")).length === 0);
   await shows("plain ข้อความทั่วไป", { res: "Portkey_Shop", text: "เงินไม่พอ", ok: false }, /เงินไม่พอ/);
   await shows("warn คำเตือนหน้าปลูก", { res: "Portkey_Farm", ev: "pickWarn", d: { msg: "เลือกเมล็ดที่จะปลูกก่อน" } }, /เลือกเมล็ดที่จะปลูกก่อน/);
   await shows("ring ผ่านห่วง", { res: "Portkey_BroomRace", ev: "br:ring", d: { pts: 5, n: 7, total: 12 } }, /\+5 พ้อยท์[\s\S]*7\s*\/\s*12/, 300);

@@ -15,18 +15,24 @@ function world(ranks, uipos) {
   const timers = [], logs = [];
   const ctx = {
     require, console: { log: (m) => logs.push(String(m)), warn() {}, error: (m) => logs.push(String(m)) }, process: { cwd: () => root },
-    Events: { on() {}, onClient() {} }, Exports: { get: () => null, register() {} },
+    Events: { on() {}, onClient() {} }, Exports: { get: () => null, register(_, a) { ctx.__api = a; } },
     PlayerManager: { getAll: () => [] }, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout() {}, JSON, Date, Math,
   };
   vm.createContext(ctx);
   const src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
   vm.runInContext(src + "\n;globalThis.__X = { can, RANK_ACTIONS, MENU_ACTIONS, rk, uiPos, rankData };", ctx, { filename: "main.js" });
-  return { X: ctx.__X, data, flush: () => { while (timers.length) timers.shift()(); }, logs };
+  return { X: ctx.__X, api: ctx.__api, PM: ctx.PlayerManager, data, flush: () => { while (timers.length) timers.shift()(); }, logs };
 }
 const P = (acc, name) => ({ id: 1, accountId: acc, nickname: name, got: [], emit(e, d) { this.got.push([e, d]); } });
 {
   const w = world({ ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: ["sixski-admin.heal", "sixski-admin.kick"] }], members: { H1: { rank: "head", name: "Boss" }, A1: { rank: "mod", name: "Ann" }, B1: { rank: "mod", name: "Ben" } }, topics: [], topicOf: {} });
   const { X } = w; const head = P("H1", "Boss"), ann = P("A1", "Ann"), ben = P("B1", "Ben");
+  { // v1.28.0 จุดแดงหลังชื่อเมนูของหน้าเสริม
+    const no = P("Z9", "Zed"); w.PM.getAll = () => [head, ann, no]; let n = 3; const got = (p, e) => p.got.filter((x) => x[0] === e).map((x) => JSON.parse(x[1])).at(-1);
+    w.api.registerPage({ id: "spots", name: "S", show: () => true, state: () => ({}), act() {}, badge: (p) => { if (p === ann) throw new Error("x"); return n; } });
+    ok("badge count sent with pages", got(head, "sixski:exts").find((x) => x.id === "spots").n === 3 && got(ann, "sixski:exts").find((x) => x.id === "spots").n === 0);
+    n = 0; w.api.badgeChanged("spots"); ok("badge change sent to staff only", got(head, "sixski:extn").n === 0 && !no.got.length && w.api.badgeChanged("nope") === false); w.api.unregisterPage("spots"); w.PM.getAll = () => [];
+  }
   ok("rank perms as before", X.can(ann, "heal") && X.can(ann, "kick") && !X.can(ann, "ban"));
   X.RANK_ACTIONS.rkMemberPerm(head, { acc: "A1", keys: ["sixski-admin.ban"], mode: "on" });
   X.RANK_ACTIONS.rkMemberPerm(head, { acc: "A1", keys: ["sixski-admin.kick"], mode: "off" });

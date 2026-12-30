@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.27.1";
+const VERSION = "1.28.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1451,7 +1451,9 @@ const exts = new Map();      // id -> def
 const watchers = new Map();  // id -> Map(player.id -> opts) คนที่เปิดหน้านั้นอยู่
 const held = new Map();      // v1.9.1 player.id -> { onMenuKey } (เดิมเป็น Set)      // player.id ที่ resource อื่นยืมจออยู่ (เช่น กำลังจัดวางพร็อพ) เปิดเมนูไม่ได้ชั่วคราว
 function extSees(p, x) { try { return !!(x && (x.show ? x.show(p) : true)); } catch { return false; } }
-function extsFor(p) { return [...exts.values()].filter((x) => extSees(p, x)).map((x) => ({ id: x.id, script: x.script || "", style: x.style || "" })); }
+function extsFor(p) { return [...exts.values()].filter((x) => extSees(p, x)).map((x) => ({ id: x.id, script: x.script || "", style: x.style || "", n: extN(p, x) })); }
+/** v1.28.0 จุดแดงหลังชื่อเมนู: registerPage({ badge(player) → จำนวน }) · จำนวนเปลี่ยน = เรียก api.badgeChanged(id) */
+function extN(p, x) { try { return typeof x.badge === "function" ? Math.max(0, Math.min(999, Math.trunc(Number(x.badge(p))) || 0)) : 0; } catch { return 0; } }
 function extPush(p, id, opts) {
   const x = exts.get(id);
   if (!x) return sendData(p, "ext", { id, missing: true });
@@ -2050,6 +2052,7 @@ const api = {
   },
   /** ส่งข้อมูลหน้าใหม่ให้คนที่เปิดหน้านั้นอยู่ (only = เฉพาะคนนี้) */
   refreshPage: (id, only) => extRefresh(id, only),
+  badgeChanged(id) { const x = exts.get(id); if (!x) return false; for (const p of allPlayers()) if (rankOf(p) && extSees(p, x)) send(p, "sixski:extn", { id, n: extN(p, x) }); return true; },
   // v1.18.0 res = resource ที่ฝากส่ง (ให้แจ้งเตือนขึ้นเป็นของระบบนั้น)
   notify: (player, msg, ok = true, res) => notify(player, String(msg || ""), ok, res),
   /** v1.18.0 โหมดมืดของตัวละครเปลี่ยน (/ondark /offdark ใน sixski-hud) */
