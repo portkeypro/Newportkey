@@ -17,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -132,6 +132,20 @@ function checkZones() {
 }
 
 // ---------------------------------------------------------------------
+// v1.7.0 ซ่อนคนในเกมชั่วคราวเป็นรายคน (อีเวนต์ในห้องโถงของ Portkey_Props) · ผู้สั่งต้องต่ออายุเรื่อยๆ หายไปเกิน 10 วิ = เลิกซ่อนเอง
+// ---------------------------------------------------------------------
+const QUIET_MS = 10000;
+const quiets = new Map();   // player.id -> หมดอายุเมื่อไหร่
+function setQuiet(p, on) {
+  if (!p) return false;
+  const was = quiets.has(p.id);
+  if (on) quiets.set(p.id, Date.now() + QUIET_MS); else quiets.delete(p.id);
+  if (was !== !!on) send(p, "pknpc:quiet", { on: !!on });
+  return true;
+}
+function checkQuiet() { const now = Date.now(); if (quiets.size) for (const p of all()) if (quiets.has(p.id) && quiets.get(p.id) < now) setQuiet(p, false); }
+
+// ---------------------------------------------------------------------
 // ส่งค่าให้ฝั่งผู้เล่น (ไม่ส่งพิกัดพื้นที่ย่อย: เซิร์ฟเป็นคนเช็กว่าใครอยู่เขตไหน)
 // ---------------------------------------------------------------------
 function clientCfg() {
@@ -142,7 +156,7 @@ function clientCfg() {
     zones: cfg.zones.map((z) => ({ id: z.id, on: z.on, d: z.d })),
   };
 }
-const pushTo = (p) => { const at = posOf(p); const area = at ? areaOfRegion(at.regionId) : null; if (area) areaSent.set(p.id, area); else areaSent.delete(p.id); send(p, "pknpc:cfg", { cfg: clientCfg(), zone: inZone.get(p.id) || null, area }); };
+const pushTo = (p) => { const at = posOf(p); const area = at ? areaOfRegion(at.regionId) : null; if (area) areaSent.set(p.id, area); else areaSent.delete(p.id); send(p, "pknpc:cfg", { cfg: clientCfg(), zone: inZone.get(p.id) || null, area, ...(quiets.has(p.id) ? { quiet: true } : {}) }); };
 const pushAll = () => { for (const p of all()) pushTo(p); };
 
 // ---------------------------------------------------------------------
@@ -246,7 +260,7 @@ function checkLines(p) {
   return [
     `Portkey_NPC v${VERSION} · master ${cfg.on ? "ON" : "OFF"} · admin page ${host() ? "OK" : "MISSING"}`,
     `Areas: ${areas} · hidden groups: ${hidden}`,
-    `You: region ${(at && at.regionId) || "?"} → area ${(at && areaOfRegion(at.regionId)) || "from minimap"} · ${z ? `sub-zone #${zi + 1} (${z.on ? `${z.d}%` : "off"}, r ${z.r}m)` : `no sub-zone (${cfg.zones.length} set)`}`,
+    `You: region ${(at && at.regionId) || "?"} → area ${(at && areaOfRegion(at.regionId)) || "from minimap"} · ${z ? `sub-zone #${zi + 1} (${z.on ? `${z.d}%` : "off"}, r ${z.r}m)` : `no sub-zone (${cfg.zones.length} set)`}${quiets.has(p.id) ? " · hidden by event" : ""}`,
   ];
 }
 Events.on("chatCommand", (p, message, command) => {
@@ -442,12 +456,12 @@ Events.on("chatCommand", (p, message, command) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { forms.left(p); inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
+Events.on("playerDisconnected", (p) => { forms.left(p); quiets.delete(p.id); inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
 let started = false, zoneTimer = null, formTimer = null;
 function startUp() {
   if (started) return; started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
-  zoneTimer = setInterval(checkZones, 1000);
+  zoneTimer = setInterval(() => { checkZones(); checkQuiet(); }, 1000);
   buildMorphs();
   forms.start();
   formTimer = setInterval(forms.tick, 1000);
@@ -477,6 +491,8 @@ Exports.register("api", {
   version: VERSION,
   /** ค่าที่ผู้เล่นได้รับ (เปิดไหม · กลุ่มที่ซ่อน · พื้นที่ · พื้นที่ย่อย) */
   config: () => clientCfg(),
+  /** v1.7.0 ซ่อนคนในเกมทั้งหมดบนเครื่องของผู้เล่นคนนี้ · เรียกซ้ำทุกไม่เกิน 10 วิเพื่อซ่อนต่อ · on = false เลิกซ่อน */
+  quiet: (p, on) => setQuiet(p, !!on),
   /** พื้นที่ย่อยที่ผู้เล่นยืนอยู่ (id) หรือ null */
   zoneOf: (p) => inZone.get(p.id) || null,
   /** ตัวละครที่แปลงร่างได้ [{ id, cat, th }] */

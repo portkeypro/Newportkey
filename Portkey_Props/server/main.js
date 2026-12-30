@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1882,6 +1882,7 @@ const hall = require(path.join(RES_DIR, "server", "hall.js"))({
 });
 Object.assign(extActions, hall.actions);
 setInterval(() => { try { hall.tick(); } catch (e) { console.warn(`[${RES}] hall event: ${e.message}`); } }, 5000);
+setInterval(() => { try { hall.quietTick(); } catch (e) { console.warn(`[${RES}] hall npc: ${e.message}`); } }, 1000);   // v1.16.0 ซ่อน NPC ระหว่างงาน
 Events.onClient("pkprops:zoneop", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.pinOp(player, String((d && d.op) || "")); });
 Events.onClient("pkprops:tscan", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.tables.scanned(player, d); });
 Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });

@@ -27,6 +27,9 @@ let gotTypes = [];       // ชนิดที่เกมรับไว้จ�
 let gotDensity = null;   // ความหนาแน่นที่เกมรับไว้จริงหลังตั้ง
 let drops = { n: 0, why: {} };   // v1.3.0 ค่าหลุดไปกี่ครั้ง เพราะอะไร (/npccheck)
 let hellos = 0;          // ขอค่าจากเซิร์ฟไปกี่ครั้งกว่าจะได้
+// v1.7.0 อีเวนต์สั่งซ่อนทุกคน: ฝูงคนใช้คำสั่งปิด · คนที่ออกมาแล้วและคนมีชื่อต้องใส่ในรายการห้ามด้วยถึงจะหาย
+let quiet = false;
+const QUIET_TYPES = ["students", "townsfolk", "vendors", "Professor", "Ghost"];
 let touched = false;     // เคยเปิดคนในเกมแล้ว (หยุด resource = ปิดคืน)
 
 // พื้นที่หลักตอนนี้: { map: hogwarts / hogsmeade / overland / อื่น ("none" ตอนโหลด), src: ที่มา }
@@ -43,6 +46,7 @@ const mapNow = () => areaNow().map;
 
 // ค่าที่ควรใช้ตรงนี้: { on, d (0-1), where }
 function wanted() {
+  if (quiet) return { on: false, d: 1, where: "event" };
   if (!cfg || !cfg.on) return { on: false, d: 1, where: "master" };
   const z = zone && (cfg.zones || []).find((x) => x.id === zone);
   if (z) return { on: !!z.on, d: (Number(z.d) || 0) / 100, where: "zone" };
@@ -72,7 +76,7 @@ function checkDrop(w) {
 
 // ตั้งรายการซ่อน: เก็บชื่อ + ชนิดที่ resource อื่นตั้งไว้ · เพิ่มทีละชนิด ชนิดที่เกมไม่รับข้ามไป
 function applyHide(w) {
-  const want = cfg && cfg.on ? (cfg.hide || []).filter((t) => typeof t === "string") : [];
+  const want = quiet ? QUIET_TYPES : cfg && cfg.on ? (cfg.hide || []).filter((t) => typeof t === "string") : [];
   const key = JSON.stringify(want);
   if (key === appliedHide) return;
   const cur = safe(() => w.populationExclusions(), null) || {};
@@ -114,10 +118,12 @@ function apply() {
 Events.on("pknpc:cfg", (raw) => {
   const d = parse(raw);
   if (d.cfg && typeof d.cfg === "object") { cfg = d.cfg; appliedHide = null; }
+  if (d.cfg) quiet = !!d.quiet;
   if (d.zone !== undefined) zone = d.zone || null;
   if (d.area !== undefined) srvArea = d.area || null;
   apply();
 });
+Events.on("pknpc:quiet", (raw) => { quiet = !!parse(raw).on; apply(); });
 Events.on("pknpc:zone", (raw) => { const d = parse(raw); zone = d.id || null; if (d.area !== undefined) srvArea = d.area || null; apply(); });
 Events.on("playerRegionChanged", (r) => { region = String(r || ""); apply(); });
 Events.on("minimapChanged", () => apply());
@@ -140,7 +146,7 @@ Events.on("pknpc:check", () => {
     types: ex && Array.isArray(ex.types) ? ex.types : [], bad: badTypes, drops: drops.n, why: drops.why, hellos, nearCount: near.length, near: near.slice(0, 6) };
   safe(() => Events.emitServer("pknpc:state", st));
   const x = wanted();
-  const place = x.where === "zone" ? "พื้นที่ย่อย" : AREA_TH[x.where] || (x.where === "master" ? "" : "พื้นที่ที่ไม่ได้ตั้ง");
+  const place = x.where === "zone" ? "พื้นที่ย่อย" : x.where === "event" ? "ซ่อนระหว่างงาน" : AREA_TH[x.where] || (x.where === "master" ? "" : "พื้นที่ที่ไม่ได้ตั้ง");
   notify(!w ? "เซิร์ฟนี้ยังเปิดคนในเกมไม่ได้ (ไม่มีระบบ Crowds)" : x.where === "master" ? "คนในเกม: ปิดทั้งเซิร์ฟ" : `คนในเกม: ${place} · ${x.on ? `เปิด ${Math.round(x.d * 100)}%` : "ปิด"} · รอบตัว ${near.length} คน`);
 });
 

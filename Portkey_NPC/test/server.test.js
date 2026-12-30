@@ -633,6 +633,15 @@ test("หยุด resource: คืนร่างทุกคน + เอาเ
   eq([p.form, p.dmg, Object.keys(w.bag.menus), Object.keys(w.bag.fx)], [null, 1, [], []]);
 });
 
+test("v1.7.0 api.quiet: ส่งครั้งเดียวตอนเปลี่ยน · ไม่ต่ออายุ 10 วิ = เลิกเอง · เข้าใหม่ได้ค่าไปด้วย · ออกเกมล้าง", () => {
+  const w = makeWorld(); w.start(); const p = w.player(1), api = w.ctx.__api, n = () => w.sent(p, "pknpc:quiet").map((x) => x.on);
+  for (let i = 0; i < 30; i++) { api.quiet(p, true); w.pass(1); } eq(n(), [true]);
+  w.clientHandlers["pknpc:hello"](p); assert.strictEqual(w.last(p, "pknpc:cfg").quiet, true);
+  w.fire("chatCommand", p, "/npccheck", "npccheck"); assert.ok(p.chat.some((l) => /hidden by event/.test(l)));
+  w.pass(9); eq(n(), [true]); w.pass(3); eq(n(), [true, false]); w.clientHandlers["pknpc:hello"](p); assert.strictEqual(w.last(p, "pknpc:cfg").quiet, undefined);
+  api.quiet(p, true); api.quiet(p, false); eq(n(), [true, false, true, false]); api.quiet(p, true); w.fire("playerDisconnected", p); w.clientHandlers["pknpc:hello"](p); assert.strictEqual(w.last(p, "pknpc:cfg").quiet, undefined);
+});
+
 (async () => {
   for (const [name, fn] of queue) {
     try { await fn(); pass++; console.log(`  ✓ ${name}`); } catch (e) { fail++; console.log(`  ✗ ${name}\n    ${e.stack.split("\n").slice(0, 4).join("\n    ")}`); }

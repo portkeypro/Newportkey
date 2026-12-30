@@ -401,7 +401,7 @@
   }
   function eventPage(e, H) {
     const run = evRun(e), room = e.need !== "table", flag = (FLAGS.find((f) => f[0] === e.banner) || FLAGS[0])[1];
-    const zone = !room ? "" : `<div class="rw pp-row"><span class="ic">📐</span><div class="t"><div class="a">ขอบเขตห้อง</div><div class="b">${H.zone ? `ปักแล้ว ${H.zone.n} มุม · ตอนนี้คุณ${H.zone.here ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "⚠️ ยังไม่ได้ปัก"}</div></div><button class="btn sm${H.zone ? "" : " p"}" data-pp="evzone">📍 ${H.zone ? "ปักใหม่" : "ปักมุมห้อง"}</button></div>`;
+    const zone = !room && e.npc !== "hall" ? "" : `<div class="rw pp-row"><span class="ic">📐</span><div class="t"><div class="a">ขอบเขตห้อง</div><div class="b">${H.zone ? `ปักแล้ว ${H.zone.n} มุม · ตอนนี้คุณ${H.zone.here ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "⚠️ ยังไม่ได้ปัก"}</div></div><button class="btn sm${H.zone ? "" : " p"}" data-pp="evzone">📍 ${H.zone ? "ปักใหม่" : "ปักมุมห้อง"}</button></div>`;
     const when = `<div class="rw pp-row"><span class="ic">📅</span><div class="t"><div class="a">เริ่มงาน</div>${e.when.on ? `<div class="b">เวลาไทย</div>` : ""}</div>${e.when.on ? `<input id="ev-time" class="in pp-evt" data-keep="no" value="${esc(e.when.time)}" maxlength="5" placeholder="20:00">` : ""}<div class="pp-chips">${chip(!e.when.on, 'data-pp="evwhen" data-v="0"', "เริ่มเอง")}${chip(e.when.on, 'data-pp="evwhen" data-v="1"', "ตามเวลา")}</div></div>
       ${e.when.on ? `<div class="pp-chips pp-evin">${chip(!e.when.days.length, 'data-pp="evday" data-v="all"', "ทุกวัน")}${DAY_S.map((d, i) => chip(e.when.days.includes(i), `data-pp="evday" data-v="${i}"`, d)).join("")}</div>` : ""}`;
     return `<div class="rw pp-row"><button class="btn sm" data-pp="evback">‹ กลับ</button><button class="btn sm" data-pp="evicon" title="เปลี่ยนไอคอน">${esc(e.icon)}</button><div class="t"><div class="a">${esc(e.name)}</div><div class="b">${run ? evLine(e) : e.why ? `⚠️ ${esc(e.why)}` : "ยังไม่เริ่ม"}</div></div><button class="btn sm" data-pp="evname" title="เปลี่ยนชื่อ">✏️</button>${evBtn(e)}</div>
@@ -410,12 +410,14 @@
       <div class="sec h">รางวัล</div>
       <div class="pp-mg">${e.items.map((x) => `<button class="gi on" data-pp="evpick" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="evpick"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
       ${evStep(e, "min", "⏱", e.items.length ? "ได้รางวัลเมื่อร่วมครบ" : "ร่วมงานครบเมื่อ", e.min > e.long ? "⚠️ นานกว่าเวลาจัดงาน จะไม่มีใครได้" : e.items.length > 1 ? "ได้ครบทุกชิ้น คนละ 1 ครั้งต่องาน" : "คนละ 1 ครั้งต่องาน")}
-      ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}${e.tables ? " · เก็บโต๊ะ" : ""}`, evMore ? "▴" : "▾")}
+      <div class="sec h">ห้องระหว่างงาน</div>
+      ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะ", X.hall.tables && !X.hall.tables.found ? "⚠️ ไปค้นหาโต๊ะในแท็บโต๊ะก่อน" : "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
+      <div class="rw pp-row"><span class="ic">👻</span><div class="t"><div class="a">ซ่อน NPC ของเกม</div><div class="b">${H.npc === false ? "⚠️ ต้องใช้ Portkey_NPC 1.7.0" : e.npc === "hall" ? "คนที่อยู่ในห้องโถงไม่เห็น NPC" : e.npc === "map" ? "ทุกคนไม่เห็น NPC ทั้งแมป" : "NPC อยู่ตามปกติ"}</div></div><div class="pp-chips">${[["", "ไม่ซ่อน"], ["hall", "ในห้องโถง"], ["map", "ทั้งแมป"]].map(([k, l]) => chip((e.npc || "") === k, `data-pp="evnpc" data-v="${k}"`, l)).join("")}</div></div>
+      ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}`, evMore ? "▴" : "▾")}
       ${!evMore ? "" : `${when}
       ${evStep(e, "long", "⏳", "จัดงานนาน", "")}
       ${SX.row("", `<span class="ic">🎀</span>`, "ประกาศริบบิ้นตอนเริ่ม", "ทุกคนในเซิร์ฟเห็น", SX.sw(e.ribbon, 'data-pp="evrib"'), false)}
       ${SX.row('data-pp="evflag"', `<span class="ic">🚩</span>`, "ธงบ้านหัวห้องโถงระหว่างงาน", "จบงานแล้วกลับเป็นธงเดิม", `<span class="v">${flag}</span><span class="ch">›</span>`)}
-      ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะระหว่างงาน", "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
       <div class="pp-chips pp-evadd"><button class="btn sm d" data-pp="evdel">🗑 ลบอีเวนต์นี้</button></div>`}`;
   }
   function eventClick(a, d) {
@@ -440,6 +442,7 @@
     }
     if (a === "evrib") { evSet({ ribbon: !e.ribbon }); return true; }
     if (a === "evtables") { evSet({ tables: !e.tables }); return true; }
+    if (a === "evnpc") { evSet({ npc: d.v }); return true; }
     if (a === "evflag") { SX.pickList("ธงบ้านระหว่างงาน", FLAGS, e.banner, (v) => evSet({ banner: v })); return true; }
     if (a === "evdel") { SX.askText("ลบอีเวนต์", `ลบ ${e.name} ? (ย้อนกลับไม่ได้)`, null, () => { act("hallDel", { id: e.id }); evId = ""; }, { ok: "ลบ", danger: true }); return true; }
     return true;

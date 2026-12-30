@@ -87,7 +87,12 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   await page.click("[data-pp='evicon']"); await page.click("[data-pick='🎄']"); s = await last(); ok("ไอคอน", /"icon":"🎄"/.test(s), s);
 
   // v1.15.0 🪑 โต๊ะ
-  await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room" })] })); if (!(await page.$("[data-pp='evflag']"))) await page.click("[data-pp='evmore']");
+  await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room" })] }));
+  await page.locator("[data-pp='evnpc']").last().scrollIntoViewIfNeeded(); await shot("room");
+  await page.click("[data-pp='evnpc'][data-v='hall']"); s = await last(); ok("ซ่อน NPC ในห้องโถง", /hallSet/.test(s) && /"npc":"hall"/.test(s), s);
+  await data(hall({ npc: false, list: [ev("eva", { npc: "hall" })] })); t = await text(); ok("งานนั่งโต๊ะซ่อน NPC ได้ + ปักห้อง + เตือนไม่มี Portkey_NPC", /ต้องใช้ Portkey_NPC/.test(t) && /ขอบเขตห้อง/.test(t), t);
+  await data(hall({ npc: true, zone: { n: 4, here: true }, tables: { found: 0 }, list: [ev("eva", { need: "room", npc: "map" })] })); t = await text(); ok("ทั้งแมป + เตือนยังไม่ค้นหาโต๊ะ", /ทุกคนไม่เห็น NPC/.test(t) && /ค้นหาโต๊ะในแท็บโต๊ะ/.test(t), t);
+  await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room" })] }));
   await page.click("[data-pp='evtables']"); s = await last(); ok("สวิตช์เก็บโต๊ะระหว่างงาน", /"tables":true/.test(s), s);
   await data(hall()); ok("งานนั่งโต๊ะไม่มีสวิตช์", !(await page.$("[data-pp='evtables']")));
   const kind = (group, label, n, on) => ({ id: `${group}:${label}`, label, group, n, on }), tb = (o) => ({ api: true, found: 412, n: 396, out: false, event: "", people: 0, scanning: false, groups: [{ id: "main", kinds: [kind("main", "SM_HW_GH_BenchFrame", 96, true), kind("main", "SM_HW_GH_Table", 48, true), kind("main", "SM_HW_GH_TableRunnerGryff", 12, true)] }, { id: "top", kinds: [kind("top", "SM_HW_Plate_Gold", 240, true), kind("top", "SM_HW_Goblet_A", 96, false)] }, { id: "staff", kinds: [kind("staff", "SM_HW_GH_Chair_Faculty", 16, false)] }], ...o });
