@@ -1,0 +1,12 @@
+/* Portkey_Snap v1.0.0: หน้า ไพ่ไฟตำนาน ในเมนู Home (คลาสขึ้นต้น sn- ไม่ชนกับ style.css ของ sixski-admin) */
+.sn-card { background: var(--c18181b, #18181b); border-radius: 12px; padding: 10px; margin: 6px 4px; }
+.sn-h { font-weight: 700; margin-bottom: 6px; }
+.sn-mu { font-size: 11px; color: var(--t8d8d94, #8d8d94); line-height: 1.6; }
+.sn-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
+.sn-lb { font-size: 12px; color: var(--ta9a9b0, #a9a9b0); min-width: 120px; }
+.sn-row select { background: var(--c232327, #232327); color: inherit; border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 6px; }
+.sn-tag { padding: 1px 8px; border-radius: 8px; font-size: 11px; background: var(--c2a2a2f, #2a2a2f); }
+.sn-t { width: 100%; border-collapse: collapse; font-size: 12px; }
+.sn-t td, .sn-t th { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--c26262b, #26262b); vertical-align: top; overflow-wrap: anywhere; }
+.sn-row .btn:disabled { opacity: .4; }
+.sn-mid { justify-content: center; }

@@ -1,0 +1,16 @@
+{
+  "name": "Portkey_Snap",
+  "version": "1.0.0",
+  "author": "Portkey",
+  "description": "ไพ่ไฟตำนาน: เกมตบไพ่ 2-6 คน ใช้สำรับไพ่จากกระเป๋า กางเล่นได้ทุกที่ เล่นเฉยๆ เดิมพัน หรือเล่นกับบอท · ตั้งค่าในเมนู Home (sixski-admin) · /snapcheck ตรวจ",
+  "scripts": {
+    "test": "node test/rules.test.js && node test/server.test.js && node test/client.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}
