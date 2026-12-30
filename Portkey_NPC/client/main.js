@@ -186,11 +186,79 @@ function walkSlow(on) {
 }
 function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { th: form.th, em: form.em, img: form.img, dark: formDark, left: Math.max(0, form.until - Date.now()) })); }
 function closeForm() { if (formView !== null) safe(() => Web.destroyView(formView)); formView = null; formReady = false; }
-function human() { if (!form) return; form = null; locks(true); walkSlow(false); }
+function human() { land(); if (!form) return; form = null; locks(true); walkSlow(false); }
+
+// ---------------- v1.6.0 🕊️ บิน (สัตว์ที่บินได้) ตามคู่มือ ArcaneMP "Flying" ----------------
+// Space สองครั้ง = ขึ้นบิน · W/A/S/D ตามทิศกล้อง · Space ขึ้น · Ctrl ลง · ลงใกล้พื้น = แตะพื้นเอง
+// แอดมินปิดบินระหว่างบิน = ค่อย ๆ ลงพื้น (ไม่ร่วง)
+const STEP_MS = 16, WALL_CM = 40, TOUCH_CM = 30, SINK_CMS = 600, TAP_MS = 350;
+let flight = null, tapAt = 0, atkAt = 0;
+const groundBelow = (at) => safe(() => { const h = World.lineTrace(at, { x: at.x, y: at.y, z: at.z - 20000 }); return h && !h.startPenetrating ? h : null; }, null);
+const down = (k) => safe(() => Key.isDown(k), false) === true;
+function step() {
+  if (!flight) return;
+  const at = flight.at, ground = groundBelow(at), high = ground ? at.z - ground.location.z - flight.stand : Infinity;
+  if (flight.sink) {   // ปิดบินแล้ว: ลงตรง ๆ จนแตะพื้น
+    const dz = Math.min((SINK_CMS * STEP_MS) / 1000, Math.max(0, high));
+    flight.at = { x: at.x, y: at.y, z: at.z - dz };
+    if (high <= TOUCH_CM) { land(); return; }
+  } else {
+    const view = safe(() => (Camera.capture() || {}).rotation, null) || safe(() => LocalPlayer.getControlRotation(), null); if (!view) return;
+    const yaw = (view.yaw * Math.PI) / 180, pitch = ((((view.pitch + 180) % 360) - 180) * Math.PI) / 180;
+    const ahead = (down("w") ? 1 : 0) - (down("s") ? 1 : 0), side = (down("d") ? 1 : 0) - (down("a") ? 1 : 0), lift = (down("space") ? 1 : 0) - (down("ctrl") ? 1 : 0);
+    const wish = { x: Math.cos(pitch) * Math.cos(yaw) * ahead - Math.sin(yaw) * side, y: Math.cos(pitch) * Math.sin(yaw) * ahead + Math.cos(yaw) * side, z: Math.sin(pitch) * ahead + lift };
+    const len = Math.hypot(wish.x, wish.y, wish.z);
+    if (len > 0) {
+      const reach = (flight.speed * STEP_MS) / 1000, dir = { x: wish.x / len, y: wish.y / len, z: wish.z / len };
+      if (dir.z < 0 && high <= TOUCH_CM) { land(); return; }   // บินลงจนแตะพื้น = ลงจอด
+      const to = { x: at.x + dir.x * reach, y: at.y + dir.y * reach, z: at.z + dir.z * reach };
+      // ไม่มีการชน: หยุดก่อนชนกำแพง
+      const wall = safe(() => World.lineTrace(at, { x: to.x + dir.x * WALL_CM, y: to.y + dir.y * WALL_CM, z: to.z + dir.z * WALL_CM }), null);
+      if (!wall || wall.startPenetrating) flight.at = to;
+    }
+  }
+  safe(() => LocalPlayer.clearVelocity());
+  safe(() => LocalPlayer.setPosition(flight.at.x, flight.at.y, flight.at.z));
+}
+function takeOff() {
+  const at = safe(() => LocalPlayer.getPosition(), null);
+  if (flight || !at || !form || !form.fly) return;
+  const ground = groundBelow(at);
+  flight = { at: { x: at.x, y: at.y, z: at.z + 150 }, speed: form.speed, stand: ground ? at.z - ground.location.z : 50, sink: false, timer: setInterval(step, STEP_MS) };
+  safe(() => LocalPlayer.stopPlayerInput()); safe(() => LocalPlayer.suspendGravity()); safe(() => LocalPlayer.setCollision(false));
+  safe(() => LocalPlayer.setPosition(flight.at.x, flight.at.y, flight.at.z));   // ยกขึ้น 1.5 ม. = เกมเปลี่ยนเป็นท่าบิน
+}
+function land() {
+  if (!flight) return;
+  clearInterval(flight.timer);
+  const { at, stand } = flight; flight = null;
+  const ground = groundBelow(at);
+  safe(() => LocalPlayer.clearVelocity());
+  safe(() => LocalPlayer.setPosition(at.x, at.y, ground ? ground.location.z + stand : at.z));
+  safe(() => LocalPlayer.resetFall()); safe(() => LocalPlayer.restoreGravity()); safe(() => LocalPlayer.setCollision(true)); safe(() => LocalPlayer.restorePlayerInput());
+}
+function onSpace() {
+  if (!form || !form.fly || flight) return;
+  const t = Date.now();
+  if (t - tapAt <= TAP_MS) { tapAt = 0; takeOff(); } else tapAt = t;
+}
+// 👹 คลิกซ้าย = ท่าโจมตีของมอนสเตอร์ (เซิร์ฟสุ่มท่า · ดูอย่างเดียว ไม่โดนใคร)
+function onClick() {
+  if (!form || !form.attack || flight) return;
+  const t = Date.now(); if (t - atkAt < 600) return; atkAt = t;
+  safe(() => Events.emitServer("pknpc:attack", {}));
+}
+if (typeof Key !== "undefined" && Key && typeof Key.bind === "function") {
+  try { Key.bind("space", "down", onSpace); } catch (e) { console.warn(`[${RES}] bind space failed`, e); }
+  try { Key.bind("mouse1", "down", onClick); } catch (e) { console.warn(`[${RES}] bind mouse1 failed`, e); }
+}
+Events.on("pknpc:land", () => land());
 Events.on("pknpc:form", (raw) => {
   const d = parse(raw);
   if (!d.on) { human(); closeForm(); return; }
-  form = { th: String(d.th || ""), em: String(d.em || ""), img: String(d.img || ""), slow: d.slow !== false, until: Date.now() + (Number(d.left) || 0) };
+  form = { th: String(d.th || ""), em: String(d.em || ""), img: String(d.img || ""), slow: d.slow !== false, until: Date.now() + (Number(d.left) || 0),
+    fly: d.fly === true, speed: Math.min(3000, Math.max(100, Number(d.speed) || 900)), attack: d.attack === true };
+  if (flight) { flight.speed = form.speed; if (!form.fly) flight.sink = true; }   // ปิดบินระหว่างบิน = ค่อย ๆ ลง
   locks(false); walkSlow(form.slow); offMount();
   if (formView === null) {
     formReady = false;
@@ -215,7 +283,7 @@ function mountsOn() {
 const isRiding = () => mountsOn().length > 0;
 function offMount() { for (const M of mountsOn()) if (!safe(() => M.dismount(true), false)) safe(() => M.dismount()); }
 let rode = false;
-setInterval(() => { if (form) { offMount(); if (form.slow) walkSlow(true); } const r = isRiding(); if (r === rode) return; rode = r; safe(() => Events.emitServer("pknpc:ride", { on: r })); }, 500);
+setInterval(() => { if (form) { offMount(); if (form.slow && !flight) walkSlow(true); } const r = isRiding(); if (r === rode) return; rode = r; safe(() => Events.emitServer("pknpc:ride", { on: r })); }, 500);
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;

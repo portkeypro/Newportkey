@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Shop (ฝั่งผู้เล่น)  v1.4.0 (ป้ายกดเปิดร้านเป็นกระดาษกลางล่างจอ: ปุ่ม E + ชื่อร้าน)
+// Portkey_Shop (ฝั่งผู้เล่น)  v1.11.0 (หน้าตลาดกลาง) · v1.4.0 (ป้ายกดเปิดร้านเป็นกระดาษกลางล่างจอ: ปุ่ม E + ชื่อร้าน)
 // ปุ่มเปิดร้าน / หน้าร้าน (ซื้อ-ขาย) / แผงเล็กตอนวางร้าน
 // แสดงผลอย่างเดียว ทุกการตัดสินใจส่งไปให้เซิร์ฟเวอร์ตรวจ
 // =====================================================================
@@ -46,18 +46,19 @@ Events.on("portkey:shopMsg", (raw) => { const d = parse(raw); if (d && d.msg && 
 let dark = false;
 Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (view) Web.emit(view.id, "pk:dark", { on: dark }); });
 try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
-function openView(data, ext = "") {
+function openView(data, ext = "", page = "shop") {
+  if (view && view.page !== page) closeView(!!view.ext);   // v1.11.0 คนละหน้า (ร้าน / ตลาดกลาง) = ปิดแล้วเปิดใหม่
   if (view) {
     if (view.ext !== ext) { if (view.ext) toExt(view.ext, { type: "close" }); else Events.emitServer("pkshop:closed", {}); view.ext = ext; }
     view.data = data; Web.emit(view.id, "pk:data", data); return;
   }
   let id;
-  try { id = Web.createView(UI("shop"), { focus: true, zIndex: 120 }); } catch (e) {
+  try { id = Web.createView(UI(page), { focus: true, zIndex: 120 }); } catch (e) {
     notify(`[Portkey_Shop] เปิดหน้าร้านไม่ได้: ${e && e.message ? e.message : e}`);
     if (ext) toExt(ext, { type: "close" });
     return;
   }
-  view = { id, data, ext };
+  view = { id, data, ext, page };
   Events.emit("portkey:uiOpen", true);
   Events.emit("portkey:shopOpen", true);   // Portkey_Bag ไม่เปิดกระเป๋าซ้อนหน้าร้าน
   Web.on(id, "pk:ready", () => {
@@ -71,9 +72,12 @@ function openView(data, ext = "") {
     const d = parse(payload) || {};
     if (view && view.ext) toExt(view.ext, { type: ev, itemId: String(d.itemId || ""), qty: d.qty }); else Events.emitServer(`pkshop:${ev}`, d);
   });
+  Web.on(id, "pk:mk", (payload) => { if (view && view.page === "market") Events.emitServer("pkshop:mk", parse(payload) || {}); });   // v1.11.0 ตลาดกลาง
   Web.on(id, "pk:sellAll", () => { if (view && view.ext) toExt(view.ext, { type: "sellAll" }); });
 }
 Events.on("pkshop:ui", (raw) => { const d = parse(raw); if (d && d.data) openView(d.data); });
+// v1.11.0 ตลาดกลาง · upd = อัปเดตหน้าที่เปิดอยู่ (ปิดไปแล้ว = ไม่เปิดเอง)
+Events.on("pkshop:market", (raw) => { const d = parse(raw); if (d && d.data && (!d.upd || (view && view.page === "market"))) openView(d.data, "", "market"); });
 Events.on("pkshop:close", () => { if (view && !view.ext) closeView(false); });
 Events.on("pkshop:msg", (raw) => {
   const d = parse(raw); if (!d) return;

@@ -68,7 +68,7 @@ const DATA = { version: "1.1.0", core: true, api: true, cats: CATS, list: LIST, 
 
   // ---------------- 🐸 กบแปลงร่าง (v1.5.0) ----------------
   const forms = require("../server/forms.js")({ readJson: () => ({ list: { Cow: { on: true, sec: 30 } } }), num: (v, lo, hi, d) => (Number.isFinite(Number(v)) ? Math.min(hi, Math.max(lo, Number(v))) : d) });
-  const frog = forms.state(); frog.api = frog.bag = true; for (const f of frog.list) { f.ok = f.id !== "DW_Wolf"; if (f.id === "Kneazle") f.colors = [["Tabby", false]]; }
+  const frog = forms.state(); frog.api = frog.bag = frog.audio = true; for (const f of frog.list) { f.ok = f.id !== "DW_Wolf"; if (f.id === "Kneazle") f.colors = [["Tabby", false]]; if (f.id === "Phoenix") { f.canFly = true; f.sounds = ["phoenix_call"]; } }
   const at = (id) => frog.list.find((f) => f.id === id);
   frog.now = [{ pid: 7, name: "Pepper", sub: "", id: "Owl", th: "นกฮูก", em: "🦉", left: 42000 }];
   const push = () => fire("ui:data", { kind: "ext", data: { id: "morph", data: { ...DATA, frog } } });
@@ -94,12 +94,22 @@ const DATA = { version: "1.1.0", core: true, api: true, cats: CATS, list: LIST, 
   await page.click('[data-mp="fcat"][data-k="beast"]'); await page.click('[data-mp="fmore"][data-id="Kneazle"]');
   ok("นีซเซิลเลือกลายแมวปราสาทได้ (สุ่ม + สีเกม 1 + ลายแมว 10)", (await page.$$('[data-an="color"] option')).length === 12);
   await page.selectOption('[data-an="color"]', "cat:Variation3"); a = await lastAct(); ok("เลือกสี ส่ง color", a.data.color === "cat:Variation3");
+  ok("v1.6.0 ช่องเสียงร้อง + ปุ่มลองฟัง", !!(await page.$('[data-an="sounds"][data-id="Kneazle"]')) && !!(await page.$('[data-mp="fsnd"][data-id="Kneazle"]')));
+  await page.fill('[data-an="sounds"][data-id="Kneazle"]', "cat_meow, cat_purr"); await page.click('[data-mp="fsnd"][data-id="Kneazle"]'); a = await lastAct();
+  ok("v1.6.0 ลองฟังใช้ที่พิมพ์อยู่ ส่ง formSound", a.t === "formSound" && a.data.id === "Kneazle" && a.data.sounds === "cat_meow, cat_purr");
+  await page.fill('[data-an="sounds"][data-id="Kneazle"]', "cat_meow"); await page.press('[data-an="sounds"][data-id="Kneazle"]', "Enter"); a = await lastAct();
+  ok("v1.6.0 บันทึกเสียง ส่ง formSet sounds", a.t === "formSet" && a.data.sounds === "cat_meow");
+  ok("v1.6.0 ฟีนิกซ์มีป้าย 🕊️ บินได้ + 🔊", /ฟีนิกซ์ 🕊️ 🔊/.test(await text()));
   await page.waitForTimeout(300); await page.screenshot({ path: "/tmp/pknpc-frog2.png" });
   await page.click('[data-mp="fcat"][data-k="enemy"]'); await page.waitForTimeout(400); await page.screenshot({ path: "/tmp/pknpc-frog7.png" }); ok("ตัวที่เซิร์ฟไม่มี ลองไม่ได้", await page.$eval('[data-mp="ftry"][data-id="DW_Wolf"]', (e) => e.disabled));
   await page.click('[data-mp="tab"][data-k="set"]'); await page.fill('[data-an="fsec"]', "90"); await page.press('[data-an="fsec"]', "Enter");
   a = await lastAct(); ok("ตั้งเวลารวม ส่ง frogSet sec 90", a.t === "frogSet" && a.data.sec === 90);
   await page.screenshot({ path: "/tmp/pknpc-frog3.png" });
   await page.click('[data-mp="fset"][data-k="human"]'); a = await lastAct(); ok("สวิตช์ /human", a.data.human === false);
+  for (const k of ["fly", "attack", "sound"]) { await page.click(`[data-mp="fset"][data-k="${k}"]`); a = await lastAct(); ok(`v1.6.0 สวิตช์ ${k} ส่ง false`, a.t === "frogSet" && a.data[k] === false); }
+  await page.fill('[data-an="fcryMax"]', "60"); await page.press('[data-an="fcryMax"]', "Enter"); a = await lastAct(); ok("v1.6.0 ร้องห่างสุด 60", a.data.cryMax === 60);
+  await page.fill('[data-an="fcryM"]', "40"); await page.press('[data-an="fcryM"]', "Enter"); a = await lastAct(); ok("v1.6.0 ระยะได้ยิน 40", a.data.cryM === 40);
+  await page.screenshot({ path: "/tmp/pknpc-frog3b.png", fullPage: true });
   await page.click('[data-mp="tab"][data-k="now"]'); ok("แปลงร่างอยู่: Pepper เป็นนกฮูก", /Pepper.*เป็นนกฮูก · เหลือ 4\d วินาที/.test(await text()));
   await page.screenshot({ path: "/tmp/pknpc-frog4.png" });
   await page.click('[data-mp="fback"]'); a = await lastAct(); ok("ปุ่มคืนร่าง ส่ง formBack 7", a.t === "formBack" && String(a.data.target) === "7");

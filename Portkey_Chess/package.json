@@ -1,0 +1,16 @@
+{
+  "name": "Portkey_Chess",
+  "version": "1.3.0",
+  "author": "Portkey",
+  "description": "หมากรุกพ่อมด: กด Alt มองโต๊ะหมากรุก ตั้งเกมหรือรับคำท้า ตัวละครเดินไปนั่งเอง เล่นบนกระดานจริง เล่นเฉยๆ เดิมพัน หรือเล่นกับบอท มีคนดู อันดับ และเล่นอีกตา · เปิดโต๊ะในเมนู Home (sixski-admin) · /chesscheck ตรวจ",
+  "scripts": {
+    "test": "node test/rules.test.js && node test/bot.test.js && node test/server.test.js && node test/client.test.js"
+  },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}

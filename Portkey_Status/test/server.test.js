@@ -418,6 +418,12 @@ test("v1.10.0 ข้อมูลผู้เล่น: ไฟล์แยกจ�
   assert.match(see("1.9.0"), /ข้อมูลผู้เล่น: ❌ ปิดหน้าต่าง/); assert.match(see("1.10.0"), /ข้อมูลผู้เล่น: ✅/); players = [ann]; webTick(); await stop(); assert.strictEqual(webFile("web-people.txt"), null); global.Exports.get = get; delete host.playerInfo;
 });
 
+test("v1.11.0 /statuscheck: แชทใน Log ต้องมี Portkey_Chat 1.6.0 และ start-server 1.12.0", async () => {
+  await freshWeb(); const get = global.Exports.get; let v = "1.5.0"; global.Exports.get = (n) => (n === "Portkey_Chat" ? { version: v } : get(n));
+  const see = (l) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: l })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return (/แชทใน Log: (.*?) · /.exec(chat.find((t) => /แชทใน Log/.test(t))) || [])[1]; };
+  assert.match(see("1.12.0"), /ต้องมี Portkey_Chat 1\.6\.0/); v = "1.6.0"; assert.match(see("1.11.0"), /ปิดหน้าต่าง/); assert.strictEqual(see("1.12.0"), "✅"); global.Exports.get = get;
+});
+
 (async () => {
   let n = 0;
   for (const [name, f] of tests) { try { await f(); n++; process.stdout.write(`ok - ${name}\n`); } catch (e) { process.stdout.write(`FAIL - ${name}\n${e.stack}\n`); process.exitCode = 1; } }

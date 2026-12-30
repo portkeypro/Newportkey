@@ -40,7 +40,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await load(state());
   await page.waitForSelector("#content .side");
   const side = await page.$$eval("#content .side button", (x) => x.map((y) => y.textContent));
-  ok("left menu: ร้านค้า · เติมสต็อก · ตั้งค่าร้าน", JSON.stringify(side) === JSON.stringify(["🏪 ร้านค้า", "📦 เติมสต็อก", "⚙️ ตั้งค่าร้าน"]), JSON.stringify(side));
+  ok("left menu: ร้านค้า · เติมสต็อก · ตั้งค่าร้าน", JSON.stringify(side) === JSON.stringify(["🏪 ร้านค้า", "📦 เติมสต็อก", "⚖️ ของในตลาด", "⚙️ ตั้งค่าร้าน"]), JSON.stringify(side));
   ok("shop list", (await page.textContent("#content")).includes("ร้านรับซื้อ") && (await page.textContent("#content")).includes("Albie Weekes"));
 
   // แก้ร้าน: รับซื้อ + จำกัดต่อวัน + ตัวอย่างป้าย
@@ -75,7 +75,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   ok("build tells which keys to press", /Num0/.test((await page.evaluate(() => window.toasts || [])).join(" ")));
   // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + ร้านไม้กายสิทธิ์
   const opts = await page.$$eval("#shop-new-kind option", (x) => x.map((y) => y.textContent));
-  ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์"]), JSON.stringify(opts));
+  ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์", "⚖️ ตลาดกลาง"]), JSON.stringify(opts));
   await page.selectOption("#shop-new-kind", "wand");
   ok("v1.4.0 new wand shop: NPC fixed", !(await page.$("#shop-new-npc")));
   ok("v1.3.0 wand note shows where to set price", (await page.textContent("#content")).includes("ไม้เลือกเจ้าของ") && (await page.inputValue("#shop-new-kind")) === "wand");

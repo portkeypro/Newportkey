@@ -165,3 +165,15 @@ td.out { color: var(--tf87171, #f87171); font-weight: 700; }
 kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; font-size: 11px; text-align: center; background: var(--c1d1710, #1d1710); }
 /* v2.2.0 เตือนเมื่อ resource ของผลยังไม่เปิด */
 .pkb .warnx { color: var(--tffb020, #ffb020); font-size: 12px; }
+
+/* v2.20.0 บัญชีท่า / ของในมือ */
+.ptags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.ptag { font-size: 11px; line-height: 17px; border-radius: 999px; padding: 0 7px; border: 1px solid var(--line); color: var(--text); white-space: nowrap; }
+.ptag.dim { color: var(--muted); border-style: dashed; }
+.ptag.gold { color: var(--gold); border-color: var(--gold); }
+.ptag.bad { color: var(--bad); border-color: var(--bad); }
+.psep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.lrow.gone { opacity: .45; }
+#bag-lib-filter { display: flex; flex-direction: column; gap: 6px; }
+.mform { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+.mform > input, .mform > select { flex: 1; min-width: 130px; }

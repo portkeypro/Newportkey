@@ -95,8 +95,21 @@ html.pkb-gizmo #pkb-shrink { visibility: hidden; }   /* v2.15.0 กำลัง�
 #pkb-shrink .sl b { color: var(--t7bb6ff, #7bb6ff); font-weight: 700; }
 #pkb-shrink .sl input[type=range] { grid-column: 1 / -1; padding: 0; border: none; background: transparent; accent-color: var(--c2f6fde, #2f6fde); }
 /* v2.5.0 🎥 กล้องในแผงไล่ดู */
-#pkb-shrink .cam .pr button { margin: 0; flex: 1; background: var(--c2a2a2f, #2a2a2f); padding: 5px 6px; white-space: nowrap; }
+#pkb-shrink .cam .pr button { margin: 0; color: var(--tececee, #ececee); flex: 1; background: var(--c2a2a2f, #2a2a2f); padding: 5px 6px; white-space: nowrap; }
 #pkb-shrink .cam .pr button.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
 /* v2.5.1 ⏸ ค้างท่า */
-#pkb-shrink .hold .pr button.frz { margin: 0; flex: none; white-space: nowrap; background: var(--c2a2a2f, #2a2a2f); }
+#pkb-shrink .hold .pr button.frz { margin: 0; color: var(--tececee, #ececee); flex: none; white-space: nowrap; background: var(--c2a2a2f, #2a2a2f); }
 #pkb-shrink .hold .pr button.frz.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
+
+/* v2.20.0 ยืนยันข้อมูลในแผงไล่ดู */
+#pkb-shrink .mark .pr button { margin: 0; color: var(--tececee, #ececee); flex: 1; background: var(--c2a2a2f, #2a2a2f); padding: 5px 4px; font-size: 12px; white-space: nowrap; }
+#pkb-shrink .mark .pr button.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
+#pkb-shrink .mform .pr { width: 100%; }
+#pkb-shrink .mform .pr button { margin: 0; flex: 1; }
+#pkb-shrink .mform .pr button.alt { background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); }
+/* v2.20.1 ▶▶ เล่นเอง · ใช้กับทั้งชุด */
+#pkb-shrink .auto .pr button { margin: 0; flex: 1; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); }
+#pkb-shrink .auto .pr button.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
+#pkb-shrink .auto .pr select { width: 76px; flex: none; }
+#pkb-shrink .set { display: flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; }
+#pkb-shrink .set input { width: auto; flex: none; margin: 0; }

@@ -22,23 +22,28 @@ function makeWorldApi(opts = {}) {
       this.calls.push(["exclude", [...x.types]]); this.ex = { names: [...(x.names || [])], types: [...new Set(x.types)] }; return this.ex;
     },
     populationExclusions() { return { names: [...this.ex.names], types: [...this.ex.types] }; },
-    scheduledEntities() { return opts.entities || []; } };
+    scheduledEntities() { return opts.entities || []; },
+    lineTrace: (a, b) => (b.z < a.z - 1000 ? { location: { x: a.x, y: a.y, z: 0 }, startPenetrating: false } : null) };   // พื้นอยู่ที่ z = 0 · ไม่มีกำแพง
   return w;
 }
 function makeClient(opts = {}) {
   const handlers = {}, intervals = [], toServer = [], notes = [];
   const web = [], webOn = {}, ride = { on: false, off: 0 }, dodge = [], lock = { gait: "jog" };
+  const keys = {}, held = new Set(), me = { at: { x: 0, y: 0, z: 90 }, input: true, grav: true, col: true, falls: 0 };
   const W = opts.noWorld ? undefined : makeWorldApi(opts);
   const mini = { map: opts.map || "hogwarts" };
   const ctx = {
     JSON, Number, String, Object, Array, Math, RegExp, Set,
     console: { log() {}, warn() {} },
-    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: () => {},
+    setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval: (id) => { if (id) intervals[id - 1] = () => {}; },
     Events: { on: (n, fn) => { handlers[n] = fn; }, emitServer: (n, d) => toServer.push([n, J(d)]) },
     Date, Web: { createView: (u, o) => { web.push(["create", u, o.focus]); return 7; }, on: (id, n, fn) => { webOn[n] = fn; }, emit: (id, n, d) => web.push([n, J(d)]), destroyView: () => web.push(["destroy"]), hideView: () => web.push(["hide"]), showView: () => web.push(["show"]) },
     Broom: { isMounted: () => ride.on, dismount: () => { ride.off++; ride.on = false; return true; } },
     Game: { setToolWheelEnabled: (v) => { lock.wheel = v; }, notify: (t) => notes.push(t) },
-    LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 0 }), setDodgeEnabled: (v) => dodge.push(v), setCastingEnabled: (v) => { lock.cast = v; }, setAimEnabled: (v) => { lock.aim = v; }, setSprintEnabled: (v) => { lock.sprint = v; }, gait: { get: () => lock.gait, set: (g) => { lock.gait = g; return true; } } },
+    Key: { bind: (k, st, fn) => { keys[k] = fn; }, isDown: (k) => held.has(k) },
+    Camera: { capture: () => ({ rotation: { yaw: 0, pitch: 0 } }) },
+    LocalPlayer: { getPosition: () => ({ ...me.at }), setPosition: (x, y, z) => { me.at = { x, y, z }; }, clearVelocity: () => true, stopPlayerInput: () => { me.input = false; }, restorePlayerInput: () => { me.input = true; },
+      suspendGravity: () => { me.grav = false; }, restoreGravity: () => { me.grav = true; }, setCollision: (v) => { me.col = v; }, resetFall: () => { me.falls++; }, setDodgeEnabled: (v) => dodge.push(v), setCastingEnabled: (v) => { lock.cast = v; }, setAimEnabled: (v) => { lock.aim = v; }, setSprintEnabled: (v) => { lock.sprint = v; }, gait: { get: () => lock.gait, set: (g) => { lock.gait = g; return true; } } },
     ...(W ? { World: W } : {}),
     ...(opts.noMinimap ? {} : { Minimap: { state: () => ({ ...mini }) } }),
   };
@@ -47,7 +52,7 @@ function makeClient(opts = {}) {
   const fire = (n, d) => handlers[n](typeof d === "string" ? d : JSON.stringify(d));
   const tick = () => intervals.forEach((fn) => fn());
   const cfg = (c, zone) => fire("pknpc:cfg", { cfg: c, ...(zone !== undefined ? { zone } : {}) });
-  return { web, webOn, ride, dodge, lock, W, mini, fire, tick, cfg, toServer, notes, handlers };
+  return { web, webOn, ride, dodge, lock, W, mini, fire, tick, cfg, toServer, notes, handlers, keys, held, me, intervals };
 }
 const CFG = (over = {}) => ({ on: true, hide: ["vendors"], areas: { hogwarts: { on: true, d: 30 }, hogsmeade: { on: false, d: 100 }, overland: { on: false, d: 60 } }, zones: [], ...over });
 
@@ -253,6 +258,43 @@ test("v1.5.1 เป็นสัตว์: ห้ามร่าย เล็ง 
 test("v1.5.0 บอกเซิร์ฟเฉพาะตอนขึ้น / ลงพาหนะ", () => {
   const c = makeClient(); const rides = () => c.toServer.filter(([n]) => n === "pknpc:ride").map(([, d]) => d.on);
   c.tick(); eq(rides(), []); c.ride.on = true; c.tick(); c.tick(); c.ride.on = false; c.tick(); eq(rides(), [true, false]);
+});
+
+// ---------------- v1.6.0 บิน / ท่าโจมตี ----------------
+const OWL = { on: true, th: "นกฮูก", left: 60000, slow: true, fly: true, speed: 900, attack: false };
+const realNow = Date.now;
+const atTime = (t, fn) => { Date.now = () => t; try { fn(); } finally { Date.now = realNow; } };
+const space2 = (c, t = 1000) => { atTime(t, () => c.keys.space("space", "down")); atTime(t + 200, () => c.keys.space("space", "down")); };
+test("v1.6.0 บิน: Space สองครั้ง = ขึ้นบิน (หยุดเดิน ปิดแรงโน้มถ่วง ปิดชน) · Space ครั้งเดียว / ห่างเกิน = ไม่บิน · สัตว์บินไม่ได้ = ไม่บิน", () => {
+  const c = makeClient(); c.fire("pknpc:form", { ...OWL, fly: false }); space2(c); eq([c.me.input, c.me.grav], [true, true], "บินไม่ได้");
+  c.fire("pknpc:form", OWL);
+  atTime(1000, () => c.keys.space("space", "down")); atTime(1600, () => c.keys.space("space", "down")); assert.strictEqual(c.me.input, true, "ห่างเกิน");
+  space2(c, 5000); eq([c.me.input, c.me.grav, c.me.col], [false, false, false]); assert.ok(c.me.at.z >= 200, "ยกตัวขึ้น");
+  c.held.add("space"); const z = c.me.at.z; c.tick(); assert.ok(c.me.at.z > z, "Space = ขึ้น"); c.held.clear();
+  c.held.add("w"); const x = c.me.at.x; c.tick(); assert.ok(c.me.at.x > x, "W = ไปข้างหน้า"); c.held.clear();
+  c.lock.gait = "jog"; c.tick(); assert.strictEqual(c.lock.gait, "jog", "บินอยู่ ไม่ยุ่งท่าเดิน");
+});
+test("v1.6.0 ลงจอด: Ctrl จนแตะพื้น · เซิร์ฟสั่งลง · กลับเป็นคน = ลงก่อน · คืนทุกอย่าง + กันนับเป็นตกที่สูง", () => {
+  const c = makeClient(); c.fire("pknpc:form", OWL); space2(c);
+  c.held.add("ctrl"); for (let i = 0; i < 400 && !c.me.input; i++) c.tick(); c.held.clear();
+  eq([c.me.input, c.me.grav, c.me.col, c.me.falls], [true, true, true, 1]); assert.ok(Math.abs(c.me.at.z - 90) < 1, `ยืนที่เดิม ${c.me.at.z}`);
+  space2(c, 9000); c.fire("pknpc:land", {}); eq([c.me.input, c.me.falls], [true, 2]); assert.ok(Math.abs(c.me.at.z - 90) < 1);
+  space2(c, 20000); c.fire("pknpc:form", { on: false }); eq([c.me.input, c.me.grav, c.me.col], [true, true, true]);
+  c.fire("pknpc:form", OWL); space2(c, 30000); c.handlers.resourceStop("Portkey_NPC"); assert.strictEqual(c.me.input, true);
+});
+test("v1.6.0 แอดมินปิดบินตอนบินอยู่ = ค่อย ๆ ลงพื้น ไม่ร่วงทันที", () => {
+  const c = makeClient(); c.fire("pknpc:form", OWL); space2(c);
+  c.held.add("space"); for (let i = 0; i < 60; i++) c.tick(); c.held.clear(); const high = c.me.at.z; assert.ok(high > 600);
+  c.fire("pknpc:form", { ...OWL, fly: false }); c.tick(); assert.ok(c.me.at.z < high && c.me.at.z > high - 50, "ลงทีละนิด");
+  for (let i = 0; i < 400 && !c.me.input; i++) c.tick(); eq([c.me.input, c.me.grav], [true, true]); assert.ok(Math.abs(c.me.at.z - 90) < 1);
+});
+test("v1.6.0 ท่าโจมตี: คลิกซ้ายบอกเซิร์ฟ (กันกดรัว) · ไม่มีท่า / เป็นคน = ไม่ส่ง", () => {
+  const c = makeClient(); const atk = () => c.toServer.filter(([n]) => n === "pknpc:attack").length;
+  atTime(1000, () => c.keys.mouse1("mouse1", "down")); assert.strictEqual(atk(), 0);
+  c.fire("pknpc:form", { ...OWL, fly: false, attack: false }); atTime(2000, () => c.keys.mouse1("mouse1", "down")); assert.strictEqual(atk(), 0);
+  c.fire("pknpc:form", { ...OWL, th: "โทรลล์", fly: false, attack: true });
+  atTime(3000, () => c.keys.mouse1("mouse1", "down")); atTime(3100, () => c.keys.mouse1("mouse1", "down")); assert.strictEqual(atk(), 1);
+  atTime(3700, () => c.keys.mouse1("mouse1", "down")); assert.strictEqual(atk(), 2);
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);

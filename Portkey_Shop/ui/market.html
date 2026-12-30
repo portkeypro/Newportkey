@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="th">
+<head><meta charset="utf-8"><title>ตลาดกลาง</title>
+<link rel="stylesheet" href="pridi.css"><link rel="stylesheet" href="theme.css"><link rel="stylesheet" href="market.css"></head>
+<body>
+<div class="mk" id="mk">
+  <section class="win">
+    <div class="lines" aria-hidden="true"></div>
+    <div class="awn" id="awn" aria-hidden="true"></div>
+    <header>
+      <nav id="tabs">
+        <button data-tab="buy">🛒 ซื้อ</button><button data-tab="sell">📦 ลงขาย</button><button data-tab="mine">💰 ของฉัน</button>
+      </nav>
+      <span class="chip"><img src="/Portkey_Bag/ui/skin/sickle.png" alt=""><span id="money">0</span></span>
+      <button class="x" id="close" aria-label="ปิด">&times;</button>
+    </header>
+    <main>
+      <div class="cols" id="p-buy">
+        <div class="left">
+          <div class="find"><input id="q" placeholder="ค้นหาชื่อของ" aria-label="ค้นหาชื่อของ" autocomplete="off">
+            <select id="sort" aria-label="เรียงตาม"><option value="cheap">ถูกสุดก่อน</option><option value="exp">แพงสุดก่อน</option><option value="many">มีเยอะก่อน</option></select></div>
+          <div class="cats" id="cats"></div>
+          <div class="shelf" id="goods"></div>
+        </div>
+        <aside class="panel" id="offers"></aside>
+      </div>
+      <div class="cols" id="p-sell" hidden>
+        <div class="left">
+          <div class="row"><span>ของในกระเป๋า เลือกชิ้นที่จะวางขาย</span><span id="used"></span></div>
+          <div class="shelf" id="bag"></div>
+        </div>
+        <aside class="panel" id="sell"></aside>
+      </div>
+      <div class="mine" id="p-mine" hidden></div>
+    </main>
+    <footer><span>กด Esc เพื่อปิด</span><span id="foot"></span></footer>
+  </section>
+  <div class="sign"><img src="img/market-sign.webp" alt=""><h1 id="title">ตลาดกลาง</h1></div>
+</div>
+<script src="common.js"></script>
+<script src="market.js"></script>
+</body>
+</html>

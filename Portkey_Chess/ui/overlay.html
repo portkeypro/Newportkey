@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>หมากรุก</title>
+<style>
+  /* Portkey_Chess v1.2.0: เพชรบนโต๊ะ ป้ายรอคู่แข่ง · ใสทั้งจอ ไม่รับเมาส์ */
+  @import url("fw://resources/sixski-admin/ui/pridi.css");
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: "Pridi", "Segoe UI", Tahoma, sans-serif; }
+  .pt { position: fixed; left: 0; top: 0; }
+  .pt i { position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border: 2px solid #e8c68a; transform: rotate(45deg); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
+  .pt.on i { left: -10px; top: -10px; width: 16px; height: 16px; background: #e8c68a; box-shadow: 0 0 8px rgba(232, 198, 138, .6); }
+  .pt b { position: absolute; left: 20px; top: -20px; font-weight: 600; font-size: 20px; line-height: 40px; color: #e8c68a; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  #wait { position: fixed; left: 50%; bottom: 20%; transform: translateX(-50%); display: none; gap: 12px; align-items: center; background: #f3ead6; color: #2a1c14; border: 3px solid #49352c; border-radius: 6px; padding: 8px 18px; font-size: 16px; white-space: nowrap; }
+  #wait.on { display: flex; }
+  kbd { background: #49352c; color: #fff8e6; border-radius: 5px; padding: 1px 9px; font: inherit; }
+</style>
+</head>
+<body>
+<div id="pts"></div><div id="wait"></div>
+<script>
+  const $ = (id) => document.getElementById(id), send = (n, d) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(d)); };
+  let last = {};
+  function set(d) {
+    if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+    last = d = d || {};
+    const W = innerWidth, H = innerHeight;
+    $("pts").innerHTML = (d.pts || []).map((p) => `<div class="pt${p.id === d.on ? " on" : ""}" style="transform:translate(${(p.x * W).toFixed(1)}px,${(p.y * H).toFixed(1)}px)"><i></i>${p.id === d.on ? "<b>หมากรุก</b>" : ""}</div>`).join("");
+    const w = d.wait; $("wait").className = w ? "on" : "";
+    if (w) { const t = `รอคู่แข่ง · ${w.bet ? `เดิมพันคนละ ${Number(w.bet)} ${w.coin}` : "เล่นเฉยๆ"} · คนละ ${Number(w.mins)} นาที`; $("wait").textContent = t; const k = document.createElement("kbd"); k.textContent = "E"; $("wait").append(k, "ลุก"); }
+  }
+  addEventListener("ov:set", (e) => set(e.detail));
+  addEventListener("resize", () => { send("ov:ready", { aspect: innerWidth / innerHeight }); set(last); });
+  send("ov:ready", { aspect: innerWidth / innerHeight });
+</script>
+</body>
+</html>

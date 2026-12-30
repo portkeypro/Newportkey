@@ -1,0 +1,67 @@
+/* Portkey_Chess v1.2.0: ต่อจาก theme.css + admin-look.css (ธีมครีมทองของเซิร์ฟ) */
+body { font-size: 15px; }
+.panel.mid { left: 50%; top: 50%; transform: translate(-50%, -50%); padding-bottom: 26px; max-height: 94vh; }
+.body { padding: 6px 24px 0; position: relative; z-index: 2; }
+.lb { color: #72665E; font-size: 14.5px; margin: 14px 0 6px; }
+.row { display: flex; gap: 9px; align-items: center; }
+.row > * { flex: 1; }
+.row > .fix { flex: none; }
+.btn { padding: 9px 13px; font-size: 15px; position: relative; z-index: 2; white-space: nowrap; }
+.btn:disabled { opacity: .45; cursor: default; }
+.opt { text-align: left; padding: 11px 14px; line-height: 1.35; white-space: normal; }
+.opt b { display: block; font-size: 17px; }
+.opt span { font-size: 13px; opacity: .85; }
+.body input { font-size: 20px; padding: 7px 12px; width: 100%; min-width: 0; text-align: center; }
+.card { padding: 12px 16px; }
+.g { color: #80591f; font-weight: 600; }
+.mu { color: #72665E; font-size: 13.5px; }
+.bad-t { color: #a3392b; }
+.who { display: flex; align-items: center; gap: 12px; }
+.who b { font-size: 18px; display: block; }
+.pc { width: 46px; height: 46px; flex: none; border-radius: 4px; display: grid; place-items: center; font: 32px/1 "Segoe UI Symbol", "DejaVu Sans", sans-serif !important; border: 1px solid #b98f4e; }
+.pc.w { background: #49352c; color: #fff8e6; }
+.pc.b { background: #fbf9f3; color: #241914; }
+.time { margin-left: auto; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.time.low { color: #a3392b; }
+.st { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
+.st.three { grid-template-columns: repeat(3, 1fr); }
+.st b { display: block; font-size: 21px; }
+.st .card { padding: 8px 4px; font-size: 13.5px; }
+table { width: 100%; border-collapse: collapse; font-size: 16px; }
+td, th { padding: 6px 10px; text-align: center; border-bottom: 1px solid #d6c7ac; }
+th { color: #72665E; font-weight: 500; font-size: 13.5px; }
+td:nth-child(2), th:nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+tr.me td { background: #ead9b5; font-weight: 600; }
+.mini { display: grid; grid-template-columns: repeat(5, 44px); border: 3px solid #49352c; flex: none !important; }
+.mini i { height: 44px; display: grid; place-items: center; font: 31px/1 "Segoe UI Symbol", "DejaVu Sans", sans-serif !important; background: #e3cfa6; color: #241914; }
+.mini i:nth-child(even) { background: #9a7450; }
+.mini i.m::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #2f9fc0; box-shadow: 0 0 0 3px #fff9; }
+.mini i.hit::after { content: ""; width: 16px; height: 16px; border-radius: 50%; background: #c8402f; box-shadow: 0 0 0 3px #fff9; }
+/* ป้ายเล็กตอนเล่น */
+.panel.hs { flex-direction: row; align-items: center; gap: 9px; width: 232px; padding: 5px 11px; font-size: 14.5px; border-width: 4px !important; border-radius: 5px !important; }
+.hs::before { display: none; }
+.hs b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.hs .pc { width: 26px; height: 26px; font-size: 18px !important; }
+.hs .time { font-size: 20px; }
+.hs .btn { padding: 4px 10px; font-size: 14px; }
+.hs.turn { outline: 2px solid #f0cd84 !important; outline-offset: 1px !important; box-shadow: 0 0 16px #f0cd84 !important; }
+.hs.auto { width: auto; }
+/* คู่แข่งกลางบน เรากลางล่าง ไม่ทับหลอดเลือด ชื่อ นาฬิกา และไมค์ */
+.bar { position: fixed; left: 50%; transform: translateX(-50%); display: flex; gap: 14px; align-items: stretch; z-index: 3; }
+.bar.top { top: 12px; } .bar.bot { bottom: 12px; }
+.bar .panel { position: static; }
+/* กระดานบนจอ (ตอนกล้องไม่ขึ้น) */
+.flat { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); --c: calc((100vh - 160px) / 8); display: grid; grid-template-columns: repeat(8, var(--c)); border: 6px solid #49352c; border-radius: 4px; box-shadow: 0 0 0 2px #b98f4e, 0 8px 30px #000a; }
+.flat i { height: var(--c); position: relative; display: grid; place-items: center; background: #e3cfa6; font-style: normal; }
+.flat i.dk { background: #9a7450; }
+.flat s { position: relative; text-decoration: none; font: calc(var(--c) * .8)/1 "Segoe UI Symbol", "DejaVu Sans", sans-serif !important; color: #241914; }
+.flat i.w s { color: #fffaf0; text-shadow: 0 0 2px #000, 0 0 2px #000, 0 1px 3px #000; }
+.flat u { position: absolute; inset: 0; }
+.flat .last { background: rgba(255, 214, 102, .4); } .flat .sel { background: rgba(255, 205, 40, .75); } .flat .go { background: rgba(50, 170, 225, .6); } .flat .take, .flat .check { background: rgba(215, 45, 30, .65); }
+/* กล่องเล็กกลางล่าง: รุก เลื่อนขั้น ขอเสมอ รอคนหลุด */
+.panel.note { z-index: 4; left: 50%; bottom: 72px; transform: translateX(-50%); width: 450px; padding: 16px 28px; font-size: 14.5px; }
+.panel.note.up { pointer-events: none; bottom: auto; top: 70px; width: auto; padding: 8px 22px; white-space: nowrap; border-color: #7a2e2a !important; }
+.sym { font: 32px/1.1 "Segoe UI Symbol", "DejaVu Sans", sans-serif !important; display: block; }
+#toast { position: fixed; left: 50%; top: 19%; transform: translateX(-50%); background: #2a1c14; color: #fff8e6; border: 2px solid #b98f4e; border-radius: 6px; padding: 8px 20px; font-size: 16px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; }
+#toast.on { opacity: 1; }
+#toast.no { border-color: #c8402f; }

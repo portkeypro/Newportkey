@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.17.0";
+const VERSION = "2.20.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -571,10 +571,11 @@ function shopApi() { try { const a = Exports.get("Portkey_Shop", "api"); return 
 // ---------------------------------------------------------------------
 const MAX_CMDS = 8, MAX_EFFECTS = 10;
 // v2.2.0 กิน / ดื่ม -> หลอดอาหาร / น้ำ (rp-needs) · มานา -> sixski-hud
-const BUILTIN_FX = ["anim", "eat", "drink", "heal", "mana", "give", "money", "random", "msg", "warp"];
-const NEED_OF = { eat: "food", drink: "water" };
+const BUILTIN_FX = ["anim", "eat", "drink", "energy", "heal", "mana", "cure", "give", "money", "random", "msg", "warp"];
+const NEED_OF = { eat: "food", drink: "water", energy: "energy" };   // v2.18.0 energy = หลอดพลังงานของ rp-needs
 function needsApi() { try { const a = Exports.get("rp-needs", "api"); return a && typeof a.add === "function" ? a : null; } catch { return null; } }
 function hudApi() { try { const a = Exports.get("sixski-hud", "api"); return a && typeof a.addMana === "function" ? a : null; } catch { return null; } }
+function treasureApi() { try { const a = Exports.get("Portkey_Treasure", "api"); return a && typeof a.cure === "function" ? a : null; } catch { return null; } }
 function healBonus(p) { try { const a = Exports.get("Portkey_Skills", "api"); return a && typeof a.healBonus === "function" ? Math.max(0, Number(a.healBonus(p)) || 0) : 0; } catch { return 0; } }
 const fxWarned = new Set();
 const fxWarn = (k, text) => { if (fxWarned.has(k)) return; fxWarned.add(k); console.warn(`[${RES}] ${text}`); };
@@ -656,7 +657,8 @@ function cleanEffect(e) {
       return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)), ...(e.keep && prop ? { keep: true } : {}) };   // v2.10.0 keep = ถือค้างจนกด X
     }
     case "heal": return { type: "heal", amount: clampInt(e.amount, 1, 1000000, 100) };
-    case "eat": case "drink": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
+    case "eat": case "drink": case "energy": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
+    case "cure": return { type: "cure" };   // v2.18.0 แก้พิษ (พิษจากหีบต้องคำสาปของ Portkey_Treasure)
     case "mana": { const amount = clampInt(e.amount, -100000, 100000, 20); return amount ? { type: "mana", amount } : null; }
     case "give": return catalog[e.itemId] ? { type: "give", itemId: String(e.itemId), qty: clampInt(e.qty, 1, 999, 1) } : null;
     case "money": { const amount = clampInt(e.amount, -1e9, 1e9, 0); return amount ? { type: "money", amount } : null; }
@@ -815,6 +817,8 @@ function runCmd(player, itemId, key) {
   if (full) return msg(player, full, false);
 
   const won = [];
+  // v2.18.0 ใช้ไอเท็มแล้วเกมอาจส่งสัญญาณร่ายเวทตามมา (เช่น ท่าดื่มยา) · บอก sixski-hud ไม่ให้หักมานาช่วงนี้
+  try { const h = hudApi(), an = cmd.effects.find((e) => e.type === "anim"); if (h && typeof h.skipCast === "function") h.skipCast(player, 1500 + (an ? an.seconds * 1000 : 0), def.label || itemId); } catch { /* sixski-hud รุ่นเก่า */ }
   if (cmd.consume > 0) takeItem(a, itemId, cmd.consume);
   if (cmd.cooldown > 0) cooldowns.set(cdKey, Date.now() + cmd.cooldown * 1000);
   let anim = null;
@@ -835,6 +839,9 @@ function runCmd(player, itemId, key) {
       } else if (e.type === "mana") {
         const h = hudApi();
         if (h) h.addMana(player, e.amount); else fxWarn("mana", `item ${itemId}: sixski-hud is not running, mana effect skipped`);
+      } else if (e.type === "cure") {
+        const t = treasureApi();
+        if (t) t.cure(player); else fxWarn("cure", `item ${itemId}: Portkey_Treasure is not running, cure effect skipped`);
       } else if (e.type === "give") {
         addItem(a, e.itemId, e.qty);
         noteTo(player, "gain", itemNote(e.itemId, e.qty), `ได้รับ ${catalog[e.itemId]?.label || e.itemId} x${e.qty}`);
@@ -876,6 +883,7 @@ function runCmd(player, itemId, key) {
 // รายชื่อท่าทาง / ของในมือทั้งหมดจากไฟล์เกม (gamedata/*.tsv อ่านครั้งเดียว)
 // ---------------------------------------------------------------------
 const game = { anims: [], props: [] };
+const nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/[_\W]+/g, " ").toLowerCase();
 function loadGameList(kind) {
   const file = path.join(RES_DIR, "gamedata", `${kind}.tsv`);
   const out = [];
@@ -884,18 +892,66 @@ function loadGameList(kind) {
       if (!line || line.startsWith("#")) continue;
       const tab = line.indexOf("\t");
       if (tab < 0) continue;
-      const p = line.slice(tab + 1).trim();
-      const name = p.slice(p.lastIndexOf("/") + 1).split(".")[0];
-      out.push({ cat: line.slice(0, tab), path: p, name, low: name.toLowerCase() });
+      const [p, hold, th] = line.slice(tab + 1).split("\t").map((v) => v.trim());   // v2.20.0 ของในมือ: + 1 = น่าจะถือได้ · คำค้นไทย
+      const name = p.slice(p.lastIndexOf("/") + 1).split(".")[0], cat = line.slice(0, tab);
+      out.push({ cat, path: p, name, low: name.toLowerCase(), ...(kind === "props" ? { hold: hold === "1", w: `${name.toLowerCase()} ${nameWords(name)} ${th || (hold === "1" ? cat : "")}` } : {}) });
     }
   } catch (e) { console.warn(`[${RES}] cannot read gamedata/${kind}.tsv: ${e.message}`); }
   game[kind] = out;
+  delete catCache[kind];
   return out;
 }
+const PROP_REST = "🧱 ของอื่นในเกม", PROP_CATS = ["🍺", "🧪", "🍞", "🍽️", "📖", "🪄", "🌿", "🔧", "⚔️", "🔭", "🕯️", "💎", "🎸", "👜", "🎒", "🧱"];
+const catCache = {};
 const CAT_ORDER = ["กิน", "ดื่ม", "นั่ง", "นอน", "ยืน", "อารมณ์", "ทำงาน", "อาหาร", "ยา", "วัตถุดิบ", "หนังสือ", "ของเล่น", "ของมีค่า", "ภารกิจ"];
-const catRank = (c) => { const i = CAT_ORDER.indexOf(c); return i < 0 ? (c === "อื่น ๆ" ? 999 : 500) : i; };
-const gameCats = (kind) => [...new Set(game[kind].map((x) => x.cat))].sort((a, b) => catRank(a) - catRank(b));
+const catRank = (c) => { const k = PROP_CATS.indexOf(c.split(" ")[0]); if (k >= 0) return k; const i = CAT_ORDER.indexOf(c); return i < 0 ? (c === "อื่น ๆ" ? 999 : 500) : i; };
+const gameCats = (kind) => (catCache[kind] = catCache[kind] || [...new Set(game[kind].map((x) => x.cat))].sort((a, b) => catRank(a) - catRank(b)));
 const LIB_KINDS = ["anims", "props"];
+// v2.20.0 บัญชีท่าอยู่ที่ Portkey_Emote v1.7.0+ (สแกน + ที่คนยืนยัน) · ไม่มี = ค้นด้วยชื่อไฟล์อย่างเดียว
+function poseBook() { try { const a = Exports.get("Portkey_Emote", "api"); return a && typeof a.poseSearch === "function" ? a : null; } catch { return null; } }
+// ของในมือที่คนยืนยัน: พาธ -> { v: "ok" ถือได้ | "big" ใหญ่ไป | "no" ไม่ใช่ของถือ, name, by, byId, at }
+const propNotes = store("propnotes", {});
+/** หมวดในคลังของเซิร์ฟ: "📖 หนังสือ / กระดาษ" -> "หนังสือ" */
+const libCat = (c) => { c = String(c || ""); return (c === PROP_REST ? "" : PROP_CATS.includes(c.split(" ")[0]) ? c.replace(/^\S+ /, "").split(" / ")[0] : c).slice(0, 20) || "อื่น ๆ"; };
+const propBad = (n) => !!n && (n.v === "big" || n.v === "no");
+function propView(x) {
+  const n = propNotes[x.path] || {};
+  return { path: x.path, name: x.name, cat: x.cat, th: n.name || "", v: n.v || "", by: n.by || "", hold: n.v ? n.v === "ok" : x.hold };
+}
+/** p = { q, cat, f: ["hold"], check, offset, only } */
+function propSearch(p) {
+  const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8), cat = String(p.cat || ""), only = Array.isArray(p.f) && p.f.includes("hold");
+  const notes = Object.values(propNotes), offset = Math.max(0, clampInt(p.offset, 0, 1e6, 0));
+  const out = game.props.filter((x) => {
+    const n = propNotes[x.path], v = (n && n.v) || "";
+    if (p.only && x.path !== p.only) return false;
+    if (p.check === "bad" ? !propBad(n) : propBad(n)) return false;
+    if ((p.check === "todo" && v) || (p.check === "ok" && v !== "ok")) return false;
+    if (only && p.check !== "bad" && !(x.hold || v === "ok")) return false;
+    return (!cat || x.cat === cat) && words.every((w) => x.w.includes(w) || (n && n.name && n.name.toLowerCase().includes(w)));
+  });
+  return { total: out.length, offset, rows: out.slice(offset, offset + 60).map(propView), count: { ok: notes.filter((n) => n.v === "ok").length, bad: notes.filter(propBad).length, hold: game.props.filter((x) => x.hold && !propBad(propNotes[x.path])).length, all: game.props.length } };
+}
+function propNote(who, pth, d) {
+  const x = game.props.find((y) => y.path === pth);
+  if (!x) return null;
+  const n = { ...(propNotes[x.path] || {}) };
+  if (d.name !== undefined) { const t = String(d.name || "").trim().slice(0, 40); if (t) n.name = t; else delete n.name; }
+  if (d.v !== undefined) { if (["ok", "big", "no"].includes(d.v)) n.v = d.v; else delete n.v; }
+  if (n.v || n.name) propNotes[x.path] = { ...n, by: who.name, byId: who.id, at: new Date().toISOString() }; else delete propNotes[x.path];
+  save("propnotes");
+  return propView(x);
+}
+function libFind(kind, p) {
+  const f = (Array.isArray(p.f) ? p.f : []).map(String).slice(0, 20), check = ["todo", "ok", "bad"].includes(p.check) ? p.check : "";
+  const ask = { q: String(p.q || "").slice(0, 80), cat: String(p.cat || ""), f, check, offset: Math.max(0, clampInt(p.offset, 0, 1e6, 0)), ...(p.only ? { only: Array.isArray(p.only) ? p.only.map(String) : String(p.only) } : {}), ...(isGamePath(p.after) ? { after: p.after } : isGamePath(p.before) ? { before: p.before } : {}) };
+  if (kind === "props") return { ...propSearch(ask), book: true };
+  const bk = poseBook();
+  if (bk) { try { return { ...bk.poseSearch(ask), book: true }; } catch (e) { console.warn(`[${RES}] poseSearch failed: ${e && e.message}`); } }
+  const words = ask.q.toLowerCase().split(/\s+/).filter(Boolean);
+  const all = game.anims.filter((x) => (!ask.cat || x.cat === ask.cat) && words.every((w) => x.low.includes(w)));
+  return { total: all.length, offset: ask.offset, rows: all.slice(ask.offset, ask.offset + 60).map((x) => ({ name: x.name, path: x.path, cat: x.cat })), book: false };
+}
 
 // ---------------------------------------------------------------------
 // หน้า 🎒 กระเป๋า ในเมนู ADMIN (sixski-admin)
@@ -917,7 +973,7 @@ function extState(player) {
     catalog, categories: settings.categories,
     images: imageList, library, warps, webImg: webImgOf(), webBase: WEB_IMG, holdPose: settings.holdPose || "", idCount: settings.idCount || {}, goneIds: settings.goneIds || [],
     customEffects: customEffectsForUI(),
-    fxReady: { needs: !!needsApi(), mana: !!hudApi() },
+    fxReady: { needs: !!needsApi(), mana: !!hudApi(), cure: !!treasureApi() },
     gameTotals: { anims: game.anims.length, props: game.props.length },
     gameCats: { anims: gameCats("anims"), props: gameCats("props") },
     imgFolder: `resources\\${RES}\\ui\\img`, base: `/${RES}/ui/`,
@@ -1219,13 +1275,24 @@ const extActions = {
   libSearch(actor, p) {
     if (!(can(actor, "library") || can(actor, "catalog"))) return err("คุณไม่มีสิทธิ์");
     const kind = LIB_KINDS.includes(p.kind) ? p.kind : "anims";
-    const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean);
-    const cat = String(p.cat || "");
-    const inLib = new Set(library[kind].map((x) => x.path));
-    const all = game[kind].filter((x) => (!cat || x.cat === cat) && words.every((w) => x.low.includes(w)));
-    const offset = Math.max(0, clampInt(p.offset, 0, 1e6, 0));
-    const rows = all.slice(offset, offset + 60).map((x) => ({ name: x.name, path: x.path, cat: x.cat, inLib: inLib.has(x.path) }));
-    admin().sendToAdminUI(actor, "bag.lib", { kind, q: p.q || "", cat, offset, total: all.length, rows });
+    const inLib = new Set(library[kind].map((x) => x.path)), r = libFind(kind, p);
+    admin().sendToAdminUI(actor, "bag.lib", { kind, q: p.q || "", cat: String(p.cat || ""), offset: r.offset, total: r.total, count: r.count || null, book: r.book, rows: r.rows.map((x) => ({ ...x, inLib: inLib.has(x.path) })) });
+    return null;
+  },
+  // v2.20.0 ✔ ✎ ✖ ยืนยัน / แก้ข้อมูลท่าหรือของ 1 ชิ้น · d = เฉพาะช่องที่เปลี่ยน · keep = ยังตรงตัวกรองที่เปิดอยู่ไหม
+  libMark(actor, p) {
+    if (!can(actor, "library")) return err("คุณไม่มีสิทธิ์");
+    const kind = LIB_KINDS.includes(p.kind) ? p.kind : null, d = p.d && typeof p.d === "object" ? p.d : null, bk = kind === "anims" ? poseBook() : null;
+    if (!kind || !d || !isGamePath(p.path)) return err("ข้อมูลไม่ครบ");
+    if (kind === "anims" && !bk) return err("ต้องเปิด Portkey_Emote v1.7.0 ขึ้นไปก่อน");
+    const who = { name: String(actor.nickname || ""), id: String(actor.accountId || actor.nickname || "") };
+    const row = kind === "anims" ? bk.poseNote(who, p.path, d) : propNote(who, p.path, d);
+    if (!row) return err("ไม่พบรายการนี้ในไฟล์เกม");
+    // v2.20.1 also = ท่าอื่นในชุดที่ได้คำตอบเดียวกัน (Portkey_Emote v1.7.1)
+    const also = Array.isArray(row.also) ? row.also.slice(0, 59) : []; delete row.also;
+    const r = libFind(kind, { ...(p.find && typeof p.find === "object" ? p.find : {}), offset: 0, only: also.length ? [row.path, ...also] : row.path, after: "", before: "" });
+    const keep = new Set(r.rows.map((x) => x.path)), out = (x) => ({ row: { ...x, inLib: library[kind].some((y) => y.path === x.path) }, keep: keep.has(x.path) });
+    admin().sendToAdminUI(actor, "bag.libRow", { kind, ...out(row), count: r.count || null, more: also.map((q) => bk.poseInfo(q)).filter(Boolean).map(out) });
     return null;
   },
   libAdd(actor, p) {
@@ -1237,7 +1304,7 @@ const extActions = {
     const name = String(p.name || "").trim().slice(0, 40);
     if (!name) return err("ต้องตั้งชื่อก่อน");
     const g = game[kind].find((x) => x.path === pth);
-    const entry = { id: kind[0] + Date.now().toString(36), name, cat: String(p.cat || (g && g.cat) || "อื่น ๆ").slice(0, 20), path: pth };
+    const entry = { id: kind[0] + Date.now().toString(36), name, cat: libCat(p.cat || (g && g.cat)), path: pth };
     if (kind === "props" && p.hold) entry.hold = cleanHold(p.hold);   // v2.4.0 เก็บพร้อมตำแหน่ง/องศาที่ปรับในแผงไล่ดู
     if (kind === "props" && poseOk(p.pose)) entry.pose = p.pose;
     library[kind].push(entry);
@@ -1705,7 +1772,7 @@ onClient("pkbag:hot", (player, p) => {
 const bagApi = {
   version: VERSION,
   /** ไอเท็มทั้งหมด [{ id, label, icon, image, category }] */
-  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category })); },
+  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category, desc: it.desc || "" })); },
   /** v2.2.2 หมวดไอเท็ม [{ id, label, icon }] (หน้า ผู้เล่น › 🎁 ให้ไอเทม ของ sixski-admin ใช้ทำแท็บ) */
   categories() { return settings.categories.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })); },
   itemLabel(id) { return catalog[id] ? catalog[id].label : id; },
@@ -1787,6 +1854,15 @@ const bagApi = {
   /** ข้อความแจ้งในหน้าต่างกระเป๋า / บนจอ */
   msg(player, text, ok = true) { msg(player, text, ok); },
   registerItemMenu(id, m) { if (id && m) itemMenus.set(id, m); },
+  /** v2.18.0 คำสั่งคลิกขวาของไอเท็ม [{ id, name, effects, consume, cooldown, closeBag }] · withCat = รวมคำสั่งของหมวดด้วย · ไม่มีไอเท็มนี้ = null */
+  itemCmds(id, withCat) { id = String(id || ""); const d = catalog[id]; if (!d) return null; return JSON.parse(JSON.stringify(withCat ? cmdsFor(id) : d.cmds || [])); },
+  /** v2.18.0 ตั้งคำสั่งคลิกขวาของไอเท็ม (ทับทั้งชุด ผ่านตัวตรวจเดียวกับหน้าแอดมิน) · คืน true ถ้าตั้งได้ */
+  setItemCmds(id, cmds, by) {
+    const d = catalog[String(id || "")]; if (!d) return false;
+    d.cmds = cleanCmds(cmds); save("items");
+    log("itemCmds", null, null, { itemId: String(id), by: String(by || "api"), cmds: d.cmds.map((c) => c.name) });
+    return true;
+  },
   /** v2.7.0 ไอเท็มเฉพาะชิ้น (ช่องละชิ้น ชื่อของตัวเอง): registerVirtualItems("letter", { list(player) -> [{ key, label, icon, image, desc, category, cmds }], run(player, key, cmdKey) }) */
   registerVirtualItems(id, p) { if (/^[a-z0-9_]{2,40}$/.test(String(id || "")) && p && typeof p.list === "function" && typeof p.run === "function") { virtualItems.set(id, p); return true; } return false; },
   unregisterVirtualItems(id) { virtualItems.delete(id); },
@@ -1845,6 +1921,8 @@ const bagApi = {
     const it = catalog[id]; if (!it) return null;
     return { id, label: it.label, icon: it.icon || "📦", image: it.image || "", desc: it.desc || "", category: it.category || "", weight: itemWeight(id), maxStack: Math.max(1, Number(it.maxStack) || 10) };
   },
+  /** v2.19.0 ไอเท็มนี้ส่งต่อให้คนอื่นได้ไหม (ไม่ได้ตั้งว่าให้คนอื่นไม่ได้) · ตลาดกลางของ Portkey_Shop ใช้ */
+  tradable(id) { const it = catalog[String(id || "")]; return !!it && !it.noGive; },
   /** น้ำหนักกระเป๋า { weight, max } */
   weight(player) { return { weight: weightOf(acct(player)), max: settings.maxWeight }; },
   /** รหัสบัญชีตัวละคร (ใช้ผูกข้อมูลกับตัวละคร ไม่ใช่ player id ที่เปลี่ยนทุกครั้งที่เข้าเกม) */

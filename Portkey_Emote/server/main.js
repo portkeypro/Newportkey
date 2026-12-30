@@ -4,6 +4,9 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
+// v1.7.0: บัญชีท่า /posebook (แอดมิน) ไล่จดทุกท่าลงไฟล์ · poseSearch / poseNote / poseInfo ให้ระบบอื่นใช้ (แทน /pointscan)
+// v1.6.1: คำสั่งแชทของแอดมิน /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
+// v1.6.0: คำสั่งแชท /pointcheck (ระบบชี้มือ กด B ค้าง ทำงานในเครื่องผู้เล่น)
 // v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
 // v1.3.5: คำสั่งแชท /emoteprobe3 ลองตัวโคลนเรา (ย่อ 50% / เล่นท่า) และเปิด emotePreview หลายแบบ ในเครื่องผู้เล่น
@@ -20,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.5.3";
+const VERSION = "1.7.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -216,6 +219,8 @@ Events.onClient("pkemote:now", (player, p) => {
 Exports.register("api", {
   version: VERSION,
   playing(player) { const x = player && emotes.list.find((e) => e.id === playing.get(player.id)); return x ? { id: x.id, cat: x.cat, name: x.name } : null; },
+  // v1.7.0 บัญชีท่า
+  poseSearch: (p) => poseSearch(p), poseInfo: (p) => poseInfo(p), poseNote: (who, p, d) => poseNote(who, p, d),
 });
 
 // ---------------------------------------------------------------------
@@ -372,9 +377,302 @@ function statusLines() {
     admin() ? "แท็บจัดการท่าใน F6: เปิด" : "แท็บจัดการท่าใน F6: ปิด (ไม่มี Portkey_Admin)",
   ];
 }
-Events.on("chatCommand", (player, message, command) => {
+// v1.6.1 คำสั่งลองระบบชี้ (เฉพาะแอดมิน) · ทำงานในเครื่องคนพิมพ์คนเดียว ไม่เปลี่ยนค่าของผู้เล่นอื่น
+// ---------------------------------------------------------------------
+// v1.7.0 บัญชีท่า: /posebook เครื่องแอดมินเล่นและวัด เซิร์ฟแจกท่า (หลายคนช่วยกันได้ ไม่ซ้ำ) แล้วจดลงไฟล์
+//   data/Portkey_Emote/posebook.json  = ที่สแกนได้ (สแกนใหม่ทับได้)
+//   data/Portkey_Emote/posenotes.json = ที่คนยืนยัน / ตั้งชื่อ (สแกนไม่แตะไฟล์นี้)
+//   ใช้ผ่าน Exports.get("Portkey_Emote", "api"): poseSearch · poseInfo · poseNote
+// ---------------------------------------------------------------------
+const POSE_BATCH = 20, POSE_SAVE_MS = 30000, POSE_SAY_EVERY = 200, POSE_SEC = 1.6;
+const POSE_LAYER = /_ADD|additive|FACE|Facial|Lipsync|Layered|_Aim_|_BL_|_Tr_/i;   // ท่าหน้า / ท่าซ้อน เล่นเดี่ยวแล้วเพี้ยน
+const POSE_LATER = /Walk|Jog|Run|Sprint|Turn|Pace|Stairs|Strafe|Start_|Stop_|Jump|Fall|Land|Climb|Swim|Broom|Mount|Dodge|Cmbt|Combat|Hit|React|Knock|Death|Stagger/i;
+const POSE_SOON = /^\/Game\/Animation\/Human\/(Stations\/(Standing|SocialExtras|Silver|Active)|Student|Adult)/;
+const poseFile = (n) => path.join(DATA_DIR, `${n}.json`);
+const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const loadPose = (n) => { const v = readJson(poseFile(n), {}); return isObj(v) && isObj(v.poses) ? v.poses : {}; };
+const poseRows = loadPose("posebook");    // พาธ -> { b, r, l, a, f, mv, lp, s, cut, go, un, bad, tries }
+const poseNotes = loadPose("posenotes");  // พาธ -> { v: "ok"|"bad", b, own, name, prop, by, byId, at }
+const poseTimers = {};
+function writePose(n) {
+  clearTimeout(poseTimers[n]); poseTimers[n] = null;
+  const file = poseFile(n), poses = n === "posebook" ? poseRows : poseNotes;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(file + ".tmp", `{"v":1,"poses":{\n${Object.entries(poses).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(",\n")}\n}}\n`);
+    fs.renameSync(file + ".tmp", file);
+  } catch (e) { console.error(`[${RES}] save ${n} failed: ${e.message}`); }
+}
+/** สแกนเซฟเป็นรอบ (30 วิ) ไม่เซฟทุกท่า · ที่คนกดยืนยันเซฟเร็ว */
+function savePose(n) { if (!poseTimers[n]) poseTimers[n] = setTimeout(() => writePose(n), n === "posebook" ? POSE_SAVE_MS : 1500); }
+function flushPose() { for (const n of ["posebook", "posenotes"]) if (poseTimers[n]) writePose(n); }
+
+// ---- เดาจากชื่อท่า ----
+const nameWords = (n) => n.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2").replace(/([A-Za-z])(\d)/g, "$1 $2").replace(/[_\W]+/g, " ").toLowerCase();
+const GUESS_B = [["sit", /\b(sit|sitting|seated|sat|chair|bench|sofa|couch)\b/], ["lie", /\b(lay|laying|lie|lying|sleep|sleeping|asleep|bed)\b/], ["crouch", /\b(crouch|crouching|kneel|kneeling|squat|sneak)\b/]];
+const GUESS_OWN = /\b(prop|oprop|drink|drinking|sip|eat|eating|food|read|reading|book|write|writing|quill|sweep|sweeping|broom|mop|mug|cup|tea|goblet|bottle|potion|carry|carrying|holding|stir|cook|cooking|paint|painting|basket|bucket|tray|plate|newspaper|letter|parchment|map|knit|knitting|hammer|shovel|rake|water|watering|telescope|violin|flute|drum|guitar|lute|umbrella|lantern|cards|chess|knife|fork|spoon|bag|box)\b/;
+const THAI = { "ดื่ม": "drink sip mug cup tea goblet", "กิน": "eat food", "อ่าน": "read book newspaper", "เขียน": "write quill", "กวาด": "sweep broom", "นั่ง": "sit seated", "นอน": "sleep lay lie bed", "ยืน": "stand standing", "คุย": "talk chat convers gossip", "พูด": "talk speak speech", "เต้น": "dance dancing", "หัวเราะ": "laugh giggle", "ร้องไห้": "cry sob weep", "โกรธ": "angry anger mad", "เศร้า": "sad", "ดีใจ": "happy cheer celebrat", "ปรบมือ": "clap applau", "โบกมือ": "wave waving", "ชี้": "point", "สั่ง": "order command", "เถียง": "argu", "ทะเลาะ": "argu", "คิด": "think ponder", "พิง": "lean", "ซื้อ": "shop buy browse", "ขาย": "vendor sell", "ทำอาหาร": "cook stir", "ปรุงยา": "potion brew stir", "ต้นไม้": "plant herb garden", "ดนตรี": "music violin flute drum guitar lute", "ร้องเพลง": "sing", "มองหา": "look search", "กอด": "hug", "โค้ง": "bow curtsy", "คุกเข่า": "kneel", "ย่อ": "crouch squat", "กลัว": "scare fear afraid", "ตกใจ": "shock surpris startl", "หาว": "yawn", "หนาว": "cold shiver", "ทำความสะอาด": "clean wipe scrub", "ซ่อม": "repair fix hammer", "ถือ": "hold carry", "รอ": "wait idle", "เล่น": "play", "วาด": "paint draw", "ไม้กายสิทธิ์": "wand", "ส่องไฟ": "lumos" };
+/** v1.7.1 ชุดเดียวกัน = โฟลเดอร์และชื่อเดียวกัน ต่างแค่ เริ่ม/วน/จบ ทิศ หรือเลขแบบ · ชื่อสั้นเกินไปไม่จับชุด */
+const SET_CUT = /^(anm|enter|exit|loop|start|stop|end|intro|outro|in|out|into|to|trans|idle|break|idlebreak|fidget|var|variation|left|right|fwd|bwd|back|[lrbf]|v?\d+[a-z]?|(idle|loop|break|fidget|enter|exit|var)\d+)$/;
+function setKey(p, name) {
+  const t = name.toLowerCase().split("_").filter((w) => w && !SET_CUT.test(w));
+  return `${p.slice(0, p.lastIndexOf("/"))}|${t.length >= 3 ? t.join("_") : name}`;
+}
+let poseCache = null, posePaths = null, poseSets = null;
+function poseList() {
+  if (poseCache && poseCache.length === game.anims.length) return poseCache;
+  posePaths = null; poseSets = new Map();
+  poseCache = game.anims.map((x, i) => {
+    const w = nameWords(x.name), g = GUESS_B.find(([, rx]) => rx.test(w));
+    return { i, path: x.path, name: x.name, cat: x.cat, w: `${x.low} ${w}`, layer: POSE_LAYER.test(x.name), later: POSE_LATER.test(x.name), gb: g ? g[0] : x.cat === "นั่ง" ? "sit" : x.cat === "นอน" ? "lie" : "", gown: GUESS_OWN.test(w) || x.cat === "ดื่ม" || x.cat === "กิน", set: setKey(x.path, x.name) };
+  });
+  for (const x of poseCache) if (!x.layer) { const l = poseSets.get(x.set); if (l) l.push(x); else poseSets.set(x.set, [x]); }
+  // ลำดับในหน้าค้นหา: ท่าที่เดาว่ามีของขึ้นก่อน · ท่าเดิน วิ่ง ต่อสู้ อยู่ท้าย (ลำดับคงที่ กดยืนยันแล้วไม่ขยับ)
+  poseOrder = [...poseCache].sort((a, b) => poseRank(a) - poseRank(b) || a.i - b.i);
+  poseOrder.forEach((x, o) => { x.o = o; });
+  return poseCache;
+}
+let poseOrder = [];
+const poseRank = (x) => (x.later ? 2 : x.gown ? 0 : 1);
+const setOf = (x) => (x.layer ? [x] : poseSets.get(x.set));
+const poseAt = (p) => { const l = poseList(); if (!posePaths) posePaths = new Map(l.map((x) => [x.path, x])); return posePaths.get(p); };
+const scanned = (r) => !!r && !!(r.b || r.bad);
+
+// ---- แจกงานสแกน ----
+const poseJobs = new Map();   // player.id (ชั่วคราว ระหว่างสแกนเท่านั้น) -> { list: [เลขท่า], n, all }
+let poseTodo = null;          // คิวเลขท่าที่เหลือ (ท่ายืนก่อน · ท่าที่ต้องลองซ้ำไว้ท้าย)
+const poseWanted = (x, all) => !x.layer && (all || !x.later);
+function poseLeft(all) { return poseList().filter((x) => poseWanted(x, all) && !scanned(poseRows[x.path])); }
+function poseQueue(all) {
+  const busy = new Set([...poseJobs.values()].flatMap((j) => j.list));
+  const rank = (x) => ((poseRows[x.path] || {}).tries ? 4 : 0) + (x.later ? 2 : 0) + (POSE_SOON.test(x.path) ? 0 : 1);
+  poseTodo = poseLeft(all).filter((x) => !busy.has(x.i)).sort((a, b) => rank(a) - rank(b) || a.i - b.i).map((x) => x.i);
+}
+function poseGive(player, job, more) {
+  job.list = [];
+  while (poseTodo.length && job.list.length < POSE_BATCH) { const i = poseTodo.shift(); if (!scanned(poseRows[poseList()[i].path])) job.list.push(i); }
+  send(player, "pkemote:pose", { more, list: job.list.map((i) => { const x = poseList()[i]; return [i, x.path, !!(poseRows[x.path] || {}).tries]; }) });
+}
+/** เลิกกลางคัน: คืนท่าที่ยังไม่ได้ทำให้คนอื่น */
+function poseRelease(player) {
+  const job = poseJobs.get(player.id);
+  if (!job) return null;
+  poseJobs.delete(player.id);
+  poseTodo = [...job.list, ...(poseTodo || [])];
+  return job;
+}
+function poseStats(all) {
+  const want = poseList().filter((x) => poseWanted(x, all)), done = want.filter((x) => scanned(poseRows[x.path])).length;
+  const bad = want.filter((x) => (poseRows[x.path] || {}).bad).length;
+  return { total: want.length, done, bad, left: want.length - done };
+}
+const poseTime = (n) => { const m = Math.max(1, Math.round((n * POSE_SEC) / 60)); return m < 60 ? `${m} นาที` : `${Math.floor(m / 60)} ชม. ${m % 60} นาที`; };
+function startPose(player, arg) {
+  if (!poseList().length) { say(player, "/posebook: อ่านรายชื่อท่าของเกมไม่ได้"); return; }
+  const all = arg === "all", st = poseStats(all);
+  if (arg === "check") {
+    const notes = Object.values(poseNotes);
+    say(player, `/posebook (Portkey_Emote v${VERSION}): จดแล้ว ${st.done}/${st.total} ท่า (ใช้ไม่ได้ ${st.bad}) · เหลือราว ${st.left ? poseTime(st.left) : "0 นาที"}ถ้าทำคนเดียว`);
+    say(player, `กำลังสแกน ${poseJobs.size} คน · คนยืนยันแล้ว ${notes.filter((n) => n.v).length} ท่า · ไฟล์: data\\${RES}\\posebook.json`);
+    return;
+  }
+  poseRelease(player);
+  if (!st.left) { say(player, `/posebook: จดครบ ${st.total} ท่าแล้ว${all ? "" : " · อยากจดท่าเดิน วิ่ง ต่อสู้ด้วย พิมพ์ /posebook all"}`); return; }
+  poseQueue(all);
+  if (!poseTodo.length) { say(player, "/posebook: ท่าที่เหลือมีคนอื่นกำลังสแกนอยู่ครบแล้ว"); return; }
+  const job = { list: [], n: 0, all };
+  poseJobs.set(player.id, job);
+  say(player, `/posebook (Portkey_Emote v${VERSION}): ${st.done ? `ทำต่อ จดแล้ว ${st.done}/${st.total}` : `เริ่ม ${st.total}`} ท่า · เหลือราว ${poseTime(st.left)}${poseJobs.size > 1 ? ` · ช่วยกัน ${poseJobs.size} คน` : ""}`);
+  say(player, "ยืนในที่โล่งไม่มีคน · เปิดเมนูแอดมินทำอย่างอื่นได้ · เดิน / กด B / ลองท่า = พัก แล้วพิมพ์ /posebook เพื่อทำต่อ");
+  poseGive(player, job, false);
+}
+const poseNum = (v, lo, hi) => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : null);
+const HANDS_RX = /^u?f?s?d?$/;
+/** ผลวัด 1 ท่า -> แถวในบัญชี · null = ข้อมูลเพี้ยน */
+function poseRow(x, d) {
+  if (d.bad === true) return { bad: "play" };
+  const drop = poseNum(d.drop, -999, 999), move = poseNum(d.move, 0, 9999), sec = poseNum(d.sec, 0, 9999);
+  if (drop === null || move === null || sec === null || !HANDS_RX.test(d.r) || !HANDS_RX.test(d.l) || !d.r || !d.l) return null;
+  const a = (Array.isArray(d.a) ? d.a : []).slice(0, 2).map((v) => (/^[ufsd]{2}$/.test(v) ? v : ""));
+  const f = (Array.isArray(d.f) ? d.f : []).slice(0, 4).map((v) => poseNum(v, -99, 99));
+  const loop = poseNum(d.loop, 0, 9999), go = poseNum(d.go, 0, 99999) || 0;
+  // หัวต่ำลงกี่ ซม. จากตอนยืน: นั่งกับย่อสูงใกล้กัน แยกด้วยชื่อท่า
+  const b = drop > 155 ? "sunk" : drop >= 100 ? "lie" : drop >= 25 ? (x.gb === "crouch" || x.gb === "lie" ? x.gb : "sit") : "stand";
+  const row = { b, r: d.r, l: d.l, a, mv: Math.round(move), s: sec };
+  if (f.some((v) => v !== null)) row.f = f;
+  if (loop !== null) row.lp = Math.round(loop);
+  if (d.cut === true) row.cut = 1;
+  if (go > 100) row.go = Math.round(go);
+  if (b === "sunk") row.bad = "sunk";
+  // กางแขนสองข้างนิ่งๆ = ท่าหุ่นไล่กา (ท่าไม่ขึ้น)
+  else if (d.r === "s" && d.l === "s" && move < 5) row.bad = "tpose";
+  return row;
+}
+function onPose(name, fn) {
+  Events.onClient(`pkemote:${name}`, (player, raw) => {
+    let d = raw;
+    if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+    const job = poseJobs.get(player.id);
+    if (job && isObj(d) && isStaff(player)) fn(player, job, d);
+  });
+}
+onPose("poseRow", (player, job, d) => {
+  // เครื่องทำตามลำดับที่แจก: รับเฉพาะท่าแรกที่ค้างอยู่
+  if (d.i !== job.list[0]) return;
+  const x = poseList()[d.i], old = poseRows[x.path] || {};
+  job.list.shift(); job.n++;
+  let row = d.none === true ? null : poseRow(x, d);
+  if (!row || (d.sure === false && !old.tries)) { if (!old.tries) { poseRows[x.path] = { tries: 1 }; poseTodo.push(d.i); savePose("posebook"); return; } }   // ไม่แน่ใจ = ลองใหม่ช้าๆ ตอนท้าย 1 ครั้ง
+  if (!row) row = { bad: "play" }; else if (d.sure === false) row.un = 1;
+  poseRows[x.path] = row;
+  savePose("posebook");
+  if (job.n % POSE_SAY_EVERY === 0) { const st = poseStats(job.all); say(player, `/posebook: จดแล้ว ${st.done}/${st.total} ท่า · เหลือราว ${poseTime(st.left / poseJobs.size)}`); }
+});
+onPose("poseMore", (player, job) => {
+  if (job.list.length) return;
+  poseGive(player, job, true);
+  if (job.list.length) return;
+  poseJobs.delete(player.id); writePose("posebook");
+  const st = poseStats(job.all);
+  say(player, st.left ? "/posebook: ส่วนของคุณเสร็จแล้ว ที่เหลือคนอื่นกำลังทำอยู่" : `/posebook: ครบ ${st.total} ท่าแล้ว · ใช้ไม่ได้ ${st.bad} ท่า · ดูได้ที่เมนูแอดมิน > ค้นหาคลัง > ท่าทาง > ค้นจากไฟล์เกม`);
+});
+onPose("poseStop", (player, job) => {
+  poseRelease(player); writePose("posebook");
+  const st = poseStats(job.all);
+  say(player, `/posebook: พักไว้ จดแล้ว ${st.done}/${st.total} ท่า · พิมพ์ /posebook${job.all ? " all" : ""} เพื่อทำต่อ`);
+});
+/** ออกเกม / เกมเด้งระหว่างสแกน: ท่าที่กำลังเล่นอยู่ลองอีกครั้งตอนท้าย เด้งซ้ำ = จดว่าทำเกมเด้ง */
+function poseGone(player) {
+  const job = poseRelease(player);
+  if (!job || !job.list.length) return;
+  const i = job.list[0], x = poseList()[i], old = poseRows[x.path] || {};
+  poseTodo = poseTodo.filter((v) => v !== i);
+  if (old.tries) poseRows[x.path] = { bad: "crash" }; else { poseRows[x.path] = { tries: 1 }; poseTodo.push(i); }
+  writePose("posebook");
+}
+Events.on("playerDisconnect", poseGone);
+Events.on("resourceStop", (name) => { if (!name || name === RES) flushPose(); });
+
+// ---- ค้นหา / ยืนยัน (หน้า ค้นหาคลัง ของ Portkey_Bag) ----
+/** รวมที่สแกน ที่คนยืนยัน และที่เดาจากชื่อ · sure = ช่องที่คนยืนยันแล้ว */
+function poseView(x) {
+  const r = scanned(poseRows[x.path]) ? poseRows[x.path] : null, n = poseNotes[x.path] || {};
+  const v = { path: x.path, name: x.name, cat: x.cat, scan: !!r, th: n.name || "", prop: n.prop || "", v: n.v || "", by: n.by || "", set: setOf(x).length };
+  v.b = n.b || (r && r.b !== "sunk" && r.b) || x.gb; v.bGuess = !n.b && !r && !!x.gb;
+  v.own = n.own === undefined ? x.gown : n.own; if (n.from) v.from = true; v.ownGuess = n.own === undefined;
+  v.bad = n.v === "bad" ? "mark" : n.v === "ok" ? "" : (r && r.bad) || (x.layer ? "layer" : "");
+  if (r && r.b) {
+    v.r = r.r; v.l = r.l; v.still = r.mv < 8; v.sec = r.s; v.cut = !!r.cut; v.go = r.go || 0; v.un = !!r.un;
+    v.loop = r.lp !== undefined && r.lp < 5;
+    // ชี้นิ้ว: มือยื่นหน้าและนิ้วชี้เหยียดกว่านิ้วกลาง ตอนภาพแรกหรือภาพสุดท้าย (เกมค้างได้แค่สองภาพนี้)
+    // เกมไม่บอกตำแหน่งนิ้ว = ดูแค่แขนเดียวยื่นหน้า อีกข้างแนบตัว
+    v.point = ["first", "last"].filter((_, k) => {
+      const a = (r.a || [])[k] || "", f = [0, 1].filter((h) => a[h] === "f").map((h) => (r.f || [])[k * 2 + h] ?? null);
+      return f.some((q) => q !== null) ? f.some((q) => q > 2) : /^(fd|df)$/.test(a);
+    });
+    v.finger = v.point.length > 0 && !!r.f;
+  }
+  return v;
+}
+const POSE_F = {
+  stand: (v) => v.b === "stand", sit: (v) => v.b === "sit", crouch: (v) => v.b === "crouch", lie: (v) => v.b === "lie",
+  empty: (v) => !v.own, own: (v) => v.own,
+  up_r: (v) => (v.r || "").includes("u"), up_l: (v) => (v.l || "").includes("u"), front: (v) => ((v.r || "") + (v.l || "")).includes("f"), point: (v) => !!(v.point && v.point.length),
+  still: (v) => v.still === true, move: (v) => v.still === false, loop: (v) => v.loop === true,
+};
+/** คนตอบแล้ว: กด ✔ ✖ หรือบอกแล้วว่ามือเปล่า/มีของ (รวมที่ได้คำตอบจากท่าในชุด) */
+const sureNote = (n) => !!n && (!!n.v || n.own !== undefined);
+const POSE_GROUPS = [["stand", "sit", "crouch", "lie"], ["empty", "own"], ["up_r", "up_l", "front", "point"], ["still", "move"], ["loop"]];
+/** p = { q, cat, f: [ปุ่มกรอง], check: "" | "todo" | "ok" | "bad", offset, limit, only: พาธหรือหลายพาธ (ถามว่ายังตรงตัวกรองไหม),
+ *        after / before: พาธ = หน้าถัดไป / ก่อนหน้าของท่านั้น (นับใหม่ทุกครั้ง ท่าที่หลุดจากตัวกรองไปแล้วไม่ทำให้ข้าม) } */
+function poseSearch(p) {
+  p = p || {};
+  const words = String(p.q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 8), cat = String(p.cat || "");
+  const f = (Array.isArray(p.f) ? p.f : []).map(String), groups = POSE_GROUPS.map((g) => g.filter((k) => f.includes(k))).filter((g) => g.length);
+  const hit = (x, v, w) => x.w.includes(w) || (v.th && v.th.toLowerCase().includes(w)) || (THAI[w] || "").split(" ").some((e) => e && x.w.includes(e));
+  const out = [], count = { ok: 0, bad: 0, scan: 0, all: 0 }, only = p.only ? new Set([].concat(p.only).map(String)) : null;
+  poseList();
+  const edge = poseAt(String(p.after || p.before || "")); let cut = 0;   // จำนวนที่อยู่ก่อนหน้าที่จะแสดง
+  for (const x of poseOrder) {
+    const n = poseNotes[x.path];
+    count.all++;
+    if (n && n.v === "bad") count.bad++; else if (sureNote(n)) count.ok++;
+    const v = poseView(x);
+    if (v.scan) count.scan++;
+    if (only && !only.has(x.path)) continue;
+    if (p.check === "bad" ? !v.bad : v.bad) continue;
+    if (p.check === "todo" && sureNote(n)) continue;
+    if (p.check === "ok" && !sureNote(n)) continue;
+    if ((cat && x.cat !== cat) || !words.every((w) => hit(x, v, w)) || !groups.every((g) => g.some((k) => POSE_F[k](v)))) continue;
+    out.push(v);
+    if (edge && (p.after ? x.o <= edge.o : x.o < edge.o)) cut++;
+  }
+  const limit = clampInt(p.limit, 1, 100, 60), offset = edge ? (p.after ? cut : Math.max(0, cut - limit)) : clampInt(p.offset, 0, 1e6, 0);
+  return { total: out.length, offset, rows: out.slice(offset, offset + limit), count };
+}
+/** ยืนยัน / แก้ 1 ท่า · who = { name, id } (id ถาวร) · d = { v, b, own, name, prop, set } ใส่เฉพาะช่องที่เปลี่ยน · v "" = ล้างการยืนยัน
+ *  set = true (v1.7.1): คำตอบ own ใช้กับทุกท่าในชุด · ไม่ทับท่าที่คนตอบเองทีละท่า · คืน also = พาธอื่นที่เปลี่ยนตาม */
+function poseNote(who, p, d) {
+  const x = poseAt(String(p || ""));
+  if (!x || !isObj(d)) return null;
+  const n = { ...(poseNotes[x.path] || {}) }, seen = poseView(x);
+  if (d.b !== undefined) { if (["stand", "sit", "crouch", "lie"].includes(d.b)) n.b = d.b; else delete n.b; }
+  if (d.own !== undefined || d.v) delete n.from;   // คนตอบท่านี้เองแล้ว
+  if (d.own !== undefined) { if (typeof d.own === "boolean") n.own = d.own; else delete n.own; }
+  if (d.name !== undefined) { const t = String(d.name || "").trim().slice(0, 40); if (t) n.name = t; else delete n.name; }
+  if (d.prop !== undefined) { if (isGamePath(d.prop)) n.prop = d.prop; else delete n.prop; }
+  if (d.v === "ok") { n.v = "ok"; if (n.b === undefined && seen.b) n.b = seen.b; if (n.own === undefined) n.own = seen.own; }   // ✔ = ป้ายที่เห็นอยู่ถูกหมด
+  else if (d.v === "bad") n.v = "bad";
+  else if (d.v === "") { delete n.v; if (d.b === undefined) delete n.b; if (d.own === undefined) delete n.own; }
+  if (n.own === undefined) delete n.from;
+  if (Object.keys(n).some((k) => !["by", "byId", "at"].includes(k))) {
+    n.by = String((who && who.name) || "").slice(0, 40); n.byId = String((who && who.id) || ""); n.at = new Date().toISOString();
+    poseNotes[x.path] = n;
+  } else delete poseNotes[x.path];
+  const also = [], stamp = { by: String((who && who.name) || "").slice(0, 40), byId: String((who && who.id) || ""), at: new Date().toISOString() };
+  for (const y of setOf(x)) {
+    if (y === x) continue;
+    const m = poseNotes[y.path] || {};
+    if (d.set === true && typeof d.own === "boolean") {
+      if (m.v || (m.own !== undefined && !m.from)) continue;
+      poseNotes[y.path] = { ...m, own: d.own, from: x.path, ...stamp };   // from = ได้มาจากท่าไหนในชุด
+    } else if (d.v === "" && m.from === x.path) {
+      delete m.own; delete m.from;
+      if (!m.name && !m.prop && !m.b) delete poseNotes[y.path];
+    } else continue;
+    also.push(y.path);
+  }
+  savePose("posenotes");
+  return { ...poseView(x), also };
+}
+/** ระบบอื่นถามก่อนให้ถือของ: own = true และ ownGuess = false แปลว่าท่านี้มีของติดมาแล้ว ไม่ต้องใส่เพิ่ม */
+function poseInfo(p) { const x = poseAt(String(p || "")); return x ? poseView(x) : null; }
+function isStaff(player) {
+  if (can(player, "emotes")) return true;
+  try { const h = Exports.get("sixski-admin", "api"); return !!(h && h.rankOf(player)); } catch { return false; }
+}
+function pointAdmin(player, cmd, message, args) {
+  if (!isStaff(player)) { say(player, `/${cmd}: ใช้ได้เฉพาะแอดมินค่ะ`); return; }
+  const words = Array.isArray(args) ? args : String(message || "").trim().split(/\s+/).slice(1);
+  const arg = String(words[0] || "");
+  if (cmd === "posebook") startPose(player, arg.toLowerCase());
+  else if (cmd === "pointscan" || cmd === "pointshow") say(player, `/${cmd}: เปลี่ยนเป็น /posebook แล้วค่ะ ดูท่าที่เจอได้ที่เมนูแอดมิน > ค้นหาคลัง > ท่าทาง > ค้นจากไฟล์เกม > ปุ่ม "ชี้นิ้ว"`);
+  else if (cmd === "pointspeed") {
+    const v = Number(arg);
+    if (!arg || !(v >= 0.01 && v <= 3)) { say(player, "/pointspeed ตามด้วยเลข 0.01 ถึง 3 เช่น /pointspeed 0.5 (1 = ความเร็วปกติ)"); return; }
+    send(player, "pkemote:pointspeed", { rate: v });
+    say(player, `ความเร็วท่าชี้ในเครื่องเรา = ${v} · กด B ค้างดูได้เลย (ออกเกมแล้วกลับเป็นค่าเดิม)`);
+  } else {
+    say(player, `/pointprobe: Portkey_Emote v${VERSION}`);
+    for (const l of chunkList("ฝั่งเซิร์ฟ: คำสั่งเกี่ยวกับไม้ / หยุดท่า", methodsOf(player).filter((n) => /wand|weapon|holster|stow|sheath|clip|montage|pause|freeze/i.test(n)))) say(player, l);
+    send(player, "pkemote:pointprobe", {});
+  }
+}
+Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").toLowerCase();
   if (c === "emote") { for (const line of statusLines()) say(player, line); send(player, "pkemote:status", {}); return; }
+  if (c === "pointcheck") { say(player, `/pointcheck: Portkey_Emote v${VERSION}`); send(player, "pkemote:pointcheck", {}); return; }
+  if (c === "posebook" || c === "pointscan" || c === "pointshow" || c === "pointspeed" || c === "pointprobe") { pointAdmin(player, c, message, args); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);

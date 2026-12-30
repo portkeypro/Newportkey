@@ -4,6 +4,7 @@
 // v1.1.0 ประเภทร้าน "ร้านชุด" (kind = "clothes"): กด E ที่ NPC แล้วเปิดหน้าร้านชุดของ Portkey_Clothes แทนหน้าร้านปกติ
 // v1.3.0 ประเภทร้าน "ร้านไม้กายสิทธิ์" (kind = "wand"): กด E แล้วเปิดหน้าไม้เลือกเจ้าของของ Portkey_School · ประเภทร้านในหน้าแอดมินเป็นดรอปดาวน์
 // แยกออกมาจาก Portkey_Bag 2.0.1 · เงิน ไอเท็ม น้ำหนัก สแตค ยังเป็นของ Portkey_Bag (ต้องมี Portkey_Bag 2.1.0+)
+// v1.11.0 ประเภทร้าน "ตลาดกลาง" (kind = "market"): ผู้เล่นลงขายของให้กันเอง (ต้องมี Portkey_Bag 2.19.0+)
 // หน้าแอดมิน: เมนู ADMIN (sixski-admin) › 🏪 ร้านค้า
 // เซิร์ฟเวอร์เป็นคนตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
 // =====================================================================
@@ -12,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.10.1";
+const VERSION = "1.11.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -24,7 +25,7 @@ function watch(player, what, pts, detail) {
   try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
   console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
 }
-const RATE = { "pkshop:buildOp": [400, 5000], "pkshop:buy": [20, 10000], "pkshop:sell": [20, 10000] };
+const RATE = { "pkshop:buildOp": [400, 5000], "pkshop:buy": [20, 10000], "pkshop:sell": [20, 10000], "pkshop:mk": [30, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [60, 5000];
@@ -154,8 +155,9 @@ for (const shop of shopsData.list) {
 }
 // v1.1.0 ประเภทร้าน: "" = ร้านขายของ (เดิม) · "clothes" = ร้านชุด (หน้าร้านเป็นของ Portkey_Clothes)
 // v1.3.0 "wand" = ร้านไม้กายสิทธิ์ (หน้าร้านเป็นของ Portkey_School: ไม้เลือกเจ้าของ + สกินไม้)
-const KINDS = ["", "clothes", "wand"];
-const KIND_NAME = { clothes: "ร้านชุด", wand: "ร้านไม้กายสิทธิ์" };
+// v1.11.0 "market" = ตลาดกลาง
+const KINDS = ["", "clothes", "wand", "market"];
+const KIND_NAME = { clothes: "ร้านชุด", wand: "ร้านไม้กายสิทธิ์", market: "ตลาดกลาง" };
 const cleanKind = (v) => (KINDS.includes(String(v || "")) ? String(v || "") : "");
 for (const shop of shopsData.list) { if (shop && shop.kind !== undefined && !cleanKind(shop.kind)) delete shop.kind; }
 const kindOf = (shop) => cleanKind(shop && shop.kind);
@@ -170,6 +172,7 @@ const soldData = store("sold", {});   // ตัวละคร -> { day, n: { "�
 // ---------------------------------------------------------------------
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function msg(player, text, ok = true) { send(player, "pkshop:msg", { ok, msg: text }); }
+function noteMsg(player, text, ok = true) { send(player, "pkshop:msg", { ok, msg: text, note: true }); }   // v1.11.0 แจ้งเตือนที่ไม่ใช่คำตอบของปุ่ม
 function alertBox(player, title, text) { send(player, "pkshop:alert", { title, text }); }
 function posOf(player) {
   let loc = null, p = null;
@@ -267,6 +270,7 @@ function broadcast() { for (const p of allOnline()) pushMe(p); }
 const openShops = new Map();   // player.id -> shopId ที่เปิดหน้าร้านอยู่
 function refreshShop(player) {
   const shop = findShop(openShops.get(player.id));
+  if (shop && kindOf(shop) === "market") return sendMarket(player, true);
   if (shop) send(player, "pkshop:ui", { data: shopView(shop, player) });
 }
 function refreshShopFor(shopId) { for (const pl of allOnline()) if (openShops.get(pl.id) === shopId) refreshShop(pl); }
@@ -300,6 +304,7 @@ onClient("pkshop:open", (player, p) => {
     return;
   }
   openShops.set(player.id, shop.id);
+  if (kindOf(shop) === "market") return sendMarket(player);   // v1.11.0
   send(player, "pkshop:ui", { data: shopView(shop, player) });
 });
 onClient("pkshop:closed", (player) => { openShops.delete(player.id); });
@@ -358,6 +363,188 @@ onClient("pkshop:sell", (player, p) => {
   msg(player, `ขาย${d.label} x${qty} (+${gain} ${currency()})${qty < want ? ` · ขายได้แค่ ${qty} ชิ้น (ครบจำนวนต่อวัน)` : ""}`);
   refreshShop(player);
 });
+
+// ---------------------------------------------------------------------
+// v1.11.0 ⚖️ ตลาดกลาง (kind = "market"): ผู้เล่นลงขายของในกระเป๋าให้กันเอง · ทุกจุดเห็นของชุดเดียวกัน
+// ของที่ลงขายย้ายจากกระเป๋ามาฝากที่ตลาด · เงินที่ขายได้พักเป็นยอดรวมต่อตัวละคร (bal) รอกดรับที่ตลาด
+// ค่าวาง + ส่วนที่หักตอนขาย หายออกจากระบบ · ข้อมูลผูกกับตัวละคร (accountKey) ไม่ใช้ player id
+// ---------------------------------------------------------------------
+const MK_DONE = 10, MK_LOG = 300, DAY = 86400000;
+const marketData = store("market", { next: 1, list: [], bal: {}, done: {}, log: [] });
+if (!Array.isArray(marketData.list)) marketData.list = [];
+if (!Array.isArray(marketData.log)) marketData.log = [];
+for (const k of ["bal", "done"]) if (!marketData[k] || typeof marketData[k] !== "object") marketData[k] = {};
+marketData.next = Math.max(Number(marketData.next) || 1, ...marketData.list.map((x) => (Number(x.id) || 0) + 1));
+const MK_DEF = { on: true, fee: 2, feeMin: 20, cut: 3, days: 3, slots: 10 };
+const mkNum = (v, lo, hi, def, dec = 0) => { const n = v === "" || v === null || v === undefined ? NaN : Number(v); if (!Number.isFinite(n)) return def; const m = 10 ** dec; return Math.max(lo, Math.min(hi, Math.round(n * m) / m)); };
+function cleanMarket(p, old = MK_DEF) {
+  const o = p && typeof p === "object" ? p : {}, seen = new Set();
+  return {
+    on: o.on === undefined ? old.on !== false : !!o.on,
+    fee: mkNum(o.fee, 0, 50, old.fee, 2), feeMin: mkNum(o.feeMin, 0, 1e6, old.feeMin), cut: mkNum(o.cut, 0, 50, old.cut, 2),
+    days: mkNum(o.days, 1, 30, old.days), slots: mkNum(o.slots, 1, 50, old.slots),
+    rules: (Array.isArray(o.rules) ? o.rules : old.rules || []).filter((r) => r && r.itemId && !seen.has(String(r.itemId)) && seen.add(String(r.itemId))).slice(0, 2000).map((r) => {
+      const lo = mkNum(r.lo, 0, 1e9, 0), hi = mkNum(r.hi, 0, 1e9, 0);
+      return { itemId: String(r.itemId).slice(0, 60), lo: hi && lo > hi ? hi : lo, hi: hi && lo > hi ? lo : hi, ban: !!r.ban };   // 0 = ไม่กำหนด
+    }),
+  };
+}
+settings.market = cleanMarket(settings.market);
+const mk = () => settings.market;
+const mkRule = (id) => mk().rules.find((r) => r.itemId === id) || null;
+const fmt = (n) => String(Math.trunc(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+const leftOf = (l) => Math.max(0, l.n - l.sold);
+const liveNow = (l, t = Date.now()) => !l.down && leftOf(l) > 0 && t < l.end;
+const mkFee = (total) => (total > 0 ? Math.max(mk().feeMin, Math.ceil(Math.round(total * mk().fee * 100) / 10000)) : 0);
+// เงินที่คนขายได้หลังหัก · คิดจากยอดสะสมของรายการ (ขายทีละชิ้นหรือทีเดียวหมด หักเท่ากัน) · l.cut = อัตราตอนลงขาย
+const mkGot = (l, sold = l.sold) => { const gross = sold * l.price; return gross - Math.floor(Math.round(gross * l.cut * 100) / 10000); };
+// ต้องมี Portkey_Bag 2.19.0 (บอกได้ว่าของไหนให้คนอื่นไม่ได้) · รุ่นเก่า = ปิดการลงขาย ไม่เดา
+const mkBagOk = () => { const B = bag(); return !!(B && typeof B.tradable === "function"); };
+function banWhy(id) {
+  if (!itemOf(id)) return "ไม่มีไอเท็มนี้";
+  const r = mkRule(id); if (r && r.ban) return "ห้ามขาย";
+  try { return bag().tradable(id) ? "" : "ห้ามขาย"; } catch { return "ห้ามขาย"; }
+}
+function mkLog(type, who, itemId, n, v, to) {
+  const d = itemOf(itemId);
+  marketData.log.push({ t: Date.now(), type, who: String(who || ""), itemId: itemId || "", label: d ? d.label : itemId || "", n: n || 0, v: v || 0, ...(to ? { to: String(to) } : {}) });
+  if (marketData.log.length > MK_LOG) marketData.log.splice(0, marketData.log.length - MK_LOG);
+}
+const mkOnline = (key) => allOnline().find((p) => acctKey(p) === key) || null;
+const isMarket = (id) => { const s = findShop(id); return s && kindOf(s) === "market" ? s : null; };
+function marketView(shop, player) {
+  const B = bag(), me = acctKey(player), t = Date.now(), w = B.weight(player), items = {};
+  const see = (id) => {
+    if (items[id]) return true;
+    const d = itemOf(id); if (!d) return false;
+    const r = mkRule(id);
+    items[id] = { label: d.label, icon: d.icon || "📦", image: imgUrl(d.image), category: d.category || "", maxStack: d.maxStack, weight: d.weight, owned: B.count(player, id), lo: r ? r.lo : 0, hi: r ? r.hi : 0 };
+    return true;
+  };
+  const offers = marketData.list.filter((l) => liveNow(l, t) && see(l.itemId)).map((l) => ({ id: l.id, k: l.itemId, who: l.who, n: leftOf(l), p: l.price, at: l.at, ...(l.by === me ? { mine: true } : {}) }));
+  const have = [];
+  for (const x of B.items()) { const n = B.count(player, x.id); if (n > 0 && see(x.id)) have.push({ k: x.id, ban: banWhy(x.id) }); }
+  const mine = marketData.list.filter((l) => l.by === me && leftOf(l) > 0).map((l) => {
+    see(l.itemId);
+    return { id: l.id, k: l.itemId, n: l.n, sold: l.sold, p: l.price, got: l.sold ? mkGot(l) : 0, left: Math.max(0, l.end - t), st: l.down ? "down" : t >= l.end ? "over" : "" };
+  });
+  const done = (marketData.done[me] || []).map((x) => { see(x.k); return { ...x }; });
+  const cats = typeof B.categories === "function" ? B.categories().map((c) => ({ id: c.id, label: c.label })) : [];
+  const { on, fee, feeMin, cut, days, slots } = mk();
+  return { id: shop.id, name: shop.name, currency: currency(), money: B.money(player), weight: w.weight, maxWeight: w.max, on: on && mkBagOk(), rule: { fee, feeMin, cut, days, slots },
+    cats, items, offers, bag: have, mine, done, wait: marketData.bal[me] || 0 };
+}
+function sendMarket(player, upd) { const shop = isMarket(openShops.get(player.id)); if (shop && bag()) send(player, "pkshop:market", { data: marketView(shop, player), ...(upd ? { upd: true } : {}) }); }
+function refreshMarket() { for (const p of allOnline()) if (openShops.has(p.id)) sendMarket(p, true); }
+
+const MK_OPS = {
+  /** ลงขาย: { itemId, qty, price } */
+  list(player, p, B, me) {
+    if (!mkBagOk()) return "ตลาดยังรับลงขายไม่ได้ (Portkey_Bag เก่าเกินไป แจ้งแอดมิน)";
+    if (!mk().on) return "ตลาดปิดรับลงขายชั่วคราว";
+    const id = String(p.itemId || ""), d = itemOf(id);
+    if (!d) return "ไม่พบของชิ้นนี้";
+    if (banWhy(id)) return `${d.label} ลงขายในตลาดไม่ได้`;
+    if (marketData.list.filter((l) => l.by === me && leftOf(l) > 0).length >= mk().slots) return `ลงขายครบ ${mk().slots} รายการแล้ว`;
+    const qty = Math.trunc(Number(p.qty)), price = Math.trunc(Number(p.price));
+    if (!(qty >= 1)) return "ใส่จำนวนที่จะลงขาย";
+    if (qty > B.count(player, id)) return `มี${d.label}ไม่พอ`;
+    if (!(price >= 1 && price <= 1e9)) return "ใส่ราคาต่อชิ้น";
+    const r = mkRule(id);
+    if (r && ((r.lo && price < r.lo) || (r.hi && price > r.hi))) return `ราคา${d.label}ต้องอยู่ในช่วงที่ตั้งได้ (${r.lo ? fmt(r.lo) : 1}${r.hi ? ` ถึง ${fmt(r.hi)}` : " ขึ้นไป"})`;
+    const fee = mkFee(qty * price);
+    if (B.money(player) < fee) return `${currency()}ไม่พอจ่ายค่าวาง ${fmt(fee)}`;
+    if (!B.take(player, id, qty)) return `มี${d.label}ไม่พอ`;
+    if (fee > 0 && !B.takeMoney(player, fee)) { B.give(player, id, qty); return `${currency()}ไม่พอจ่ายค่าวาง ${fmt(fee)}`; }
+    const t = Date.now();
+    marketData.list.push({ id: marketData.next++, by: me, who: String(player.nickname || "?"), itemId: id, n: qty, sold: 0, price, cut: mk().cut, at: t, end: t + mk().days * DAY });
+    mkLog("list", player.nickname, id, qty, fee);
+    log("shopMarket", player, null, { text: `ลงขาย ${d.label} x${qty} ชิ้นละ ${price} (ค่าวาง ${fee})`, itemId: id, qty, price, fee });
+    msg(player, `ลงขาย ${d.label} x${qty} แล้ว (ค่าวาง ${fmt(fee)} ${currency()})`);
+    return null;
+  },
+  /** ซื้อ: { offer, qty } */
+  buy(player, p, B, me) {
+    if (!mk().on) return "ตลาดปิดชั่วคราว";
+    const l = marketData.list.find((x) => x.id === Number(p.offer));
+    if (!l || !liveNow(l)) return "รายการนี้ขายไปแล้วหรือหมดเวลาแล้ว";
+    if (l.by === me) return "ซื้อของที่ตัวเองลงขายไม่ได้";
+    const d = itemOf(l.itemId); if (!d) return "ไม่พบของชิ้นนี้";
+    if (banWhy(l.itemId)) return `${d.label} ซื้อขายในตลาดไม่ได้แล้ว`;
+    const qty = Math.trunc(Number(p.qty));
+    if (!(qty >= 1)) return "ใส่จำนวนที่จะซื้อ";
+    if (qty > leftOf(l)) return `เหลือแค่ ${leftOf(l)} ชิ้น`;
+    const cost = qty * l.price, cur = currency();
+    if (B.money(player) < cost) return `${cur}ไม่พอ ต้องใช้ ${fmt(cost)}`;
+    const r = B.canAdd(player, l.itemId, qty);
+    if (!r.ok) return r.full === "weight" ? `กระเป๋าเต็ม ถือได้อีก ${r.room} ชิ้น` : r.msg || "กระเป๋าเต็ม";
+    if (!B.takeMoney(player, cost)) return `${cur}ไม่พอ ต้องใช้ ${fmt(cost)}`;
+    const g = B.give(player, l.itemId, qty);
+    if (!g || !g.ok) { B.addMoney(player, cost, "คืนเงิน (ซื้อในตลาดไม่สำเร็จ)", true); return (g && g.msg) || "ซื้อไม่สำเร็จ"; }
+    const gain = settle(l, qty, player.nickname);
+    log("shopMarket", player, null, { text: `ซื้อ ${d.label} x${qty} จาก ${l.who} (${cost})`, itemId: l.itemId, qty, cost, seller: l.who, gain });
+    msg(player, `ได้รับ ${d.label} x${qty} (-${fmt(cost)} ${cur})`);
+    return null;
+  },
+  /** รับของคืน (เฉพาะชิ้นที่เหลือ): { id } */
+  back(player, p, B, me) {
+    const l = marketData.list.find((x) => x.id === Number(p.id) && x.by === me);
+    const n = l ? leftOf(l) : 0;
+    if (!n) return "รายการนี้ไม่มีของเหลือแล้ว";
+    const d = itemOf(l.itemId); if (!d) return "ไอเท็มนี้ถูกลบออกจากเซิร์ฟแล้ว แจ้งแอดมิน";
+    const g = B.give(player, l.itemId, n);
+    if (!g || !g.ok) return `รับคืน ${d.label} x${n} ไม่ได้: ${(g && g.msg) || "กระเป๋าเต็ม"}`;
+    marketData.list = marketData.list.filter((x) => x !== l);
+    mkLog("back", player.nickname, l.itemId, n, 0);
+    log("shopMarket", player, null, { text: `รับของคืน ${d.label} x${n}`, itemId: l.itemId, qty: n });
+    msg(player, `ได้ของคืน ${d.label} x${n}`);
+    return null;
+  },
+  /** รับเงินทั้งหมดที่ขายได้ */
+  claim(player, p, B, me) {
+    const amt = Math.trunc(marketData.bal[me] || 0);
+    if (!(amt > 0)) return "ยังไม่มีเงินให้รับ";
+    delete marketData.bal[me];
+    const r = B.addMoney(player, amt, "ขายของในตลาดกลาง", true);
+    if (!r || !r.ok) { marketData.bal[me] = amt; return "รับเงินไม่ได้ ลองใหม่อีกครั้ง"; }
+    mkLog("claim", player.nickname, "", 0, amt);
+    log("shopMarket", player, null, { text: `รับเงินขายของในตลาด ${amt}`, amount: amt });
+    msg(player, `รับเงิน ${fmt(amt)} ${currency()}`);
+    return null;
+  },
+};
+/** ขายได้ qty ชิ้น: เงินเข้ายอดของคนขายทันที · ขายหมด = ย้ายไปรายการ "ขายหมดแล้ว" · คนขายออนไลน์ = แจ้งเตือน */
+function settle(l, qty, buyer) {
+  const before = mkGot(l); l.sold += qty;
+  const gain = mkGot(l) - before, d = itemOf(l.itemId), label = d ? d.label : l.itemId;
+  marketData.bal[l.by] = (marketData.bal[l.by] || 0) + gain;
+  if (leftOf(l) <= 0) {
+    marketData.list = marketData.list.filter((x) => x !== l);
+    marketData.done[l.by] = [{ k: l.itemId, n: l.n, p: l.price, got: mkGot(l) }, ...(marketData.done[l.by] || [])].slice(0, MK_DONE);
+  }
+  mkLog("sale", l.who, l.itemId, qty, qty * l.price, buyer);
+  const s = mkOnline(l.by);
+  if (s) noteMsg(s, `⚖️ ขาย ${label} x${qty} ได้แล้ว รอรับ ${fmt(marketData.bal[l.by])} ${currency()}ที่ตลาดกลาง`);
+  return gain;
+}
+onClient("pkshop:mk", (player, p) => {
+  const fn = p && Object.prototype.hasOwnProperty.call(MK_OPS, String(p.op)) ? MK_OPS[p.op] : null;
+  if (!fn) return;
+  const B = bag(); if (!B) return msg(player, "ตลาดปิดอยู่", false);
+  const shop = isMarket(p.shopId);
+  if (!shop || !inRange(player, shop)) return msg(player, "ต้องอยู่ที่ตลาดกลางถึงจะทำได้", false);
+  const why = fn(player, p, B, acctKey(player));
+  if (why) msg(player, why, false); else save("market");
+  refreshMarket();
+});
+// หมดเวลาขาย: ลงประวัติครั้งเดียว แล้วอัปเดตหน้าที่เปิดอยู่
+function sweepMarket() {
+  const t = Date.now(); let n = 0;
+  for (const l of marketData.list) if (!l.over && !l.down && leftOf(l) > 0 && t >= l.end) { l.over = true; mkLog("expire", l.who, l.itemId, leftOf(l), 0); n++; }
+  if (n) { save("market"); refreshMarket(); }
+  return n;
+}
+setInterval(sweepMarket, 60000);
 
 // ---------------------------------------------------------------------
 // โหมดวางร้านในโลก: เงา NPC ลอยตรงหน้า เดินไปจุดที่ต้องการแล้วกดปุ่ม
@@ -445,6 +632,9 @@ function adminState(player) {
     clothesOk: !!clothes(), schoolOk: !!school(),
     settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
+    // v1.11.0 ตลาดกลาง: กฎ (หน้าตั้งค่า) + ของที่วางขายอยู่ + ประวัติ
+    market: { ...mk(), bagOk: mkBagOk() },
+    ...(perms.shopManage ? { marketList: marketData.list.filter((l) => leftOf(l) > 0).map((l) => ({ id: l.id, itemId: l.itemId, who: l.who, n: leftOf(l), p: l.price, left: Math.max(0, l.end - Date.now()), down: !!l.down })), marketLog: marketData.log.slice(-100).reverse() } : {}),
   };
 }
 const actions = {
@@ -519,6 +709,31 @@ const actions = {
     log("shop", actor, null, { delete: shop.name });
     return `ลบร้าน ${shop.name}`;
   },
+  /** v1.11.0 กฎตลาดกลาง: { on, fee, feeMin, cut, days, slots, rules: [{ itemId, lo, hi, ban }] } */
+  marketSave(actor, p) {
+    if (!can(actor, "shopSettings")) return err("คุณไม่มีสิทธิ์");
+    const before = settings.market;
+    settings.market = cleanMarket(p, before);
+    save("settings");
+    log("settings", actor, null, { resource: RES, before: { market: before }, after: { market: settings.market } });
+    refreshMarket();
+    return "บันทึกตลาดกลางแล้ว";
+  },
+  /** ถอดของออกจากตลาด: ของรอคนขายรับคืนที่แท็บของฉัน · ไม่คืนค่าวาง */
+  marketDown(actor, p) {
+    if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
+    const l = marketData.list.find((x) => x.id === Number(p.id));
+    if (!l || l.down || !leftOf(l)) return err("รายการนี้ไม่อยู่ในตลาดแล้ว");
+    l.down = true;
+    const label = (itemOf(l.itemId) || {}).label || l.itemId;
+    mkLog("down", l.who, l.itemId, leftOf(l), 0, actor.nickname);
+    log("shopMarket", actor, null, { text: `ถอด ${label} x${leftOf(l)} ของ ${l.who} ออกจากตลาด`, itemId: l.itemId, qty: leftOf(l), seller: l.who });
+    save("market");
+    const s = mkOnline(l.by); if (s) noteMsg(s, `${label} ถูกถอดออกจากตลาดกลาง รับของคืนได้ที่แท็บของฉัน`, false);
+    refreshMarket();
+    return `ถอด ${label} ออกจากตลาดแล้ว`;
+  },
+  marketView() { return null; },   // เปิดหน้าของในตลาด = ขอข้อมูลล่าสุด
   settingsSave(actor, p) {
     if (!can(actor, "shopSettings")) return err("คุณไม่มีสิทธิ์");
     const before = JSON.parse(JSON.stringify(settings));
@@ -554,7 +769,7 @@ function registerWithAdmin() {
 // ---------------------------------------------------------------------
 const shopApi = {
   version: VERSION,
-  /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
+  /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์ · "market" = ตลาดกลาง), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
   shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), npc: npcOf(x), npcNow: npcNow.get(x.id) || "", stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
   /** v1.1.0 ผู้เล่นยืนอยู่ที่ร้านนี้ไหม (ระยะเดียวกับตอนกด E) */
   inRange(player, shopId) { const s = findShop(shopId); return !!(s && player && inRange(player, s)); },
@@ -594,6 +809,7 @@ const shopApi = {
       if ((s.stock || []).some((x) => x.itemId === id)) at.push(`ขายในร้าน ${s.name}`);
       if ((s.buy || []).some((x) => x.itemId === id)) at.push(`ร้าน ${s.name} รับซื้อ`);
     }
+    if (marketData.list.some((l) => l.itemId === id && leftOf(l) > 0)) at.push("มีคนวางขายในตลาดกลาง");
     return at;
   },
   /** v1.10.0 ป้ายเหนือหัว NPC เลิกใช้แล้ว ไม่มีร้านไหนใช้รูปในคลัง (คงไว้ให้ Portkey_Bag รุ่นเดิมเรียกได้) */
@@ -609,10 +825,60 @@ const shopApi = {
       n += a - s.stock.length - s.buy.length;
     }
     if (n) { save("shops"); broadcast(); }
-    return n;
+    // v1.11.0 ของที่ฝากขายในตลาด: ไอเท็มหายจากเซิร์ฟแล้ว คืนไม่ได้ เอาออกจากตลาดด้วย (เงินที่ขายได้แล้วยังอยู่)
+    const m = marketData.list.filter((l) => gone.has(l.itemId)).length;
+    if (m) { marketData.list = marketData.list.filter((l) => !gone.has(l.itemId)); save("market"); refreshMarket(); }
+    return n + m;
   },
 };
 Exports.register("api", shopApi);
+
+// ---------------------------------------------------------------------
+// v1.11.0 คำสั่งแชท (ภาษาอังกฤษ แชทเกมไม่มีฟอนต์ไทย)
+// ---------------------------------------------------------------------
+function say(p, text) { try { p.sendChat(`[Market] ${text}`); } catch (e) { console.warn(`[${RES}] sendChat failed: ${e && e.message}`); } }
+const TEST_BY = "test:market";
+const COMMANDS = {
+  /** /marketcheck ดูสถานะตลาดและของตัวเอง */
+  marketcheck(p) {
+    const B = bag(), me = acctKey(p), m = mk(), L = marketData.list;
+    say(p, `v${VERSION} - ${!B ? "Portkey_Bag not running" : !mkBagOk() ? "Portkey_Bag 2.19.0+ needed: restart Portkey_Bag" : m.on ? "open" : "closed in ADMIN"} - market NPCs: ${shopsData.list.filter((s) => kindOf(s) === "market").length}`);
+    say(p, `listing fee ${m.fee}% (min ${m.feeMin}), sale fee ${m.cut}%, ${m.days} days, ${m.slots} slots, item rules ${m.rules.length}`);
+    say(p, `on sale: ${L.filter((l) => liveNow(l)).length} - yours: ${L.filter((l) => l.by === me && leftOf(l) > 0).length}/${m.slots} - money waiting: ${marketData.bal[me] || 0}`);
+  },
+  /** แอดมินลองคนเดียว: /markettest add <item id> · buy · expire · clear */
+  markettest(p, a) {
+    if (!can(p, "shopManage")) return say(p, "No permission.");
+    const me = acctKey(p), t = Date.now(), op = String(a[0] || "").toLowerCase();
+    const mine = marketData.list.filter((l) => l.by === me && liveNow(l, t));
+    if (op === "add") {
+      const id = String(a[1] || (bag() && (bag().items().find((x) => !banWhy(x.id)) || {}).id) || "");
+      if (!itemOf(id)) return say(p, `No item "${id}". Use /markettest add <item id>`);
+      marketData.list.push({ id: marketData.next++, by: TEST_BY, who: "Market Tester", itemId: id, n: 5, sold: 0, price: 10, cut: mk().cut, at: t, end: t + mk().days * DAY, test: true });
+      say(p, `Added a test listing: ${id} x5 at 10 each. Buy it at the market.`);
+    } else if (op === "buy") {
+      if (!mine.length) return say(p, "You have nothing on sale. List an item first.");
+      const l = mine[0]; settle(l, 1, "Market Tester");
+      say(p, `Sold 1 ${l.itemId} from your listing. Money waiting: ${marketData.bal[me] || 0}`);
+    } else if (op === "expire") {
+      if (!mine.length) return say(p, "You have nothing on sale. List an item first.");
+      mine[0].end = t; sweepMarket();
+      say(p, `Your ${mine[0].itemId} listing has expired. Take it back in the My items tab.`);
+    } else if (op === "clear") {
+      const n = marketData.list.length; marketData.list = marketData.list.filter((l) => l.by !== TEST_BY);
+      delete marketData.bal[TEST_BY]; delete marketData.done[TEST_BY];
+      say(p, `Removed ${n - marketData.list.length} test listings.`);
+    } else return say(p, "Use /markettest add <item id> | buy | expire | clear");
+    log("shopMarket", p, null, { text: `ทดสอบตลาด: ${op}` });
+    save("market"); refreshMarket();
+  },
+};
+Events.on("chatCommand", (player, message, command, args) => {
+  const c = String(command || "").toLowerCase(), fn = Object.prototype.hasOwnProperty.call(COMMANDS, c) ? COMMANDS[c] : null;
+  if (!fn) return;
+  const a = Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1);
+  try { fn(player, a); } catch (e) { console.error(`[${RES}] /${c} failed: ${e && e.message}`); say(player, `/${c} failed: ${e && e.message}`); }
+});
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด

@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.9.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.10.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.9.1");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.10.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -155,6 +155,26 @@ test("casting spends default and per-spell cost, remembers spells", () => {
   assert.deepStrictEqual(w.api().getConfig().knownSpells, ["/Game/Spell_Stupefy", "/Game/Spell_Confringo"]);
   w.api().setConfig({ mana: { costs: { "/Game/Spell_Confringo": null } } });
   assert.deepStrictEqual(w.api().getConfig().mana.costs, {}, "null removes a per-spell cost");
+});
+
+test("v3.10.0 ใช้ไอเท็มในกระเป๋าแล้ว (skipCast): เวทที่ตามมาไม่หักมานา · หมดเวลาแล้วหักปกติ · /checkhud บอกเวทล่าสุด", () => {
+  const w = makeWorld(tmp()), p = w.addPlayer(makePlayer(1, "acc1", "Luna"));
+  w.client("sxhud:hello", p, {});
+  const m0 = w.api().getMana(p);
+  w.api().skipCast(p, 60000, "ยาเพิ่มพลังเวท");
+  w.client("sxhud:cast", p, { spell: "/Game/Gameplay/Potion_Drink" });
+  assert.strictEqual(w.api().getMana(p), m0, "free right after an item");
+  w.api().skipCast(p, 0);
+  w.client("sxhud:cast", p, { spell: "/Game/Spell_Stupefy" });
+  assert.strictEqual(w.api().getMana(p), m0 - 1, "normal cost after the window");
+  w.command(p, "checkhud");
+  const line = p.chat.find((l) => l.includes("Last casts:"));
+  assert.ok(line && line.includes("Spell_Stupefy -1") && line.includes("Potion_Drink -0 (after item, free)"), line);
+  // ออกเกม = ลืม
+  for (const h of w.handlers.playerDisconnected || []) h(p);
+  const q = w.addPlayer(makePlayer(1, "acc1", "Luna")); w.client("sxhud:hello", q, {}); q.chat.length = 0;
+  w.command(q, "checkhud");
+  assert.ok(q.chat.some((l) => l.includes("Last casts: none yet")), q.chat.join("\n"));
 });
 
 test("v2.10.0 old config: default cast cost becomes 1 once, admin value after that is kept, per-spell cost kept", () => {

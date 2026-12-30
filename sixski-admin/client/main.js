@@ -21,12 +21,26 @@
   let mini = false;
   function setMini(on) {
     if (!view) return;
+    lookStop(false);
     mini = !!on;
     try { Web.focusView(view, !mini); } catch (e) { console.warn(`[${RES}] focusView`, e && e.message ? e.message : e); }
     Events.emit("portkey:uiOpen", !mini);
     cover(!mini);
   }
+  // v1.26.0 หน้าเสริมขอหมุนกล้อง: ปล่อยเมาส์ให้เกมระหว่างกดคลิกขวาค้าง เมนูยังอยู่บนจอ
+  let looking = null;
+  function lookStop(focus) {
+    if (!looking) return;
+    clearInterval(looking); looking = null;
+    if (focus && view && !mini) { try { Web.focusView(view, true); } catch { /* ปิดไปแล้ว */ } }
+  }
+  function lookStart() {
+    if (!view || mini || looking) return;
+    try { Web.focusView(view, false); } catch { return; }
+    looking = setInterval(() => { let held = false; try { held = !!Key.isDown("mouse2"); } catch { held = false; } if (!held) lookStop(true); }, 33);
+  }
   function closeMenu() {
+    lookStop(false);
     mini = false;
     if (!view) return;
     try { Web.destroyView(view); } catch { /* ปิดไปแล้ว */ }
@@ -55,6 +69,7 @@
       if (a === "refreshPlayers") return toServer("players");
       if (a === "getPos") return sendPos();
       if (a === "mini") return setMini(p.on === true);
+      if (a === "look") return lookStart();
       if (a === "page") { lastPage = String(p.page || "").slice(0, 60); return; }
       // ที่เหลือส่งต่อไปเซิร์ฟ (เซิร์ฟเช็กสิทธิ์ทุกคำสั่ง)
       if (/^[a-zA-Z]{2,24}$/.test(a)) { const { action, ...rest } = p; return toServer(a, rest); }
@@ -155,7 +170,7 @@
   Events.on("sixski:perms", (raw) => { const d = parse(raw) || {}; if (!d.rank) return closeMenu(); ui("ui:perms", d); });
   Events.on("sixski:close", () => closeMenu());
   // v1.9.7 resource อื่น (เช่น โหมดลองชุดของ Portkey_Dormitory) ขอให้เมนูรับคีย์บอร์ดคืน
-  Events.on("sixski:focus", () => { if (view && !mini) { try { Web.focusView(view, true); } catch (e) { console.warn("[sixski-admin] focusView", e && e.message ? e.message : e); } } });
+  Events.on("sixski:focus", () => { if (view && !mini && !looking) { try { Web.focusView(view, true); } catch (e) { console.warn("[sixski-admin] focusView", e && e.message ? e.message : e); } } });
   // v1.9.1 หน้าเสริม (เช่น 🪑 พร็อพ): จัดวางเสร็จแล้วเปิดเมนูกลับมาที่หน้าเดิม
   Events.on("sixski:reopen", (raw) => { const d = parse(raw) || {}; reopenPage = String(d.page || ""); if (view) { ui("ui:go", { page: reopenPage }); reopenPage = ""; } else openMenu(); });
   Events.on("sixski:exts", (raw) => ui("ui:exts", parse(raw) || []));
