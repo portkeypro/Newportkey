@@ -102,6 +102,12 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await page.click("[data-fp-trsave='tp1']"); await page.waitForTimeout(40);
     const as = await page.evaluate(() => window.acts.find((x) => x[1] === "templateRain"));
     ok("แม่แบบ: บันทึก = templateRain", !!as && as[2].id === "tp1" && as[2].style === "rain" && as[2].rain.u === -25, JSON.stringify(as));
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-tplrain='tp1']"); await page.waitForTimeout(40);
+    const ab = await page.evaluate(() => window.acts.find((x) => x[1] === "buildStart"));
+    ok("v3.14.0 แม่แบบ: 🌧️ ปรับฝนในเกม = buildStart kind rain + ย่อจอ", !!ab && ab[2].kind === "rain" && ab[2].tplId === "tp1" && (!!(await page.$("#pkf-shrink")) || (await page.evaluate(() => window.acts.some((a) => a[1] === "__mini")))), JSON.stringify(ab));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
+    await page.evaluate(() => { window.menuClosed = 0; });
   }
   // เหตุการณ์ค้างตอนเมนูปิด (วางเสร็จ → เปิดจุดปลูก) มากับข้อมูลรอบถัดไป
   await feed({ ...state, events: [["farm.open", { kind: "point", id: "pt1" }]] });

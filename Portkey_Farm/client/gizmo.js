@@ -66,6 +66,7 @@
   const SEG = 28;
   const ringPt = (c, R, t) => ({ x: c.x + Math.cos(t) * R, y: c.y + Math.sin(t) * R, z: c.z });
   // v2.6.3 วงฟ้า (โหมดบัว): วงตั้งฉากกับพื้นตามทิศที่หันอยู่ ลากเพื่อเอียงหัวบัว/สายน้ำ
+  const noRot = () => !!gz && !!gz.d && !!gz.d.noRot;   // v3.14.0 ตั้งฝน: ลูกศรอย่างเดียว ไม่มีวงหมุน
   const canMode = () => !!gz && !gz.setup && !!gz.d && gz.d.mode === "can" && !!gz.d.can;
   const tiltKey = () => (gz.d.target === "water" ? "wTilt" : "tilt");
   const faceYaw = () => ((gz.base.yaw || 0) + (gz.pose.rot || 0)) * R2;
@@ -135,10 +136,12 @@
       line(`ax:${k}`, c, tip, col, hot ? th * 1.6 : th);
       shapeSet(`tip:${k}`, { type: "sphere", center: tip, radius: th * 2.2, color: col, fill: { ...col, a: 0.85 }, thickness: 1, segments: 12 });
     }
-    const hotR = gz.hover === "rot" || (gz.drag && gz.drag.ring), colR = hotR ? HOT : GOLD, R = L * 0.75;
-    for (let i = 0; i < SEG; i++) line(`ring:${i}`, ringPt(c, R, (i / SEG) * Math.PI * 2), ringPt(c, R, ((i + 1) / SEG) * Math.PI * 2), colR, hotR ? th * 1.3 : th * 0.7);
-    const fy = ((gz.base.yaw || 0) + (gz.pose.rot || 0)) * R2;
-    line("face", c, { x: c.x + Math.cos(fy) * R, y: c.y + Math.sin(fy) * R, z: c.z }, colR, th * 0.7);
+    if (!noRot()) {
+      const hotR = gz.hover === "rot" || (gz.drag && gz.drag.ring), colR = hotR ? HOT : GOLD, R = L * 0.75;
+      for (let i = 0; i < SEG; i++) line(`ring:${i}`, ringPt(c, R, (i / SEG) * Math.PI * 2), ringPt(c, R, ((i + 1) / SEG) * Math.PI * 2), colR, hotR ? th * 1.3 : th * 0.7);
+      const fy = ((gz.base.yaw || 0) + (gz.pose.rot || 0)) * R2;
+      line("face", c, { x: c.x + Math.cos(fy) * R, y: c.y + Math.sin(fy) * R, z: c.z }, colR, th * 0.7);
+    }
     if (canMode()) {
       const hotT = gz.hover === "tilt" || (gz.drag && gz.drag.tilt), colT = hotT ? HOT : CYAN, RT = L * 0.6;
       for (let i = 0; i < SEG; i++) line(`tring:${i}`, vRingPt(c, RT, (i / SEG) * Math.PI * 2), vRingPt(c, RT, ((i + 1) / SEG) * Math.PI * 2), colT, hotT ? th * 1.3 : th * 0.7);
@@ -163,7 +166,7 @@
       if (d < bestD) { bestD = d; best = k; }
     }
     const R = L * 0.75; let prev = null;
-    for (let i = 0; i <= SEG; i++) {
+    if (!noRot()) for (let i = 0; i <= SEG; i++) {
       const p2 = project(ringPt(c, R, (i / SEG) * Math.PI * 2), cam, scr);
       if (p2 && prev) { const d = distToSeg(m, prev, p2); if (d < bestD) { bestD = d; best = "rot"; gz.grabT = ((i - 0.5) / SEG) * Math.PI * 2; } }
       prev = p2;

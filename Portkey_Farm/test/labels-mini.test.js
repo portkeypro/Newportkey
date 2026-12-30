@@ -83,6 +83,16 @@ const UI = path.join(__dirname, "..", "ui");
   ok("กด X แล้วขึ้นว่า ข้ามขั้นลากปรับ: เปิด", /เปิด \(G = บันทึกเลย\)/.test(await gp.$eval("#multiBox", (e) => e.innerText)));
   await gst({ mode: "place", multi: null });
   ok("วางทีละจุดแบบเดิม = ไม่มีแผงรายชื่อ", await gp.$eval("#multiBox", (e) => getComputedStyle(e).display === "none"));
+  // v3.14.0 แผงตั้งฝนของเกม: เห็นแผงฝน (ไม่ใช่แผงกระถาง) · ขนาดที่เลือกเป็นแถบทอง · ค่าตำแหน่ง · ◀ ▶ = เปลี่ยนขนาด · ปุ่ม + = ตั้งค่า
+  await gp.evaluate(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, JSON.parse(p || "null")]); });
+  await gst({ setup: false, mode: "rain", noRot: true, title: "🌧️ ตั้งฝนของเกม", pose: { f: 10, r: -20, u: -30 }, rain: { size: "Medium_Plant", f: 10, r: -20, u: -30, sec: 4, plant: "Mandrake", clip: "", clipSec: 3 }, saveTo: "ค่ารวม (ตั้งค่าฟาร์ม)", anims: [{ path: "/Game/A.A", name: "ท่า A" }] });
+  const rp = await gp.evaluate(() => ({ rain: getComputedStyle(document.querySelector('[data-show="rain"]')).display !== "none", pot: getComputedStyle(document.querySelector('[data-show="pot"]')).display !== "none",
+    on: (document.querySelector("#rSizes .on") || {}).textContent || "", vals: document.getElementById("rVals").textContent, save: document.getElementById("rSave").textContent, clips: document.querySelectorAll("#rClip option").length }));
+  ok("แผงตั้งฝน: เห็นแผงฝน ซ่อนแผงกระถาง · ขนาดกลางเป็นแถบทอง · บอกตำแหน่ง + ที่บันทึก · มีรายการท่า", rp.rain && !rp.pot && rp.on === "กลาง" && /ซ้าย-ขวา -20/.test(rp.vals) && /ค่ารวม/.test(rp.save) && rp.clips === 2, JSON.stringify(rp));
+  await gp.keyboard.press("ArrowRight");
+  await gp.click('[data-rstep="sec:0.5"]');
+  const sent = await gp.evaluate(() => window.sent.filter((x) => x[0] === "g:op").map((x) => x[1]));
+  ok("แผงตั้งฝน: ▶ = rstep +1 · ปุ่ม + ฝนขึ้นนาน = rset sec 4.5", sent.some((x) => x.op === "rstep" && x.v === 1) && sent.some((x) => x.op === "rset" && x.v.k === "sec" && x.v.val === 4.5), JSON.stringify(sent));
   await gp.close();
   ok("ไม่มี error", !errs.length, errs.join(" | "));
   await b.close();
