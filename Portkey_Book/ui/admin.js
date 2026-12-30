@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Book v3.0.0: หน้าในเมนู Home (sixski-admin)
+// Portkey_Book v3.1.0: หน้าในเมนู Home (sixski-admin)
 //   📜 ภารกิจ (bookQuest)           : คลังภารกิจ · สุ่มภารกิจ · บันทึกภารกิจ + รอยืนยัน
 //   👩‍🏫 การเรียน (อาจารย์) (bookTeach): จำนวนบท · ภารกิจบทเรียน · ประทับตรา · ยกเลิก · แอดมิน "เข้าใช้เป็น"
 //   📖 สมุดเวทมนตร์ (bookSet)        : แท็บในสมุด · กติกา · อาจารย์ประจำวิชา
@@ -43,6 +43,14 @@
       ${seg("ความยาก", "clv", c.lv, [["easy", `ง่าย ${s.easy} วิ`], ["normal", `ปกติ ${s.normal} วิ`], ["hard", `ยาก ${s.hard} วิ`]], "จำนวนวินาทีที่ไฟแดงรอก่อนไล่ตาม ทุกคนเจอเท่ากัน")}
       ${okSeg(q, "วาดเสร็จแล้ว", "วาดผ่านแล้วยังไม่ได้คาถา จะได้เมื่อภารกิจผ่านและได้ตราบทนี้")}`;
   }
+  /** จุดของภารกิจ: หลายที่ได้เฉพาะภารกิจเดี่ยวแบบไปถึงสถานที่ */
+  const placesOf = (q) => (q.cond.places && q.cond.places.length ? q.cond.places : q.cond.place ? [q.cond.place] : []);
+  function setPlaces(q, l) { q.cond.place = l[0] || null; if (l.length > 1) q.cond.places = l; else delete q.cond.places; if (q.cond.type === "place" && q.kind !== "team") q.cond.n = Math.max(1, l.length); }
+  function putPlace(q, p) {
+    const l = placesOf(q).slice(), many = q.cond.type === "place" && q.kind !== "team" && q.kind !== "party";
+    if (many && l.length >= 10) return SX.toast("ใส่ได้ไม่เกิน 10 ที่", false);
+    setPlaces(q, many ? l.concat(p) : [{ ...p, ...(!p.area && l[0] && !l[0].area ? { r: l[0].r, label: l[0].label } : {}) }]);
+  }
   function condFields(X, q, team, lesson) {
     const c = condOf(X, q.cond.type);
     // วาดคาถา / ดวล ใช้ได้เฉพาะภารกิจบทเรียน
@@ -56,10 +64,13 @@
     else if (c.tgt === "subject") tgt = `<div class="bk-row"><label>วิชา</label><select data-bk="cv">${opt("", q.cond.v, "วิชาอะไรก็ได้")}${(X.subjects || []).map((s) => opt(s, q.cond.v, s)).join("")}</select></div>`;
     let place = "";
     if (c.tgt === "place") {
-      const p = q.cond.place;
-      const need = q.cond.type === "place";
-      place = `<div class="bk-row"><label>${need ? "สถานที่" : "เฉพาะในพื้นที่"}</label><button class="btn sm" data-bk="here">📍 ใช้จุดที่ฉันยืน</button>${p ? `<span class="bk-mu">${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}</span>${need ? "" : `<button class="btn sm d" data-bk="noplace">ไม่จำกัดพื้นที่</button>`}` : `<span class="bk-mu">${need ? "ยังไม่ได้ตั้งจุด" : "ทุกที่"}</span>`}</div>
-        ${p ? `<div class="bk-row"><label>ชื่อสถานที่</label><input data-bk="plabel" data-keep="no" value="${esc(p.label || "")}" placeholder="เช่น ห้องสมุด"><label class="bk-w">รัศมี</label><input type="number" min="1" max="500" data-bk="pr" data-keep="no" value="${p.r || 5}"><span class="bk-mu">เมตร</span></div>` : ""}`;
+      const need = q.cond.type === "place", many = need && !team && q.kind !== "party", list = placesOf(q), AR = (X.areas || []).filter((a) => !list.some((p) => p.area === a.id));
+      const row = (p, j) => { const a = p.area && (X.areas || []).find((x) => x.id === p.area); return p.area
+        ? `<div class="bk-row"><label>${many && list.length > 1 ? `ที่ ${j + 1}` : ""}</label><b>${esc((a && a.name) || p.label || p.area)}</b><span class="bk-mu">${a ? "ตำแหน่งและระยะตามหน้า สถานที่" : "ที่นี้ไม่ได้ใช้ในหน้า สถานที่ แล้ว ใช้ตำแหน่งที่จำไว้"}</span><button class="bk-x" data-bk="plx" data-j="${j}" title="เอาออก">✕</button></div>`
+        : `<div class="bk-row"><label>${many && list.length > 1 ? `ที่ ${j + 1}` : "ชื่อสถานที่"}</label><input data-bk="plabel" data-j="${j}" data-keep="no" value="${esc(p.label || "")}" placeholder="เช่น ห้องสมุด"><label class="bk-w">รัศมี</label><input type="number" min="1" max="500" data-bk="pr" data-j="${j}" data-keep="no" value="${p.r || 5}"><span class="bk-mu">เมตร · ${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}</span><button class="bk-x" data-bk="plx" data-j="${j}" title="เอาออก">✕</button></div>`; };
+      const more = many && list.length;
+      place = `<div class="bk-row"><label>${need ? "สถานที่" : "เฉพาะในพื้นที่"}</label>${AR.length ? `<select data-bk="parea">${opt("", "", more ? "＋ เพิ่มจากหน้า สถานที่" : "— เลือกจากหน้า สถานที่ —")}${AR.map((a) => opt(a.id, "", a.name)).join("")}</select>` : ""}<button class="btn sm" data-bk="here">${more ? "＋ เพิ่มจุดที่ฉันยืน" : "📍 ใช้จุดที่ฉันยืน"}</button>${list.length ? "" : `<span class="bk-mu">${need ? "ยังไม่ได้ตั้งจุด" : "ทุกที่"}</span>`}</div>
+        ${list.map(row).join("")}${many && list.length > 1 ? `<div class="bk-hint">ต้องไปให้ครบทุกที่ ที่ไหนก่อนก็ได้</div>` : ""}`;
     }
     const showN = !(q.cond.type === "place" && !team);
     const nLabel = q.cond.type === "place" ? "จำนวนคนที่ไปถึง" : q.cond.type === "manual" ? (team ? "ยืนยันกี่ครั้ง" : "") : "จำนวน";
@@ -88,9 +99,9 @@
     if (k === "cwin") { q.cond.win = el.dataset.v === "1"; return true; }
     if (k === "cv") { q.cond.v = el.value; if (q.cond.type === "draw") { const s = (X.skills || []).find((x) => x.id === el.value); q.cond.en = s ? s.en : ""; } return ev === "change"; }
     if (k === "cn") { q.cond.n = Math.max(1, num(el.value, 1)); return false; }
-    if (k === "plabel" && q.cond.place) { q.cond.place.label = el.value; return false; }
-    if (k === "pr" && q.cond.place) { q.cond.place.r = Math.max(1, num(el.value, 5)); return false; }
-    if (k === "noplace") { q.cond.place = null; return true; }
+    if (k === "plabel" || k === "pr") { const p = placesOf(q)[j]; if (p) { if (k === "pr") p.r = Math.max(1, num(el.value, 5)); else p.label = el.value; } return false; }
+    if (k === "plx") { setPlaces(q, placesOf(q).filter((_, i) => i !== j)); return true; }
+    if (k === "parea") { const a = (X.areas || []).find((x) => x.id === el.value); if (a) putPlace(q, { area: a.id, x: a.x, y: a.y, z: a.z, r: a.r || 25, label: a.name, world: 0 }); return true; }
     if (k === "rwadd") { q.rw.push({ t: "hp", n: 10 }); return true; }
     if (k === "rx") { q.rw.splice(j, 1); return true; }
     if (k === "rt") { q.rw[j] = el.value === "item" ? { t: "item", id: (X.items[0] || {}).id || "", n: 1 } : { t: el.value, n: q.rw[j].n || 10 }; return true; }
@@ -113,7 +124,7 @@
   function preview(q) {
     const team = q.kind === "team";
     const c = condOf(QX, q.cond.type);
-    const what = q.cond.type === "manual" ? "รอแอดมิน/อาจารย์ยืนยัน" : q.cond.type === "place" ? `ไปถึง ${(q.cond.place && q.cond.place.label) || "จุดที่กำหนด"}` : q.cond.type === "draw" ? `วาด ${q.cond.en || "คาถา"} ให้ผ่าน` : q.cond.type === "duel" ? `${q.cond.win ? "ชนะดวลเวท" : "ดวลเวท"} ${q.cond.n || 1} ครั้ง` : `${c.n}${q.cond.v ? " " + (c.tgt === "item" ? itemName(QX, q.cond.v) : q.cond.v) : ""} ${q.cond.n} ${c.unit}`;
+    const what = q.cond.type === "manual" ? "รอแอดมิน/อาจารย์ยืนยัน" : q.cond.type === "place" ? `ไปถึง ${placesOf(q).map((p) => p.label || "จุดที่กำหนด").join(" ") || "จุดที่กำหนด"}` : q.cond.type === "draw" ? `วาด ${q.cond.en || "คาถา"} ให้ผ่าน` : q.cond.type === "duel" ? `${q.cond.win ? "ชนะดวลเวท" : "ดวลเวท"} ${q.cond.n || 1} ครั้ง` : `${c.n}${q.cond.v ? " " + (c.tgt === "item" ? itemName(QX, q.cond.v) : q.cond.v) : ""} ${q.cond.n} ${c.unit}`;
     if (team) { const t = (QX.teams[q.id] || {}); const any = Object.entries(t).map(([h, v]) => `${TH[h] || h} ${v.c}/${q.cond.n}${v.done ? " ✓" : ""}`).join(" · "); return `<b>${esc(q.name)}</b><br><small>${esc(what)} · รางวัล ${esc(rwText(QX, q.rw))}</small><div class="bk-bar"><span style="width:0"></span></div><small>${any || `0 / ${q.cond.n}`}</small>`; }
     return `○ <b>${esc(q.name)}</b> <small>${q.rw.length ? `(+${esc(rwText(QX, q.rw))})` : ""}</small><br><small>${esc(what)} · ${TIME[q.time]}${q.time === "until" && q.end ? " ถึง " + esc(q.end) : ""}${q.pool ? " · 🎲 สุ่ม" : ""}</small>`;
   }
@@ -184,7 +195,7 @@
   function questClick(e) {
     const el = dsel(e.target); if (!el || !QX) return false;
     const k = el.dataset.bk, v = el.dataset.v;
-    if (["qname", "qdesc", "cn", "plabel", "pr", "rn", "ri", "rt", "cv", "ctype", "qhouse", "qyear", "qend", "qpool", "qrep", "qlesson", "rnorep", "rpool", "rat", "qpmin", "qpmax", "lq", "qsearch", "rday"].includes(k)) return false;
+    if (["qname", "qdesc", "cn", "plabel", "pr", "parea", "rn", "ri", "rt", "cv", "ctype", "qhouse", "qyear", "qend", "qpool", "qrep", "qlesson", "rnorep", "rpool", "rat", "qpmin", "qpmax", "lq", "qsearch", "rday"].includes(k)) return false;
     if (k === "qp") { qp = v; SX.renderAll(); return true; }
     if (k === "qk") { qk = v; qsel = ""; QD = null; SX.renderAll(); return true; }
     if (k === "qpick") { pickQ(v); SX.renderAll(); return true; }
@@ -242,7 +253,7 @@
     change: (e) => questInput(e, "change"),
     keydown(e) { const el = dsel(e.target); if (el && el.dataset.bk === "lq" && e.key === "Enter") { lq = el.value; SX.get(PQ); return true; } return false; },
     event(name, d) {
-      if (name === "pos" && QD && d) { QD.cond.place = { x: d.x, y: d.y, z: d.z, world: d.world || 0, r: (QD.cond.place && QD.cond.place.r) || 5, label: (QD.cond.place && QD.cond.place.label) || "" }; SX.renderAll(); }
+      if (name === "pos" && QD && d) { putPlace(QD, { x: d.x, y: d.y, z: d.z, world: d.world || 0, r: 5, label: "" }); SX.renderAll(); }
       if (name === "saved" && d && d.id) { qsel = d.id; setTimeout(() => { if (QX) { pickQ(d.id); SX.renderAll(); } }, 300); }
     },
   });
@@ -325,7 +336,7 @@
   function teachClick(e) {
     const el = dsel(e.target); if (!el || !TX) return false;
     const k = el.dataset.bk, v = el.dataset.v;
-    if (["tas", "tsub", "tch", "tnch", "tq", "tpick", "tlib", "nqname", "nqrw", "ctype", "cv", "cn", "plabel", "pr", "rt", "ri", "rn", "dA", "dB"].includes(k)) return false;
+    if (["tas", "tsub", "tch", "tnch", "tq", "tpick", "tlib", "nqname", "nqrw", "ctype", "cv", "cn", "plabel", "pr", "parea", "rt", "ri", "rn", "dA", "dB"].includes(k)) return false;
     if (["drawStart", "duelOpen"].includes(k)) { tAct(k, { id: v }); return true; }
     if (["drawEnd", "duelEnd", "duelStop", "duelRandom"].includes(k)) { tAct(k, {}); return true; }
     if (k === "duelPair") { tAct(k, { x: dA, y: dB }); return true; }
@@ -375,7 +386,7 @@
     input: (e) => teachInput(e, "input"),
     change: (e) => teachInput(e, "change"),
     keydown(e) { const el = dsel(e.target); if (el && el.dataset.bk === "tq" && e.key === "Enter") { tQ = el.value; SX.get(PT); return true; } return false; },
-    event(name, d) { if (name === "pos" && tNQ && d) { tNQ.cond.place = { x: d.x, y: d.y, z: d.z, world: d.world || 0, r: (tNQ.cond.place && tNQ.cond.place.r) || 5, label: (tNQ.cond.place && tNQ.cond.place.label) || "" }; SX.renderAll(); } },
+    event(name, d) { if (name === "pos" && tNQ && d) { putPlace(tNQ, { x: d.x, y: d.y, z: d.z, world: d.world || 0, r: 5, label: "" }); SX.renderAll(); } },
   });
 
   // =================================================================

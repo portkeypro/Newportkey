@@ -291,6 +291,13 @@
     // ตกปลา
     "fish:toast": (d, r) => kindText(r, d),
     "fish:near": (d) => { $("low").querySelectorAll(".near").forEach((x) => x.remove()); const r = byId.get("spot"); if (!d.near || !r || r.on === false) return; if (r.st !== 1) return show("spot", { "จุด": C.strip(d.name) }); paper({ rule: { ...r, sec: Number(d.fade) > 0 ? Number(d.fade) : r.sec }, vars: { "จุด": C.strip(d.name) }, sub: r.sub, near: true }); },
+    // v3.11.0 ชื่อสถานที่ (sixski-warp): หมุดอยู่ซ้าย ชื่อไทยบน อังกฤษล่าง · อยู่เหนือกระดาษจุดตกปลา
+    "place:in": (d) => {
+      const r = byId.get("place"), th = C.strip(d.th), en = C.strip(d.en); $("low").querySelectorAll(".place").forEach((x) => x.remove()); if (!r || r.on === false || !th) return;
+      const v = { "สถานที่": th, "อังกฤษ": en === th ? "" : en }; if (r.st !== 1) return show("place", v);
+      const e = el("div", `p spot place t-${r.col}`), i = el("i", "pin"), box = el("div"), s = el("span"); i.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 21s7-6.200 7-11.500A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></svg>'; words(s, C.fill(r.text, v)); box.append(s); if (v["อังกฤษ"]) box.append(el("small", "", v["อังกฤษ"]));
+      e.append(i, box); $("low").append(e); setTimeout(() => e.remove(), r.sec * 1000);
+    },
     "fish:phase": (d) => (d.phase === "bite" ? bite(Math.max(0.5, Number(d.secs) || 3)) : hide("bit")),
     "fish:caught": (d) => { hide("bit"); if (d.first && allow("first")) first(d); else show("item", { "ของ": C.strip(d.label) || "ปลา" }, { qty: 1, img: d.image || "" }); },
     // ล่าสมบัติ

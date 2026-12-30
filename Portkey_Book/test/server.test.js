@@ -81,10 +81,10 @@ const skillsApi = {
 /** นักเรียนเล่นมินิเกม: ev ไปที่คาบ · ผ่าน = ได้คาถาแบบที่ Portkey_Skills ทำ */
 const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c.cb(ev, {}); const id = `${c.o.kind}:${c.o.key}`, had = skillsApi.lessonOwns(p, c.o.kind, c.o.key); if (c.o.give !== false) own(p).add(id); cards.delete(p.id); return c.cb("pass", { gained: !had, had }); };
 // sixski-party / Portkey_Board ปลอม
-let partyMod = null, boardMod = null; let parties = [];
+let partyMod = null, boardMod = null, warpMod = null; let parties = [];
 const partyApi = { partyOf: (p) => parties.find((x) => x.members.includes(p.id)) || null };
 let schoolUp = false, schoolApi = null;
-global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, "sixski-party": partyMod, Portkey_Board: boardMod })[res] || null) };
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, "sixski-party": partyMod, Portkey_Board: boardMod, "sixski-warp": warpMod })[res] || null) };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -670,10 +670,10 @@ test("v2.0.0 /questsetup จุด หมวด แต้มขยัน เพ�
     bagApi.items = () => cat; bagApi.categories = () => [{ id: "food", label: "อาหาร" }, { id: "drink", label: "เครื่องดื่ม" }, { id: "other", label: "อื่น" }];
     act("bookQuest", admin, "save", { kind: "solo", name: "ตลาดเช้า", cond: { type: "sell", n: 9 }, rw: [] });   // แอดมินสร้างเองไว้ก่อน
     const out = cmd(admin, "questsetup");
-    assert.match(out, /added 74 of 75, 1 already made/); assert.match(out, /herb_roses/); assert.match(out, /pet_food/); assert.match(out, /places not set \(1\): library/);
+    assert.match(out, /added 74 of 75, 1 already made/); assert.match(out, /herb_roses/); assert.match(out, /pet_food/); assert.match(out, /places: all needed ones are set/);
     assert.strictEqual(S.pack.quests.length, 75); assert.strictEqual(new Set(S.pack.quests.map((q) => q.key)).size, 75); assert.strictEqual(Q("day_sell").cond.n, 9);
     const wait = Object.values(S.QDB.list).filter((q) => q.wait);
-    assert.strictEqual(wait.filter((q) => q.wait === "place").length, 16); assert.deepStrictEqual(wait.filter((q) => q.wait === "item").map((q) => q.pk), ["rare_rose"]);
+    assert.strictEqual(wait.filter((q) => q.wait === "place").length, 15); assert.deepStrictEqual(wait.filter((q) => q.wait === "item").map((q) => q.pk), ["rare_rose"]);
     assert.ok(wait.every((q) => q.on === false)); assert.strictEqual(Q("rare_squid").cond.v, "squid_x"); assert.deepStrictEqual(Q("day_letter").rw.at(-1), { t: "item", id: "mail1", n: 2 });
     assert.strictEqual(Q("day_food").cond.v, "cat:food,drink"); assert.strictEqual(Q("new_pet").missRw, "pet_food");
     for (const q of Object.values(S.QDB.list)) assert.ok(q.name && S.conds.has(q.cond.type) && q.rw.every((r) => r.n > 0), q.name);
@@ -686,8 +686,8 @@ test("v2.0.0 /questsetup จุด หมวด แต้มขยัน เพ�
     const vt = Object.fromEntries(state("bookQuest", admin).quests.map((q) => [q.pk, q.ctext])); assert.match(vt.new_pet, /ฟักไข่ 1 ครั้ง/); assert.match(vt.day_dinner, /มื้อเย็น 5 นาที/); assert.match(vt.day_food, /หมวดอาหารหรือหมวดเครื่องดื่ม 2 ชิ้น/);
     // จุด
     assert.match(cmd(admin, "questplace nowhere"), /usage/); assert.match(cmd(admin, "questplace library abc"), /number/); assert.match(cmd(a, "questplace lake"), /admin only/); assert.ok(!Q("house_lake").on);
-    admin.position = { x: 50000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace library"), /used by 4 quests, opened 1/);
-    assert.ok(Q("new_library").on && Q("day_library").cond.place.r === 25 && Q("house_library").cond.place.x === 50000);
+    admin.position = { x: 50000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace library"), /used by 4 quests, opened 0/);
+    assert.ok(Q("new_library").on && Q("new_library").cond.places.length === 3 && Q("new_library").cond.places[0].x === 50000 && !Q("new_library").cond.places[0].area && Q("day_library").cond.place.r === 25 && Q("house_library").cond.place.x === 50000);
     admin.position = { x: 90000, y: 0, z: 0 }; assert.match(cmd(admin, "questplace lake 60"), /radius 60 m\) - used by 3 quests/); assert.strictEqual(Q("house_lake").cond.place.r, 60);
     // รอจุดอยู่: เปลี่ยนชื่อได้ เปิดเองไม่ได้ · ตั้งจุดในเมนูแล้วเปิดให้เอง
     const hm = Q("day_hogsmeade"); assert.match(act("bookQuest", admin, "save", { ...hm, desc: "x" }), /บันทึก/); assert.ok(act("bookQuest", admin, "save", { ...Q("day_hogsmeade"), on: true }).error);
@@ -699,7 +699,7 @@ test("v2.0.0 /questsetup จุด หมวด แต้มขยัน เพ�
     assert.deepStrictEqual([...new Set(solo().filter((q) => q.time === "weekly").map((q) => q.wk))], [set]); assert.strictEqual(solo().filter((q) => q.wk).length, 5);
     now += 7 * 86400000; S.rollover(false); assert.strictEqual(S.weekSet(), 3 - set); assert.deepStrictEqual([...new Set(solo().filter((q) => q.wk).map((q) => q.wk))], [3 - set]); now -= 7 * 86400000; S.rollover(false);
     // ไปถึงห้องสมุด: 5 แต้มบ้าน 5 แต้มขยัน
-    awards = []; a.position = { x: 50100, y: 0, z: 0 }; S.placeTick(); assert.ok(awards.some(([h, n]) => h === "hufflepuff" && n === 5)); assert.strictEqual(S.dilOf(ra), 5); assert.strictEqual(ra.pts, 5);
+    awards = []; a.position = { x: 50100, y: 0, z: 0 }; S.placeTick(); S.placeTick(); assert.strictEqual(S.soloRec(ra, Q("new_library")).c, 1); assert.strictEqual(awards.length, 0); a.position = { x: 355649, y: -472258, z: -86361 }; S.placeTick(); a.position = { x: 50100, y: 0, z: 0 }; S.placeTick(); assert.strictEqual(S.soloRec(ra, Q("new_library")).c, 2); a.position = { x: 354304, y: -447352, z: -82693 }; S.placeTick(); assert.ok(awards.some(([h, n]) => h === "hufflepuff" && n === 5)); assert.strictEqual(S.dilOf(ra), 5); assert.strictEqual(ra.pts, 5);
     // ส่งอาหาร / เครื่องดื่ม: เลือกชิ้นเอง
     ra.pick = { round: S.dayRound(), ids: [Q("day_food").id] }; const food = Q("day_food").id, bi = bagInv(a);
     S.BOOK_OPS.give(a, { qid: food }); assert.match(msgs(a).at(-1), /หมวดอาหารหรือหมวดเครื่องดื่ม/);
@@ -800,6 +800,27 @@ test("v3.0.0 ภารกิจกลุ่ม ภารกิจบนจอ �
     Date.now = realNow; players = oldPlayers; partyMod = boardMod = null; parties = []; S.ST.runs.length = 0; delete S.ST.post;
     for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k]; Object.assign(S.QDB.list, savedQ); S.QDB.pack = savedPack; S.ST.month = S.monthKey(); S.rollover(true);
   }
+});
+// ================= v3.1.0 ภารกิจไปหลายที่ · เลือกที่จากหน้า "สถานที่" =================
+test("v3.1.0 หลงทางในปราสาท 3 ที่ และจุดจากหน้าสถานที่", () => {
+  const savedQ = { ...S.QDB.list }, savedPack = S.QDB.pack, oldPlayers = players; for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k];
+  const a = mkPlayer(901, "P901", 901); houses.set(901, "Gryffindor"); players = [admin, a]; const Q = (k) => S.QDB.list[S.QDB.pack.seen[k]];
+  try {
+    // ของเดิม: ห้องสมุดที่เดียว ยังไม่ได้ตั้งจุด → 3 ที่และเปิดให้เอง ครั้งเดียว
+    S.QDB.pack = { seen: {}, places: {} }; S.pack.setup(); const old = (o) => { const q = Q("new_library"); Object.assign(q, { on: false, wait: "place", cond: { type: "place", v: "", n: 1, place: null }, ...o }); if (o && !o.wait) delete q.wait; S.QDB.pack.v = 3; return q; };
+    const q = old(); assert.ok(S.packUpdate()); assert.ok(q.on && !q.wait); assert.deepStrictEqual(q.cond.places.map((p) => p.area), ["library", "clocktower", "greenhouse"]); assert.strictEqual(q.cond.n, 3); assert.strictEqual(S.packUpdate(), false);
+    old({ on: false, cond: { type: "place", v: "", n: 1, place: { x: 1, y: 1, z: 1, r: 9, label: "ห้องสมุด", world: 0 } } }); S.QDB.pack.places.library = { x: 1, y: 1, z: 1, r: 9, label: "ห้องสมุด", world: 0 }; S.packUpdate(); assert.ok(!q.on, "แอดมินปิดไว้ = ปิดต่อ"); assert.ok(!q.cond.places[0].area && q.cond.places[0].x === 1 && q.cond.places[1].area === "clocktower", "จุดที่แอดมินตั้งไว้มาก่อน");
+    old({ on: true, cond: { type: "fish", v: "", n: 2 } }); S.packUpdate(); assert.strictEqual(q.cond.type, "fish", "แอดมินเปลี่ยนเงื่อนไขเอง = ไม่แตะ");
+    old(); delete S.QDB.pack.places.library; S.packUpdate(); assert.match(state("bookQuest", admin).quests.find((x) => x.pk === "new_library").ctext, /ไปให้ครบ 3 ที่: ห้องสมุด ลานหอนาฬิกา เรือนกระจก/);
+    // เลือกจากหน้าสถานที่: ชื่อและตำแหน่งตามที่แอดมินตั้งล่าสุด · ที่นั้นไม่ใช้แล้ว = พิกัดที่จำไว้
+    let inA = {}; warpMod = { areas: () => [{ id: "library", name: "หอสมุดใหญ่", en: "Library", x: 1, y: 2, z: 3, r: 25 }], inArea: (p, id) => (id in inA ? inA[id] : null) };
+    pdump.quest4 = state("bookQuest", admin); assert.strictEqual(pdump.quest4.areas.length, 1); assert.match(pdump.quest4.quests.find((x) => x.pk === "new_library").ctext, /หอสมุดใหญ่/);
+    const r = S.recOf(a), s = () => S.soloRec(r, q); a.position = { x: 348700, y: -468560, z: -85504 }; inA = { library: false }; S.placeTick(); assert.strictEqual(s().c, 0, "ใช้คำตอบของหน้าสถานที่ก่อนพิกัด");
+    inA = { library: true }; S.placeTick(); assert.strictEqual(s().c, 1); inA = {}; a.position = { x: 354304, y: -447352, z: -82693 }; S.placeTick(); assert.strictEqual(s().c, 2); assert.ok(!s().done); warpMod.inArea = () => { throw new Error("x"); }; a.position = { x: 355649, y: -472258, z: -86361 }; S.placeTick(); assert.ok(s().done);
+    // แอดมินเอาออก 1 ที่ / ซ้ำ / ภารกิจร่วม
+    assert.match(act("bookQuest", admin, "save", { ...q, cond: { ...q.cond, places: q.cond.places.slice(0, 2) } }), /บันทึก/); assert.strictEqual(Q("new_library").cond.n, 2);
+    const c1 = (o) => S.cleanQuest({ kind: "solo", cond: { type: "place", places: [{ x: 1, area: "a" }, { x: 2, area: "a" }, { x: "z" }], ...o } }).cond; assert.ok(!c1().places && c1().place.area === "a" && c1().n === 1); assert.ok(!S.cleanQuest({ kind: "team", cond: { type: "place", n: 9, places: q.cond.places, place: q.cond.place } }).cond.places);
+  } finally { warpMod = null; players = oldPlayers; for (const k of Object.keys(S.QDB.list)) delete S.QDB.list[k]; Object.assign(S.QDB.list, savedQ); S.QDB.pack = savedPack; }
 });
 test("ไม่มี error ใน console", () => assert.strictEqual(errors.length, 0, errors.join("\n")));
 

@@ -83,7 +83,7 @@ function renderNav() {
     for (const i of blk.list) {
       const key = pageKey(i);
       if (shut && S.page !== key) continue; // หน้าที่เปิดอยู่ยังโชว์แม้กลุ่มหุบ
-      const b = i.kind === "page" && PAGES[i.page] && PAGES[i.page].badge ? PAGES[i.page].badge() : null;
+      const b = i.kind === "page" && PAGES[i.page] && PAGES[i.page].badge ? PAGES[i.page].badge() : i.kind === "page" && S.exts[i.page] ? [S.exts[i.page].n, "r"] : null;
       out.push(`<div class="ni${S.page === key ? " on" : ""}" data-nav="${esc(key)}"><i class="bar"></i><span class="lbl">${esc(i.name)}</span>${i.kind === "short" ? `<i class="ty">ลัด</i>` : ""}${b && b[0] ? `<i class="bd ${b[1]}">${b[0]}</i>` : ""}<i class="ch">›</i></div>`);
     }
   }
@@ -1305,6 +1305,7 @@ onEvent("ui:boot", (d) => {
 const lastPush = {};
 const same = (k, v) => { const j = JSON.stringify(v == null ? null : v); if (lastPush[k] === j) return true; lastPush[k] = j; return false; };
 onEvent("ui:exts", (list) => { if (same("exts", list)) return; setExts(list); settle(); });
+onEvent("ui:extn", (d) => { if (!d || !S.exts[d.id]) return; S.exts[d.id].n = Number(d.n) || 0; delete lastPush.exts; renderNav(); }); // v1.28.0 จุดแดงหลังชื่อเมนู
 onEvent("ui:go", (d) => { if (d && d.page) { S.want = String(d.page); settle(); } });
 onEvent("ui:perms", (d) => {
   d = d || {};

@@ -60,7 +60,7 @@ const GROUPS = {
 // [รหัส, กลุ่ม, ชื่อ, เงื่อนไข, เป้า ("@x" = ไอเท็ม · "#x" = หมวด · "!x" = จุด · อื่นๆ = ค่าตรงๆ), จำนวน, ซิกเกิ้ล, แต้มบ้าน, แต้มขยัน, [ไอเท็ม, จำนวน]]
 const QUESTS = [
   ["new_dine", "new", "มื้อแรกในห้องโถง", "dine", "", 3, 0, 5, 5, ["frog", 1]],
-  ["new_library", "new", "หลงทางในปราสาท", "place", "!library", 1, 0, 5, 5, ["letter", 2]],
+  ["new_library", "new", "หลงทางในปราสาท", "place", "+library,clocktower,greenhouse", 3, 0, 5, 5, ["letter", 2]],
   ["new_letter", "new", "นกฮูกตัวแรก", "letter", "", 1, 0, 5, 5],
   ["new_fish", "new", "หย่อนเบ็ดครั้งแรก", "fish", "", 3, 50, 5, 5, ["seed", 3]],
   ["new_plant", "new", "มือเปื้อนดิน", "plant", "", 1, 100, 5, 5],
@@ -142,7 +142,13 @@ const QUESTS = [
   ["party_hogsmeade", "party", "ทริปฮอกส์มี้ด", "online", "!hogsmeade", 15, 0, 15, 20],
 ].map(([key, grp, name, type, to, n, sickle, hp, dp, item]) => ({ key, grp, name, type, to, n, sickle, hp, dp, item: item || null }));
 
-const HOLD = (d) => d.to[0] === "!" && d.key !== "new_library";   // v3.0.0 ภารกิจตามจุด: พักไว้จนกว่าจะมีกิจกรรมให้ทำ
+// v3.1.0 จุดเริ่มต้นจากเตาผงฟลูของเกม · area = จุดเดียวกันในหน้า "สถานที่" (sixski-warp)
+const TOUR = {
+  library: { x: 348700, y: -468560, z: -85504, label: "ห้องสมุด" },
+  clocktower: { x: 354304, y: -447352, z: -82693, label: "ลานหอนาฬิกา" },
+  greenhouse: { x: 355649, y: -472258, z: -86361, label: "เรือนกระจก" },
+};
+const HOLD = (d) => d.to[0] === "!";   // v3.0.0 ภารกิจตามจุด: พักไว้จนกว่าจะมีกิจกรรมให้ทำ
 /** ตัวใส่ภารกิจ: x = { QDB, bag, cleanQuest, clampInt } */
 function makePack(x) {
   const { QDB } = x;
@@ -160,12 +166,15 @@ function makePack(x) {
     return hit ? hit.id : "";
   }
   const catsOf = (k) => { const all = list("categories"), ids = CATS[k].map((d) => find(all, d)); return ids.every(Boolean) ? `cat:${ids.join(",")}` : ""; };
+  /** ภารกิจไปหลายที่: จุดที่แอดมินเคยตั้งด้วย /questplace มาก่อน · ไม่เคยตั้ง = จุดจากหน้า "สถานที่" */
+  const tour = (to) => to.slice(1).split(",").map((k) => (P().places[k] ? { ...P().places[k] } : { ...TOUR[k], r: PLACES[k].r, world: 0, area: k }));
   /** เป้าของภารกิจ: { v, place, wait, miss } */
   function target(d, items) {
     const c = d.to[0], k = d.to.slice(1);
     if (c === "@") { const v = find(items, ITEMS[k]); return { v, wait: v ? "" : "item", miss: v ? "" : ITEMS[k].id }; }
     if (c === "#") { const v = catsOf(k); return { v, wait: v ? "" : "item", miss: v ? "" : "category food/drink" }; }
     if (c === "!") { const pl = P().places[k]; return { v: "", place: pl ? { ...pl } : null, wait: pl ? "" : "place", miss: "" }; }
+    if (c === "+") return { v: "", places: tour(d.to), wait: "", miss: "" };
     return { v: d.to, wait: "", miss: "" };
   }
   function reward(d, items) {
@@ -191,20 +200,25 @@ function makePack(x) {
       const G = GROUPS[d.grp], twin = Object.values(QDB.list).find((q) => q.kind === G.kind && !q.lesson && norm(q.name) === norm(d.name));
       if (twin) { S[d.key] = twin.id; out.same++; continue; }   // แอดมินสร้างชื่อนี้ไว้เองแล้ว
       const t = target(d, items), r = reward(d, items);
-      const q = x.cleanQuest({ ...G, name: d.name, cond: { type: d.type, v: t.v, n: d.n, place: t.place }, rw: r.rw, on: !t.wait && !HOLD(d) });
+      const q = x.cleanQuest({ ...G, name: d.name, cond: { type: d.type, v: t.v, n: d.n, place: t.place, places: t.places }, rw: r.rw, on: !t.wait && !HOLD(d) });
       Object.assign(q, { id: `q${QDB.seq++}`, by: "", at: Date.now(), pk: d.key, grp: d.grp });
       if (t.wait) q.wait = t.wait;
       if (HOLD(d)) q.hold = true;
       if (r.miss) q.missRw = r.miss;
       QDB.list[q.id] = q; S[d.key] = q.id; out.added++;
     }
-    if (P().v !== 3) {   // ครั้งเดียว: พักข้อตามจุดที่ใส่ไว้ตั้งแต่ v2.0.0 (แอดมินเปิดกลับเองแล้วจะไม่ถูกปิดซ้ำ)
-      for (const { d, q } of presets()) if (HOLD(d) && !q.hold && ["place", "online"].includes(q.cond.type)) { q.on = false; q.hold = true; out.held++; }
-      P().v = 3;
+    if (P().v !== 4) {   // v3.1.0 ครั้งเดียว: "หลงทางในปราสาท" เป็น 3 ที่ (แอดมินเปลี่ยนเงื่อนไขเองแล้ว = ไม่แตะ)
+      for (const { d, q } of presets()) if (d.to[0] === "+" && q.cond.type === "place" && !q.cond.places) {
+        const on = q.on !== false || q.wait === "place"; q.cond = x.cleanQuest({ kind: "solo", cond: { type: "place", places: tour(d.to) } }).cond; delete q.wait; q.on = on; out.tour = true;
+      }
     }
+    if (!(P().v >= 3)) {   // ครั้งเดียว: พักข้อตามจุดที่ใส่ไว้ตั้งแต่ v2.0.0 (แอดมินเปิดกลับเองแล้วจะไม่ถูกปิดซ้ำ)
+      for (const { d, q } of presets()) if (HOLD(d) && !q.hold && ["place", "online"].includes(q.cond.type)) { q.on = false; q.hold = true; out.held++; }
+    }
+    P().v = 4;
     return out;
   }
-  const needUpdate = () => P().v !== 3 && Object.keys(P().seen).length > 0;
+  const needUpdate = () => P().v !== 4 && Object.keys(P().seen).length > 0;
   const presets = () => QUESTS.map((d) => ({ d, q: QDB.list[P().seen[d.key]] })).filter((e) => e.q && e.q.pk === e.d.key);
   /** บันทึกจุด แล้วใส่ให้ทุกภารกิจของจุดนั้น */
   function setPlace(k, pos, r) {
@@ -213,6 +227,10 @@ function makePack(x) {
     P().places[k] = pl;
     let n = 0, opened = 0;
     for (const { d, q } of presets()) {
+      if (d.to[0] === "+" && q.cond.places && d.to.slice(1).split(",").includes(k)) {   // แทนจุดเดิมของที่นี้
+        const i = q.cond.places.findIndex((y) => y.area === k || (!y.area && y.label === D.th)); if (i >= 0) { q.cond.places[i] = { ...pl }; q.cond.place = q.cond.places[0]; n++; }
+        continue;
+      }
       if (d.to !== `!${k}` || q.cond.type !== d.type) continue;
       q.cond.place = { ...pl }; n++;
       if (q.wait === "place") { delete q.wait; if (!q.hold) { q.on = true; opened++; } }

@@ -1,6 +1,6 @@
 // =====================================================================
-// sixski-warp v1.4.0: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
-// แท็บ: 🔥 ผงฟลู (ผู้เล่น) · 🛡️ แอดมิน (เสา + สถานที่ที่ปักไว้) · 👤 ผู้เล่น (ค้นพบ) · ⚙️ ตั้งค่า (🧪 โหมดทดสอบ อยู่บนสุด)
+// sixski-warp v1.5.0: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
+// แท็บ: 🔥 ผงฟลู (ผู้เล่น) · 🛡️ แอดมิน (เสา + สถานที่ที่ปักไว้) · 📍 จุดบนแผนที่ (ชื่อ หมุด รออนุมัติ) · 👤 ผู้เล่น (ค้นพบ) · ⚙️ ตั้งค่า (🧪 โหมดทดสอบ อยู่บนสุด)
 // =====================================================================
 (() => {
   const ID = "warp";
@@ -19,7 +19,7 @@
   const ICONS = ["📍", "🏰", "🏘️", "🌲", "⛰️", "🌊", "🏝️", "⚔️", "🕳️", "🏛️", "⛪", "🗼", "🍺", "🛒", "🐉", "🔮", "🌙", "⭐"];
 
   function tabs() {
-    const T = [["fl", "🔥 ผงฟลู", P("warpManage")], ["ad", "🛡️ แอดมิน", P("warpManage")], ["pp", "👤 ผู้เล่น", P("warpPlayers")], ["set", "⚙️ ตั้งค่า", P("warpSettings")]].filter((t) => t[2]);
+    const T = [["fl", "🔥 ผงฟลู", P("warpManage")], ["ad", "🛡️ แอดมิน", P("warpManage")], ["ar", `📍 จุดบนแผนที่${X.wait ? ` <span class="wp-n">${X.wait}</span>` : ""}`, P("warpManage")], ["pp", "👤 ผู้เล่น", P("warpPlayers")], ["set", "⚙️ ตั้งค่า", P("warpSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "fl";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-wp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -177,6 +177,48 @@
       return false;
     });
   }
+  // ---------------- 📍 จุดบนแผนที่ ----------------
+  const arOf = (id) => X && (X.areas || []).find((a) => a.id === id);
+  const when = (t) => { try { return new Date(t).toLocaleString("th-TH", { timeZone: "Asia/Bangkok", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch { return ""; } };
+  const rText = (a) => (a.r > 0 ? `ระยะ ${a.r} ม.` : "ทั้งพื้นที่ของเกม");
+  function arRow(a) {
+    const go = `<button class="btn sm" data-wp="argoto" data-id="${esc(a.id)}" ${a.d == null ? "disabled" : ""}>📍</button>`;
+    if (a.st === "wait") return SX.row(`data-wp="aredit" data-id="${esc(a.id)}"`, `<span class="ic">🆕</span>`, `${esc(a.th)}${a.en && a.en !== a.th ? ` / ${esc(a.en)}` : ""}`, `${esc(a.by)} เจอเมื่อ ${esc(when(a.at))} · ${esc(a.code)}`,
+      `${go}<button class="btn sm p" data-wp="arok" data-id="${esc(a.id)}">อนุมัติ</button><button class="btn sm" data-wp="arno" data-id="${esc(a.id)}">ไม่ใช้</button><span class="ch">›</span>`);
+    return SX.row(`data-wp="aredit" data-id="${esc(a.id)}"`, `<span class="ic">📍</span>`, `${esc(a.th)}${a.st === "no" ? ` <span class="wp-bp off">ไม่ใช้</span>` : ""}`,
+      `${a.en ? `${esc(a.en)} · ` : ""}${rText(a)} · ไปเจอแล้ว ${a.n || 0} คน${a.st === "ok" ? `${a.paper === false ? " · ไม่ขึ้นกระดาษ" : ""}${a.pin === false ? " · ไม่ปักหมุด" : ""}` : ""}`, `${go}<span class="ch">›</span>`);
+  }
+  function arList() {
+    const l = (X.areas || []).filter((a) => hit(a.th, a.en || "", a.code || "", a.by || "")), g = (st) => l.filter((a) => a.st === st), sec = (t, x) => (x.length ? `<div class="sec h">${t} (${x.length})</div>${x.map(arRow).join("")}` : "");
+    return sec("🆕 รออนุมัติ", g("wait")) + sec("📍 ใช้อยู่", g("ok")) + sec("ไม่ใช้", g("no")) || `<div class="empty">${fq ? "ไม่พบสถานที่ชื่อนี้" : "ยังไม่มีสถานที่"}</div>`;
+  }
+  function arTab() {
+    return `<div class="wp-tip">ผู้เล่นเดินไปเจอที่ใหม่ จะขึ้นที่ <b>รออนุมัติ</b> พร้อมชื่อแนะนำ · อนุมัติแล้วชื่อจะขึ้นบนกระดาษตอนเดินเข้า และปักหมุดบนแผนที่ให้คนที่เคยไปถึง</div>
+      <div class="wp-chips"><span class="wp-chip on" data-wp="aradd">＋ ปักจุดตรงที่ฉันยืน</span></div>
+      ${search("ค้นหาสถานที่ ไทยหรืออังกฤษ")}<div id="wp-list">${arList()}</div>`;
+  }
+  function arSheet(a) {
+    const set = (o) => act("arSet", { id: a.id, ...o });
+    SX.openSheet(`<h4>📍 ${esc(a.th)}</h4>
+      ${a.st !== "ok" ? op("ok", "<b>อนุมัติ</b>", a.st === "wait" ? "ใช้ชื่อนี้ได้เลย หรือแก้ชื่อก่อน" : "เปิดกลับมาใช้") : ""}
+      ${op("th", "ชื่อไทย", esc(a.th))}${op("en", "ชื่ออังกฤษ", esc(a.en || "ยังไม่มี"))}
+      ${op("paper", "ขึ้นกระดาษตอนเดินเข้า", "", SX.sw(a.paper !== false, ""))}
+      ${op("pin", "ปักหมุดบนแผนที่", "เห็นเฉพาะตัวละครที่เคยไปถึง", SX.sw(a.pin !== false, ""))}
+      ${op("here", "ใช้จุดที่ฉันยืน", "ย้ายหมุดและจุดกลางมาตรงนี้")}
+      ${op("r", "ระยะ", a.r > 0 ? `${a.r} ม. รอบจุด` : "ทั้งพื้นที่ของเกม")}
+      ${a.st !== "no" ? op("no", "ไม่ใช้", "ไม่ขึ้นชื่อ ไม่ปักหมุด เปิดกลับได้ตลอด") : ""}
+      ${a.code ? "" : op("del", "🗑 ลบจุดนี้", "")}
+      <div class="ba"><button class="btn p" data-cancel>เสร็จ</button></div>`, (v) => {
+      if (v == null) return false;
+      if (v === "ok" || v === "no") { set({ st: v }); return; }
+      if (v === "th" || v === "en") { SX.askText(v === "th" ? "ชื่อไทย" : "ชื่ออังกฤษ", a.code ? `รหัสของเกม: ${a.code}` : "", a[v] || "", (t) => { if (!t && v === "th") return false; set({ [v]: t || "" }); }, { value: a[v] || "", max: 40, ok: "บันทึก" }); return false; }
+      if (v === "paper" || v === "pin") { set({ [v]: a[v] === false }); return; }
+      if (v === "here") { set({ here: true }); return; }
+      if (v === "r") { askNum(a.code ? "ระยะรอบจุด (0 = ทั้งพื้นที่ของเกม)" : "ระยะรอบจุด", a.r || 0, "เมตร", a.code ? 0 : 1, 500, (n) => set({ r: n })); return false; }
+      if (v === "del") { SX.askText("ลบ", `ลบ "${a.th}"?`, null, () => act("arDel", { id: a.id }), { ok: "ลบ", danger: true }); return false; }
+      return false;
+    });
+  }
   // ---------------- 👤 ผู้เล่น ----------------
   function ppTab() {
     if (pd && X.pdetail && X.pdetail.acc === pd) {
@@ -214,7 +256,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="wpg">${tabs()}${banner()}${tab === "ad" ? adTab() : tab === "pp" ? ppTab() : tab === "set" ? setTab() : flTab()}</div>`;
+    return `<div class="wpg">${tabs()}${banner()}${tab === "ad" ? adTab() : tab === "ar" ? arTab() : tab === "pp" ? ppTab() : tab === "set" ? setTab() : flTab()}</div>`;
   }
   // ---------------- คลิก ----------------
   function click(e) {
@@ -250,6 +292,10 @@
     if (a === "cats") { catsSheet(); return true; }
     if (a === "plgoto") { e.stopPropagation(); act("plGoto", { id: d.id }); return true; }
     if (a === "pledit") { const p = plOf(d.id); if (p) plSheet(p); return true; }
+    if (a === "aradd") { SX.askText("จุดใหม่ (ตรงที่คุณยืน)", "ชื่อไทย", "เช่น ริมทะเลสาบ", (t) => { if (!t) return false; act("arAdd", { th: t }); }, { max: 40, ok: "เพิ่ม" }); return true; }
+    if (a === "arok" || a === "arno") { e.stopPropagation(); act("arSet", { id: d.id, st: a === "arok" ? "ok" : "no" }); return true; }
+    if (a === "argoto") { e.stopPropagation(); act("arGoto", { id: d.id }); return true; }
+    if (a === "aredit") { const x = arOf(d.id); if (x) arSheet(x); return true; }
     if (a === "popen") { pd = d.acc; SX.get(ID); return true; }
     if (a === "pback") { pd = ""; SX.get(ID); SX.renderAll(); return true; }
     if (a === "ptog") { act("pToggle", { acc: pd, place: d.id }); return true; }
@@ -265,7 +311,7 @@
     return true;
   }
   function input(e) {
-    if (e.target.id === "wp-fq") { fq = e.target.value; const l = document.getElementById("wp-list"); if (l) l.innerHTML = tab === "ad" ? adList() : flList(); return true; }
+    if (e.target.id === "wp-fq") { fq = e.target.value; const l = document.getElementById("wp-list"); if (l) l.innerHTML = tab === "ad" ? adList() : tab === "ar" ? arList() : flList(); return true; }
     if (e.target.id === "wp-pq") { pq = e.target.value; clearTimeout(pqTimer); pqTimer = setTimeout(() => SX.get(ID), 300); return true; }
     return false;
   }

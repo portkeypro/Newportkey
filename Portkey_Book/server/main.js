@@ -20,7 +20,7 @@ const { makePack } = require("./pack.js");
 const { makeParty, NOT_PARTY } = require("./party.js");
 
 const RES = "Portkey_Book";
-const VERSION = "3.0.0";
+const VERSION = "3.1.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -354,6 +354,18 @@ function cleanReward(list, cap) {
   }
   return out;
 }
+const cleanArea = (v) => String(v || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 40);
+function cleanPlace(p) {
+  if (!p || typeof p !== "object" || !Number.isFinite(Number(p.x))) return null;
+  const o = { x: Number(p.x), y: Number(p.y) || 0, z: Number(p.z) || 0, r: clampInt(p.r, 1, 500, 5), label: String(p.label || "").slice(0, 40), world: Number(p.world) || 0 }, a = cleanArea(p.area);
+  if (a) o.area = a;
+  return o;
+}
+const placeKey = (p) => p.area || `${Math.round(p.x)},${Math.round(p.y)},${Math.round(p.z)}`;
+/** จุดบนแผนที่ที่แอดมินอนุมัติแล้ว (sixski-warp 1.5.0+) */
+function warpApi() { const a = getApi("sixski-warp"); return a && typeof a.areas === "function" && typeof a.inArea === "function" ? a : null; }
+function areaList() { try { const a = warpApi(); return a ? a.areas() : []; } catch { return []; } }
+const placeName = (p) => { const a = p && p.area ? areaList().find((x) => x.id === p.area) : null; return (a && a.name) || (p && p.label) || "จุดที่กำหนด"; };
 function cleanQuest(p, old, cap) {
   const q = { ...(old || {}) };
   q.kind = p.kind === "team" || p.kind === "party" ? p.kind : (old && old.kind) || "solo";
@@ -366,9 +378,14 @@ function cleanQuest(p, old, cap) {
   const c = p.cond || {};
   q.cond = { type, v: String(c.v || "").trim().slice(0, 60), n: clampInt(c.n, 1, 100000, 1) };
   if (c.place && typeof c.place === "object" && Number.isFinite(Number(c.place.x))) {
-    q.cond.place = { x: Number(c.place.x), y: Number(c.place.y) || 0, z: Number(c.place.z) || 0, r: clampInt(c.place.r, 1, 500, 5), label: String(c.place.label || "").slice(0, 40), world: Number(c.place.world) || 0 };
+    q.cond.place = cleanPlace(c.place);
   }
   if (type === "place" && !q.cond.place) q.cond.place = null;
+  // v3.1.0 ภารกิจเดี่ยวไปหลายที่ (ที่ไหนก่อนก็ได้) · area = จุดจากหน้า "สถานที่" ของแอดมิน
+  if (type === "place" && q.kind === "solo" && Array.isArray(c.places)) {
+    const seen = new Set(), l = c.places.slice(0, 10).map((x) => cleanPlace(x)).filter((x) => x && !seen.has(placeKey(x)) && seen.add(placeKey(x)));
+    if (l.length) { q.cond.place = l[0]; if (l.length > 1) q.cond.places = l; q.cond.n = l.length; }
+  }
   // v1.7.0 lv = ความยากมินิเกม · win = ต้องชนะถึงนับ · size = เวที · ok = ผ่านเลย / รออาจารย์อนุมัติ
   if (type === "draw") q.cond = { type, v: /^(spell|talent):\w{1,40}$/.test(q.cond.v) ? q.cond.v : "", n: 1, lv: LEVELS.includes(c.lv) ? c.lv : "normal", ok: c.ok === "teacher" ? "teacher" : "auto", en: String(c.en || "").slice(0, 60) };
   if (type === "duel") q.cond = { type, v: "", n: Math.min(50, q.cond.n), win: !!c.win, size: c.size === "short" ? "short" : "long", ok: c.ok === "teacher" ? "teacher" : "auto" };
@@ -406,8 +423,9 @@ function condText(q) {
   if (c.type === "draw") return `วาด ${c.en || "คาถา"} ให้ผ่าน${wait}`;
   if (c.type === "duel") return `${c.win ? "ชนะดวลเวท" : "ดวลเวท"} ${goalOf(q)} ครั้ง${wait}`;
   const what = c.v ? ` ${d.tgt === "item" ? itemLabel(c.v) : optLabel(d, c.v)}` : "";
-  if (c.type === "place") return `ไปถึง ${(c.place && c.place.label) || "จุดที่กำหนด"}${q.kind === "team" ? ` ${goalOf(q)} คน` : ""}`;
-  if (c.type === "online") return `${c.place ? `อยู่ที่ ${c.place.label || "จุดที่กำหนด"}` : "ออนไลน์"}${q.kind === "party" ? "พร้อมกัน" : ""} ${goalOf(q)} นาที`;
+  if (c.places) return `ไปให้ครบ ${c.places.length} ที่: ${c.places.map(placeName).join(" ")}`;
+  if (c.type === "place") return `ไปถึง ${placeName(c.place)}${q.kind === "team" ? ` ${goalOf(q)} คน` : ""}`;
+  if (c.type === "online") return `${c.place ? `อยู่ที่ ${placeName(c.place)}` : "ออนไลน์"}${q.kind === "party" ? "พร้อมกัน" : ""} ${goalOf(q)} นาที`;
   if (c.type === "dine" && q.kind === "party") return `${d.n}${what}พร้อมกัน ${goalOf(q)} นาที`;
   return `${d.n}${what} ${q.kind === "party" ? "รวมกัน " : ""}${goalOf(q)} ${d.unit || "ครั้ง"}`;
 }
@@ -721,6 +739,20 @@ function posOf(player) {
   try { world = Number(player.virtualWorld) || 0; } catch { world = 0; }
   return { x: src.x, y: src.y, z: src.z, world };
 }
+/** จุดจากหน้า "สถานที่" ใช้ตำแหน่งล่าสุดที่แอดมินตั้ง · จุดนั้นไม่มีแล้วหรือระบบปิดอยู่ = ใช้พิกัดที่จำไว้ */
+function atPlace(p, pos, pl) {
+  if (pl && pl.area) { try { const a = warpApi(), r = a ? a.inArea(p, pl.area) : null; if (typeof r === "boolean") return r; } catch { /* ใช้พิกัดที่จำไว้ */ } }
+  return inPlace(pos, pl);
+}
+/** ไปถึงที่ใหม่กี่ที่: s.at = ที่ที่ไปมาแล้วของรอบนี้ */
+function reach(p, pos, q, s) {
+  if (!q.cond.places) return atPlace(p, pos, q.cond.place) ? goalOf(q) : 0;
+  if (s.done) return 0;
+  const keys = q.cond.places.map(placeKey), old = (Array.isArray(s.at) ? s.at : []).filter((k) => keys.includes(k));
+  const add = q.cond.places.filter((pl) => !old.includes(placeKey(pl)) && atPlace(p, pos, pl)).map(placeKey);
+  if (add.length) { s.at = old.concat(add); s.c = old.length; }   // นับจากที่ที่ไปจริง แม้แอดมินเปลี่ยนรายการกลางทาง
+  return add.length;
+}
 function inPlace(pos, pl) { return !!(pos && pl && (Number(pl.world) || 0) === pos.world && Math.hypot(pos.x - pl.x, pos.y - pl.y, pos.z - pl.z) <= pl.r * 100); }
 function placeTick() {
   for (const p of onlinePlayers()) {
@@ -729,9 +761,9 @@ function placeTick() {
     const h = houseOf(p), pos = posOf(p);
     if (!pos) continue;
     let hit = 0;
-    for (const q of activeSolo(rec, h, yearOf(p))) if (q.cond.type === "place" && inPlace(pos, q.cond.place) && addSolo(p, rec, q, goalOf(q))) hit++;
-    for (const q of activeTeam(h)) if (q.cond.type === "place" && inPlace(pos, q.cond.place) && addTeam(p, h, q, 1, true)) hit++;
-    for (const L of activeLessons(rec)) if (L.q.cond.type === "place" && inPlace(pos, L.q.cond.place) && addLesson(p, key, rec, L, goalOf(L.q))) hit++;
+    for (const q of activeSolo(rec, h, yearOf(p))) if (q.cond.type === "place") { const n = reach(p, pos, q, soloRec(rec, q)); if (n && addSolo(p, rec, q, n)) hit++; }
+    for (const q of activeTeam(h)) if (q.cond.type === "place" && atPlace(p, pos, q.cond.place) && addTeam(p, h, q, 1, true)) hit++;
+    for (const L of activeLessons(rec)) if (L.q.cond.type === "place") { const n = reach(p, pos, L.q, lessonRec(rec, L.sub, L.ch, L.q.id)); if (n && addLesson(p, key, rec, L, n)) hit++; }
     if (hit) pushBook(p);
   }
 }
@@ -740,7 +772,7 @@ function minuteTick() {
     const key = keyOf(p), rec = key ? recOf(p) : null;
     if (!rec) continue;
     const h = houseOf(p), pos = posOf(p);
-    const ok = (c) => !c.place || inPlace(pos, c.place);
+    const ok = (c) => !c.place || atPlace(p, pos, c.place);
     let hit = 0;
     for (const q of activeSolo(rec, h, yearOf(p))) if (q.cond.type === "online" && ok(q.cond) && addSolo(p, rec, q, 1)) hit++;
     for (const q of activeTeam(h)) if (q.cond.type === "online" && ok(q.cond) && addTeam(p, h, q, 1)) hit++;
@@ -1035,7 +1067,7 @@ function questState(player, o) {
   const teams = {};
   for (const q of Object.values(QDB.list)) if (q.kind === "team") { teams[q.id] = {}; for (const h of HOUSES) { const t = ST.team[teamKey(q, h)]; if (t) teams[q.id][h] = { c: t.c, done: !!t.done }; } }
   return {
-    version: VERSION, subjects: subjects(), quests: Object.values(QDB.list).map(qView), conds: condList(), skills: clsItems().map(skillView), chase: settings.cls.chase, items: itemList(), cats: catOpts(), dpOk: true, weekSet: weekSet(), houses: HOUSES.map((h) => ({ id: h, th: HOUSE_TH[h] })),
+    version: VERSION, subjects: subjects(), quests: Object.values(QDB.list).map(qView), conds: condList(), areas: areaList(), skills: clsItems().map(skillView), chase: settings.cls.chase, items: itemList(), cats: catOpts(), dpOk: true, weekSet: weekSet(), houses: HOUSES.map((h) => ({ id: h, th: HOUSE_TH[h] })),
     rnd: { solo: { ...settings.rnd.solo, cur: ST.rnd.solo.cur, at: settings.dailyAt }, team: { ...settings.rnd.team, cur: ST.rnd.team.cur, at: settings.weeklyAt, day: settings.weeklyDay }, party: { ...settings.rnd.party, cur: ST.rnd.party.cur, at: settings.weeklyAt, day: settings.weeklyDay } }, notParty: NOT_PARTY,
     pend: ST.pend.map((p) => ({ ...p, sub: subOf(p.key), sid: sidByKey[p.key] || 0, q: (QDB.list[p.qid] || {}).name || "?", rw: rwText((QDB.list[p.qid] || {}).rw) })),
     log: rows.slice(0, 300).map((l) => ({ ...l, sub: subOf(l.key), sid: sidByKey[l.key] || 0 })), logTotal: LOG.length, teams,
@@ -1215,7 +1247,7 @@ function teachState(player, o) {
     version: VERSION, admin: isAdm(player), as: S.as, label: S.label, me: nameOf(player), subs: S.subs, sub, ch, chapters: tot, minCh: Math.max(1, sub ? maxStamp(sub) : 1), limit: settings.limit,
     teachers: isAdm(player) ? Object.entries(settings.teachers).map(([k, t]) => ({ key: k, name: t.name, subjects: t.subjects })) : [],
     lessons: lids.map((id) => qView(QDB.list[id])), lib: Object.values(QDB.list).filter((x) => x.kind === "solo").map((x) => ({ id: x.id, name: x.name, ctext: condText(x), by: x.by || "", lesson: !!x.lesson, no: !!lessonCondErr(x, sub) })).filter((x) => !x.no),
-    conds: condList().filter((c) => c.k !== "duel" || sub === S_DADA), items: itemList(), cats: catOpts(), caps: settings.caps, list, all: !!o.all, q: o.q || "", classRadius: settings.classRadius,
+    conds: condList().filter((c) => c.k !== "duel" || sub === S_DADA), areas: areaList(), items: itemList(), cats: catOpts(), caps: settings.caps, list, all: !!o.all, q: o.q || "", classRadius: settings.classRadius,
     hist: ST.hist.filter((h) => S.as === "*" || S.subs.includes(h.sub)).slice(-5).reverse().map((h) => ({ id: h.id, t: h.t, sub: h.sub, ch: h.ch, n: h.keys.length, by: h.by })),
     money: { sickle: (bag() && bag().currency && bag().currency()) || "ซิกเกิ้ล", galleon: (bag() && bag().galleonName && bag().galleonName()) || "เกลเลียน" },
   };
@@ -1640,7 +1672,7 @@ function packUpdate() {
   if (!pack.needUpdate()) return false;
   const r = pack.setup(); if (r.error) return false;   // กระเป๋ายังไม่พร้อม ลองใหม่รอบหน้า
   refill();
-  console.log(`[${RES}] quest pack updated: ${r.added} added, ${r.held} place quests closed`);
+  console.log(`[${RES}] quest pack updated: ${r.added} added, ${r.held} place quests closed${r.tour ? ", Lost in the Castle now has 3 places" : ""}`);
   return true;
 }
 function questLines() {
@@ -1652,6 +1684,7 @@ function questLines() {
   out.push(`[quest] Outstanding Student notice: Portkey_Board ${boardApi() ? "ok" : "MISSING (needs 1.2.0)"}, stays ${settings.dil.days} days${ST.post ? `, waiting to post ${ST.post}` : ""}`);
   if (s.items.length) out.push(`[quest] items not found in the bag list: ${uniq(s.items).join(", ")} - add the item then /questsetup again, or pick one in ADMIN`);
   if (s.rewards.length) out.push(`[quest] reward items not found (quest works without them): ${uniq(s.rewards).join(", ")}`);
+  out.push(`[quest] places page (sixski-warp 1.5.0): ${warpApi() ? `ok, ${areaList().length} places to pick from` : "MISSING (saved positions are used)"}`);
   out.push(`[quest] daily house cap ${settings.dil.cap || "off"} - today: ${HOUSES.map((h) => `${h} ${houseRoom(h) >= 0 ? Number(ST.hday.h[h]) || 0 : 0}`).join(", ")}`);
   out.push(`[quest] diligence ${monthKey()}: ${HOUSES.map((h) => { const t = dilRank(h)[0]; return `${h} ${t ? t.p : 0}`; }).join(", ")} (needs ${settings.dil.min} for Outstanding Student)`);
   return out;

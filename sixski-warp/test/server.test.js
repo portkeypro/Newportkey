@@ -7,6 +7,7 @@ function boot({ settings, stations, pins, found, flames, raw, bag = true, tp = "
   const res = path.join(root, "resources", KEY), data = path.join(root, "data", KEY);
   fs.mkdirSync(path.join(res, "server"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
   fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
+  fs.copyFileSync(path.join(SRC, "server", "areas.js"), path.join(res, "server", "areas.js"));
   const P = (id, x, o = {}) => ({ id, name: o.name || id, icon: "📍", cat: "🏰 ปราสาท", x, y: 0, z: 95, areaId: "Overland", order: 0, price: 50, start: false, on: true, ...o });
   const put = (f, v) => { const n = path.join(data, f); if (!fs.existsSync(n)) fs.writeFileSync(n, JSON.stringify(v)); };
   fs.writeFileSync(path.join(res, "server", "flames.json"), flames ? JSON.stringify(flames) : fs.readFileSync(path.join(SRC, "server", "flames.json")));
@@ -17,11 +18,11 @@ function boot({ settings, stations, pins, found, flames, raw, bag = true, tp = "
   put("places.json", { list: pins ? pins(P) : [], cats: ["🏰 ปราสาท", "🌲 ธรรมชาติ"] });
   if (!raw || settings) put("settings.json", raw ? settings : { net: 1, rev: 2, ...settings });
   const w = { root, data, all: [], ev: {}, cl: {}, page: null, logs: [], houses: {}, admins: new Set(), items: {}, defs: {}, ensured: 0, hasBag: bag, hasDorm: dorm, tp, api: null, later: [], ticks: [] };
-  const host = { registerPerms() {}, registerPage(p) { w.page = p; }, unregisterPage() {}, refreshPage() {}, can: (p, k) => w.admins.has(p.nickname) && k.startsWith(KEY), log: (...a) => w.logs.push(a) };
+  const host = { registerPerms() {}, registerPage(p) { w.page = p; }, unregisterPage() {}, refreshPage() {}, badgeChanged: () => { w.badges = (w.badges || 0) + 1; }, can: (p, k) => w.admins.has(p.nickname) && k.startsWith(KEY), log: (...a) => w.logs.push(a) };
   const B = { ensureItem(id, d) { w.ensured++; if (!w.defs[id]) w.defs[id] = d; return true; }, item: (id) => w.defs[id] || null, count: (p) => w.items[p.nickname] || 0,
     take(p, id, n) { if ((w.items[p.nickname] || 0) < n) return false; w.items[p.nickname] -= n; return true; }, give(p, id, n) { if (w.full) return { ok: false }; w.items[p.nickname] = (w.items[p.nickname] || 0) + n; return { ok: true }; } };
   const ctx = {
-    require, console: { log() {}, warn() {}, error() {} }, __dirname: path.join(res, "server"), process,
+    require: (n) => (n.startsWith("./") ? require(path.join(SRC, "server", n)) : require(n)), Imports: { get: () => ({ characters: { active: (p) => (p.char ? { id: p.char } : null) } }) }, console: { log() {}, warn() {}, error() {} }, __dirname: path.join(res, "server"), process,
     setTimeout: (f, ms) => { w.later.push([f, ms]); return w.later.length; }, clearTimeout() {}, setInterval: (f, ms) => { w.ticks.push([f, ms]); return 1; }, clearInterval() {},
     Events: { on: (n, f) => { (w.ev[n] ||= []).push(f); }, onClient: (n, f) => { w.cl[n] = f; } },
     Exports: { get: (r) => (r === "sixski-admin" ? host : r === "Portkey_Bag" && w.hasBag ? B : r === "Portkey_Dormitory" && w.hasDorm ? { houseOf: (p) => w.houses[p.nickname] || "" } : null), register(_, a) { w.api = a; } },
@@ -120,8 +121,8 @@ test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอ�
 });
 test("/checkfloo ตอบในแชท ผู้เล่นไม่เห็นจำนวนเสา", () => {
   const w = boot({ stations: (F, D) => [...D, F("post", 300, { floo: false })], pins: (P) => [P("pin", 5000)] }), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.tick(); w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.4\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
-  w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 4);
+  assert.match(a.chat[0], /v1\.5\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
+  w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 5); assert.match(a.chat[4], /Places: 3 approved, 0 waiting/);
   const s = w.join("s", 300); w.admins.add("s"); w.fire("chatCommand", s, "", "checkfloo"); assert.match(s.chat.join("|"), /staff: sees all.*travel for you: ON.*Alt\): 3 - admin posts \(F\): 1 - pinned places: 1 - nearest: 0\.0 m .*key F/);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);
 });
@@ -178,4 +179,46 @@ test("หลายจุดพร้อมกัน: ย้ายแบบ เ�
   w.act(s, "stBulk", { ids: ["s1", "hog"], do: "off" }); assert.equal(K("hog").on, false); w.act(s, "stBulk", { ids: ["s1", "hog"], do: "on" }); assert.equal(K("hog").on, true);
   w.act(s, "stBulk", { ids: ["s1", "hog"], do: "del" }); assert.equal(S().length, 2);
   w.act(s, "stAdd", { look: "label", floo: true, name: "เตาใหม่" }); const n = S().find((x) => x.name === "เตาใหม่"); assert.deepEqual([n.floo, n.cat, n.on], [true, "เตาอื่น", true]);
+});
+
+// ================= v1.5.0 จุดบนแผนที่ =================
+const area = (p) => p.sent.filter((x) => x[0] === "pkwarp:area").map((x) => x[1].th), pins = (w, p) => (w.last(p, "pkwarp:pins") || { list: [] }).list.map((x) => x.n);
+const W2 = () => { const w = boot(); w.go2 = (p, r) => { w.cl["pkwarp:region"](p, { r }); w.tick(); w.tick(); }; w.char = (n, c, x) => { const p = w.join(n, x); p.char = c; return p; }; w.st = (p) => w.page.state(p, {}); return w; };
+test("เจอที่ใหม่: รออนุมัติ ชื่อแนะนำ คนเจอ จุดแดง · อนุมัติแล้วคนที่เจอก่อนได้หมุดเลย กระดาษขึ้นตอนเข้าใหม่", () => {
+  const w = W2(), a = w.char("a", 7, 5000), adm = w.char("adm", 9, -90000); w.admins.add("adm");
+  w.go2(a, "HOG_GreatHall"); let l = w.st(adm).areas.filter((x) => x.st === "wait"); assert.equal(l.length, 1);
+  assert.deepEqual([l[0].th, l[0].en, l[0].by, l[0].code, l[0].r, l[0].x], ["ห้องโถงใหญ่", "Great Hall", "a", "HOG_GreatHall", 0, 5000]); assert.equal(w.st(adm).areas[0].id, l[0].id, "ที่ใหม่อยู่บนสุด");
+  assert.equal(w.page.badge(adm), 1); assert.equal(w.page.badge(a), 0, "ผู้เล่นไม่เห็นจุดแดง"); assert.ok(w.badges >= 1); assert.deepEqual(area(a), []); assert.deepEqual(pins(w, a), []);
+  assert.match(w.act(a, "arSet", { id: l[0].id, st: "ok" }).error, /สิทธิ์/); assert.match(w.act(adm, "arSet", { id: l[0].id, st: "ok" }), /อนุมัติ "ห้องโถงใหญ่"/); assert.equal(w.page.badge(adm), 0);
+  assert.deepEqual(pins(w, a), ["Great Hall"]); w.tick(); assert.deepEqual(area(a), [], "ยืนอยู่แล้วไม่เด้ง");
+  w.go2(a, "HOG_Elsewhere"); w.go2(a, "HOG_GreatHall"); w.tick(); w.tick(); assert.deepEqual(area(a), ["ห้องโถงใหญ่"]); w.go2(a, "HOG_Elsewhere"); w.go2(a, "HOG_GreatHall"); assert.equal(area(a).length, 2);
+  const b = w.char("b", 8, 0); w.go2(b, "OL_Other"); assert.deepEqual(pins(w, b), [], "ยังไม่เคยไป = ไม่เห็นหมุด"); assert.ok(!Object.keys(w.st(adm)).includes("byChar"));
+  a.char = 70; w.tick(); w.tick(); w.go2(a, "HOG_Elsewhere"); assert.deepEqual(pins(w, a), ["Great Hall"], "ตัวละครใหม่ไปถึงเอง"); w.go2(a, "HOG_Elsewhere");
+  a.char = 71; w.tick(); assert.deepEqual(pins(w, a), [], "สลับตัวละคร = หมุดของตัวนั้น");
+});
+test("แก้ชื่อ ปิดกระดาษ ปิดหมุด ไม่ใช้ เปิดกลับ และเซฟลงไฟล์", () => {
+  const w = W2(), a = w.char("a", 7, 5000), adm = w.char("adm", 9, -90000); w.admins.add("adm"); w.go2(a, "HOG_SecretRoom2");
+  const g = () => w.st(adm).areas.find((x) => x.code === "HOG_SecretRoom2"), id = g().id; assert.deepEqual([g().th, g().en], ["Secret Room 2", "Secret Room 2"]);
+  w.act(adm, "arSet", { id, th: "ห้อง<b>ลับ", en: "Secret", st: "ok" }); assert.equal(g().th, "ห้องbลับ"); assert.deepEqual(pins(w, a), ["Secret"]);
+  w.act(adm, "arSet", { id, pin: false }); assert.deepEqual(pins(w, a), []); w.act(adm, "arSet", { id, pin: true, paper: false }); assert.deepEqual(pins(w, a), ["Secret"]);
+  w.go2(a, "HOG_X"); w.go2(a, "HOG_SecretRoom2"); assert.deepEqual(area(a), []);
+  w.act(adm, "arSet", { id, st: "no" }); assert.deepEqual(pins(w, a), []); w.go2(a, "HOG_X"); w.go2(a, "HOG_SecretRoom2"); assert.equal(w.st(adm).areas.filter((x) => x.code === "HOG_SecretRoom2").length, 1, "ไม่ใช้แล้วไม่กลับมาเป็นที่ใหม่");
+  assert.equal(w.api.inArea(a, id), null); w.act(adm, "arSet", { id, st: "ok" }); assert.equal(w.api.inArea(a, id), true); assert.match(w.act(adm, "arDel", { id }).error, /ไม่ใช้/);
+  w.flush(); const f = JSON.parse(fs.readFileSync(path.join(w.data, "areas.json"), "utf8")); assert.equal(f.list[id].en, "Secret"); assert.ok(f.by.c7.includes(id));
+});
+test("จุดเริ่มต้น 3 ที่ใช้ระยะ · เกมส่งชื่อที่เดียวกันมา = ไม่ขึ้นซ้ำ · ปักจุดเอง ระยะ ลบ", () => {
+  const w = W2(), adm = w.char("adm", 9, 0), a = w.char("a", 7, 0); w.admins.add("adm"); const S = () => w.st(adm).areas;
+  assert.deepEqual(S().map((x) => x.id).sort(), ["clocktower", "greenhouse", "library"]); assert.equal(w.api.areas().length, 3);
+  a.position = { x: 348800, y: -468560, z: -85504 }; w.go2(a, "HOG_Library"); assert.deepEqual(area(a), ["ห้องสมุด"]); assert.equal(S().length, 3); assert.equal(S().find((x) => x.id === "library").code, "HOG_Library"); assert.equal(w.api.inArea(a, "library"), true);
+  a.position = { x: 348700 + 2600, y: -468560, z: -85504 }; w.tick(); assert.equal(w.api.inArea(a, "library"), true, "ยืนตรงขอบไม่กระพริบ"); a.position.x += 400; w.tick(); assert.equal(w.api.inArea(a, "library"), false);
+  adm.position = { x: 10, y: 0, z: 95 }; assert.match(w.act(adm, "arAdd", { th: "ริมน้ำ" }), /เพิ่ม/); const m = S().find((x) => x.th === "ริมน้ำ"); assert.match(w.act(adm, "arSet", { id: m.id, r: 0 }).error, /1 ม/); w.act(adm, "arSet", { id: m.id, r: 40 }); w.tick(); assert.deepEqual(area(adm), ["ริมน้ำ"]);
+  adm.position = { x: 90000, y: 0, z: 95 }; w.act(adm, "arSet", { id: m.id, here: true }); assert.equal(S().find((x) => x.id === m.id).x, 90000); w.act(adm, "arDel", { id: m.id }); assert.equal(S().length, 3); assert.deepEqual(pins(w, adm), []);
+  assert.equal(w.act(adm, "arSet", { id: "__proto__", st: "ok" }).error, "ไม่พบสถานที่นี้");
+});
+test("รหัสแปลก ยังไม่เลือกตัวละคร และการยิงถี่ ไม่ทำให้รายการรก", () => {
+  const w = W2(), adm = w.char("adm", 9, 0), n = w.join("n", 0), a = w.char("a", 7, 0); w.admins.add("adm");
+  w.go2(n, "HOG_New"); for (const r of ["", "None", "<img src=x>", "ก", "x".repeat(99), null, {}]) w.go2(a, r); assert.equal(w.st(adm).areas.length, 3);
+  for (let i = 0; i < 10; i++) w.go2(a, "HOG_Spam" + String.fromCharCode(65 + i)); assert.equal(w.st(adm).areas.length, 4, "คนเดียวเจอที่ใหม่ได้ไม่ถี่กว่า 3 วินาที");
+  a.location = () => ({ position: { x: 0, y: 0, z: 95 }, areaId: "Overland", regionId: "HOG_SpamA" }); w.tick(); w.tick(); w.fire("chatCommand", a, "/checkfloo", "checkfloo"); assert.match(a.chat.at(-1), /game area here: HOG_SpamA/);
+  w.fire("playerDisconnect", a); w.tick();
 });

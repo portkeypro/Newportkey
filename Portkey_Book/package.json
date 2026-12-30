@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Book",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "author": "Portkey",
   "description": "สมุดเวทมนตร์: ไอเท็มเฉพาะตัวในกระเป๋า สีตามบ้าน · ข้อมูลนักเรียน การเรียน (ตราประทับ) ภารกิจบ้าน โน้ต · 🎓 หน้าอาจารย์: ภารกิจฝึกวาดคาถา (Portkey_Skills 1.19.0+) และดวลเวท · ADMIN › ภารกิจ / หน้าอาจารย์ / ตั้งค่าสมุด · ผูกกับตัวละคร · ต้องมี Portkey_Bag 2.7.0+ และ sixski-admin · /book /checkbook · แอดมิน /questsetup /questplace /questcheck",
   "scripts": {
