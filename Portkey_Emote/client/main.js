@@ -1,6 +1,7 @@
 // =====================================================================
 // Portkey_Emote (ฝั่งผู้เล่น)  v1.6.1
-// v1.6.2 /pointtry หาวิธีให้นิ้วชี้ค้างเอง (วัดตำแหน่งมือ) · /pointprobe ดูข้างใน wand
+// v1.6.3 /pointscan ไล่หาท่าที่เริ่มหรือจบด้วยแขนเหยียดชี้ · /pointshow ดูท่าที่เจอ (แทน /pointtry)
+// v1.6.2 · /pointprobe ดูข้างใน wand
 // v1.6.1 ชี้แล้วหมุนกล้องได้ ตัวไม่หันตาม · ท่าขยับเป็นธรรมชาติขึ้น · /pointtry จับจังหวะชี้นิ้วกลางท่า · /pointspeed · /pointprobe
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
@@ -442,7 +443,7 @@ function pointTick() {
   // v1.6.1 ยกมืออยู่ = ไม่หันตามกล้อง (หันทั้งตัวโดยขาไม่ก้าว ดูเหมือนหมุนสิ่งของ) · อยากชี้ทางอื่น ปล่อยแล้วกดใหม่
 }
 function pointDown() {
-  if (trial) { trialEnd(); probe2Send(["เลิกลองท่าแล้ว · พิมพ์ /pointtry 1 เพื่อลองใหม่"]); return; }
+  if (trial) { trialEnd(); return; }
   if (pointHeld) return;
   const why = pointBlock();
   if (why) { pointLast = `ไม่ชี้: ${why}`; return; }
@@ -454,132 +455,120 @@ function pointDown() {
   if (!pointMoving() && !pointRaise()) { pointOff(false); notify("ชี้ตอนนี้ไม่ได้"); }
 }
 // ---------------------------------------------------------------------
-// v1.6.2 /pointtry (แอดมิน): หาวิธีให้ท่าค้างตรงวินาทีที่นิ้วชี้สวย โดยวัดตำแหน่งมือเทียบกับหัวเอง ไม่ต้องให้คนดู
-//   1) จำท่าแรกของคลิป  2) เร่ง 10 เท่าไปถึงวินาทีนั้นแล้วสั่งช้าสุด: มือค้างหรือกลับไปท่าแรก
-//   3) สั่งเริ่มที่วินาทีนั้นเลย (คู่มือไม่มีตัวเลือกนี้ ลองหลายชื่อ)  4) เล่นวิธีที่ดีที่สุดค้างไว้ให้ดู
+// v1.6.3 /pointscan (แอดมิน): เกมหยุดกลางท่าไม่ได้ แต่ค้างภาพแรก (ช้าสุด) และภาพสุดท้าย (hold) ได้
+//   ไล่เล่นทีละท่า วัดมือเทียบกับหัว แล้วส่งท่าที่แขนเหยียดให้เซิร์ฟจัดอันดับ · /pointshow = ค้างท่าที่เจอให้ดู
 // ---------------------------------------------------------------------
-const TRIAL_SLOW = 0.01;        // ช้าที่สุดที่เกมรับ
-const TRIAL_FAST = 10;          // เร็วที่สุดที่เกมรับ
-const TRIAL_SETTLE_MS = 900;    // รอให้ท่าเปลี่ยนเสร็จก่อนวัด
-const TRIAL_MAX_MS = 90000;     // กันลืม: เลิกลองเอง
-const TRIAL_DIFF_CM = 12;       // มือขยับน้อยกว่านี้ = ถือว่าท่าเดิม
-const TRIAL_NEAR_CM = 25;       // ห่างจากท่าชี้ไม่เกินนี้ = ถึงจังหวะชี้
-const SEEK_KEYS = ["startTime", "startAt", "start", "time", "position", "startPosition", "offset", "from", "seek"];
-let trial = null;               // { path, name, sec, at, timer, wait }
+const SCAN_SLOW = 0.01, SCAN_FAST = 10;   // ช้าสุด / เร็วสุดที่เกมรับ
+const SCAN_FIRST_MS = 600;      // รอภาพแรกนิ่งก่อนวัด
+const SCAN_POLL_MS = 100;
+const SCAN_STILL = 6;           // มือนิ่งติดกันกี่รอบ = ถึงภาพสุดท้าย
+const SCAN_LAST_MAX_MS = 7000;  // ท่ายาวเกินนี้ (70 วิ) ไม่วัดภาพสุดท้าย
+const SHOW_MAX_MS = 60000;
+const FINGER = (n, side) => { const [a, W] = side === "r" ? ["r", "Right"] : ["l", "Left"], N = n[0].toUpperCase() + n.slice(1); return [`${n}_03_${a}`, `${W}Hand${N}3`, `${W}${N}3`, `${a}_${n}_03`, `${n}3_${a.toUpperCase()}`]; };
+let trial = null;               // { kind: "scan" | "show", timer, wait, ... }
 function trialEnd(stop = true) {
-  if (!trial) return;
-  clearInterval(trial.timer);
-  if (trial.wait !== null) clearTimeout(trial.wait);
+  const t = trial;
+  if (!t) return;
+  clearInterval(t.timer);
+  if (t.wait !== null) clearTimeout(t.wait);
   trial = null;
   if (stop) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+  if (t.kind === "scan" && !t.done) scanSend("scanStop", { i: t.from + t.k });
 }
-/** รูปร่างท่าตอนนี้: ระยะหัว-มือสองข้าง (ไม่ขึ้นกับว่าหันไปทางไหน) · null = อ่านกระดูกไม่ได้ */
-function poseShape() {
-  const bone = (...ns) => { for (const n of ns) { try { const v = LocalPlayer.getBonePosition(n); if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) return v; } catch { /* ลองชื่อถัดไป */ } } return null; };
-  const h = bone("head"), r = bone("SKT_RightHandSocket", "WandSocket"), l = bone("SKT_LeftHandSocket");
-  if (!h || !(r || l)) return null;
-  const gap = (a, b) => (a && b ? Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) : 0), dz = (a) => (a ? a.z - h.z : 0);
-  return [gap(h, r), dz(r), gap(h, l), dz(l), gap(r, l)];
-}
-const shapeGap = (a, b) => (a && b ? Math.max(...a.map((v, i) => Math.abs(v - b[i]))) : null);
-function trialPlay(t, opts) { return LocalPlayer.playClip(t.path, { loop: false, hold: true, ...opts }) !== false; }
-/** ทำต่อหลังรอ ms · เลิกลองไปแล้ว = ไม่ทำ */
+function scanSend(name, data) { try { Events.emitServer(`pkemote:${name}`, data); } catch { /* ไม่เป็นไร */ } }
+/** ทำต่อหลังรอ ms · เลิกไปแล้ว = ไม่ทำ */
 function trialWait(t, ms, next) {
-  t.wait = setTimeout(() => {
-    if (trial !== t) return;
-    t.wait = null;
-    try { next(); } catch (e) { probe2Send([`/pointtry: หยุดกลางทาง ${String((e && e.message) || e).slice(0, 80)}`]); trialEnd(); }
-  }, ms);
+  t.wait = setTimeout(() => { if (trial === t) { t.wait = null; next(); } }, ms);
 }
-function trialRest(t, next) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } trialWait(t, 500, next); }
-/** วิธีสั่งให้เริ่มกลางท่า: ใส่ทุกชื่อพร้อมกันก่อน ถ้าเกมไม่รับค่อยลองทีละชื่อ */
-function seekWays(t) {
-  const all = {}; for (const k of SEEK_KEYS) all[k] = t.sec;
-  const ways = [{ name: "playClip ทุกชื่อ", all: true, run: () => trialPlay(t, { rate: TRIAL_SLOW, ...all }) }];
-  for (const k of SEEK_KEYS) ways.push({ name: `playClip ${k}`, one: true, run: () => trialPlay(t, { rate: TRIAL_SLOW, [k]: t.sec }) });
-  let probe = null;
-  try { probe = LocalPlayer._poseClipProbe; } catch { probe = null; }
-  if (typeof probe === "function") {
-    const call = (...a) => { t.said = probeShow(probe.apply(LocalPlayer, a)).slice(0, 90); return true; };
-    ways.push({ name: "_poseClipProbe(ท่า, วินาที)", run: () => call(t.path, t.sec) });
-    ways.push({ name: "_poseClipProbe(ท่า, {วินาที})", run: () => call(t.path, { loop: false, hold: true, rate: TRIAL_SLOW, ...all }) });
-    ways.push({ name: "_poseClipProbe({ท่า, วินาที})", run: () => call({ clip: t.path, path: t.path, loop: false, hold: true, rate: TRIAL_SLOW, ...all }) });
-  }
-  return ways;
-}
-function trialSeek(t, ways, i, done) {
-  // ใส่ทุกชื่อพร้อมกันแล้วเกมรับแต่ไม่มีผล = ไม่ต้องลองทีละชื่อ · รับและได้ผล = ใช้แบบนั้นเลย
-  while (i < ways.length && ways[i].one && t.allTaken) i++;
-  if (i >= ways.length || t.won) { done(); return; }
-  const w = ways[i];
-  t.said = "";
-  let ok = false, err = "";
-  try { ok = w.run(); } catch (e) { err = String((e && e.message) || e).slice(0, 60); }
-  if (!ok) {
-    if (!w.one) t.lines.push(`  ✖ ${w.name}: ${err || "เกมไม่รับ"}`);
-    trialSeek(t, ways, i + 1, done);
-    return;
-  }
-  if (w.all) t.allTaken = true;
-  trialWait(t, TRIAL_SETTLE_MS, () => {
-    const now = poseShape(), toAim = shapeGap(now, t.aim), toFirst = shapeGap(now, t.first);
-    if (toAim === null) { t.lines.push(`  ✖ ${w.name}: อ่านตำแหน่งมือไม่ได้`); trialRest(t, () => trialSeek(t, ways, i + 1, done)); return; }
-    const hit = toAim <= TRIAL_NEAR_CM && toAim < toFirst;
-    if (hit) t.won = w;
-    t.lines.push(`  ${hit ? "✔" : "✖"} ${w.name}: ห่างท่าชี้ ${Math.round(toAim)} ซม. ห่างท่าแรก ${Math.round(toFirst)} ซม.${t.said ? " · ตอบ " + t.said : ""}`);
-    if (hit) { done(); return; }
-    trialRest(t, () => trialSeek(t, ways, i + 1, done));
-  });
-}
-function trialFast(t, next) {
-  trialPlay(t, { rate: TRIAL_FAST });
-  trialWait(t, (t.sec * 1000) / TRIAL_FAST, () => { const at = poseShape(); const ok = trialPlay(t, { rate: TRIAL_SLOW }); next(at, ok); });
-}
-function trialReport(t) {
-  const way = t.won ? `✔ สั่งเริ่มที่วินาที ${t.sec} ได้เลย (${t.won.name})` : t.held ? `✔ ใช้แบบเร่งไปแล้วหยุดได้ (รอ ${(t.sec / TRIAL_FAST).toFixed(1)} วิ)` : "✖ ไม่มีวิธีไหนทำให้มือค้างได้";
-  const show = () => {
-    probe2Send([
-      `ผลลอง "${t.name}" วินาที ${t.sec}: ${way}`,
-      `  ${t.held ? "✔" : "✖"} เร่ง ${TRIAL_FAST} เท่าแล้วหยุด: ${t.held ? "มือค้าง" : "มือไม่ค้าง"} (ขยับจากจังหวะชี้ ${Math.round(t.moved)} ซม. ห่างท่าแรก ${Math.round(t.away)} ซม.)`,
-      ...t.lines.slice(0, 6),
-      t.won || t.held ? `ตอนนี้ตัวละครค้างท่าไว้ให้ดู · กด ${keyName(pointKeyNow() || POINT_KEY)} หรือเดิน = เลิก` : "ลองเสร็จแล้ว ตัวละครกลับไปยืนปกติ",
-    ]);
-    if (!t.won && !t.held) trialEnd();
-  };
-  // วิธีสั่งเริ่มกลางท่าได้ผล = ตัวละครค้างอยู่แล้ว · แบบเร่ง = เล่นใหม่ให้ดู
-  if (t.won || !t.held) show(); else trialFast(t, show);
-}
-Events.on("pkemote:pointtry", (raw) => {
-  const d = parse(raw) || {}, sec = Number(d.sec);
-  if (!d.path || !(sec > 0 && sec <= 120)) return;
-  pointOff(); trialEnd();
-  const why = pointBlock();
-  if (why) { probe2Send([`/pointtry: ลองไม่ได้ เพราะ${why}`]); return; }
-  const t = { path: String(d.path), name: String(d.name || ""), sec, at: Date.now(), timer: null, wait: null, lines: [], first: null, aim: null, held: false, won: null, allTaken: false, said: "", moved: 0, away: 0 };
-  let ok = false;
-  try { ok = trialPlay(t, { rate: TRIAL_SLOW }); } catch { ok = false; }
-  if (!ok) { probe2Send(["/pointtry: เกมไม่ยอมเล่นท่านี้"]); return; }
+function trialStart(t, maxMs) {
+  t.wait = null;
+  const at = Date.now();
   // ดูแค่ปุ่มเดิน ไม่ดูตำแหน่ง: บางท่าขยับตัวเองเล็กน้อย
   t.timer = setInterval(() => {
-    if (trial !== t) return;
-    if (pointBlock() || walkKeys() || Date.now() - t.at > TRIAL_MAX_MS) trialEnd();
+    if (trial === t && (pointBlock() || walkKeys() || (maxMs && Date.now() - at > maxMs))) trialEnd();
   }, POINT_TICK_MS);
   trial = t;
-  trialWait(t, TRIAL_SETTLE_MS, () => {
-    t.first = poseShape();
-    if (!t.first) { probe2Send(["/pointtry: อ่านตำแหน่งมือในเครื่องนี้ไม่ได้ เลยวัดให้ไม่ได้"]); trialEnd(); return; }
-    trialRest(t, () => trialFast(t, (at) => trialWait(t, TRIAL_SETTLE_MS, () => {
-      const after = poseShape();
-      if (!at || !after) { probe2Send(["/pointtry: อ่านตำแหน่งมือไม่ได้กลางทาง ลองใหม่อีกครั้ง"]); trialEnd(); return; }
-      if (shapeGap(at, t.first) < TRIAL_DIFF_CM) {
-        probe2Send([`/pointtry: วินาที ${t.sec} มืออยู่เกือบที่เดิมกับตอนเริ่มท่า เลยแยกไม่ออก ลองใส่วินาทีอื่น`]); trialEnd(); return;
-      }
-      t.moved = shapeGap(after, at); t.away = shapeGap(after, t.first);
-      t.held = t.moved <= TRIAL_NEAR_CM && t.moved < t.away;
-      t.aim = t.held ? after : at;
-      trialRest(t, () => trialSeek(t, seekWays(t), 0, () => trialReport(t)));
-    })));
+}
+const trialPlay = (path, rate) => { try { return LocalPlayer.playClip(path, { loop: false, hold: true, rate }) !== false; } catch { return false; } };
+function boneAt(...ns) {
+  for (const n of ns) { try { const v = LocalPlayer.getBonePosition(n); if (v && Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) return v; } catch { /* ลองชื่อถัดไป */ } }
+  return null;
+}
+/** ตำแหน่งหัวกับมือสองข้างตอนนี้ · null = อ่านไม่ได้ */
+function bodyNow() {
+  const h = boneAt("head"), r = boneAt("SKT_RightHandSocket", "WandSocket"), l = boneAt("SKT_LeftHandSocket"), p = posNow();
+  return h && r && l && p ? { h, r, l, tall: h.z - p.z } : null;
+}
+const sameBody = (a, b) => ["r", "l"].every((s) => ["x", "y", "z"].every((k) => Math.abs((a[s][k] - a.h[k]) - (b[s][k] - b.h[k])) < 0.5));
+/** นิ้วชี้ยื่นยาวกว่านิ้วกลางกี่ ซม. (มาก = ชี้นิ้ว) · null = เกมไม่บอกตำแหน่งนิ้ว */
+function fingerOut(side, hand) {
+  const far = (n) => { const v = boneAt(...FINGER(n, side)); return v ? Math.hypot(v.x - hand.x, v.y - hand.y, v.z - hand.z) : null; };
+  const i = far("index"), m = far("middle");
+  return i === null || m === null ? null : i - m;
+}
+/** แขนเหยียดชี้อยู่ไหม → { side, reach, dz, fwd, finger } หรือ null */
+function armOut(b, tall) {
+  // หัวสูงผิดจากตอนยืน = จมดิน นอน ย่อ
+  if (Math.abs(b.tall - tall) > 25) return null;
+  let yaw = 0;
+  try { yaw = Number(LocalPlayer.getRotation().yaw) || 0; } catch { /* ใช้ 0 */ }
+  const fx = Math.cos(yaw * Math.PI / 180), fy = Math.sin(yaw * Math.PI / 180);
+  const arm = (side) => { const x = b[side].x - b.h.x, y = b[side].y - b.h.y; return { side, x, y, reach: Math.hypot(x, y), dz: b[side].z - b.h.z, fwd: x * fx + y * fy }; };
+  const R = arm("r"), L = arm("l");
+  // กางสองข้างคนละทิศ = ท่าหุ่นไล่กา
+  if (R.reach >= 40 && L.reach >= 40 && R.x * L.x + R.y * L.y < 0) return null;
+  const best = [R, L].filter((v) => v.reach >= 45 && v.dz >= -50 && v.dz <= 20 && v.fwd >= 0).sort((p, q) => q.fwd - p.fwd)[0];
+  if (!best) return null;
+  const other = best === R ? L : R;
+  return { side: best.side, reach: best.reach, dz: best.dz, fwd: best.fwd, down: other.dz < -50, finger: fingerOut(best.side, b[best.side]) };
+}
+function scanClip(t) {
+  if (t.k >= t.paths.length) { scanSend("scanMore", { i: t.from + t.k }); return; }   // รอชุดต่อไปจากเซิร์ฟ
+  const i = t.from + t.k, path = t.paths[t.k];
+  // บอกก่อนเล่น: ถ้าท่านี้ทำเกมเด้ง กลับมาทำต่อจะข้ามท่านี้
+  scanSend("scanAt", { i });
+  const next = () => { t.k++; scanClip(t); };
+  const judge = (end) => { const b = bodyNow(), v = b && armOut(b, t.tall); if (v) scanSend("scanHit", { i, end, ...v }); };
+  if (!trialPlay(path, SCAN_SLOW)) { trialWait(t, SCAN_POLL_MS, next); return; }
+  trialWait(t, SCAN_FIRST_MS, () => {
+    judge("first");
+    if (!trialPlay(path, SCAN_FAST)) { trialWait(t, SCAN_POLL_MS, next); return; }
+    let was = null, still = 0, ms = 0;
+    const poll = () => {
+      const b = bodyNow();
+      still = was && b && sameBody(was, b) ? still + 1 : 0;
+      was = b; ms += SCAN_POLL_MS;
+      if (still >= SCAN_STILL) { judge("last"); next(); } else if (ms >= SCAN_LAST_MAX_MS) next(); else trialWait(t, SCAN_POLL_MS, poll);
+    };
+    trialWait(t, SCAN_POLL_MS, poll);
   });
+}
+Events.on("pkemote:scan", (raw) => {
+  const d = parse(raw) || {};
+  if (!Array.isArray(d.paths) || !Number.isInteger(d.from)) return;
+  if (d.more) {
+    // ชุดต่อไป: เลิกไปแล้วระหว่างรอ = ไม่เริ่มเอง
+    if (!trial || trial.kind !== "scan" || d.from !== trial.from + trial.k) return;
+    trial.from = d.from; trial.k = 0; trial.paths = d.paths;
+    if (d.paths.length) { scanClip(trial); return; }
+    trial.done = true; trialEnd();
+    return;
+  }
+  if (trial) trial.done = true;   // สั่งเริ่มซ้ำ: ไม่ต้องบอกว่าพัก (เซิร์ฟตั้งเลขใหม่แล้ว)
+  pointOff(); trialEnd();
+  const why = pointBlock(), b = bodyNow();
+  if (why || !b) { probe2Send([`/pointscan: เริ่มไม่ได้ เพราะ${why || "เกมไม่บอกตำแหน่งมือ"}`]); return; }
+  trialStart({ kind: "scan", from: d.from, k: 0, paths: d.paths, tall: b.tall, done: false });
+  scanClip(trial);
+});
+Events.on("pkemote:pointshow", (raw) => {
+  const d = parse(raw) || {};
+  if (!d.path) return;
+  pointOff(); trialEnd();
+  const why = pointBlock();
+  if (why) { probe2Send([`/pointshow: เล่นไม่ได้ เพราะ${why}`]); return; }
+  if (!trialPlay(String(d.path), d.end === "last" ? SCAN_FAST : SCAN_SLOW)) { probe2Send(["/pointshow: เกมไม่ยอมเล่นท่านี้"]); return; }
+  trialStart({ kind: "show" }, SHOW_MAX_MS);
 });
 Events.on("pkemote:pointspeed", (raw) => {
   const v = Number((parse(raw) || {}).rate);

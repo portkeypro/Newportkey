@@ -4,8 +4,8 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
-// v1.6.2: /pointtry 1 [วินาที] เครื่องผู้เล่นหาวิธีให้นิ้วค้างเองแล้วรายงานในแชท
-// v1.6.1: คำสั่งแชทของแอดมิน /pointtry 1 · /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
+// v1.6.3: /pointscan ไล่หาท่าชี้ (หยุดแล้วทำต่อได้) · /pointshow 1-10 ดูท่าที่เจอ (แอดมิน)
+// v1.6.1: คำสั่งแชทของแอดมิน /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
 // v1.6.0: คำสั่งแชท /pointcheck (ระบบชี้มือ กด B ค้าง ทำงานในเครื่องผู้เล่น)
 // v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
@@ -23,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.6.2";
+const VERSION = "1.6.3";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -376,9 +376,80 @@ function statusLines() {
   ];
 }
 // v1.6.1 คำสั่งลองระบบชี้ (เฉพาะแอดมิน) · ทำงานในเครื่องคนพิมพ์คนเดียว ไม่เปลี่ยนค่าของผู้เล่นอื่น
-const POINT_TRIES = [
-  { name: "สั่งการลูกน้อง", path: "/Game/Animation/Human/Stations/Silver/FGB/DW_STN_STND_FS_GiveOrders_anm.DW_STN_STND_FS_GiveOrders_anm", sec: 24.56 },
-];
+// v1.6.3 หาท่าที่เริ่มหรือจบด้วยการชี้ · เครื่องแอดมินเล่นและวัด เซิร์ฟเก็บความคืบหน้า + จัดอันดับ
+const SCAN_BATCH = 40, SCAN_TOP = 10, SCAN_SAY_EVERY = 100;
+const SCAN_DIRS = /^\/Game\/Animation\/Human\/(Stations\/(Standing|SocialExtras|Silver|Active)|DarkWizard\/Stations|Student|Adult)/;
+const SCAN_SKIP = /_ADD|additive|FACE|Layered|SIT_|_Aim_|Broom|Mount|Swim|Death|Cloth|Robe|Lipsync|Cmbt|Combat|_BL_|_Tr_|Walk|Jog|Run|Sprint|Pace|Stairs|Lay|Sleep|Crouch|Kneel|Sneak|Fall|Jump|Climb|_Bird|Spline|_Turn|Paint|OPROP|_Prop_|HeadlessHunt|Ghost/i;
+const SCAN_FIRST = /point|order|announce|direct|argu|command|accus|talk|gestur|shout|scold/i;   // ชื่อเข้าเค้า ทำก่อน
+let scanCache = null;
+function scanList() {
+  if (scanCache) return scanCache;
+  const all = game.anims.filter((x) => SCAN_DIRS.test(x.path) && !SCAN_SKIP.test(x.path));
+  scanCache = [...all.filter((x) => SCAN_FIRST.test(x.name)), ...all.filter((x) => !SCAN_FIRST.test(x.name))];
+  return scanCache;
+}
+const scans = new Map();   // accKey -> { next, on, hits: [{ i, end, side, reach, dz, fwd, down, finger, score }] }
+const scanOf = (player) => scans.get(accKey(player));
+function scanBatch(player, sc, more) { send(player, "pkemote:scan", { from: sc.next, more, paths: scanList().slice(sc.next, sc.next + SCAN_BATCH).map((x) => x.path) }); }
+function scanLines(sc) {
+  if (!sc.hits.length) return ["ยังไม่เจอท่าที่แขนเหยียดชี้"];
+  return sc.hits.map((h, n) => `  ${n + 1}. ${scanList()[h.i].name} · ภาพ${h.end === "last" ? "สุดท้าย" : "แรก"} · มือ${h.side === "l" ? "ซ้าย" : "ขวา"}ยื่น ${Math.round(h.reach)} ซม.${h.finger === null ? "" : h.finger > 2 ? " · นิ้วชี้เหยียด" : " · นิ้วไม่ได้ชี้"}`);
+}
+function startScan(player, arg) {
+  const total = scanList().length;
+  if (!total) { say(player, "/pointscan: อ่านรายชื่อท่าของเกมไม่ได้"); return; }
+  let sc = scanOf(player);
+  if (!sc || arg === "new" || (sc.next >= total)) { sc = { next: 0, on: false, hits: [] }; scans.set(accKey(player), sc); }
+  sc.on = true;
+  say(player, `/pointscan (Portkey_Emote v${VERSION}): ${sc.next ? `ทำต่อจากท่าที่ ${sc.next + 1}` : "เริ่ม"} จาก ${total} ท่า · ยืนนิ่งๆ เดินหรือกด B = หยุดพัก แล้วพิมพ์ /pointscan เพื่อทำต่อ`);
+  scanBatch(player, sc, false);
+}
+function showScan(player, arg) {
+  const sc = scanOf(player), h = sc && sc.hits[Number(arg) - 1];
+  if (!sc) { say(player, "/pointshow: ยังไม่มีผล พิมพ์ /pointscan ก่อนนะคะ"); return; }
+  if (!h) { say(player, "/pointshow ตามด้วยเลขท่า:"); for (const l of scanLines(sc)) say(player, l); return; }
+  const x = scanList()[h.i];
+  say(player, `/pointshow ${Number(arg)}: ${x.name} (ภาพ${h.end === "last" ? "สุดท้าย รอสักครู่" : "แรก"}) · กด B หรือเดิน = เลิก`);
+  send(player, "pkemote:pointshow", { path: x.path, end: h.end });
+}
+function onScan(name, fn) {
+  Events.onClient(`pkemote:${name}`, (player, raw) => {
+    let d = raw;
+    if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { d = null; } }
+    const sc = scanOf(player);
+    // เลขท่าต้องอยู่ในชุดที่ส่งไป
+    if (!sc || !sc.on || !d || !Number.isInteger(d.i) || d.i < 0 || d.i > scanList().length || Math.abs(d.i - sc.next) > SCAN_BATCH) return;
+    fn(player, sc, d);
+  });
+}
+onScan("scanAt", (player, sc, d) => {
+  sc.next = d.i + 1;
+  if (d.i && d.i % SCAN_SAY_EVERY === 0) say(player, `/pointscan: ${d.i}/${scanList().length} ท่า · เข้าเค้า ${sc.hits.length} ท่า`);
+});
+onScan("scanHit", (player, sc, d) => {
+  const n = [d.reach, d.dz, d.fwd].map(Number);
+  if (!scanList()[d.i] || !n.every((v) => Number.isFinite(v) && Math.abs(v) < 500)) return;
+  const [reach, dz, fwd] = n, finger = d.finger !== null && Number.isFinite(d.finger) ? Number(d.finger) : null;
+  // ยื่นไปข้างหน้ามาก มือสูงราวไหล่ (ต่ำกว่าหัว ~22 ซม.) อีกแขนลง นิ้วชี้เหยียด = คะแนนมาก
+  const score = fwd + reach * 0.3 - Math.abs(dz + 22) * 0.6 + (d.down === true ? 10 : 0) + (finger === null ? 0 : finger > 2 ? 40 : -10);
+  const hit = { i: d.i, end: d.end === "last" ? "last" : "first", side: d.side === "l" ? "l" : "r", reach, dz, fwd, finger, score };
+  const old = sc.hits.find((h) => h.i === d.i);
+  if (old && old.score >= score) return;
+  sc.hits = [...sc.hits.filter((h) => h !== old), hit].sort((a, b) => b.score - a.score).slice(0, SCAN_TOP);
+});
+onScan("scanMore", (player, sc, d) => {
+  sc.next = d.i;
+  scanBatch(player, sc, true);
+  if (sc.next < scanList().length) return;
+  sc.on = false;
+  say(player, `/pointscan: ครบ ${scanList().length} ท่าแล้ว`);
+  for (const l of scanLines(sc)) say(player, l);
+  if (sc.hits.length) say(player, "ดูทีละท่า: /pointshow 1 , /pointshow 2 …");
+});
+onScan("scanStop", (player, sc, d) => {
+  sc.next = d.i; sc.on = false;
+  say(player, `/pointscan: พักไว้ที่ ${sc.next}/${scanList().length} ท่า · พิมพ์ /pointscan เพื่อทำต่อ · /pointshow ดูท่าที่เจอแล้ว ${sc.hits.length} ท่า`);
+});
 function isStaff(player) {
   if (can(player, "emotes")) return true;
   try { const h = Exports.get("sixski-admin", "api"); return !!(h && h.rankOf(player)); } catch { return false; }
@@ -387,14 +458,9 @@ function pointAdmin(player, cmd, message, args) {
   if (!isStaff(player)) { say(player, `/${cmd}: ใช้ได้เฉพาะแอดมินค่ะ`); return; }
   const words = Array.isArray(args) ? args : String(message || "").trim().split(/\s+/).slice(1);
   const arg = String(words[0] || "");
-  if (cmd === "pointtry") {
-    const t = POINT_TRIES[Number(arg) - 1];
-    if (!t) { say(player, "/pointtry ตามด้วยเลขท่า: " + POINT_TRIES.map((x, i) => `${i + 1} = ${x.name}`).join(" · ")); return; }
-    const sec = words[1] === undefined || words[1] === "" ? t.sec : Number(words[1]);
-    if (!(sec > 0 && sec <= 120)) { say(player, "/pointtry 1 ตามด้วยวินาทีที่นิ้วชี้ได้ เช่น /pointtry 1 24.56"); return; }
-    say(player, `/pointtry (Portkey_Emote v${VERSION}) "${t.name}" วินาที ${sec}: ยืนนิ่งๆ ไม่ต้องกดอะไร รอไม่เกิน 30 วินาที ผลจะขึ้นในแชท`);
-    send(player, "pkemote:pointtry", { ...t, sec });
-  } else if (cmd === "pointspeed") {
+  if (cmd === "pointscan") startScan(player, arg.toLowerCase());
+  else if (cmd === "pointshow") showScan(player, arg);
+  else if (cmd === "pointspeed") {
     const v = Number(arg);
     if (!arg || !(v >= 0.01 && v <= 3)) { say(player, "/pointspeed ตามด้วยเลข 0.01 ถึง 3 เช่น /pointspeed 0.5 (1 = ความเร็วปกติ)"); return; }
     send(player, "pkemote:pointspeed", { rate: v });
@@ -409,7 +475,7 @@ Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").toLowerCase();
   if (c === "emote") { for (const line of statusLines()) say(player, line); send(player, "pkemote:status", {}); return; }
   if (c === "pointcheck") { say(player, `/pointcheck: Portkey_Emote v${VERSION}`); send(player, "pkemote:pointcheck", {}); return; }
-  if (c === "pointtry" || c === "pointspeed" || c === "pointprobe") { pointAdmin(player, c, message, args); return; }
+  if (c === "pointscan" || c === "pointshow" || c === "pointspeed" || c === "pointprobe") { pointAdmin(player, c, message, args); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);
