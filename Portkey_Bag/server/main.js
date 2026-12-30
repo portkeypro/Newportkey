@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.20.1";
+const VERSION = "2.20.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -375,9 +375,11 @@ const IMG_ROOT = path.join(RES_DIR, "ui", "img");
 for (const c of IMG_CATS) { try { fs.mkdirSync(path.join(IMG_ROOT, c), { recursive: true }); } catch { /* ไม่เป็นไร */ } }
 let imageList = [];
 let shippedImages = null;
+// v2.20.2 ชื่อของรูปที่มากับ resource (แอดมินตั้งชื่อเองทับได้)
+const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา" };
 function scanImages() {
   const out = [];
-  const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || "" });
+  const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || IMG_NAMES[rel] || "" });
   try { for (const f of fs.readdirSync(IMG_ROOT)) if (IMG_EXT.test(f)) add("items", `img/${f}`); } catch { /* ไม่มีโฟลเดอร์ */ }
   for (const c of IMG_CATS) {
     try { for (const f of fs.readdirSync(path.join(IMG_ROOT, c))) if (IMG_EXT.test(f)) add(c, `img/${c}/${f}`); } catch { /* ไม่มีโฟลเดอร์ */ }
@@ -1096,7 +1098,7 @@ function farmApi() { try { return Exports.get("Portkey_Farm", "api"); } catch { 
 function imageUses(paths) {
   const out = [];
   for (const rel of paths) {
-    const nm = imageNames[rel] || rel.split("/").pop(), at = [];
+    const nm = imageNames[rel] || IMG_NAMES[rel] || rel.split("/").pop(), at = [];
     for (const [id, it] of Object.entries(catalog)) if (it.image === rel) at.push(`ไอเท็ม ${it.label || id}`);
     for (const c of settings.categories || []) if (c.image === rel) at.push(`หมวด ${c.label}`);
     try { const sh = shopApi(); if (sh) for (const x of sh.imageUses(rel) || []) at.push(x); } catch { /* ไม่เป็นไร */ }
