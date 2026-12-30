@@ -256,25 +256,11 @@ test("ประกาศ: ต้องมีสิทธิ์ · มีคน�
   assert.strictEqual((await req("POST", "/api/base", { cookie: v, body: "cancel" })).code, 403); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
 });
 let pw = null; try { pw = require("playwright"); } catch { /* ไม่มี = ข้าม */ }
-const CHAT = f("data/Portkey_Chat/log"), chatLine = (t, name, game, mode, text, r = 10, h = 2) => `${t}\tc7\t${name}\t${game}\t${mode}\t${r}\t${h}\t${text}\n`;
 test("รีจากในเกม: ขึ้นในประวัติพร้อมชื่อ เวลา เหตุผล · บรรทัดเสียข้ามไป · ไม่เก็บซ้ำ", async () => {
   const t = await enter("full"), at = Date.now() - 5000; write("web-game.log", `${at}\tMia (ในเกม)\trestart 5: แก้บัค\nเสีย\n${at + 1000}\tMia (ในเกม)\tcancel\n`);
   for (let i = 0; i < 40 && fs.existsSync(f("web-game.log")); i++) await sleep(100); await sleep(200);
   const a = (await state(t)).audit; assert.deepStrictEqual(a.slice(0, 2), [[at + 1000, "Mia (ในเกม)", "cancel"], [at, "Mia (ในเกม)", "restart 5: แก้บัค"]]); assert.ok(!fs.existsSync(f("web-game.log")) && !fs.existsSync(f("web-game.log.now"))); assert.match(fs.readFileSync(f("web-audit.log"), "utf8"), /แก้บัค/);
   await sleep(1200); assert.strictEqual((await state(t)).audit.filter((x) => x[2] === "cancel" && x[1].startsWith("Mia")).length, 1);
-});
-test("ประวัติแชท: ต้องมีสิทธิ์ · ค้นหา แยกแบบ จำกัดจำนวน · ถามซ้ำตอนไม่มีของใหม่ = same · บรรทัดเขียนค้างไม่เอา", async () => {
-  access({ full: "vpcu", chat: "vh" }); const no = await enter("full"), t = await enter("chat"), ask = async (b, c = t) => { const r = await req("POST", "/api/chat", { cookie: c, body: b }); return r.j; };
-  assert.strictEqual((await ask("9\n\n\n", no)).error, "rights"); assert.strictEqual((await req("POST", "/api/chat", { body: "9\n\n\n" })).code, 401); assert.strictEqual((await state(no)).chat, undefined);
-  assert.deepStrictEqual((await state(t)).chat, { last: "" }); assert.deepStrictEqual((await ask("9\n\n\n")).chat, []);
-  fs.mkdirSync(CHAT, { recursive: true }); const T = Date.now(), put = (d, s) => fs.appendFileSync(path.join(CHAT, `${d}.txt`), s);
-  put("2026-12-27", chatLine(T - 9e7, "เอดา", "Ada9", "say", "เมื่อวาน")); put("2026-12-28", chatLine(T - 3000, "เอดา", "Ada9", "me", "โบกมือ") + "พัง\tๆ\n" + chatLine(T - 2000, "บ๊อบ", "Bob", "say", '<img src=x> "a"\\', 1.5, 0) + `${T}\tc7\tค้าง`); fs.writeFileSync(path.join(CHAT, "x.txt"), chatLine(T, "ลับ", "x", "say", "ลับ"));
-  assert.deepStrictEqual((await state(t)).chat, { last: 'บ๊อบ: <img src=x> "a"\\' });
-  const all = await ask("9\n\n\n"); assert.deepStrictEqual(all.chat.map((c) => c.n), ["เอดา", "เอดา", "บ๊อบ"]); assert.deepStrictEqual(all.chat[2], { t: T - 2000, n: "บ๊อบ", g: "Bob", m: "say", r: "1.5", h: 0, x: '<img src=x> "a"\\' }); assert.strictEqual(all.more, false);
-  assert.deepStrictEqual(await ask(`9\n\n${all.stamp}\n`), { same: true });
-  const two = await ask("2\n\n\n"); assert.ok(two.more && two.chat.length === 2 && two.chat[1].n === "บ๊อบ"); assert.deepStrictEqual((await ask("9\nme\n\n")).chat.map((c) => c.x), ["โบกมือ"]); assert.strictEqual((await ask("9\n\n\nada9")).chat.length, 2); assert.strictEqual((await ask("9\n\n\nไม่มี")).chat.length, 0);
-  for (const b of ["", "9", "0\n\n\n", "9999\n\n\n", "9\nxx\n\n"]) assert.strictEqual((await ask(b)).error, "what", b);
-  put("2026-12-28", "\n" + chatLine(T, "มีอา", "Mia", "ooc", "มาแล้ว")); assert.strictEqual((await ask(`9\n\n${all.stamp}\n`)).chat.pop().x, "มาแล้ว"); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
 });
 const thDay = (t) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
 test("ข้อผิดพลาดในสคริปต์ เก็บจากหน้าจอเซิร์ฟลง web-errors ให้ Portkey_DiscordLog รวมที่ซ้ำ · ไม่เอา WATCH และของระบบ", async () => {
@@ -283,8 +269,8 @@ test("ข้อผิดพลาดในสคริปต์ เก็บจ�
   let r = []; for (let i = 0; i < 60 && r.length < 2; i++) { await sleep(100); r = read(); } assert.deepStrictEqual(r, [["Portkey_Bag", "โมดูลพัง 12", "2"], ["Portkey_Shop", "โมดูลพัง แท็บ", "1"]]);
   fs.appendFileSync(LOG, e("Portkey_Bag", "[Portkey_Bag] โมดูลพัง 99")); for (let i = 0; i < 60 && (r[0] || [])[2] !== "3"; i++) { await sleep(100); r = read(); } assert.deepStrictEqual(r.map((x) => x[2]), ["3", "1"]);
 });
-test("หน้า Log ออกจากเว็บแล้ว: ที่อยู่เดิมไม่มี สิทธิ์ l ไม่มีผล", async () => {
-  access({ full: "vpcubhali" }); const t = await enter("full"), s = await state(t); assert.ok(!("slog" in s) && !("clog" in s));
+test("หน้า Log และประวัติแชทออกจากเว็บแล้ว: ที่อยู่เดิมไม่มี สิทธิ์ l h ไม่มีผล", async () => {
+  access({ full: "vpcubhali" }); const t = await enter("full"), s = await state(t); assert.ok(!("slog" in s) && !("clog" in s) && !("chat" in s)); assert.strictEqual((await req("POST", "/api/chat", { cookie: t, body: "9\n\n\n" })).code, 404);
   assert.strictEqual((await req("POST", "/api/log", { cookie: t, body: "9\n\n\n0\n" })).code, 404); assert.strictEqual((await req("GET", "/api/logimg?a-b-full", { cookie: t })).code, 404); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
 });
 test("สถานะเครื่อง: ต้องเข้าเว็บ · CPU แรม ปิง เซิร์ฟกระตุก · จำเปิด / เด้ง · เปิดหน้าต่างใหม่รู้ว่าเคยดับ", async () => {
@@ -373,28 +359,15 @@ if (pw) test("หน้าเว็บ: พิมพ์ประกาศ · Upd
     access({ full: "v" }); await p.waitForSelector("#bb", { state: "hidden" }); for (const x of ["#ao", "#bx"]) assert.ok(!(await p.isVisible(x)), x); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
-if (pw) test("หน้าเว็บ: ประวัติแชท สด ค้นหา แยกแบบ ดูเก่ากว่า · โค้ดในข้อความไม่ทำงาน · จอมือถือ", async () => {
-  const b = await pw.chromium.launch(), p = await b.newPage({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 2 }), errs = []; p.setDefaultTimeout(8000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/status of 4/.test(m.text())) errs.push(m.text()); });
-  const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, see = (s, re) => p.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s).innerText), [s, re.source]);
-  try {
-    fs.rmSync(CHAT, { recursive: true, force: true }); fs.mkdirSync(CHAT, { recursive: true }); const T = Date.now(), add = (s) => fs.appendFileSync(path.join(CHAT, "2026-12-28.txt"), s);
-    fs.writeFileSync(path.join(CHAT, "2026-12-27.txt"), Array.from({ length: 400 }, (_, i) => chatLine(T - 864e5 + i * 1000, "ตัวละคร ก", "ผู้เล่น 1", "say", `เก่า ${i}`)).join("")); add(chatLine(T - 9000, "ตัวละคร ข", "ผู้เล่น 2", "me", "ชี้ไปที่โต๊ะริมหน้าต่าง") + chatLine(T - 6000, "ตัวละคร ก", "ผู้เล่น 1", "do", "หนังสือเปิดค้างอยู่") + chatLine(T - 5000, "<img src=x onerror=alert(1)>", "ผู้เล่น 3", "say", "<b>หนา</b>"));
-    access({ full: "vpcubha" }); live(); code("585858", "full"); await p.goto(`http://localhost:${PORT}/`); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "585858"); await p.click("#lf button"); await p.waitForSelector("#co"); await sleep(300); await shot("web-app.png");
-    await p.click("#co"); await see("#cl", /<b>หนา<\/b>/); assert.strictEqual(await p.locator("#cl .cr").count(), 300); assert.strictEqual(await p.locator("#cl img").count(), 0); assert.ok(await p.evaluate(() => { const c = document.querySelector("#cl"); return c.scrollHeight - c.scrollTop - c.clientHeight < 5; }), "เปิดมาอยู่ข้อความล่าสุด"); await shot("web-chat.png");
-    add(chatLine(T, "ตัวละคร ค", "ผู้เล่น 4", "ooc", "มาใหม่")); await see("#cl", /มาใหม่/); await p.click("#cl > button"); await p.waitForFunction(() => document.querySelectorAll("#cl .cr").length === 404); assert.strictEqual(await p.locator("#cl > button").count(), 0);
-    await p.click('#cm [data-c="do"]'); await p.waitForFunction(() => document.querySelectorAll("#cl .cr").length === 1); assert.match(await p.innerText("#cl"), /DO\s*หนังสือ/); await p.click('#cm [data-c=""]'); await p.fill("#cq", "ผู้เล่น 2"); await p.waitForFunction(() => document.querySelectorAll("#cl .cr").length === 1); await p.fill("#cq", "ไม่มีหรอก"); await see("#cl", /ไม่พบข้อความ/); await p.fill("#cq", ""); await p.waitForFunction(() => document.querySelectorAll("#cl .cr").length > 300);
-    await p.setViewportSize({ width: 390, height: 800 }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= 390); await shot("web-chat-phone.png"); await p.click("#wc [data-close]"); assert.match(await p.innerText("#cn"), /ตัวละคร ค: มาใหม่/); await shot("web-phone.png");
-    await p.click("#co"); access({ full: "vp" }); await p.waitForSelector("#co", { state: "hidden" }); assert.ok(!(await p.isVisible("#wc"))); assert.deepStrictEqual(errs, []);
-  } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
-});
 const openPage = async (b, o, right, num) => { const c = await b.newContext({ deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"], ...o }), p = await c.newPage(); p.errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => p.errs.push(e.message)); p.on("console", (m) => /Content Security/.test(m.text()) && p.errs.push(m.text()));
   access({ full: right }); live(); code(num, "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", num); await p.click("#lf button"); await p.waitForSelector("#mh"); await sleep(300); p.shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }; return p; };
 if (pw) test("หน้าเว็บ: แถบบนพอดีจอทุกขนาด ปุ่มครบ ออกจากเว็บไม่โดนตัด", async () => {
   const b = await pw.chromium.launch();
   try {
-    pkg(RES, "Portkey_Status", "1.12.0"); const p = await openPage(b, { viewport: { width: 1366, height: 900 } }, "vpcubhai", "686868"); assert.deepStrictEqual(await p.locator(".menu button:visible b").allInnerTexts(), ["ค้นหาท่าและของ", "คำสั่งในเกม", "ประกาศ", "เช็กอัปเดต", "Update Database", "ประวัติแชท", "ใครทำอะไรล่าสุด"]);
-    for (const w of [1920, 1641, 1640, 1536, 1440, 1401, 1400, 1366, 1280, 1024, 901, 900, 768, 390, 360]) {
-      await p.setViewportSize({ width: w, height: 900 }); await sleep(120); const bad = await p.evaluate(() => { const r = (e) => e.getBoundingClientRect(), v = [...document.querySelectorAll("header button,header p,header h1,.st>*,.act button")].filter((e) => r(e).width), out = v.filter((e) => r(e).right > innerWidth || r(e).left < 0 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.tagName);
+    pkg(RES, "Portkey_Status", "1.12.0"); const p = await openPage(b, { viewport: { width: 1366, height: 900 } }, "vpcubhai", "686868"); assert.deepStrictEqual(await p.locator(".menu button:visible b").allInnerTexts(), ["ค้นหาท่าและของ", "คำสั่งในเกม", "ประกาศ", "ใครทำอะไรล่าสุด"]); assert.deepStrictEqual(await p.locator(".st .mv button:visible b").allInnerTexts(), ["เช็กอัปเดต", "Update Database"]); assert.strictEqual(await p.locator("#co,#wc").count(), 0);
+    const at = await p.evaluate(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); return [r(".mv").top - r(".act").bottom, Math.abs(r(".mv").right - r(".act").right)]; }); assert.ok(at[0] > 0 && at[0] < 60 && at[1] < 2, `ใต้ปุ่มรีเซิร์ฟ ชิดขวา: ${at}`);
+    for (const w of [1920, 1641, 1640, 1536, 1440, 1401, 1400, 1366, 1280, 1101, 1100, 1024, 901, 900, 768, 390, 360]) {
+      await p.setViewportSize({ width: w, height: 900 }); await sleep(120); const bad = await p.evaluate(() => { const r = (e) => e.getBoundingClientRect(), v = [...document.querySelectorAll("header button,header p,header h1,.st>*,.mv button,.act button")].filter((e) => r(e).width), out = v.filter((e) => r(e).right > innerWidth || r(e).left < 0 || e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.tagName);
         const top = [...document.querySelectorAll("header button,#me,h1")].filter((e) => r(e).width); for (const a of top) for (const c of top) if (a !== c && r(a).left < r(c).right - 1 && r(c).left < r(a).right - 1 && r(a).top < r(c).bottom - 1 && r(c).top < r(a).bottom - 1) out.push(`${a.id}x${c.id}`); if (document.documentElement.scrollWidth > innerWidth) out.push("scroll"); return out; });
       assert.deepStrictEqual(bad, [], `กว้าง ${w}`); if ([1920, 1366, 390].includes(w)) await p.shot(`web-top-${w}.png`);
     }
@@ -462,7 +435,7 @@ if (pw) test("หน้าเว็บ: กดชื่อ → ข้อมู�
   await steamUp(); pkg(RES, "Portkey_Status", "1.10.0"); const b = await pw.chromium.launch(), c = await b.newContext({ viewport: { width: 1366, height: 940 }, deviceScaleFactor: 2, permissions: ["clipboard-read", "clipboard-write"] }), p = await c.newPage(), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message)); p.on("console", (m) => /Content Security/.test(m.text()) && errs.push(m.text()));
   const shot = async (n) => { if (process.argv[2]) await p.screenshot({ path: path.join(process.argv[2], n) }); }, val = (k) => p.locator("#wd div", { has: p.locator(`dt:text-is("${k}")`) }), see = (re) => p.waitForFunction(([s, fl]) => new RegExp(s, fl).test(document.querySelector("#wi").innerText), [re.source, re.flags]);
   try {
-    access({ full: "vpcubhai" }); people(); code("727272", "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "727272"); await p.click("#lf button"); await p.waitForSelector("#co"); await p.waitForFunction(() => /^เวอร์ชัน \d+\.\d+\.\d+$/.test(document.querySelector("#wv").textContent)); await sleep(300); await shot("web-player-0.png");
+    access({ full: "vpcubhai" }); people(); code("727272", "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "727272"); await p.click("#lf button"); await p.waitForSelector("#mh"); await p.waitForFunction(() => /^เวอร์ชัน \d+\.\d+\.\d+$/.test(document.querySelector("#wv").textContent)); await sleep(300); await shot("web-player-0.png");
     await p.click('#ps [data-h="Ravenclaw"]'); assert.strictEqual(await p.locator("#wl button").count(), 2); await p.locator("#wt button").first().click(); assert.strictEqual(await p.locator("#wl div").count(), 1, "ไม่มีคีย์ = กดไม่ได้"); await shot("web-player-1.png");
     await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/Player<b>"One" ก/); await see(/เรเวนคลอ · ผู้เล่นทั่วไป · ออนไลน์มา 1 ชม\. 24 นาที/);
     assert.deepStrictEqual(await p.locator("#wd dt").allInnerTexts(), ["เลขบัญชีเกม", "ตัวละคร", "เงินในเกม", "ชื่อ Discord", "เลข Discord", "ชื่อ Steam", "เลข Steam", "เลข Epic", "เลข IP", "ประวัติเตือน"]); assert.match(await val("ตัวละคร").innerText(), /ตัวละคร ก \(เลข 7\)/); assert.match(await val("เงินในเกม").innerText(), /12 เกลเลียน · 1,450 ซิกเกิ้ล/);
@@ -475,12 +448,6 @@ if (pw) test("หน้าเว็บ: กดชื่อ → ข้อมู�
     people(); await sleep(1800); await p.click('#ps [data-h="Ravenclaw"]'); await p.locator("#wl button", { hasText: "ผู้เล่น 1" }).click(); await see(/fedcba/); people({}, SID, "aaaaaaaaaaaa"); await see(/ออกจากเซิร์ฟแล้ว/); await see(/fedcba/);
     access({ full: "vp" }); await p.waitForSelector("#wi", { state: "hidden" }); await p.waitForFunction(() => !document.querySelector("#wl button")); assert.ok(!(await p.content()).includes(ACC), "ปิดแล้วไม่ทิ้งข้อมูลไว้"); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); live(); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
-});
-
-// ---- คำสั่งที่พิมพ์ในแชท ----
-test("ประวัติแชท: คำสั่งที่พิมพ์ (/...) ไม่ปนในประวัติแชท", async () => {
-  fs.rmSync(CHAT, { recursive: true, force: true }); fs.mkdirSync(CHAT, { recursive: true }); access({ chat: "vh" }); const t = await enter("chat"), T = Date.now(), put = (m, x) => fs.appendFileSync(path.join(CHAT, `${thDay(T)}.txt`), [T, "c7", "เอดา", "Ada9", m, m === "cmd" ? "" : "10", m === "cmd" ? "" : "2", x].join("\t") + "\n");
-  put("say", "ใหม่"); for (let i = 0; i < 300; i++) put("cmd", "/x"); assert.strictEqual((await state(t)).chat.last, "เอดา: ใหม่"); assert.strictEqual((await req("POST", "/api/chat", { cookie: t, body: "99\n\n\n" })).j.chat.length, 1); fs.rmSync(CHAT, { recursive: true, force: true }); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" });
 });
 
 (async () => {
