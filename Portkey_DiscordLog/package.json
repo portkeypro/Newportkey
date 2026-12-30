@@ -1,6 +1,6 @@
 {
   "name": "Portkey_DiscordLog",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Portkey",
   "description": "📒 ส่ง Log ของเซิร์ฟเข้า Discord แยกห้องได้ 9 หมวด 54 หัวข้อ · ใส่ลิงก์ Webhook ใน server.json หัวข้อ discord-log · /discordcheck เช็กสถานะ · /discordcheck test ส่งข้อความทดสอบทุกห้อง",
   "scripts": {

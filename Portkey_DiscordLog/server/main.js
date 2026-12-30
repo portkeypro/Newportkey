@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_DiscordLog (ฝั่งเซิร์ฟเวอร์)  v1.0.0
+// Portkey_DiscordLog (ฝั่งเซิร์ฟเวอร์)  v1.1.0
 // อ่าน Log ที่ระบบอื่นเขียนไว้ แล้วส่งเข้า Discord ตามลิงก์ใน server.json > "discord-log"
 //   data/sixski-admin/log/<วัน>.txt, house.txt   เรื่องในเกม
 //   data/Portkey_Chat/log/<วัน>.txt              แชทและคำสั่งที่พิมพ์
@@ -11,7 +11,7 @@
 const fs = require("fs");
 const path = require("path");
 
-const RES = "Portkey_DiscordLog", VERSION = "1.0.0", HOST = "sixski-admin", KEY = "discord-log", ALL = "ทั้งหมวด";
+const RES = "Portkey_DiscordLog", VERSION = "1.1.0", HOST = "sixski-admin", KEY = "discord-log", ALL = "ทั้งหมวด";
 function findResDir() {
   const tries = [];
   try { if (typeof __dirname === "string") tries.push(path.resolve(__dirname, "..")); } catch { /* ไม่มี __dirname */ }
@@ -30,6 +30,7 @@ const HOUSES = { gryffindor: ["กริฟฟินดอร์", 0xc8323c], sl
 const GOLD = 0xe3b45a, RED = 0xe2442f;
 const NAME = {}, KEYS = [];
 for (const [g, , list] of TOPICS) for (const [k, name] of list) { NAME[`${g}.${k}`] = name; KEYS.push(`${g}.${k}`); }
+const SLOTS = KEYS.flatMap((k) => [k, `${k}*`]), topic = (s) => s.replace("*", "");   // k = ห้องของหัวข้อ, k* = ห้อง "ทั้งหมวด" ที่ได้รับเรื่องเดียวกันด้วย
 
 const error = (m) => console.error(`[${RES}] ${m}`);
 const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
@@ -57,7 +58,10 @@ function parseConf(raw) {
         if (!t) out.unknown.push(`${gName} > ${tName}`); else own[t[0]] = link(u, `${g[1]} > ${t[1]}`);
       }
     } else all = link(v, g[1]);
-    for (const [k] of g[2]) { const u = own[k] || all; if (u) out.urls[`${g[0]}.${k}`] = u; }
+    for (const [k] of g[2]) {
+      const u = own[k] || all, id = `${g[0]}.${k}`; if (u) out.urls[id] = u;
+      if (all && all !== u) out.urls[`${id}*`] = all;   // ลิงก์เดียวกันส่งครั้งเดียว
+    }
   }
   return out;
 }
@@ -134,10 +138,12 @@ function readFrom(file, from) {
   } finally { fs.closeSync(fd); }
 }
 function add(row) {
-  const url = conf.urls[row.k]; if (!url) return;
-  const q = state.wait[row.k] || (state.wait[row.k] = []);
-  q.push(row); if (q.length > MAX_WAIT) { q.shift(); state.lost[row.k] = (state.lost[row.k] || 0) + 1; }
-  dirty = true;
+  for (const s of [row.k, `${row.k}*`]) {
+    if (!conf.urls[s]) continue;
+    const q = state.wait[s] || (state.wait[s] = []);
+    q.push({ ...row }); if (q.length > MAX_WAIT) { q.shift(); state.lost[s] = (state.lost[s] || 0) + 1; }   // แยกสำเนา: ห้องหนึ่งส่งแล้ว อีกห้องยังรออยู่
+    dirty = true;
+  }
 }
 function collect() {
   for (const src of SOURCES) {
@@ -185,7 +191,7 @@ function embed(r) {
 const picFile = (g) => path.join(DATA, "sixski-admin", "log", "img", `${g}-full.jpg`);
 /** รายการที่จะส่งครั้งนี้: เรียงตามเวลาจากทุกหัวข้อที่ใช้ลิงก์เดียวกัน · รายการที่มีรูปส่งเดี่ยว */
 function pick(url) {
-  const keys = KEYS.filter((k) => conf.urls[k] === url && state.wait[k] && state.wait[k].length), all = [];
+  const keys = SLOTS.filter((k) => conf.urls[k] === url && state.wait[k] && state.wait[k].length), all = [];
   for (const k of keys) for (const r of state.wait[k].slice(0, EMBEDS)) all.push(r);
   all.sort((a, b) => a.t - b.t);
   const rows = []; let size = 0;
@@ -212,7 +218,7 @@ async function send(url) {
     const embeds = rows.map((x) => x.e); if (pic) embeds[0].image = { url: "attachment://note.jpg" };
     const a = await post(url, message(embeds), pic);
     if (a.ok || (a.status === 400 && rows.length === 1) || (a.status === 413 && rows.length === 1)) {
-      const gone = new Set(rows.map((x) => x.r)); for (const k of KEYS) if (state.wait[k]) { state.wait[k] = state.wait[k].filter((r) => !gone.has(r)); if (!state.wait[k].length) delete state.wait[k]; }
+      const gone = new Set(rows.map((x) => x.r)); for (const k of SLOTS) if (state.wait[k]) { state.wait[k] = state.wait[k].filter((r) => !gone.has(r)); if (!state.wait[k].length) delete state.wait[k]; }
       dirty = true; fails.delete(url); if (!a.ok || !pick(url).length) half.delete(url); nextAt.set(url, Date.now() + GAP_MS);
       if (a.ok) { sent += rows.length; lastOk = Date.now(); } else { lastErr = `Discord ไม่รับรายการหนึ่ง (${a.status})`; error(`Discord refused one ${rows[0].r.k} entry: HTTP ${a.status}`); }
     } else if (a.status === 400) {   // มีรายการเดียวที่เสีย: ส่งทีละรายการจนผ่านไป
@@ -229,7 +235,7 @@ function retry(url, why, e) {
   const n = (fails.get(url) || 0) + 1; fails.set(url, n); nextAt.set(url, Date.now() + Math.min(300, 5 * 2 ** (n - 1)) * 1000);
   lastErr = why; if (n === 1) error(`send failed, trying again: ${e ? e.message : why}`.replace(/https:\/\/\S+/g, "<link>"));
 }
-const where = (url) => { const k = KEYS.find((x) => conf.urls[x] === url) || "", g = TOPICS.find((x) => k.startsWith(`${x[0]}.`)); return g ? `${g[1]} > ${NAME[k]}` : "?"; };
+const where = (url) => { const mine = SLOTS.filter((x) => conf.urls[x] === url), k = mine.find((x) => x.endsWith("*")) || mine[0] || "", g = TOPICS.find((x) => k.startsWith(`${x[0]}.`)); return g ? `${g[1]} > ${NAME[k] || ALL}` : "?"; };
 function pump() {
   const now = Date.now(); if (stopped || now < pauseUntil) return [];
   return [...new Set(Object.values(conf.urls))].filter((u) => !dead.has(u) && !busy.has(u) && now >= (nextAt.get(u) || 0)).map((u) => send(u));
@@ -250,7 +256,7 @@ function ranked(player) { try { const a = Exports.get(HOST, "api"); return !!(a 
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? `${s} วินาทีที่แล้ว` : `${Math.round(s / 60)} นาทีที่แล้ว`; };
 const some = (list) => list.slice(0, 5).join(", ") + (list.length > 5 ? ` และอีก ${list.length - 5}` : "");
 function checkLines() {
-  const urls = new Set(Object.values(conf.urls)), n = Object.keys(conf.urls).length, waiting = Object.values(state.wait).reduce((s, q) => s + q.length, 0), lost = Object.values(state.lost).reduce((s, x) => s + x, 0);
+  const urls = new Set(Object.values(conf.urls)), n = KEYS.filter((k) => conf.urls[k]).length, waiting = Object.values(state.wait).reduce((s, q) => s + q.length, 0), lost = Object.values(state.lost).reduce((s, x) => s + x, 0);
   const out = [`Portkey_DiscordLog v${VERSION} · ส่ง ${n} / ${KEYS.length} หัวข้อ · ${urls.size} ห้อง · รอส่ง ${waiting} รายการ`];
   if (confError) out.push("❌ server.json พิมพ์ผิดรูปแบบ แก้ก่อนรีเซิร์ฟ ไม่งั้นเซิร์ฟจะไม่ยอมเปิด (ตอนนี้ใช้ลิงก์ชุดเดิมอยู่)");
   if (!conf.has) out.push(`❌ ใน server.json ยังไม่มีหัวข้อ "${KEY}"`);
@@ -270,7 +276,7 @@ async function testAll(player) {
   testing = true; say(player, `กำลังส่งข้อความทดสอบ ${urls.length} ห้อง...`); const bad = []; let ok = 0;
   try {
     for (const u of urls) {
-      const names = KEYS.filter((k) => conf.urls[k] === u).map((k) => `${TOPICS.find((x) => x[0] === k.split(".")[0])[1]} > ${NAME[k]}`);
+      const names = SLOTS.filter((k) => conf.urls[k] === u).map(topic).map((k) => `${TOPICS.find((x) => x[0] === k.split(".")[0])[1]} > ${NAME[k]}`);
       const body = message([{ description: `✅ **ทดสอบ** ห้องนี้จะได้รับ\n${names.map(safe).join("\n")}`, color: GOLD }]);
       let a = null;
       for (let i = 0; i < 3; i++) { try { a = await post(u, body); } catch { a = { ok: false, status: 0 }; } if (a.status !== 429) break; await new Promise((r) => setTimeout(r, Math.min(20, Math.max(1, a.wait)) * 1000)); }
@@ -288,7 +294,7 @@ Events.on("chatCommand", (player, msg, command, args) => {
 });
 
 let timer = null;
-function start() { if (timer) return; stopped = false; const go = () => { try { tick().catch((e) => error(e.message)); } catch (e) { error(e.message); } }; go(); timer = setInterval(go, TICK_MS); console.log(`[${RES}] v${VERSION} ready: ${Object.keys(conf.urls).length} of ${KEYS.length} topics go to Discord`); }
+function start() { if (timer) return; stopped = false; const go = () => { try { tick().catch((e) => error(e.message)); } catch (e) { error(e.message); } }; go(); timer = setInterval(go, TICK_MS); console.log(`[${RES}] v${VERSION} ready: ${KEYS.filter((k) => conf.urls[k]).length} of ${KEYS.length} topics go to Discord`); }
 Events.on("resourceStart", (name) => { if (!name || name === RES) start(); });
 Events.on("resourceStop", (name) => { if (name !== RES) return; stopped = true; clearInterval(timer); timer = null; dirty = true; save(); });
 const api = { version: VERSION, check: checkLines };
