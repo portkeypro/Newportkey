@@ -25,6 +25,8 @@ test("ปุ่มในสมุดส่งไปเซิร์ฟเป็�
   webOn.get("book:act")(JSON.stringify({ op: "give", qid: "q1", lesson: "ปรุงยา|1" }));
   webOn.get("book:act")(JSON.stringify({ op: "hack" }));
   assert.deepStrictEqual(toSrv, [["pkbook:act", { op: "give", qid: "q1", lesson: "ปรุงยา|1" }]]);
+  webOn.get("book:act")(JSON.stringify({ op: "give", qid: "q2", item: "bread" }));
+  assert.deepStrictEqual(toSrv.pop(), ["pkbook:act", { op: "give", qid: "q2", lesson: "", item: "bread" }], "v2.0.0 ส่งของทั้งหมวด: บอกชิ้นที่เลือก");
 });
 test("ปิดสมุด: ปิดหน้า · บอกเซิร์ฟ · ปลด UI", () => {
   webOn.get("book:act")({ op: "close" });

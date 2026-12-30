@@ -69,6 +69,11 @@ button:hover{background:#4c3720}
 .tqh{display:flex;gap:8px;color:#4a3018;font-size:.92em;line-height:1.35}.tqh span{flex:1}.tqh em{font-style:normal;font-weight:700;color:#7a5a33;font-size:.85em;white-space:nowrap}
 .bar{height:9px;border-radius:6px;background:#a07c4a33;border:1px solid #a07c4a66;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#7a5a33,#b0894f)}
 .tq small{font-size:.72em;color:#7a5a33}
+.hcrest.sm,.hcrest.sm+.dv{display:none}
+.qg{font-weight:700;color:#7a5a33;font-size:.8em;margin:4px 0 -2px;border-bottom:1px solid #a07c4a55}
+.qopt{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.qopt .qb{margin:0}
+.star{border-top:1px solid #a07c4a66;padding-top:8px;margin-top:4px;color:#4a3018;font-size:.88em;line-height:1.4}.star ol{margin:2px 0 0;padding-left:1.4em}.star li.me{font-weight:700}.star small{color:#8a6a40}
+.zone .txt.scr{overflow-y:auto;padding-right:6px}.zone .txt.scr>*{flex-shrink:0}.txt.scr::-webkit-scrollbar{width:6px}.txt.scr::-webkit-scrollbar-thumb{background:#a07c4a99;border-radius:3px}
 .lkn{color:#8a7356;margin:4px 0 0}
 .soon{flex:1;display:grid;place-items:center;color:#9a8466;text-align:center;font-size:1.1em}
 .notes{width:100%;flex:1;resize:none;background:#f6e6c855;border:1px dashed #a07c4a88;border-radius:8px;padding:8px;font:16px/1.5 Pridi,serif;color:#3b240f;outline:none;user-select:text}
@@ -159,16 +164,19 @@ const fmtD = (t) => { if (!t) return "-"; const d = new Date(t); return `${d.get
 const tabs = () => (D && D.tabs.length ? D.tabs : [{ n: "สมุดเวทมนตร์", t: "other" }]);
 
 // ---- เนื้อหาแต่ละหน้า ----
+let optOpen = "";   // v2.0.0 ภารกิจส่งของทั้งหมวด: กำลังเลือกว่าจะส่งชิ้นไหน
+const giveBtn = (q, lesson) => `<button class="qb" ${q.opts && q.opts.length > 1 ? `data-opts="${esc(q.id)}"` : `data-give="${esc(q.id)}" data-lesson="${esc(lesson || "")}"`}>ส่งของ</button>`;
+const optRow = (q, lesson) => (!q.done && q.opts && q.opts.length > 1 && optOpen === q.id ? `<span class="qopt">${q.opts.map((o) => `<button class="qb" data-give="${esc(q.id)}" data-item="${esc(o.id)}" data-lesson="${esc(lesson || "")}">${esc(o.label)} ×${o.n}</button>`).join("")}</span>` : "");
 function qItem(q, lesson) {
-  const btn = q.done ? "" : q.give ? `<button class="qb" data-give="${esc(q.id)}" data-lesson="${esc(lesson || "")}">ส่งของ</button>`
+  const btn = q.done ? "" : q.give ? giveBtn(q, lesson)
     : q.manual && !lesson ? (q.asked ? `<span class="qb off">รอยืนยัน</span>` : `<button class="qb" data-ask="${esc(q.id)}">แจ้งว่าทำเสร็จ</button>`) : "";
   const prog = q.g > 1 && !q.done ? ` · ${q.c}/${q.g}` : "";
-  return `<li class="${q.done ? "done" : ""}"><i>${q.done ? "✓" : "○"}</i><span><b>${esc(q.name)}</b><small>${esc(q.text)}${prog}${lesson ? ` · บท ${q.ch}` : ""}</small></span>${q.hp ? `<em>+${q.hp}</em>` : ""}${btn}</li>`;
+  return `<li class="${q.done ? "done" : ""}"><i>${q.done ? "✓" : "○"}</i><span><b>${esc(q.name)}</b><small>${esc(q.text)}${prog}${lesson ? ` · บท ${q.ch}` : ""}</small>${!lesson && q.rw && q.rw !== "-" ? `<small>รางวัล ${esc(q.rw)}</small>` : ""}${optRow(q, lesson)}</span>${lesson && q.hp ? `<em>+${q.hp}</em>` : ""}${btn}</li>`;
 }
 function INFO(L) {
   const H = !!D.house;
   if (L) return `<div class="info2"><img class="dv" src="img/bm/div1.webp" alt=""><div class="kv">${kv("ชื่อ", esc(D.name))}${kv("บ้าน", esc(D.houseTh), !H)}${kv("ชั้นปี", esc(D.year), !H)}${kv("ไม้กายสิทธิ์", esc(D.wand || "ยังไม่มี"), !H)}</div>
-    <img class="dv dv2" src="img/bm/div2.webp" alt=""><div class="kv">${kv("แต้มส่วนตัว", `${D.pts} แต้ม`, !H)}${kv("หน่วยกิตรวม", `${D.credits} หน่วยกิต`, !H)}${D.password ? kv("รหัสผ่านหอ", esc(D.password), !H) : ""}${kv("มาถึงฮอกส์มี้ด", fmtD(D.first))}${kv("คัดสรรบ้าน", fmtD(D.sorted), !H)}</div></div>`;
+    <img class="dv dv2" src="img/bm/div2.webp" alt=""><div class="kv">${kv("แต้มส่วนตัว", `${D.pts} แต้ม`, !H)}${D.dil ? kv("แต้มขยันเดือนนี้", `${D.dil.me} แต้ม`, !H) : ""}${kv("หน่วยกิตรวม", `${D.credits} หน่วยกิต`, !H)}${D.password ? kv("รหัสผ่านหอ", esc(D.password), !H) : ""}${kv("มาถึงฮอกส์มี้ด", fmtD(D.first))}${kv("คัดสรรบ้าน", fmtD(D.sorted), !H)}</div></div>`;
   if (!H) return lockbox("ต้องทำการคัดสรรบ้านที่ห้องโถงใหญ่<br>และลงทะเบียนเรียนก่อน");
   if (!D.subjects.length) return lockbox("ยังไม่ได้ลงทะเบียนเรียน<br>ไปลงทะเบียนที่จุดลงทะเบียนก่อนนะ");
   return `<ul class="subj">${D.subjects.map((s) => `<li>${esc(s.name)}<em>${s.passed ? `ผ่าน ${s.passed} บท` : s.stamps ? `ได้ตรา ${s.stamps} บท` : "ยังไม่เริ่ม"}</em></li>`).join("")}</ul>`;
@@ -189,13 +197,23 @@ function STUDY(L) {
     <div class="stamps" style="justify-content:${tot < 5 ? "start" : "space-between"};${tot < 5 ? "gap:8px 14px" : ""}">${stamps}</div>
     <img class="dv dv3" src="img/bm/div2.webp" alt=""><div class="sub">ภารกิจบทเรียน${s.pend.length ? ` <small style="font-weight:400">(ค้าง ${s.pend.length}/${D.limit} บท)</small>` : ""}</div>${qs}</div>`;
 }
+const QG = { etc: "ทั่วไป", day: "วันนี้", week: "สัปดาห์นี้", new: "คนใหม่", rare: "ของหายาก (ครั้งเดียว)" };
+function soloList() {
+  const gs = [...new Set(D.solo.map((q) => q.grp || "etc"))];
+  return gs.map((g) => `${gs.length > 1 ? `<div class="qg">${QG[g] || ""}</div>` : ""}<ul class="quest">${D.solo.filter((q) => (q.grp || "etc") === g).map((q) => qItem(q)).join("")}</ul>`).join("");
+}
+function starBox() {
+  const S = D.dil; if (!S) return "";
+  return `<div class="star"><div class="sub">แต้มขยัน ${esc(S.month)}</div>${S.top.length ? `<ol>${S.top.map((t) => `<li class="${t.me ? "me" : ""}">${esc(t.name)} · ${t.p}</li>`).join("")}</ol>` : ""}
+    <div>ของคุณ ${S.me} แต้ม${S.rank ? ` · อันดับ ${S.rank} ของบ้าน` : ""}</div><small>แต้มมากสุดของบ้านและถึง ${S.min} แต้ม ได้เป็นนักเรียนดีเด่นประจำเดือน</small>${S.last ? `<div>🏅 ${esc(S.last.month)}: <b>${esc(S.last.name)}</b></div>` : ""}</div>`;
+}
 function HQ(L) {
   if (!D.house) return lockbox("ต้องทำการคัดสรรบ้านที่ห้องโถงใหญ่ก่อน");
   const k = D.house.toLowerCase();
-  if (L) return `<div class="hcrest"><img src="img/bm/crest-${k}.webp" alt=""><b>บ้าน${esc(D.houseTh)}</b></div><img class="dv dv3" src="img/bm/div2.webp" alt=""><div class="sub">ภารกิจเดี่ยว</div>
-    ${D.solo.length ? `<ul class="quest">${D.solo.map((q) => qItem(q)).join("")}</ul>` : `<p class="lkn">ยังไม่มีภารกิจตอนนี้</p>`}`;
-  return `<div class="sub">ภารกิจร่วมของบ้าน</div>${D.team.length ? `<div class="team">${D.team.map((q) => `<div class="tq"><div class="tqh"><span><b>${esc(q.name)}</b><br><small>${esc(q.text)}${q.mine ? ` · คุณช่วย ${q.mine}` : ""}</small></span>${q.hp ? `<em>+${q.hp}</em>` : ""}${q.done ? "" : q.give ? `<button class="qb" data-give="${esc(q.id)}">ส่งของ</button>` : q.manual ? (q.asked ? `<span class="qb off">รอยืนยัน</span>` : `<button class="qb" data-ask="${esc(q.id)}">แจ้งว่าทำเสร็จ</button>`) : ""}</div>
-    <div class="bar"><i style="width:${Math.min(100, (q.c / q.g) * 100)}%"></i></div><small>${q.c}/${q.g}${q.done ? " · สำเร็จแล้ว" : ""}</small></div>`).join("")}</div>` : `<p class="lkn">ยังไม่มีภารกิจร่วมตอนนี้</p>`}`;
+  if (L) return `<div class="hcrest${D.solo.length > 5 ? " sm" : ""}"><img src="img/bm/crest-${k}.webp" alt=""><b>บ้าน${esc(D.houseTh)}</b></div><img class="dv dv3" src="img/bm/div2.webp" alt=""><div class="sub">ภารกิจเดี่ยว</div>
+    ${D.solo.length ? soloList() : `<p class="lkn">ยังไม่มีภารกิจตอนนี้</p>`}`;
+  return `<div class="sub">ภารกิจร่วมของบ้าน</div>${D.team.length ? `<div class="team">${D.team.map((q) => `<div class="tq"><div class="tqh"><span><b>${esc(q.name)}</b><br><small>${esc(q.text)}${q.mine ? ` · คุณช่วย ${q.mine}` : ""}</small></span>${q.hp ? `<em>+${q.hp}</em>` : ""}${q.done ? "" : q.give ? giveBtn(q) : q.manual ? (q.asked ? `<span class="qb off">รอยืนยัน</span>` : `<button class="qb" data-ask="${esc(q.id)}">แจ้งว่าทำเสร็จ</button>`) : ""}</div>
+    <div class="bar"><i style="width:${Math.min(100, (q.c / q.g) * 100)}%"></i></div><small>${q.c}/${q.g}${q.done ? " · สำเร็จแล้ว" : ""}</small>${optRow(q)}</div>`).join("")}</div>` : `<p class="lkn">ยังไม่มีภารกิจร่วมตอนนี้</p>`}${starBox()}`;
 }
 function NOTES(L) {
   if (L) return `<textarea class="notes" id="notes" maxlength="2000" placeholder="จดอะไรก็ได้ เห็นคนเดียว">${esc(noteDraft != null ? noteDraft : D.notes)}</textarea>`;
@@ -215,13 +233,16 @@ function fill(el, side, i) {
   el.className = "page " + side;
   el.innerHTML = `<div class="zone" style="width:${ZW}px;height:${ZH}px;transform:${zoneT(side)}">${L ? `<div class="plate"><img src="img/bm/wide${SK()}.webp" alt=""><b>${esc(T.n)}</b></div>` : `<h3>${esc(sub)}</h3>`}<div class="txt">${body(T.t, L)}</div><span class="pgn">หน้า ${i * 2 + (L ? 1 : 2)}</span></div>`;
   el.querySelectorAll("[data-subj]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); selSubj = +e.dataset.subj; draw(); }));
-  el.querySelectorAll("[data-give]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); act("give", { qid: e.dataset.give, lesson: e.dataset.lesson || "" }); }));
+  el.querySelectorAll("[data-give]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); optOpen = ""; act("give", { qid: e.dataset.give, lesson: e.dataset.lesson || "", item: e.dataset.item || undefined }); }));
+  el.querySelectorAll("[data-opts]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); optOpen = optOpen === e.dataset.opts ? "" : e.dataset.opts; draw(); }));
   el.querySelectorAll("[data-ask]").forEach((e) => e.addEventListener("click", (ev) => { ev.stopPropagation(); act("ask", { qid: e.dataset.ask }); }));
   const n = el.querySelector("#notes"); if (n) { n.addEventListener("input", () => { noteDraft = n.value; }); n.addEventListener("keydown", (ev) => ev.stopPropagation()); }
   const ns = el.querySelector("#nsave"); if (ns) ns.addEventListener("click", (ev) => { ev.stopPropagation(); act("notes", { text: noteDraft != null ? noteDraft : D.notes }); });
   fitTxt(el);
 }
-const fitTxt = (el, n = 0) => { const t = el.querySelector(".txt"); if (!t) return; if (!t.clientHeight) { if (n < 40) setTimeout(() => fitTxt(el, n + 1), 150); return; } let f = 17; t.style.fontSize = f + "px"; while (t.scrollHeight > t.clientHeight + 1 && f > 11) { f -= 0.5; t.style.fontSize = f + "px"; } };
+const scrollAt = {};   // v2.0.0 ภารกิจเยอะ: เลื่อนอ่านในหน้าได้ และจำตำแหน่งไว้ตอนข้อมูลอัปเดต
+const fitTxt = (el, n = 0) => { const t = el.querySelector(".txt"); if (!t) return; if (!t.clientHeight) { if (n < 40) setTimeout(() => fitTxt(el, n + 1), 150); return; } const sc = !!t.querySelector(".quest,.team"), min = sc ? 14 : 11, top = scrollAt[el.id] || 0; t.classList.remove("scr"); let f = 17; t.style.fontSize = f + "px"; while (t.scrollHeight > t.clientHeight + 1 && f > min) { f -= 0.5; t.style.fontSize = f + "px"; }
+  if (sc && t.scrollHeight > t.clientHeight + 1) { t.classList.add("scr"); t.scrollTop = top; t.addEventListener("scroll", () => { scrollAt[el.id] = t.scrollTop; }); } };
 function applySkin() {
   const k = SK();
   if (!$("bookimg").src.endsWith(`open-wm${k}.webp`)) $("bookimg").src = `img/open-wm${k}.webp`;

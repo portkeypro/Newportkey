@@ -48,7 +48,7 @@ function closeView() {
 function onUi(d) {
   if (!d || typeof d !== "object") return;
   if (d.op === "close") { closeView(); toServer("pkbook:act", { op: "close" }); return; }
-  if (["give", "ask", "notes"].includes(d.op)) toServer("pkbook:act", { op: d.op, qid: String(d.qid || "").slice(0, 20), lesson: String(d.lesson || "").slice(0, 60), text: d.op === "notes" ? String(d.text || "").slice(0, 2000) : undefined });
+  if (["give", "ask", "notes"].includes(d.op)) toServer("pkbook:act", { op: d.op, qid: String(d.qid || "").slice(0, 20), lesson: String(d.lesson || "").slice(0, 60), text: d.op === "notes" ? String(d.text || "").slice(0, 2000) : undefined, item: d.item ? String(d.item).slice(0, 40) : undefined });
 }
 
 Events.on("pkbook:open", (raw) => { const d = parse(raw); if (!d) return; if (openView()) viewEmit("book:open", d); });
