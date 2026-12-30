@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1702,6 +1702,7 @@ const MEAL_DEFAULT = {
   on: true,
   first: 2, every: 3, max: 3,          // ชิ้นแรกครบกี่นาที · ชิ้นต่อไปทุกกี่นาที · มื้อละไม่เกินกี่ชิ้น
   items: ["rice", "water"],            // id ไอเทมที่สุ่ม
+  food: true, idle: "none",            // v1.17.0 อาหารบนโต๊ะขึ้นตามเวลามื้อ · นอกมื้อ: none = โต๊ะกับผ้าคลุม, prep = จานกับแก้วเปล่า
   times: { breakfast: [420, 540], dinner: [1080, 1200] },   // v1.13.0 เวลาในเกม [เริ่ม, จบ] นาทีของวัน (จบน้อยกว่าเริ่ม = ข้ามเที่ยงคืน)
 };
 if (!settings.meal || typeof settings.meal !== "object") settings.meal = {};
@@ -1734,6 +1735,17 @@ const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m %
 function mealNow(m = gameMin()) {
   if (m === null || mealCfg.on === false) return "";
   return Object.keys(MEAL_NAME).find((k) => mealIn(mealCfg.times[k], m)) || "";
+}
+// v1.17.0 อาหารที่เห็นบนโต๊ะ (คำสั่งของเกม มีผลกับห้องครัวด้วย): เก็บโต๊ะ = โล่ง · ปิดสวิตช์ = ปล่อยตามเวลาของเกม
+let foodSet = "";   // ค่าที่เราสั่งไว้ล่าสุด
+function foodSync(off) {
+  const W = typeof World === "undefined" ? null : World; if (!W || typeof W.setMeal !== "function") return;
+  try {
+    const now = String(W.meal || "game"), m = gameMin();
+    let want = "";
+    if (!off || hall.tables.bare()) want = hall.tables.bare() ? "none" : mealCfg.food !== false && m !== null ? Object.keys(MEAL_NAME).find((k) => mealIn(mealCfg.times[k], m)) || (mealCfg.idle === "prep" ? "prep" : "none") : "";
+    if (want) { if (now !== want) W.setMeal(want); foodSet = want; } else { if (foodSet && now === foodSet) W.setMeal("game"); foodSet = ""; }
+  } catch (e) { console.warn(`[${RES}] hall food: ${e.message}`); }
 }
 const isMealSeat = (s) => !!s && s.group === "table" && !s.noMeal && !riteSeatOf(s.id);
 // ของที่ยังมีในกระเป๋าจริง (แอดมินลบไอเทมไปแล้ว = ข้าม)
@@ -1784,13 +1796,13 @@ function mealTick(now = Date.now()) {
     } else if (now - (said.full || 0) > 60000) { said.full = now; toast(player, "กระเป๋าใส่ไม่ได้ ทำที่ว่างแล้วนั่งต่อเพื่อรับอาหาร", false); }
   }
 }
-setInterval(() => { try { mealTick(); } catch (e) { console.warn(`[${RES}] meal: ${e.message}`); } }, 5000);
+setInterval(() => { foodSync(); try { mealTick(); } catch (e) { console.warn(`[${RES}] meal: ${e.message}`); } }, 5000);
 function mealState(player, opts) {
   const b = apiOf("Portkey_Bag"), m = gameMin();
   const all = b && typeof b.items === "function" ? b.items() : [], byId = new Map(all.map((x) => [x.id, x]));
   const slim = (x) => ({ id: x.id, label: x.label, icon: x.icon, image: x.image || "", cat: x.category });
   return {
-    on: mealCfg.on !== false, first: mealCfg.first, every: mealCfg.every, max: mealCfg.max,
+    on: mealCfg.on !== false, food: mealCfg.food !== false, idle: mealCfg.idle === "prep" ? "prep" : "none", first: mealCfg.first, every: mealCfg.every, max: mealCfg.max,
     times: Object.keys(MEAL_NAME).map((k) => ({ id: k, name: MEAL_NAME[k], from: hhmm(mealCfg.times[k][0]), to: hhmm(mealCfg.times[k][1]), long: Math.round((mealLen(mealCfg.times[k]) / MEAL_GAME_PER_REAL) * 10) / 10 })),
     seats: seatsData.list.filter(isMealSeat).length,
     now: m === null ? "" : hhmm(m), open: MEAL_NAME[mealNow(m)] || "", bag: !!b, book: !!apiOf("Portkey_Book"),
@@ -1833,10 +1845,12 @@ const mealActions = {
       mealCfg.times = next;
     }
     if (p.on !== undefined) mealCfg.on = !!p.on;
+    if (p.food !== undefined) mealCfg.food = !!p.food;
+    if (p.idle !== undefined) mealCfg.idle = p.idle === "prep" ? "prep" : "none";
     if (p.first !== undefined) mealCfg.first = num(p.first, 0.5, 60, 2);
     if (p.every !== undefined) mealCfg.every = num(p.every, 0.5, 60, 3);
     if (p.max !== undefined) mealCfg.max = Math.round(num(p.max, 1, 20, 3));
-    save("settings"); log("props", actor, null, { meal: { ...p } });
+    save("settings"); log("props", actor, null, { meal: { ...p } }); foodSync();
     return p.on === undefined ? null : p.on ? "เปิดแจกอาหารแล้ว" : "ปิดแจกอาหารแล้ว";
   },
   // จิ้มรูป = ใส่ / เอาออก
@@ -1869,7 +1883,8 @@ Events.on("chatCommand", (player, message, command) => {
 // ---------------------------------------------------------------------
 const hall = require(path.join(RES_DIR, "server", "hall.js"))({
   RES, store, save, need, err, log, toast, send, posOf, onlineById, keyOf: mealKey, sitting, isMealSeat, seatById, apiOf, hold, release, refresh: refreshMenus,
-  clock: () => Date.now(),
+  clock: () => Date.now(), onFood: () => foodSync(), standUp: (p) => standUp(p, "server"),
+  loaded: (p) => { try { const l = p.location(); return !!l && Number.isFinite(l.x); } catch { return false; } },
   online: () => { try { return PlayerManager.getAll(); } catch { return []; } },
   // v1.15.0 เก็บโต๊ะ: ของที่ซ่อนไว้ในหน้า 🪄 ไม่ไปคืนให้ · จุดนั่งที่ติดพร็อพและจุดพิธีไม่ปิด
   level: {
@@ -1885,6 +1900,19 @@ setInterval(() => { try { hall.tick(); } catch (e) { console.warn(`[${RES}] hall
 setInterval(() => { try { hall.quietTick(); } catch (e) { console.warn(`[${RES}] hall npc: ${e.message}`); } }, 1000);   // v1.16.0 ซ่อน NPC ระหว่างงาน
 Events.onClient("pkprops:zoneop", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.pinOp(player, String((d && d.op) || "")); });
 Events.onClient("pkprops:tscan", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.tables.scanned(player, d); });
+Events.onClient("pkprops:hblock", (player, raw) => {
+  if (need(player, "propsEvents")) return;
+  let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } }
+  for (const t of hall.tables.block(player, d)) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+});
+// ใช้ผงฟลูระหว่างซ่อน NPC: ซ่อนไว้ก่อน 1 นาที เผื่อปลายทางคือห้องโถง (เตาของ sixski-warp บอกแค่ว่าเกมรับแล้ว ไม่บอกปลายทาง)
+Events.on("playerFastTravelRequest", (player) => { if (player) hall.coming(player); });
+Events.on("playerFastTravelCompleted", (player, id, status) => { if (player && status === 0) hall.coming(player); });
+Events.on("chatCommand", (player, message, command) => {
+  if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallblock") return;
+  const e = need(player, "propsEvents"); if (e) { try { player.sendChat(e.error); } catch { /* ออกไปแล้ว */ } return; }
+  send(player, "pkprops:hblock", {});
+});
 Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallcheck") return;
@@ -1943,7 +1971,7 @@ Events.on("resourceStop", (name) => {
   for (const [pid, ed] of [...edits]) { const pl = onlineById(pid); if (pl) { endEdit(pl, "gone"); release(pl, false); } else { if (ed.kind === "new") dropObject(ed.key); edits.delete(pid); } }
   for (const [pid] of [...riting]) { const pl = onlineById(pid); if (pl) riteEnd(pl, "fail"); else riting.delete(pid); }
   for (const [pid] of [...seatHolding]) { const pl = onlineById(pid); if (pl) seatUnhold(pl); else seatHolding.delete(pid); }   // v1.6.9 ไม่ให้มีดค้าง
-  hall.stop();
+  hall.stop(); foodSync(true);
   flushAll();
   try { host() && host().unregisterPage(HALL_ID); host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false; stopped = true;

@@ -299,10 +299,10 @@ test("v1.6.0 ท่าโจมตี: คลิกซ้ายบอกเซ�
 
 test("v1.7.0 อีเวนต์ซ่อน NPC: ปิดฝูงคน + ห้ามทุกชนิด · จบแล้วกลับค่าเดิม · ชนะพื้นที่ย่อย · เข้าเกมกลางงานก็ซ่อน", () => {
   const c = makeClient({ types: ["T3Student"] }); c.cfg(CFG({ zones: [{ id: "z", on: true, d: 80 }] }), "z"); assert.strictEqual(c.W.ambient, true);
-  c.fire("pknpc:quiet", { on: true }); assert.strictEqual(c.W.ambient, false); eq([...c.W.ex.types].sort(), ["Ghost", "Professor", "T3Student", "students", "townsfolk", "vendors"]);
+  c.fire("pknpc:quiet", { on: true }); eq([c.W.ambient, c.W.density], [true, 0]); eq([...c.W.ex.types].sort(), ["Ghost", "Professor", "T3Student", "students", "townsfolk", "vendors"]);
   const n = c.W.calls.length; c.tick(); assert.strictEqual(c.W.calls.length, n, "ไม่สั่งซ้ำ");
   c.fire("pknpc:quiet", { on: false }); eq([c.W.ambient, c.W.density, c.W.ex.types], [true, 0.8, ["T3Student", "vendors"]]);
-  const d = makeClient(); d.fire("pknpc:cfg", { cfg: CFG(), zone: null, quiet: true }); eq([d.W.ambient, d.W.ex.types.length], [false, 5]);
+  const d = makeClient(); d.fire("pknpc:cfg", { cfg: CFG(), zone: null, quiet: true }); eq([d.W.ambient, d.W.density, d.W.ex.types.length], [true, 0, 5]);
   d.cfg(CFG()); eq([d.W.ambient, d.W.ex.types], [true, ["vendors"]]);
 });
 

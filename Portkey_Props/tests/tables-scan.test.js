@@ -23,7 +23,7 @@ test("แยก โต๊ะ / ของบนโต๊ะ / โต๊ะอา�
     act("stool", "SM_SortingHat_Stool", 1500, 0, 40, [20, 20, 30]),
   ]);
   const g = Object.fromEntries(r.rows.map((x) => [x[0].slice(2), x[2]]));
-  assert.deepEqual(g, { t: "main", run: "main", fac: "staff", station: "main", "bench.c#0": "main", "bench.c#1": "main", set: "main", stool: "staff", plate: "top", candle: "top", cup: "staff" });
+  assert.deepEqual(g, { pack: "block", t: "main", run: "main", fac: "staff", station: "main", "bench.c#0": "main", "bench.c#1": "main", set: "main", stool: "staff", plate: "top", candle: "top", cup: "staff" });
   assert.deepEqual([r.get("station")[1], r.get("station")[8], r.get("t")[8], r.err], ["BP_GH_TableStation", 1, 0, ""]);
 });
 test("ของเยอะเกิน 500 ต่อครั้ง: แบ่งช่องย่อยจนครบทุกชิ้น ไม่ซ้ำ", () => {
@@ -33,4 +33,10 @@ test("ของเยอะเกิน 500 ต่อครั้ง: แบ่�
 test("กองอยู่จุดเดียวเกิน 500 / เกมอ่านไม่ได้: จบและส่งคำตอบเสมอ", () => {
   const l = []; for (let i = 0; i < 900; i++) l.push(inst("b", i, "SM_Bench", 0, 0, 20));
   assert.ok(run(l).rows.length >= 500); const r = run([], { fail: true }); assert.deepEqual([r.rows.length, r.err], [0, "boom"]); assert.equal(run([]).rows.length, 0);
+});
+test("v1.17.0 สิ่งกีดขวางที่มองไม่เห็น: เอาเฉพาะก้อนที่ทับโต๊ะ · ก้อนคลุมทั้งห้อง / เลยออกไปนอกโต๊ะ / trigger / ข้างโต๊ะอาจารย์ ไม่เอา", () => {
+  const v = (n, x, y, e, cls = "BlockingVolume") => act(n, null, x, y, 60, e, { class: cls });
+  const r = run([act("t", "SM_HW_GH_Table", 0, 0, 40, [800, 50, 40]), inst("bench", 0, "SM_HW_GH_BenchFrame", 0, 110, 20), act("fac", "SM_HW_GH_FacultyTable_A", 2000, 0, 60, [100, 50, 40]),
+    v("ok", 0, 0, [820, 100, 80]), v("room", 0, 0, [2900, 1400, 80]), v("side", 0, 500, [800, 400, 80]), v("trig", 0, 0, [300, 50, 80], "TriggerBox"), v("fac2", 2000, 0, [100, 50, 80]), act("wallmesh", "SM_HW_Pillar", 0, 0, 40, [30, 30, 80])]);
+  assert.deepEqual(r.rows.filter((x) => x[2] === "block").map((x) => x[0]), ["H:ok"]);
 });

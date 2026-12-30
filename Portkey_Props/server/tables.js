@@ -5,7 +5,7 @@
 // - จุดนั่งของโต๊ะที่เก็บปิดชั่วคราว
 // ไฟล์ data\Portkey_Props\hall-tables.json = { kinds, items, out, at }
 // =====================================================================
-const GROUPS = ["main", "top", "staff"];   // โต๊ะและม้านั่ง · ของบนโต๊ะ · โต๊ะอาจารย์
+const GROUPS = ["main", "top", "block", "staff"];   // โต๊ะและม้านั่ง · ของบนโต๊ะ · v1.17.0 สิ่งกีดขวางที่มองไม่เห็นรอบโต๊ะ · โต๊ะอาจารย์
 const MAX_KEYS = 8000, SCAN_MS = 60000, SEAT_R = 250;
 const Z_DOWN = 175, Z_UP = 400;            // ซม. จากจุดที่ปักมุม (กลางตัวละคร สูงจากพื้น ~95) · ไม่เอาห้องครัวข้างล่าง / เทียนลอยข้างบน
 const SEATING = /bench|chair|stool/i, TABLE = /table/i, CLOTH = /runner|cloth/i;
@@ -24,16 +24,9 @@ module.exports = function createTables(o) {
   const byEvent = () => { const r = running(); return !!(r && r.tables); };
   const isOut = () => data.out || byEvent();
 
-  // ---------------- v1.16.0 อาหารและจานบนโต๊ะ (คำสั่งของเกม ล้างโต๊ะห้องครัวด้วย) ----------------
-  const meal = () => { try { return String(world().meal || "game"); } catch { return ""; } };
-  function setMeal(v) { try { world().setMeal(v); } catch (e) { console.warn(`[${RES}] tables meal: ${e.message}`); } }
-  function clearMeal(on) {
-    if (!world() || typeof world().setMeal !== "function") return;
-    if (on) { const now = meal(); if (now !== "none") { data.meal = now || "game"; saveAll(); setMeal("none"); } return; }
-    if (data.meal === undefined) return;
-    if (meal() === "none") setMeal(data.meal);   // ระบบอื่นเปลี่ยนไปแล้วระหว่างเก็บ = ไม่ทับ
-    delete data.meal; saveAll();
-  }
+  // อาหารและจานบนโต๊ะ: main.js เป็นคนสั่ง (ตามเวลามื้อ) ที่นี่บอกแค่ว่าโต๊ะถูกเก็บอยู่
+  let bare = false;
+  if (data.meal !== undefined) { delete data.meal; saveAll(); }
 
   // ---------------- ซ่อน / คืน ----------------
   let gone = new Set(), noF = new Set();   // ที่ระบบนี้ซ่อน / ปิดปุ่ม F อยู่ตอนนี้
@@ -45,7 +38,7 @@ module.exports = function createTables(o) {
     for (const k of want) if (!gone.has(k)) { if (call("hide", k) === false) bad++; else gone.add(k); }
     for (const k of [...noF]) if (!wantF.has(k)) { noF.delete(k); if (!otherNoF(k)) call("enableInteraction", k); }
     for (const k of wantF) if (!noF.has(k) && call("disableInteraction", k) !== false) noF.add(k);
-    clearMeal(list.some((i) => data.kinds[i[1]].group === "main" && gone.has(i[0])));
+    bare = list.some((i) => data.kinds[i[1]].group === "main" && gone.has(i[0])); o.onFood();
     seatDirty = true; onSeats();
     return bad;
   }
@@ -97,6 +90,9 @@ module.exports = function createTables(o) {
     if (!rows.some((r) => r.group === "main")) { toast(player, d.err ? "ค้นหาไม่ได้ ลองใหม่อีกครั้ง" : "ไม่เจอโต๊ะในขอบเขตห้อง", false); return refresh(); }
     if (isOut()) { toast(player, "โต๊ะถูกเก็บระหว่างค้นหา คืนโต๊ะก่อนแล้วค้นหาใหม่", false); return refresh(); }
     const was = new Map(data.kinds.map((k) => [k.id, k.on])), at = new Map();
+    // v1.17.0 สิ่งกีดขวางที่เก็บเพิ่มด้วย /hallblock ยังอยู่ต่อ
+    const keep = data.items.filter((i) => data.kinds[i[1]] && data.kinds[i[1]].group === "block" && !s.rows.has(i[0])).map((i) => ({ key: i[0], label: data.kinds[i[1]].label, group: "block", n: i.slice(2, 7), f: i[7] }));
+    rows.push(...keep.slice(0, MAX_KEYS - rows.length));
     data.kinds = [];
     data.items = rows.map((r) => {
       const id = `${r.group}:${r.label}`;
@@ -161,11 +157,35 @@ module.exports = function createTables(o) {
       return "คืนโต๊ะแล้ว";
     }),
   };
+  /** v1.17.0 /hallblock: เก็บสิ่งที่ขวางตรงหน้าเพิ่มเข้าชุดโต๊ะ · คืนข้อความให้แอดมิน */
+  function block(player, d) {
+    const hits = (d && Array.isArray(d.hits) ? d.hits : []).filter((h) => h && typeof h === "object").slice(0, 12);
+    if (!isOut()) return ["เก็บโต๊ะก่อน แล้วเดินชนจุดที่ผ่านไม่ได้ พิมพ์ /hallblock"];
+    if (!inHall(player)) return ["ไปยืนในห้องโถงใหญ่ก่อน"];
+    if (!hits.length) return ["ไม่เจอของขวางตรงหน้า หันหน้าเข้าหาจุดที่ผ่านไม่ได้แล้วลองใหม่"];
+    const said = [];
+    for (const h of hits) {
+      const key = String(h.key || ""), label = String(h.label || "").replace(/[^\w\-]/g, "").slice(0, 80) || "?", n = [h.x, h.y, h.z, h.ex, h.ey, h.ez].map((v) => Number(v) || 0);
+      const line = (t) => said.push(`${label} (${String(h.type || "?").slice(0, 20)} ${Math.round(n[3] / 50)}×${Math.round(n[4] / 50)} ม.) · ${t}`);
+      if (!key) line("เกมไม่ให้ซ่อนของชิ้นนี้");
+      else if (!KEY_RX.test(key)) line("อ่านรหัสไม่ได้");
+      else if (gone.has(key) || h.hidden) line("ซ่อนอยู่แล้วแต่ยังขวาง");
+      else if (n[3] > 1000 || n[4] > 1000 || n[5] > 300 || !inZone(n[0], n[1], n[2], Z_DOWN, Z_UP) || /floor|wall|stair|column|pillar|ceil|door|window/i.test(label)) line("เป็นส่วนของห้อง ไม่ซ่อนให้");
+      else {
+        const id = `block:${label}`; let k = data.kinds.findIndex((x) => x.id === id);
+        if (k < 0) k = data.kinds.push({ id, label, group: "block", on: true }) - 1;
+        data.kinds[k].on = true;
+        if (!data.items.some((i) => i[0] === key)) { if (data.items.length >= MAX_KEYS) { line("รายการเต็ม"); continue; } data.items.push([key, k, ...n.slice(0, 5).map(Math.round), 0]); }
+        saveAll(); sync(); log("props", player, null, { hallBlock: key }); line(gone.has(key) ? "เก็บให้แล้ว ลองเดินผ่านดู" : "เกมไม่ยอมซ่อน");
+      }
+    }
+    refresh(); return said;
+  }
   /** บรรทัดของ /hallcheck */
   function check() {
     if (!data.items.length) return "โต๊ะ: ยังไม่ได้ค้นหา";
     const l = picked(), hid = api() ? l.filter((i) => call("isHidden", i[0]) === true).length : 0; seatOff("");
     return `โต๊ะ: ${isOut() ? "เก็บอยู่" : "อยู่ในห้อง"} · เลือกไว้ ${l.length} จาก ${data.items.length} ชิ้น · ซ่อนอยู่ ${hid} ชิ้น · จุดนั่งที่ปิด ${seatOffs.size} ที่`;
   }
-  return { actions, state, why, sync, start, check, scanned, seatOff, isOut, holds: (k) => gone.has(k), holdsF: (k) => noF.has(k), seatsChanged: () => { seatDirty = true; }, leave: (id) => { scans.delete(id); } };
+  return { actions, state, why, sync, start, check, scanned, block, bare: () => bare, seatOff, isOut, holds: (k) => gone.has(k), holdsF: (k) => noF.has(k), seatsChanged: () => { seatDirty = true; }, leave: (id) => { scans.delete(id); } };
 };
