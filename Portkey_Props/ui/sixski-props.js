@@ -340,6 +340,7 @@
       ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}
       <div class="sec h">ของที่สุ่ม</div>
       <div class="pp-mg">${M.items.map((x) => `<button class="gi on" data-pp="mladd" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="mladd"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
+      ${SX.row('data-pp="mlrec"', `<span class="ic">✨</span>`, "สร้างของแจกที่แนะนำ", "น้ำ 3 อย่าง อาหาร 2 อย่าง เพิ่มชิ้นละ 20 · ขายในตลาดกลางไม่ได้", "›")}
       ${SX.row('data-pp="mlmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `นั่งครบ ${last} นาที ได้ครบ ${M.max} ชิ้น · ${M.times.map((t) => `${esc(t.name)} ${t.from}–${t.to}`).join(" · ")}${last > short ? " · ⚠️ เกินเวลามื้อ" : ""}`, mealMore ? "▴" : "▾")}
       ${mealMore ? M.times.map(time).join("") + Object.entries(MEAL_NUM).map(num).join("") : ""}`;
   }
@@ -713,6 +714,7 @@
     if (a === "mlon") { act("mealSet", { on: !el.classList.contains("on") }); return true; }
     if (a.startsWith("ev")) return eventClick(a, d);
     if (a === "mladd") { pickOpen("meal"); return true; }
+    if (a === "mlrec") { SX.askText("สร้างของแจกที่แนะนำ", "ห้องโถงจะแจกแค่ น้ำฟักทอง ชาร้อน นมอุ่น ขนมปังปิ้ง และซุป แทนของที่เลือกไว้ตอนนี้ · ชิ้นแรกครบครึ่งนาที แล้วได้อีกทุก 1 นาที มื้อละไม่เกิน 10 ชิ้น", null, () => act("mealRec", {}), { ok: "สร้างและใช้เลย" }); return true; }
     if (a === "mlmore") { mealMore = !mealMore; SX.renderAll(); return true; }
     if (a === "mlstep") { mealNum(d.k, Math.max(MEAL_NUM[d.k][3], Math.min(MEAL_NUM[d.k][4], Math.floor(X.meal[d.k]) + Number(d.v)))); return true; }
     // 🎩 จุดพิธี

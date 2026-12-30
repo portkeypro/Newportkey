@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -325,6 +325,28 @@ function dropsFor(def) {
   if (def && Array.isArray(def.drops) && def.drops.length) return def.drops;
   if (settings.autoLoot === false || !def) return [];
   return LOOT_DEFAULTS[def.enemy] || [];
+}
+
+// v1.12.0 🎁 ของดรอปที่แนะนำ: ของทำยาตามตระกูลมอน + เงินเฉพาะบอส · ใส่ให้เฉพาะจุดที่ยังไม่ได้ตั้งของดรอปเอง
+const REC_DROPS = [[/Wolf/i, "ing_mongrel", 40], [/Troll/i, "ing_trollbogey", 30], [/Dugbog/i, "ing_dugbog", 40], [/Inferius/i, "ing_stench", 40]];
+const REC_BOSS_MONEY = { item: MONEY, min: 100, max: 200, chance: 100 };
+function recDropsOf(enemy, boss) {
+  const out = [], m = REC_DROPS.find(([rx]) => rx.test(enemy));
+  if (m) out.push({ item: m[1], min: 1, max: 1, chance: m[2] });
+  else if (/Spider/i.test(enemy) && (boss || !LOOT_DEFAULTS[enemy])) out.push(...(LOOT_DEFAULTS[enemy] || LOOT_DEFAULTS[/Acc?romantula|Boss/i.test(enemy) ? "SpiderAccromantula" : "SpiderVenomous"]).map((x) => ({ ...x })));   // จุดเกิดแมงมุมธรรมดามีของเริ่มต้นอยู่แล้ว
+  if (boss) out.push({ ...REC_BOSS_MONEY });
+  return out;
+}
+/** { rows: จุดที่ใส่ให้ได้, own: จุดที่ตั้งเองไว้แล้ว (ไม่แตะ), lost: ไอเท็มที่ยังไม่มีในกระเป๋า } */
+function recDrops() {
+  const B = bag(), have = new Set(B && typeof B.items === "function" ? B.items().map((x) => x.id) : []), rows = [], lost = new Set(); let own = 0;
+  for (const d of dun.list) for (const s of [...d.spawns, ...(d.boss ? [d.boss] : [])]) {
+    const boss = s === d.boss, all = recDropsOf(String(s.enemy || ""), boss); if (!all.length) continue;
+    if (Array.isArray(s.drops) && s.drops.length) { own++; continue; }
+    const drops = all.filter((x) => x.item === MONEY || have.has(x.item) || !lost.add(x.item));
+    if (drops.length) rows.push({ key: `${d.id}|${boss ? "boss" : s.id}`, dun: d.name, enemy: boss ? s.name || s.enemy : s.enemy, boss, drops });
+  }
+  return { rows, own, lost: [...lost] };
 }
 
 // ---------------------------------------------------------------------
@@ -976,6 +998,7 @@ function pageState(p, opts) {
     version: VERSION, npcApi: hasNpcApi(), bag: !!B, currency: B && typeof B.currency === "function" ? B.currency() : "ซิกเกิ้ล",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     list: dun.list.map((d) => ({ ...d, d: (d.map || null) === mapOf(p) ? dm(d) : null, st: statusFor(d), spawns: d.spawns.map((s) => ({ ...s, icon: iconOf(s.enemy), alive: slotOf(d, "s:" + s.id).ids.size, d: dm(s) })), boss: d.boss ? { ...d.boss, icon: iconOf(d.boss.enemy), d: dm(d.boss) } : null, entrances: (d.entrances || []).map((e) => ({ ...e, d: (e.map || null) === mapOf(p) ? dm(e) : null })) })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
+    rec: can(p, "dunManage") ? recDrops() : null,
     lootDefaults: LOOT_DEFAULTS, groups: ENEMY_GROUPS, items: B && typeof B.items === "function" ? B.items().map((x) => ({ id: x.id, label: x.label, icon: x.icon })) : [],
     settings, levels, maxLv: maxLv(), live: live.size, groundN: ground.size,
     modelDef: { item: DROP_MODELS_DEF.item[0], money: DROP_MODELS_DEF.money[0] },
@@ -1224,6 +1247,15 @@ ADMIN.dropSet = (a, p) => {
   const s = p.spawn === "boss" ? d.boss : d.spawns.find((x) => x.id === p.spawn); if (!s) return err("ไม่พบจุดเกิด");
   s.drops = cleanDrops(p.drops); save("dungeons");
   return null;
+};
+/** v1.12.0 ใส่ของดรอปที่แนะนำให้จุดที่เลือก: { keys: ["ดันเจียน|จุดเกิด"] } */
+ADMIN.dropRec = (a, p) => {
+  const e = need(a, "dunManage"); if (e) return e;
+  const want = new Set(Array.isArray(p.keys) ? p.keys.map(String) : []), done = recDrops().rows.filter((r) => want.has(r.key));
+  if (!done.length) return err("ยังไม่ได้เลือกจุดเกิด");
+  for (const r of done) { const [id, sid] = r.key.split("|"), d = dunById(id); (sid === "boss" ? d.boss : d.spawns.find((x) => x.id === sid)).drops = cleanDrops(r.drops); }
+  save("dungeons"); log("dungeon", a, null, { recommendedDrops: done.map((r) => ({ dungeon: r.dun, enemy: r.enemy, drops: r.drops })) });
+  return `ใส่ของดรอปที่แนะนำแล้ว ${done.length} จุด`;
 };
 let warned = false;
 function registerWithHost() {

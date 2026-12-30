@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1798,7 +1798,27 @@ function mealState(player, opts) {
     cats: opts && opts.mealAll && b && typeof b.categories === "function" ? b.categories() : null,
   };
 }
+// v1.14.0 ของแจกที่แนะนำ: ชิ้นเล็ก +20 แจกฟรี ห้ามขายในตลาดกลาง · [รหัส, ชื่อ, ไอคอน, อาหาร, น้ำ]
+const MEAL_REC = [
+  ["hall_pumpkin", "น้ำฟักทองห้องโถง", "🎃", 0, 20], ["hall_tea", "ชาร้อนห้องโถง", "🍵", 0, 20], ["hall_milk", "นมอุ่นห้องโถง", "🥛", 0, 20],
+  ["hall_toast", "ขนมปังปิ้งห้องโถง", "🍞", 20, 0], ["hall_soup", "ซุปห้องโถง", "🍲", 20, 0],
+];
+const MEAL_REC_SET = { first: 0.5, every: 1, max: 10 };
 const mealActions = {
+  /** สร้างของแจก 5 อย่าง แล้วตั้งให้แจกแค่ 5 อย่างนี้ (มีไอเท็มอยู่แล้ว = ใช้ของเดิม) */
+  mealRec(actor) {
+    const e = need(actor, "propsMeals"); if (e) return e;
+    const b = apiOf("Portkey_Bag"), shop = apiOf("Portkey_Shop");
+    if (!b) return err("ไม่พบ Portkey_Bag");
+    if (typeof b.ensureFood !== "function") return err("ต้องใช้ Portkey_Bag 2.22.0 (พิมพ์ restart Portkey_Bag ที่หน้าต่างเซิร์ฟ)");
+    if (!shop || typeof shop.banMarket !== "function") return err("ต้องใช้ Portkey_Shop 1.13.0 เพื่อห้ามเอาของแจกไปขายในตลาด (พิมพ์ restart Portkey_Shop ที่หน้าต่างเซิร์ฟ)");
+    for (const [id, label, icon, food, water] of MEAL_REC) if (!b.ensureFood(id, { label, icon, food, water, weight: 1, maxStack: 10, desc: "ของแจกจากห้องโถงใหญ่ · ลงขายในตลาดกลางไม่ได้" })) return err(`สร้าง ${label} ไม่สำเร็จ`);
+    const ids = MEAL_REC.map((x) => x[0]), before = { items: mealCfg.items, first: mealCfg.first, every: mealCfg.every, max: mealCfg.max };
+    shop.banMarket(ids);
+    Object.assign(mealCfg, MEAL_REC_SET, { items: ids });
+    save("settings"); log("props", actor, null, { mealRec: ids, before });
+    return "สร้างของแจก 5 อย่างแล้ว · เลือกรูปได้ที่ กระเป๋า › ไอเท็ม";
+  },
   mealSet(actor, p) {
     const e = need(actor, "propsMeals"); if (e) return e;
     // เวลามื้อ { id, from } = เลื่อนทั้งมื้อ (ยาวเท่าเดิม) · { id, to } = เปลี่ยนเวลาจบ

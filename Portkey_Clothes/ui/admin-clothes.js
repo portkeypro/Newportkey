@@ -223,7 +223,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
       out.push(`<div class="pkc-mu" style="padding:2px 10px">เปิดรายการแล้วกด ↑↓ ลองใส่ทีละชิ้น · ←→ หมุนตัว · Delete ซ่อนชิ้นที่มองไม่เห็น · Enter เลือก</div>`);
     }
     // ชุดที่วางขายอยู่
-    out.push(`<div class="sec h"><span class="grow">ชุดที่วางขายใน ${esc(shop.name)} (${shop.lines.length})</span></div>`);
+    out.push(`<div class="sec h"><span class="grow">ชุดที่วางขายใน ${esc(shop.name)} (${shop.lines.length})</span>${shop.lines.length && X.recPrice ? `<button class="btn sm" data-pkc="rec">💰 ใช้ราคาที่แนะนำ</button>` : ""}</div>`);
     if (!shop.lines.length) out.push(`<div class="empty">ยังไม่มีชุดในร้านนี้</div>`);
     shop.lines.forEach((l, i) => {
       const s = slotInfo(l.slot);
@@ -415,10 +415,28 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     try { body = tab === "pt" ? pointsTab() : tab === "set" ? settingsTab() : tab === "year" ? yearTab() : tab === "fly" ? flyTab() : shopTab(); } catch (e) { body = `<div class="empty">แสดงหน้านี้ไม่ได้: ${esc(e.message)}</div>`; console.error(e); }
     return `<div class="pkc">${tabs}${body}</div>`;
   }
+  const recFor = (id) => { const c = charmList().find((x) => x.id === id), s = c ? c.slot : String(id).split("_")[0]; return (X.recPrice || {})[String(s).replace(/^Mod/, "")] || 100; };
+  // v1.11.0 💰 ราคาที่แนะนำ: ดูเดิม → ใหม่ของทุกร้าน ติ๊กออกได้ · ตัวที่ตั้งไว้แพงกว่าราคาเริ่มต้นไม่ติ๊กให้ (ตัวสวย/หรู)
+  function recSheet() {
+    const rows = shops().flatMap((s) => s.lines.filter((l) => l.rec && l.rec !== l.price).map((l) => ({ k: `${s.id}|${l.id}`, s, l, on: l.price < l.rec })));
+    if (!rows.length) { SX.toast("ราคาตรงกับที่แนะนำครบแล้ว"); return; }
+    const okText = () => `ใส่ราคา ${rows.filter((r) => r.on).length} ชิ้น`;
+    let last = "";
+    SX.openSheet(`<h4>💰 ใช้ราคาที่แนะนำ</h4><p>ราคาเริ่มต้นตามประเภท ตัวที่สวยหรือหรูปรับขึ้นเองทีหลังได้</p><div class="pkc-rec">${rows.map((r, i) => { const h = r.s.id === last ? "" : `<div class="pkc-mu">${esc(r.s.name)}</div>`; last = r.s.id; return `${h}<div class="op" data-pick="r:${i}"><span class="pkc-tick">${r.on ? "☑" : "☐"}</span><div>${esc(r.l.name)}<small>${esc(slotInfo(r.l.slot).th)}${r.on ? "" : " · ตั้งไว้แพงกว่าราคาเริ่มต้น"}</small></div><span class="ck">${fmt(r.l.price)} → ${fmt(r.l.rec)}</span></div>`; }).join("")}</div>
+      <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-pick="ok" id="pkc-recok">${okText()}</button></div>`, (v) => {
+      if (v == null) return false;
+      if (v === "ok") { const on = rows.filter((r) => r.on); if (!on.length) { SX.toast("ยังไม่ได้เลือกรายการ", false); return false; } act("lineRec", { items: on.map((r) => r.k) }); return; }
+      const i = Number(v.slice(2)), r = rows[i]; if (!r) return false;
+      r.on = !r.on;
+      const el = document.querySelector(`.pkc-rec [data-pick="r:${i}"] .pkc-tick`), ok = document.getElementById("pkc-recok");
+      if (el) el.textContent = r.on ? "☑" : "☐"; if (ok) ok.textContent = okText();
+      return false;
+    });
+  }
   function newDraft(id) {
     id = String(id || "").trim();
     if (!id) return;
-    draft = { id, name: pretty(id), price: 100, houses: [], years: [], pic: "", editing: false };
+    draft = { id, name: pretty(id), price: recFor(id), houses: [], years: [], pic: "", editing: false };
     tryGear(id);
     SX.renderAll();
   }
@@ -429,6 +447,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     const shop = curShop();
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "shop") { shopId = d.v; draft = null; SX.renderAll(); return true; }
+    if (a === "rec") { recSheet(); return true; }
     if (a === "dock") { setDock(!dock); SX.renderAll(); return true; }
     if (a === "turn") { act("fitView", { turn: Number(d.v) || 0 }); return true; }
     if (a === "try") { tryGear(d.v); return true; }

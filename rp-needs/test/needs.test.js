@@ -178,3 +178,12 @@ test('v1.9.0 ตั้งตัวคูณได้ · ค่าผิดใช
   s.api.setConfig({ activity: { idle: 'abc', walk: -5 } });
   assert.deepStrictEqual(s.api.getConfig().activity, { idle: 0.5, walk: 0, run: 2 });
 });
+
+test('v1.9.1 restart ตอนมีคนออนไลน์: ได้ค่าเดิมกลับมาเอง · ปิดแล้วบันทึกค่าล่าสุด · เข้าซ้ำไม่พัง', () => {
+  const H = {}, player = { accountId: 'a1', nickname: 'H' }, data = {};
+  const bridge = { onJoin: (f) => (H.join = f), onLeave() {}, onCommand() {}, onStop: (f) => (H.stop = f), all: () => [player, null], chat() {}, name: (p) => p.nickname, key: (p) => p.accountId, toClient() {}, setSlow() {}, faint() {} };
+  const storage = { load() {}, get: (k) => data[k], set: (k, v) => (data[k] = v), save: () => (H.saved = true) };
+  const go = () => start({ bridge, cfg: { ...cfg, hudMode: 'hud' }, storage, now: () => 0, setIntervalFn: () => 0 });
+  const a = go(); assert.strictEqual(a.get(player).food, 100); a.add(player, 'food', -60); H.stop(); assert.ok(H.saved);
+  const b = go(); assert.strictEqual(b.get(player).food, 40); H.join(player); assert.strictEqual(b.get(player).food, 40);
+});

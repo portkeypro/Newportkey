@@ -24,3 +24,5 @@
 #sheet .op > div:first-child { flex: 1; min-width: 0; }
 .dn-mu { color: var(--t8d8d94, #8d8d94); font-size: 11px; }
 .dg code, #sheet code { background: var(--c232327, #232327); border-radius: 4px; padding: 0 4px; font-size: 11px; }
+/* v1.12.0 ของดรอปที่แนะนำ */
+.dn-rec { max-height: 55vh; overflow-y: auto; } .dn-rec .dn-mu { padding: 6px 12px 2px; } .dn-rec .dn-tick { width: 24px; flex: none; font-size: 16px; }

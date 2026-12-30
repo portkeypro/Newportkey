@@ -38,6 +38,7 @@ const state = (m, st) => ({ perms: { propsMeals: true, propsSeats: true }, total
   s = await setT("#ml-to-dinner", "2130"); ok("แก้เวลาจบ", /"time":\{"id":"dinner","to":"21:30"\}/.test(s), s);
   const nt = await page.evaluate(() => window.sent.length); await setT("#ml-to-dinner", "25:00"); ok("เวลาผิดไม่ส่ง คืนค่าเดิม", (await page.evaluate(() => window.sent.length)) === nt && (await page.inputValue("#ml-to-dinner")) === "20:00");
   await data({ ...meal, times: [{ ...meal.times[0], to: "08:00", long: 5 }, meal.times[1]] }); ok("มื้อสั้นไปเตือน", /เกินเวลามื้อ/.test(await text())); await data(meal);
+  await page.click("[data-pp='mlrec']"); ok("ของแจกที่แนะนำ: ถามก่อน", /แทนของที่เลือกไว้/.test(await page.innerText("#sheet-box"))); await page.click("#sheet-box [data-ok]"); s = await last(); ok("ยืนยันแล้วส่งคำสั่ง", /mealRec/.test(s), s);
   const n0 = await page.evaluate(() => window.sent.length); await page.fill("#ml-first", "abc"); await page.evaluate(() => document.activeElement.blur()); ok("พิมพ์ผิดไม่ส่ง", (await page.evaluate(() => window.sent.length)) === n0 && (await page.$eval("#ml-first", (e) => e.value)) === "2");
   await page.click(".gi.add"); s = await last(); ok("ขอรายการไอเทมตอนกดเท่านั้น", /"mealAll":true/.test(s), s); await data(full); await page.waitForTimeout(100);
   const names = () => page.$$eval("#ml-grid .gi", (l) => l.map((e) => e.dataset.pick.slice(2) + (e.classList.contains("on") ? "*" : "")).join());

@@ -24,6 +24,11 @@ const bridge = {
     g.Events.on('playerDisconnect', fn);
   },
 
+  /** v1.9.1 resource นี้กำลังปิด (restart / stop) */
+  onStop(fn) {
+    g.Events.on('resourceStop', (name) => { if (name === 'rp-needs') fn(); });
+  },
+
   /** v1.5.0: ส่งข้อความหาผู้เล่นคนเดียว → ขึ้นเป็นแจ้งเตือนบนจอ (แชตของ ArcaneMP อ่านภาษาไทยไม่ได้ ขึ้นเป็น ����) */
   chat(player, msg) {
     try { bridge.toClient(player, 'rp-needs:notice', { msg: String(msg) }); }

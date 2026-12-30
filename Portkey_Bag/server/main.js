@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.21.0";
+const VERSION = "2.22.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -1928,6 +1928,30 @@ const bagApi = {
       category: catById(d.category) ? d.category : "other", weight: intWeight(d.weight ?? 1), maxStack: clampInt(d.maxStack, 1, 9999, 10), cmds: [] };
     save("items");
     log("catalog", null, null, { create: id, label: catalog[id].label, by: "api" });
+    return true;
+  },
+  /** v2.22.0 กิน/ดื่มหนึ่งชิ้นได้อาหารและน้ำเท่าไหร่ { food, water, mixed } · mixed = ให้อย่างอื่นด้วย (เลือด พลังเวท เงิน ของ) · กินไม่ได้ / ไม่มีไอเท็ม = null */
+  foodOf(id) {
+    let best = null;
+    for (const c of cmdsFor(String(id || ""))) {
+      const use = Number(c.consume) || 0, sum = (t) => (c.effects || []).reduce((n, x) => n + (x.type === t ? Number(x.amount) || 0 : 0), 0);
+      if (use < 1) continue;   // ใช้แล้วไม่หมด = ไม่ใช่ของกินปกติ
+      const food = Math.max(0, sum("eat")) / use, water = Math.max(0, sum("drink")) / use;
+      if (food + water > (best ? best.food + best.water : 0)) best = { food, water, mixed: (c.effects || []).some((x) => !["eat", "drink", "energy", "anim", "msg"].includes(x.type)) };
+    }
+    return best;
+  },
+  /** v2.22.0 สร้างของกินใหม่ (มีอยู่แล้ว = ไม่แตะ): ensureFood("hall_soup", { label, icon, desc, food, water, weight }) คืน true ถ้ามีอยู่แล้วหรือสร้างได้ */
+  ensureFood(id, def) {
+    id = String(id || "").trim().toLowerCase();
+    if (catalog[id]) return true;
+    const food = clampInt(def && def.food, 0, 100, 0), water = clampInt(def && def.water, 0, 100, 0), drink = water > food;
+    if (!(food + water) || !bagApi.ensureItem(id, { ...def, category: catById(drink ? "drink" : "food") ? (drink ? "drink" : "food") : "other" })) return false;
+    const clip = (n) => `/Game/Animation/Human/${n}.${n.split("/").pop()}`;
+    catalog[id].cmds = cleanCmds([{ id: "use", name: drink ? "ดื่ม" : "กิน", consume: 1, effects: [
+      { type: "anim", clips: [clip(drink ? "Human_F/HuF_Env_InterAct_Drink_Beer_anm" : "Stations/Standing/HU_STN_STND_FS_EatSnacks_Generic_v01_anm")], seconds: 4 },
+      { type: "eat", amount: food }, { type: "drink", amount: water }].filter((x) => x.amount !== 0) }]);
+    save("items");
     return true;
   },
   /** แก้ชื่อ/รูปไอเท็ม: { label?, image?, icon? } */

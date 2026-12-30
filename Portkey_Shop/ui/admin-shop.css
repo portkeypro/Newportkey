@@ -21,3 +21,13 @@
 .pkb .shop-cats { flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; }
 .pks .two > .col { min-width: 0; } .pks .two select, .pks .two input { max-width: 100%; box-sizing: border-box; }
 .pks .shop-oa { text-align: right; white-space: nowrap; } .pks .shop-oa .btn { padding-left: 8px; padding-right: 8px; }
+/* v1.13.0 💰 ใช้ราคาที่แนะนำ */
+.pks-top { display: flex; align-items: center; gap: 10px; } .pks-top h3 { flex: 1; margin: 0; font-size: 15px; }
+.pks-modal .pks-rec { width: min(720px, 94vw); max-height: 86vh; } .pks-rec .pks-scroll { overflow-y: auto; min-height: 0; padding-right: 6px; }
+.pks-rec h4 { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; font-size: 13px; } .pks-rec .dupx { color: var(--tffb020, #ffb020); font-size: 12px; margin-bottom: 4px; }
+.pks-rec .pks-sub { color: var(--t9a9aa2, #9a9aa2); font-size: 12px; margin: 8px 0 2px; }
+.pks-rec .pks-rr { display: flex; align-items: center; gap: 9px; padding: 5px 4px; border-bottom: 1px solid var(--c2c2c31, #2c2c31); } .pks-rec label.pks-rr { cursor: pointer; }
+.pks-rec .pks-rr .g { flex: 1; min-width: 0; } .pks-rec .pks-rr small { display: block; color: var(--t9a9aa2, #9a9aa2); font-size: 11px; } .pks-rec .pks-rr b { min-width: 30px; text-align: right; }
+.pks-rec .pic { object-fit: contain; } .pks-rec .ic, .pks-rec .icon { width: 30px; text-align: center; font-size: 18px; } .pks-rec .old { color: var(--t9a9aa2, #9a9aa2); text-decoration: line-through; }
+.pks-rec select { max-width: 170px; background: var(--c0f0f11, #0f0f11); color: var(--tececee, #ececee); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 5px 6px; font-family: inherit; font-size: 12px; }
+.pks-rec .pks-kind { font-size: 11px; padding: 1px 7px; border-radius: 9px; background: var(--c2a2a2f, #2a2a2f); } .pks-rec .btn:disabled { opacity: .45; cursor: default; }

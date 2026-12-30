@@ -69,4 +69,26 @@ t("every spider in the group has defaults and items exist", () => {
   const ok = run(w, `SPIDERS.every((id) => (LOOT_DEFAULTS[id] || []).length && LOOT_DEFAULTS[id].every((d) => LOOT_ITEMS[d.item]))`);
   eq(ok, true);
 });
+// v1.12.0 ของดรอปที่แนะนำ
+const recWorld = (ings = ["ing_mongrel", "ing_trollbogey", "ing_dugbog", "ing_stench"]) => {
+  const w = world(); for (const i of ings) w.reg[i] = { label: i, icon: "x" };
+  run(w, `dun.list = [{ id: "d1", name: "ถ้ำ", spawns: [{ id: "a", enemy: "WolfBlack", drops: [] }, { id: "b", enemy: "Troll_River" }, { id: "c", enemy: "Dugbog_Lake", drops: [{ item: "dun_spider_fang", min: 1, max: 1, chance: 5 }] }, { id: "e", enemy: "GoblinMage" }, { id: "f", enemy: "SpiderVenomous" }, { id: "g", enemy: "Named_Inferius_1" }], boss: { enemy: "Quest_ACS_BossSpider", name: "ราชินี", drops: [] } }, { id: "d2", name: "ป่า", spawns: [], boss: { enemy: "Dragon_GreenWelsh", drops: [] } }]`);
+  return w;
+};
+t("recommended drops: ingredients by family, money for bosses only, own drops untouched", () => {
+  const w = recWorld(), R = run(w, "recDrops()");
+  eq(R.rows.map((r) => [r.key, r.drops.map((x) => x.item)]), [["d1|a", ["ing_mongrel"]], ["d1|b", ["ing_trollbogey"]], ["d1|g", ["ing_stench"]], ["d1|boss", ["dun_spider_fang", "dun_acromantula_venom", "__money"]], ["d2|boss", ["__money"]]]);
+  eq(R.own, 1); eq(R.lost, []); eq(R.rows[4].drops[0], { item: "__money", min: 100, max: 200, chance: 100 });
+});
+t("dropRec writes only the ticked spawns, then has nothing left for them", () => {
+  const w = recWorld(); run(w, `hostApi = { registerPage() {}, can: () => true, log() {} }`);
+  const say = run(w, `ADMIN.dropRec({ id: 1 }, { keys: ["d1|a", "d1|boss", "d1|c", "zz|1"] })`);
+  if (!/2 จุด/.test(say)) throw new Error(JSON.stringify(say));
+  eq(run(w, `dun.list[0].spawns[0].drops`), [{ item: "ing_mongrel", min: 1, max: 1, chance: 40 }]); eq(run(w, `dun.list[0].spawns[2].drops[0].item`), "dun_spider_fang"); eq(run(w, `(dun.list[0].spawns[1].drops || []).length`), 0);
+  eq(run(w, `recDrops().rows.length`), 3); if (!run(w, `ADMIN.dropRec({ id: 1 }, {})`).error) throw new Error("empty accepted");
+});
+t("dropRec needs permission · missing items are reported, not dropped", () => {
+  const w = recWorld(["ing_mongrel"]); if (!run(w, `ADMIN.dropRec({ id: 1 }, { keys: ["d1|a"] })`).error) throw new Error("no permission check");
+  const R = run(w, "recDrops()"); eq([...R.lost].sort(), ["ing_stench", "ing_trollbogey"]); eq(R.rows.map((r) => r.key), ["d1|a", "d1|boss", "d2|boss"]);
+});
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
