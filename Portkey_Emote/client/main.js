@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Emote (ฝั่งผู้เล่น)  v1.6.0
+// Portkey_Emote (ฝั่งผู้เล่น)  v1.6.1
+// v1.6.1 ชี้แล้วหมุนกล้องได้ ตัวไม่หันตาม · ท่าขยับเป็นธรรมชาติขึ้น · /pointtry จับจังหวะชี้นิ้วกลางท่า · /pointspeed · /pointprobe
 // F3 = เมนูท่าทาง (ชิดขวาจอ) · คลิกท่า = เล่นทันที · Esc = ปิดเมนู · X = หยุดท่า
 // G = โหมดปรับตำแหน่ง (W/A/S/D เลื่อน, Space/Ctrl ขึ้นลง, Q/E หมุน, G อีกครั้ง = ยืนยัน)
 // ท่าที่เล่นด้วย LocalPlayer.playClip คนอื่นเห็นด้วย (ทุกท่าเล่นวนซ้ำจนกว่าจะหยุด)
@@ -74,7 +75,7 @@ function dropHold() {
 }
 function playEntry(e) {
   if (!e || !e.path) return;
-  pointOff();
+  pointOff(); trialEnd();
   // v1.4.2 เกมไม่เก็บตัวโคลนเองทุกครั้ง: ปิดเองก่อนเล่นท่า (หยุดท่าตัวเราได้ เพราะกำลังจะเล่นท่าใหม่อยู่แล้ว)
   hideClone({ beforePlay: true });
   let ok = false;
@@ -340,7 +341,7 @@ Events.on("pkemote:favs", (raw) => { const d = parse(raw); if (!menu || !Array.i
 Events.on("pkemote:preview", (raw) => {
   const d = parse(raw) || {};
   if (!d.clip) return;
-  pointOff();
+  pointOff(); trialEnd();
   clearTimeout(previewTimer);
   try { LocalPlayer.playClip(d.clip, { loop: true }); } catch { notify("เล่นท่านี้ไม่ได้"); return; }
   dropHold();
@@ -362,17 +363,15 @@ Events.on("pkemote:previewStop", () => {
 const POINT_ID = "point";
 const POINT_KEY = "b";
 const POINT_CLIP = "/Game/Animation/Human/Stations/Silver/Hamlets/HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm.HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm";
-const POINT_RATE = 0.1;         // เล่นช้ามาก มือเกือบนิ่ง
+let pointRate = 0.5;            // v1.6.1 ช้าลงครึ่งหนึ่ง มือไม่โยกมาก แต่ตัวยังขยับหายใจ (0.1 = แข็งเหมือนสิ่งของ) · แอดมินลองเลขอื่นได้ด้วย /pointspeed
 const POINT_TICK_MS = 100;
 const POINT_STILL_TICKS = 3;    // ยืนนิ่งกี่รอบถึงยกมือใหม่หลังเดิน
 const POINT_MOVE_CM = 4;        // ขยับเกินนี้ต่อรอบ = กำลังเดิน
-const POINT_TURN_DEG = 15;      // กล้องหันไปเกินนี้ = หันตัวตาม
 let pointHeld = false;          // กดปุ่มค้างอยู่
 let pointing = false;           // แขนยกอยู่ (ท่าชี้กำลังเล่น)
 let pointTimer = null;
 let pointPos = null;            // ตำแหน่งรอบก่อน
 let pointStill = 0;
-let pointYaw = 0;               // ทิศที่หันตัวไว้ล่าสุด
 let pointBinding = "";          // "keybind" = เปลี่ยนปุ่มได้ · "key" = ปุ่ม B ตายตัว · "" = ผูกปุ่มไม่ได้
 let pointLast = "ยังไม่เคยกด";   // ผลครั้งล่าสุด (/pointcheck)
 
@@ -398,22 +397,21 @@ function camYawNow() {
   try { const r = (Camera.capture() || {}).rotation || LocalPlayer.getControlRotation(); if (r && Number.isFinite(Number(r.yaw))) return Number(r.yaw); } catch { /* อ่านกล้องไม่ได้ */ }
   return null;
 }
-const yawGap = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 const posNow = () => { try { return LocalPlayer.getPosition() || null; } catch { return null; } };
+const walkKeys = () => ["w", "a", "s", "d", "space"].some((k) => down(k));
 /** เดิน / กระโดด / ตกอยู่ไหม (เทียบกับรอบก่อน) */
 function pointMoving() {
   const now = posNow(), was = pointPos;
   pointPos = now;
-  if (["w", "a", "s", "d", "space"].some((k) => down(k))) return true;
+  if (walkKeys()) return true;
   return !!(now && was && Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z) > POINT_MOVE_CM);
 }
 function pointRaise() {
   const yaw = camYawNow();
-  if (yaw !== null) { pointYaw = yaw; try { LocalPlayer.setRotation(yaw); } catch { /* หันไม่ได้ก็ยังชี้ได้ */ } }
+  if (yaw !== null) { try { LocalPlayer.setRotation(yaw); } catch { /* หันไม่ได้ก็ยังชี้ได้ */ } }
   let ok = false;
-  try { ok = LocalPlayer.playClip(POINT_CLIP, { loop: true, rate: POINT_RATE }) !== false; }
+  try { ok = LocalPlayer.playClip(POINT_CLIP, { loop: true, rate: pointRate }) !== false; }
   catch { try { ok = LocalPlayer.playClip(POINT_CLIP, { loop: true }) !== false; } catch (e) { console.warn(`[${RES}] point clip failed`, e); } }
-  if (!ok) pointLower();   // หันตัวรอบใหม่แล้วเล่นไม่ได้ = ท่าเดิมต้องไม่ค้าง
   pointing = ok;
   pointLast = ok ? "ยกมือชี้ได้" : "เกมไม่ยอมเล่นท่าชี้";
   return ok;
@@ -430,7 +428,7 @@ function pointOff(stop = true) {
   pointLower(stop);
 }
 // ท่าของระบบอื่นมาแทนแล้ว / ตาย: เลิกชี้โดยไม่หยุดท่าของเขา ต้องกดปุ่มใหม่ถึงจะชี้อีก
-function pointDrop() { pointOff(false); }
+function pointDrop() { pointOff(false); trialEnd(false); }
 function pointTick() {
   if (!pointHeld) return;
   // เปิดเมนู / แชททับ เกมอาจไม่บอกตอนปล่อยปุ่ม: ถามเองว่ายังกดอยู่ไหม
@@ -439,11 +437,11 @@ function pointTick() {
   const why = pointBlock();
   if (why) { pointLast = `เลิกชี้: ${why}`; pointOff(); return; }
   if (pointMoving()) { pointStill = 0; pointLower(); return; }
-  if (!pointing) { if (++pointStill >= POINT_STILL_TICKS && !pointRaise()) pointOff(false); return; }
-  const yaw = camYawNow();
-  if (yaw !== null && yawGap(yaw, pointYaw) > POINT_TURN_DEG) pointRaise();
+  if (!pointing) { if (++pointStill >= POINT_STILL_TICKS && !pointRaise()) pointOff(false); }
+  // v1.6.1 ยกมืออยู่ = ไม่หันตามกล้อง (หันทั้งตัวโดยขาไม่ก้าว ดูเหมือนหมุนสิ่งของ) · อยากชี้ทางอื่น ปล่อยแล้วกดใหม่
 }
 function pointDown() {
+  if (trial) { trialMark(); return; }
   if (pointHeld) return;
   const why = pointBlock();
   if (why) { pointLast = `ไม่ชี้: ${why}`; return; }
@@ -454,6 +452,65 @@ function pointDown() {
   // กดตอนเดินอยู่ = รอให้หยุดก่อน (pointTick ยกมือให้) · ยืนนิ่ง = ยกเลย
   if (!pointMoving() && !pointRaise()) { pointOff(false); notify("ชี้ตอนนี้ไม่ได้"); }
 }
+// ---------------------------------------------------------------------
+// v1.6.1 /pointtry (แอดมิน): เล่นท่าที่มีจังหวะชี้นิ้ว แล้วกดปุ่มชี้ตอนนิ้วชี้พอดี
+//   = จดวินาที แล้วลองหยุดท่าไว้ตรงนั้น (สั่งท่าเดิมด้วยความเร็วต่ำสุด) · เกมไม่มีคำสั่งหยุดกลางท่าในคู่มือ
+//   มือค้าง = ใช้แบบกดค้างได้ · ท่าเริ่มใหม่ = ใช้แบบกดครั้งเดียว
+// ---------------------------------------------------------------------
+const TRIAL_SLOW = 0.01;        // ช้าที่สุดที่เกมรับ
+const TRIAL_MAX_MS = 60000;     // กันลืม: เลิกลองเอง
+let trial = null;               // { path, name, at, marked, timer }
+function trialEnd(stop = true) {
+  if (!trial) return;
+  clearInterval(trial.timer);
+  trial = null;
+  if (stop) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
+}
+function trialMark() {
+  if (trial.marked) { trialEnd(); probe2Send(["เลิกลองท่าแล้ว · พิมพ์ /pointtry อีกครั้งเพื่อลองใหม่"]); return; }
+  const sec = ((Date.now() - trial.at) / 1000).toFixed(2);
+  trial.marked = true;
+  let how = "";
+  try { how = LocalPlayer.playClip(trial.path, { loop: false, hold: true, rate: TRIAL_SLOW }) === false ? "✖ เกมไม่ยอมเปลี่ยนความเร็ว" : "สั่งหยุดท่าไว้ตรงนี้แล้ว"; }
+  catch (e) { how = `✖ ${String((e && e.message) || e).slice(0, 80)}`; }
+  probe2Send([
+    `"${trial.name}" จดไว้ที่วินาที ${sec} · ${how}`,
+    "ดูตัวละคร: นิ้วยังชี้ค้าง = ใช้แบบกดค้างได้ · กลับไปยืนท่าแรก = ใช้แบบกดครั้งเดียว",
+    `กด ${keyName(pointKeyNow() || POINT_KEY)} อีกครั้ง หรือเดิน = เลิกลอง`,
+  ]);
+}
+Events.on("pkemote:pointtry", (raw) => {
+  const d = parse(raw) || {};
+  if (!d.path) return;
+  pointOff(); trialEnd();
+  const why = pointBlock();
+  if (why) { probe2Send([`/pointtry: ลองไม่ได้ เพราะ${why}`]); return; }
+  let ok = false;
+  try { ok = LocalPlayer.playClip(d.path, { loop: false, hold: true }) !== false; } catch { ok = false; }
+  if (!ok) { probe2Send(["/pointtry: เกมไม่ยอมเล่นท่านี้"]); return; }
+  // ดูแค่ปุ่มเดิน ไม่ดูตำแหน่ง: บางท่าขยับตัวเองเล็กน้อย
+  const t = { path: String(d.path), name: String(d.name || ""), at: Date.now(), marked: false, timer: null };
+  t.timer = setInterval(() => {
+    if (trial !== t) return;
+    if (pointBlock() || walkKeys() || Date.now() - t.at > TRIAL_MAX_MS) trialEnd();
+  }, POINT_TICK_MS);
+  trial = t;
+});
+Events.on("pkemote:pointspeed", (raw) => {
+  const v = Number((parse(raw) || {}).rate);
+  if (!(v >= 0.01 && v <= 3)) return;
+  pointRate = v;
+  if (pointing) pointRaise();
+});
+// คำสั่งที่มีจริงในเครื่องแต่คู่มือไม่ได้เขียน: เก็บไม้ / หยุดท่ากลางทาง
+Events.on("pkemote:pointprobe", () => {
+  let names = [];
+  try { names = probeNames(LocalPlayer).filter((n) => !n.startsWith("__") && /wand|weapon|holster|stow|sheath|clip|montage|pause|freeze|seek|rate/i.test(n)).sort(); } catch { names = []; }
+  const lines = [];
+  for (let i = 0; i < names.length; i += 6) lines.push("  " + names.slice(i, i + 6).join(", "));
+  probe2Send([`ในเครื่องเรา: คำสั่งเกี่ยวกับไม้ / หยุดท่า (${names.length})`, ...lines]);
+});
+
 (function bindPoint() {
   try {
     if (typeof Keybinds !== "undefined" && Keybinds && typeof Keybinds.define === "function") {
@@ -474,7 +531,7 @@ Events.on("pkemote:pointcheck", () => {
   probe2Send([
     pointBinding ? `ปุ่มชี้: ${key ? keyName(key) : "ยังไม่ได้ตั้งปุ่ม"}${pointBinding === "keybind" ? " (เปลี่ยนได้ในหน้า Controls ของเกม หมวด Portkey)" : ""}` : "ปุ่มชี้: ✖ เกมไม่ให้ผูกปุ่ม",
     why ? `ตอนนี้: ✖ ชี้ไม่ได้ เพราะ${why}` : "ตอนนี้: ✔ ชี้ได้ (ยืนนิ่งแล้วกดค้าง)",
-    `ครั้งล่าสุด: ${pointLast}`,
+    `ครั้งล่าสุด: ${pointLast} · ความเร็วท่า ${pointRate}`,
   ]);
 });
 
@@ -490,6 +547,7 @@ const onMenu = () => {
 // v1.3.2 X = หยุดท่า และเก็บของในมือที่ค้าง แม้ไม่ได้เล่นท่าอยู่ (เซิร์ฟเก็บเฉพาะของที่เมนูนี้ให้ถือ)
 const onStop = () => {
   if (view) return;
+  trialEnd();
   const stale = !(current && current.hold);
   stopAll();
   if (stale) { try { Events.emitServer("pkemote:unhold", {}); } catch { /* ไม่เป็นไร */ } }
