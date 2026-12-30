@@ -69,7 +69,7 @@ t("every spider in the group has defaults and items exist", () => {
   const ok = run(w, `SPIDERS.every((id) => (LOOT_DEFAULTS[id] || []).length && LOOT_DEFAULTS[id].every((d) => LOOT_ITEMS[d.item]))`);
   eq(ok, true);
 });
-// v1.12.0 ของดรอปที่แนะนำ
+// v1.14.0 ของดรอปที่แนะนำ
 const recWorld = (ings = ["ing_mongrel", "ing_trollbogey", "ing_dugbog", "ing_stench"]) => {
   const w = world(); for (const i of ings) w.reg[i] = { label: i, icon: "x" };
   run(w, `dun.list = [{ id: "d1", name: "ถ้ำ", spawns: [{ id: "a", enemy: "WolfBlack", drops: [] }, { id: "b", enemy: "Troll_River" }, { id: "c", enemy: "Dugbog_Lake", drops: [{ item: "dun_spider_fang", min: 1, max: 1, chance: 5 }] }, { id: "e", enemy: "GoblinMage" }, { id: "f", enemy: "SpiderVenomous" }, { id: "g", enemy: "Named_Inferius_1" }], boss: { enemy: "Quest_ACS_BossSpider", name: "ราชินี", drops: [] } }, { id: "d2", name: "ป่า", spawns: [], boss: { enemy: "Dragon_GreenWelsh", drops: [] } }]`);

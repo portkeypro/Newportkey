@@ -113,7 +113,7 @@
       return false;
     });
   }
-  // v1.12.0 🎁 ของดรอปที่แนะนำ: ดูก่อน ติ๊กออกได้ แล้วค่อยยืนยัน · จุดที่ตั้งเองไว้แล้วไม่แตะ
+  // v1.14.0 🎁 ของดรอปที่แนะนำ: ดูก่อน ติ๊กออกได้ แล้วค่อยยืนยัน · จุดที่ตั้งเองไว้แล้วไม่แตะ
   function recSheet() {
     const R = X.rec, rows = R.rows.map((r) => ({ ...r, on: true }));
     const dropText = (x) => `${esc(itemName(x.item))} ${x.min === x.max ? "×" + x.min : `${x.min}–${x.max}`} (${x.chance}%)`;

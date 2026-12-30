@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.12.0";
+const VERSION = "1.14.0";
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -151,6 +151,8 @@ function host() { if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } ca
 const subOf = (x, game) => { try { const h = host(); return h && typeof h.subOf === "function" ? h.subOf(x, game) : ""; } catch { return ""; } };
 const charOf = (x, name) => { try { const h = host(); return (h && typeof h.charName === "function" && h.charName(x, name)) || name; } catch { return name; } };
 let partyApiRef = null;
+// v1.13.0 การแบ่งที่หัวหน้าปาร์ตี้ตั้ง (sixski-party 1.1.0+) · ปาร์ตี้รุ่นเก่าที่ไม่มี shareOf = แบ่งทั้งคู่แบบเดิม
+function partyShare(PT, p) { try { const s = PT && typeof PT.shareOf === "function" ? PT.shareOf(p) : null; return s ? { loot: s.loot !== false, exp: s.exp !== false } : { loot: true, exp: true }; } catch (e) { dbg("shareOf:", e.message); return { loot: true, exp: true }; } }
 function partyApi() { if (!partyApiRef) { try { partyApiRef = Exports.get("sixski-party", "api"); } catch { partyApiRef = null; } } return partyApiRef && typeof partyApiRef.partyIdOf === "function" ? partyApiRef : null; }
 function bag() { if (!bagApi) { try { bagApi = Exports.get(BAG, "api"); } catch { bagApi = null; } } return bagApi && typeof bagApi.give === "function" ? bagApi : null; }
 const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${perm}`)); } catch { return false; } };
@@ -327,7 +329,7 @@ function dropsFor(def) {
   return LOOT_DEFAULTS[def.enemy] || [];
 }
 
-// v1.12.0 🎁 ของดรอปที่แนะนำ: ของทำยาตามตระกูลมอน + เงินเฉพาะบอส · ใส่ให้เฉพาะจุดที่ยังไม่ได้ตั้งของดรอปเอง
+// v1.14.0 🎁 ของดรอปที่แนะนำ: ของทำยาตามตระกูลมอน + เงินเฉพาะบอส · ใส่ให้เฉพาะจุดที่ยังไม่ได้ตั้งของดรอปเอง
 const REC_DROPS = [[/Wolf/i, "ing_mongrel", 40], [/Troll/i, "ing_trollbogey", 30], [/Dugbog/i, "ing_dugbog", 40], [/Inferius/i, "ing_stench", 40]];
 const REC_BOSS_MONEY = { item: MONEY, min: 100, max: 200, chance: 100 };
 function recDropsOf(enemy, boss) {
@@ -734,18 +736,32 @@ function pick(p) {
   const x = near.find(mine);
   if (!x) { const l = near[0]; return notify(p, `🔒 ของ ${l.ownerName} · อีก ${Math.ceil((l.ownerUntil - now) / 1000)} วิ`, false); }
   const B = bag(); if (!B) return pickFail(p, "ระบบกระเป๋า (Portkey_Bag) ไม่ทำงาน", "Portkey_Bag api not found");
-  const why = bagWhy(B, p, x);
+  // v1.13.0 ปาร์ตี้เปิด "แบ่งของดรอป" = สุ่มคนในปาร์ตี้ที่อยู่ใกล้คนเก็บ (ในระยะได้ส่วนแบ่ง) และกระเป๋ายังรับได้
+  let to = p;
+  if (myParty != null && partyShare(PT, p).loot) {
+    const R2 = num(PT.shareM ? PT.shareM() : 60, 1, 2000, 60) * 100;
+    let mates = []; try { mates = (PT.membersOf(p) || [p]).filter((m) => { const mp = m.id === p.id ? at : posOf(m); return mp && sameArea(mp, at) && Math.hypot(mp.x - at.x, mp.y - at.y, mp.z - at.z) <= R2; }); } catch (e) { dbg("membersOf:", e.message); }
+    const ok = mates.filter((m) => !bagWhy(B, m, x));
+    if (ok.length) to = ok[Math.floor(Math.random() * ok.length)];
+    dbg(`pick share: ${nameOf(p)} picked drop #${x.id}, ${mates.length} mate(s) near, ${ok.length} can take it -> ${nameOf(to)}`);
+  }
+  const why = bagWhy(B, to, x);
   if (why) return pickFail(p, why[0], `${why[1]} (drop #${x.id} ${x.item} x${x.n})`);
   let r = null;
-  try { r = x.item === MONEY ? B.addMoney(p, x.n, `ดันเจียน ${x.dun}`) : B.give(p, x.item, x.n); } catch (err) { r = { ok: false, msg: err.message }; }
-  if (!r || r.ok === false) return pickFail(p, (r && r.msg) || "ระบบกระเป๋าไม่ตอบ", `${x.item === MONEY ? "addMoney" : "give"} returned ${JSON.stringify(r)} (drop #${x.id} ${x.item} x${x.n})`);
+  try { r = x.item === MONEY ? B.addMoney(to, x.n, `ดันเจียน ${x.dun}`) : B.give(to, x.item, x.n); } catch (err) { r = { ok: false, msg: err.message }; }
+  if (!r || r.ok === false) return pickFail(p, (r && r.msg) || "ระบบกระเป๋าไม่ตอบ", `${x.item === MONEY ? "addMoney" : "give"} returned ${JSON.stringify(r)} (drop #${x.id} ${x.item} x${x.n} to ${nameOf(to)})`);
   removeDrop(x, false);
   flushDrops();
   if (settings.pickSound !== false) { try { if (typeof Audio !== "undefined" && typeof Audio.playSoundForPlayer === "function") Audio.playSoundForPlayer(p, "ui_loot_pickup"); } catch (err) { dbg("sound:", err.message); } }
   const it = itemInfo(x.item);
-  if (x.item !== MONEY) questEvent(p, "loot", { id: x.item, name: it.label, dungeon: x.dun, n: x.n });   // v1.6.0 ภารกิจ: เก็บไอเทมได้เอง (ของดรอปจากมอนสเตอร์)
-  dbg(`pick ${nameOf(p)} <- ${x.item} x${x.n} (drop #${x.id})`);
-  send(p, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY, image: bagImg(it.image) });
+  if (x.item !== MONEY) questEvent(to, "loot", { id: x.item, name: it.label, dungeon: x.dun, n: x.n });   // v1.6.0 ภารกิจ: เก็บไอเทมได้เอง (ของดรอปจากมอนสเตอร์) · v1.13.0 นับให้คนที่ได้ของ
+  dbg(`pick ${nameOf(p)} <- ${x.item} x${x.n} (drop #${x.id})${to !== p ? ` -> shared to ${nameOf(to)}` : ""}`);
+  send(to, "pkdun:picked", { icon: it.icon, label: it.label, n: x.n, money: x.item === MONEY, image: bagImg(it.image) });
+  if (to !== p) {
+    const label = x.item === MONEY ? `💰 ${x.n}` : `${it.icon || "🎁"} ${it.label} ×${x.n}`;
+    notify(p, `🎁 แบ่งของปาร์ตี้: ${label} สุ่มไปให้ ${nameOf(to)}`);
+    notify(to, `🎁 แบ่งของปาร์ตี้: ${nameOf(p)} เก็บ ${label} ได้ สุ่มมาให้คุณ`);
+  }
 }
 // /duncheck ในแชท (อังกฤษ เพราะแชทเกมไม่มีฟอนต์ไทย): ของดรอปใกล้ตัว + ติดอะไร
 function sayChat(p, t) { try { p.sendChat(`[DUN] ${t}`); } catch (e) { console.warn(`[${RES}] sendChat failed: ${e && e.message}`); } }
@@ -755,6 +771,7 @@ function dunCheck(p) {
   if (!at) return sayChat(p, "FAIL - cannot read your position");
   { const S = settings.mobHp, mine = mobsFor(p), chasing = [...live.values()].filter((e) => e.tgt === p.id).length;
     sayChat(p, `Monster AI: ${settings.aggroOn !== false ? `on (aggro ${settings.aggroM} m, leash ${settings.leashM} m, boss ${settings.bossAggroM}/${settings.bossLeashM} m, team "${settings.mobTeam || "-"}")` : "off"} - ${chasing} monster(s) chasing you - HP bars: ${S.on === false ? "off server-wide" : mobHpOff(p) ? "off for you (/mobhp)" : `on, ${mine.length} in range`}`); }
+  { const PT0 = partyApi(), pid0 = PT0 ? PT0.partyIdOf(p) : null; if (pid0 != null) { const sh = partyShare(PT0, p); sayChat(p, `Party #${pid0}: loot share ${sh.loot ? "ON (picked items go to a random nearby member)" : "OFF (picker keeps)"} - EXP share ${sh.exp ? "ON (split equally)" : "OFF (by own damage)"}`); } }
   const list = nearDrops(at).slice(0, 5);
   sayChat(p, `Area ${at.areaId}: ${ground.size} drop(s) on the server, ${list.length ? `nearest ${list.length}:` : "none in your area"}`);
   const PT = partyApi(), myParty = PT ? PT.partyIdOf(p) : null;
@@ -832,7 +849,16 @@ Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
     const wsum = got.reduce((s, x) => s + x.w, 0);
     // EXP ตามสัดส่วนดาเมจของกลุ่ม → หารเท่าในกลุ่ม
     const exp = (def.exp || 0) * num(settings.expMult, 0, 100, 1);
-    if (exp > 0) for (const g of got) { const each = Math.max(1, Math.round((exp * g.w) / wsum / g.ps.length)); for (const p of g.ps) addExp(p, each, isBoss ? "boss" : "mob"); }
+    // v1.13.0 ปาร์ตี้ปิด "แบ่ง EXP" = สมาชิกได้ตามดาเมจที่ตีเอง (คนไม่ได้ตีไม่ได้)
+    if (exp > 0) for (const g of got) {
+      const groupExp = (exp * g.w) / wsum;
+      if (g.party != null && !partyShare(PT, g.p).exp) {
+        const hit = g.ps.filter((p) => (share.get(p.id) || 0) > 0), hsum = hit.reduce((s, p) => s + (share.get(p.id) || 0), 0);
+        for (const p of hit) addExp(p, Math.max(1, Math.round((groupExp * (share.get(p.id) || 0)) / hsum)), isBoss ? "boss" : "mob");
+        continue;
+      }
+      const each = Math.max(1, Math.round(groupExp / g.ps.length)); for (const p of g.ps) addExp(p, each, isBoss ? "boss" : "mob");
+    }
     // ของดรอป: ทอยทีละรายการ · สุ่มกลุ่มที่ได้ตามดาเมจ
     const B = bag();
     const ground = settings.groundOn !== false && !!B;
@@ -844,7 +870,8 @@ Events.on("npcDied", (npcId, enemyId, killerId, damagerIds) => {
       let done = false;
       while (pool.length && !done) {
         const g = pickWeighted(pool); pool.splice(pool.indexOf(g), 1);
-        const order = g.ps.slice().sort(() => Math.random() - 0.5);
+        // v1.13.0 ปาร์ตี้ปิด "แบ่งของดรอป" = คนตีมากสุดได้ก่อน · เปิด = สุ่มในปาร์ตี้
+        const order = g.party != null && !partyShare(PT, g.p).loot ? g.ps.slice().sort((a, b) => (share.get(b.id) || 0) - (share.get(a.id) || 0)) : g.ps.slice().sort(() => Math.random() - 0.5);
         for (const p of order) {
           if (dr.item === MONEY) { if (B && typeof B.addMoney === "function") { try { B.addMoney(p, n, `ดันเจียน ${d.name}`); notify(p, `💰 +${n} ${B.currency ? B.currency() : ""} (${d.name})`); } catch (err) { dbg("addMoney:", err.message); } } done = true; break; }
           if (!B) { done = true; break; }
@@ -1248,7 +1275,7 @@ ADMIN.dropSet = (a, p) => {
   s.drops = cleanDrops(p.drops); save("dungeons");
   return null;
 };
-/** v1.12.0 ใส่ของดรอปที่แนะนำให้จุดที่เลือก: { keys: ["ดันเจียน|จุดเกิด"] } */
+/** v1.14.0 ใส่ของดรอปที่แนะนำให้จุดที่เลือก: { keys: ["ดันเจียน|จุดเกิด"] } */
 ADMIN.dropRec = (a, p) => {
   const e = need(a, "dunManage"); if (e) return e;
   const want = new Set(Array.isArray(p.keys) ? p.keys.map(String) : []), done = recDrops().rows.filter((r) => want.has(r.key));
