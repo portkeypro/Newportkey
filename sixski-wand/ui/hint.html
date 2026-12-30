@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<!-- sixski-wand v1.0.0: ป้าย "กดล้อเมาส์เพื่อหยิบไม้กายสิทธิ์" (ไม่รับเมาส์ / คีย์บอร์ด) -->
+<style>
+  html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
+  #h { position: fixed; left: 50%; bottom: 150px; transform: translate(-50%, 10px); opacity: 0; transition: opacity .25s, transform .25s;
+    padding: 7px 16px; border-radius: 999px; color: #f6e7c1; font-size: 15px; white-space: nowrap;
+    background: rgba(28,20,12,.78); border: 1px solid rgba(214,176,98,.7); box-shadow: 0 2px 10px rgba(0,0,0,.45); text-shadow: 0 1px 2px #000; }
+  #h.show { opacity: 1; transform: translate(-50%, 0); }
+  #h.flash { animation: fl .5s ease 2; }
+  @keyframes fl { 50% { background: rgba(120,70,20,.95); border-color: #ffd166; } }
+  kbd { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 5px; border: 1px solid #d6b062; color: #ffd166; font: inherit; }
+</style></head>
+<body><div id="h"></div>
+<script>
+(() => {
+  const h = document.getElementById("h");
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const NAMES = { mouse3: "ล้อเมาส์ (กดปุ่มกลาง)", mouse4: "ปุ่มข้างเมาส์ 1", mouse5: "ปุ่มข้างเมาส์ 2", wheelup: "เลื่อนล้อเมาส์ขึ้น", wheeldown: "เลื่อนล้อเมาส์ลง" };
+  let flashT = 0;
+  function onHint(d) {
+    if (!d) return;
+    if (d.state === "off") { h.classList.remove("show", "flash"); return; }
+    h.innerHTML = `🪄 กด <kbd>${esc(NAMES[d.key] || String(d.label || d.key).toUpperCase())}</kbd> เพื่อหยิบไม้กายสิทธิ์`;
+    h.classList.add("show");
+    if (d.state === "flash") { h.classList.remove("flash"); void h.offsetWidth; h.classList.add("flash"); clearTimeout(flashT); flashT = setTimeout(() => h.classList.remove("flash"), 1100); }
+  }
+  window.addEventListener("wh:hint", (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } onHint(d); });
+  window.__onHint = onHint;
+  if (typeof callEvent === "function") callEvent("wh:ready", "{}");
+})();
+</script></body></html>
