@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap v1.2.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
+// Portkey_Snap v1.3.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
 // แสดงผลและส่งปุ่มอย่างเดียว · เวลาตบนับจากตอนที่ไพ่หงายบนจอเครื่องนี้
 // =====================================================================
 (() => {
@@ -15,8 +15,8 @@
 
   // ---------------- หน้าต่าง ----------------
   const helpBox = () => `<div class="panel mid" style="width:600px">${head("วิธีเล่น", "nohelp")}<div class="body help">
-    <div><b>1. เปิดไพ่</b><br>ถึงตาคุณ กด <span class="key">F</span>เปิดไพ่ลงกองกลาง ไม่กดใน 3 วินาทีไพ่เปิดเอง</div>
-    <div><b>2. รูปซ้ำ ตบเลย</b><br>รูปเหมือนใบก่อนหน้า กด <span class="key">Space</span>ใครเร็วสุดได้ทั้งกอง</div>
+    <div><b>1. เปิดไพ่</b><br>ถึงตาคุณ กด <span class="key">F</span>เปิดไพ่ลงกองกลาง กดล่วงหน้าได้ ไม่กดใน 4 วินาทีไพ่เปิดเอง</div>
+    <div><b>2. รูปซ้ำ ตบเลย</b><br>รูปเหมือนใบก่อนหน้า กด <span class="key">Space</span>ใครเร็วสุดได้ทั้งกอง ใช้เมาส์คลิกปุ่มบนจอก็ได้</div>
     <div><b>3. ตบผิดโดนปรับ</b><br>รูปไม่ซ้ำแต่กดไป เสียไพ่ 2 ใบลงกอง</div>
     <div><b>4. ระวังกองไหม้</b><br>กองครบ 15 ใบแล้วไม่มีใครได้ ไพ่ทั้งกองไหม้หายไป</div>
     <div><b>5. ใครชนะ</b><br>ไพ่หมดมือตกรอบ เหลือคนสุดท้ายชนะ ครบ 6 นาทีคนไพ่เยอะสุดชนะ</div></div></div>`;
@@ -56,7 +56,7 @@
   }
   function render() {
     const play = G && G.phase === "play";
-    $("play").className = play ? "on" : "";
+    $("play").className = play ? (ask ? "on hide" : "on") : "";
     const f = document.activeElement && document.activeElement.id === "n";
     $("win").innerHTML = help ? helpBox() : top ? topBox() : play ? "" : G ? lobbyBox() : join ? joinBox() : setup ? setupBox() : "";
     if (f && $("n")) { const n = $("n"); n.focus(); n.setSelectionRange(9, 9); }
@@ -119,26 +119,27 @@
   }
   const me = () => G.me, alive = () => me() >= 0 && !G.ps[me()].out;
   function hudBuild() {
-    $("hud").innerHTML = G.ps.map((p, i) => `<div class="panel hs pl" id="p${i}" style="left:${P.spot[i].x}px;top:${P.spot[i].y}px"><b>${i === me() ? "คุณ" : esc(p.name)}</b><span class="n"></span></div>`).join("")
+    $("hud").innerHTML = G.ps.map((p, i) => `<div class="panel hs pl" id="p${i}" style="left:${P.spot[i].x}px;top:${P.spot[i].y}px"><b>${i === me() ? "คุณ" : esc(p.name)}</b><span class="n"></span><i class="tm"></i></div>`).join("")
       + `<div class="panel hs" id="info" style="left:1335px;top:520px">ในกอง <b id="cnt">0</b> / ${int(G.cap)}</div>${G.pot ? `<div class="panel hs" style="left:1335px;top:580px">กองกลาง <b class="g">${num(G.pot)} ${esc(G.coin)}</b></div>` : ""}
       <div class="panel hs" id="say" style="left:960px;top:300px"></div>
-      <div class="panel hs" id="keys" style="left:1335px;top:1012px"><span><span class="key" id="kF">F</span>เปิดไพ่</span><span><span class="key" id="kS">Space</span>ตบ</span></div>
+      <div class="panel hs" id="keys" style="left:1335px;top:1012px"><span class="kb" data-k="F"><span class="key" id="kF">F</span><span id="tF">เปิดไพ่</span></span><span class="kb" data-k="Space"><span class="key" id="kS">Space</span>ตบ</span></div>
       <div class="panel hs" style="left:610px;top:1012px"><b id="time" style="font-variant-numeric:tabular-nums"></b>${btn("mute", mute ? "เปิดเสียง" : "ปิดเสียง", "", `id="mute"`)}${btn("pose", "เปลี่ยนท่า")}${btn("ask", "ออก", "bad")}</div>`;
     hud();
   }
-  function askBox() { const a = $("askbox"); if (a) a.innerHTML = ask ? `<div class="panel ask" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)"><b>ออกจากเกมจริงไหม</b><br><span class="mu">นับว่าแพ้${G.pot ? " และไม่ได้เงินคืน" : ""}</span><div class="row" style="margin-top:12px">${btn("noask", "เล่นต่อ")}${btn("leave", "ออก", "bad")}</div></div>` : ""; }
+  /** หน้า Esc: ซ่อนจอเล่นทั้งหมด เกมยังเดินต่อ */
+  function askBox() { const a = $("askbox"); $("play").classList.toggle("hide", ask); if (P && ask) P.want = false; if (a) a.innerHTML = ask ? `<div class="panel ask" style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%)"><b>ออกจากเกมจริงไหม</b><br><span class="mu">นับว่าแพ้${G.pot ? " และไม่ได้เงินคืน" : ""}<br>เกมยังเดินอยู่ ถ้าถึงตาคุณ ไพ่จะเปิดเองเมื่อหมดเวลา</span><div class="row" style="margin-top:12px">${btn("noask", "เล่นต่อ")}${btn("leave", "ออก", "bad")}</div></div>` : ""; }
   function hud() {
     if (!P || !$("p0")) return;
     G.ps.forEach((p, i) => { const el = $(`p${i}`); el.querySelector(".n").textContent = p.out ? "ตกรอบ" : `${p.n} ใบ`; el.classList.toggle("turn", !p.out && G.turn === i); el.classList.toggle("out", !!p.out); });
     $("cnt").textContent = G.pile; $("cnt").classList.toggle("hot", G.pile >= G.cap - 3);
-    $("kF").classList.toggle("dim", !(alive() && G.turn === me())); $("kS").classList.toggle("dim", !alive());
+    $("kS").classList.toggle("dim", !alive());
   }
   let sayT = 0;
   const say = (html, ms = 1700, y = 300) => { const s = $("say"); if (!s) return; s.innerHTML = html; s.style.top = `${y}px`; s.classList.add("on"); clearTimeout(sayT); sayT = setTimeout(() => s.classList.remove("on"), ms); };
   const nm = (i) => (i === me() ? "คุณ" : esc(G.ps[i] ? G.ps[i].name : ""));
   const setHands = (d) => { if (Array.isArray(d.hands)) d.hands.forEach((n, i) => { if (G.ps[i]) G.ps[i].n = n; }); if (d.turn !== undefined) G.turn = d.turn; if (d.canIn !== undefined) P.canAt = now() + d.canIn; };
   function begin() {
-    P = { gid: G.gid, cards: [], spot: spots(G.ps.length, Math.max(0, me())), canAt: now() + G.canIn, shown: new Map(), seq: G.seq, slapped: -1, endAt: now() + G.left, z: 0 };
+    P = { gid: G.gid, cards: [], spot: spots(G.ps.length, Math.max(0, me())), canAt: now() + G.canIn, shown: new Map(), seq: G.seq, slapped: -1, want: false, sentAt: 0, hit: null, endAt: now() + G.left, z: 0 };
     ask = false; askBox(); help = false; top = null; window.SnapBurn.stop(); art(G.deck, G.cards);
     for (let i = 0; i < Math.min(G.pile, 4) && G.top >= 0; i++) add(G.top, -1, -9999);
     hudBuild(); if (G.seq === 0) say("เริ่มเกม", 1500);
@@ -164,16 +165,28 @@
       put(up ? face(c.k) : backs[G.deck], x, y, r, k * Math.max(0.04, sx), k, true);
     }
     if (window.SnapBurn.on) { bFrames++; if (!window.SnapBurn.draw(g, dt)) send("fps", { v: Math.round(bFrames / ((t - burned) / 1000)) }); }
+    turnTick(t);
     const left = Math.max(0, P.endAt - t), T = `${Math.floor(left / 60000)}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}`; if ($("time") && $("time").textContent !== T) $("time").textContent = T;
     raf = requestAnimationFrame(frame);
   }
   const flash = (id) => { const e = $(id); if (e) { e.classList.add("on"); setTimeout(() => e.classList.remove("on"), 160); } };
-  function flip() { if (!alive() || G.turn !== me() || now() < P.canAt) return; flash("kF"); send("flip", {}); }
+  const myTurn = () => alive() && G.turn === me() && G.pile < G.cap;
+  /** กด F: ยังไม่ถึงเวลาก็จำไว้ แล้วเปิดให้ทันทีที่เปิดได้ */
+  function flip() { flash("kF"); if (!alive()) return "ตกรอบแล้ว"; P.want = true; const go = myTurn() && now() >= P.canAt; turnTick(now()); return go ? "เปิดไพ่" : "จำไว้ รอถึงเวลา"; }
+  /** ทุกเฟรม: ส่งปุ่มที่จำไว้ (เซิร์ฟไม่รับเพราะกำลังตัดสินคนตบ = ส่งซ้ำ) และแถบเวลาของคนที่ถึงตา */
+  function turnTick(t) {
+    const can = myTurn() && t >= P.canAt;
+    if (P.want && can && !ask && t - P.sentAt > 400) { P.sentAt = t; send("flip", {}); }
+    const k = $("kF"), l = $("tF"); if (k) { k.classList.toggle("dim", !can && !P.want); k.classList.toggle("wait", P.want); const s = P.want && !can ? "จำไว้แล้ว" : "เปิดไพ่"; if (l.textContent !== s) l.textContent = s; }
+    const bar = $(`p${G.turn}`); if (bar) bar.lastChild.style.transform = `scaleX(${G.pile >= G.cap ? 0 : Math.max(0, Math.min(1, 1 - (t - P.canAt) / (G.auto || 4000))).toFixed(3)})`;
+  }
+  const late = (ms, p) => say(`<b>${nm(p)}</b>ตบก่อน คุณช้าไป ${sec(Math.max(10, ms))} วิ`, 1700);
   /** ตบใบที่ตาเห็นอยู่: ใบใหม่ยังไม่หงาย = หมายถึงใบก่อนหน้า */
   function slap() {
-    if (!alive()) return; const t = now(); let n = P.seq; while (n > 0 && !(P.shown.get(n) <= t)) n--;
-    if (n < 1 || P.slapped >= n || G.pile < 1) return;
-    P.slapped = n; flash("kS"); sound("slap"); send("slap", { n, ms: Math.round(t - P.shown.get(n)) });
+    flash("kS"); if (!alive()) return "ตกรอบแล้ว"; const t = now(); let n = P.seq; while (n > 0 && !(P.shown.get(n) <= t)) n--;
+    if (P.hit && t - P.hit.at < 1500 && !P.hit.told) { P.hit.told = true; late(t - P.hit.t0, P.hit.p); return "ช้าไป"; }
+    if (n < 1 || P.slapped >= n || G.pile < 1) return "ใบนี้ตบไปแล้ว";
+    P.slapped = n; P.slapAt = t; sound("slap"); send("slap", { n, ms: Math.round(t - P.shown.get(n)) }); return "ตบ";
   }
   const live = (fn) => (d) => { if (G && P && G.phase === "play") fn(d); };
   const EV = {
@@ -183,11 +196,14 @@
       setup = join = null; G = d;
       if (d.phase === "play") { render(); if (!P || P.gid !== d.gid) { begin(); render(); } else { P.canAt = now() + d.canIn; hud(); } } else { P = null; ask = false; askBox(); window.SnapBurn.stop(); render(); }
     },
-    card: live((d) => { const t = now(); P.seq = d.n; P.shown.set(d.n, t + SHOW); P.shown.delete(d.n - 5); add(d.k, d.p, t); setHands(d); G.pile = d.pile; hud(); sound("flip"); }),
+    card: live((d) => { const t = now(); P.seq = d.n; P.shown.set(d.n, t + SHOW); P.shown.delete(d.n - 5); P.hit = null; if (d.p === me()) { P.want = false; P.sentAt = 0; } add(d.k, d.p, t); setHands(d); G.pile = d.pile; hud(); sound("flip"); }),
     won: live((d) => {
       const t = now(), all = P.cards.filter((c) => !c.t1), last = all.slice(-2); last.forEach((c, i) => { c.pair = i ? 1 : -1; c.pairAt = t; });
       all.forEach((c, i) => { c.win = d.p; c.t1 = t + 850 + Math.min(i, 14) * 25; }); setHands(d); G.pile = 0; P.slapped = P.seq; hud();
       say(`<b>${nm(d.p)}</b>ตบเร็วสุด ${sec(d.ms)} วิ ได้ ${int(d.n)} ใบ`);
+      if (P.sentAt) { P.want = false; P.sentAt = 0; }
+      // บอกคนที่ตบไม่ทันว่าช้ากว่ากี่วินาที: กดไปแล้วบอกเลย กดหลังจากนี้บอกตอนกด
+      const t0 = (P.shown.get(d.on) || t) + int(d.ms); if (d.p !== me() && alive()) { const did = P.slapAt >= t0 - int(d.ms); P.hit = { p: d.p, at: t, t0, told: did }; if (did) late(P.slapAt - t0, d.p); }
     }),
     wrong: live((d) => { setHands(d); G.pile = d.pile; hud(); const el = $(`p${d.p}`); if (el) { el.classList.add("fined"); setTimeout(() => el.classList.remove("fined"), 900); } if (d.p === me()) sound("wrong"); say(`<b>${nm(d.p)}</b>ตบผิด เสีย ${int(d.n)} ใบ`, 1300); }),
     burn: live((d) => {
@@ -216,10 +232,14 @@
     render();
   });
   document.addEventListener("input", (e) => { if (e.target.id !== "n") return; const c = e.target.value.replace(/\D/g, ""); if (c !== e.target.value) e.target.value = c; pick.n = int(c); const bad = betBad(); $("bad").innerHTML = bad; $("go").disabled = !!bad; });
+  // อ่านตำแหน่งปุ่มก่อน ถ้าเกมไม่ส่งมาใช้ตัวอักษรหรือเลขปุ่มแทน แป้นไทย (ด) ก็กดได้
+  const keyName = (e) => { const c = e.code || "", k = String(e.key || "").toLowerCase(), n = e.keyCode || e.which || 0; return c === "KeyF" || (!c && (k === "f" || k === "ด" || n === 70)) ? "F" : c === "Space" || (!c && (k === " " || k === "spacebar" || n === 32)) ? "Space" : c === "Escape" || k === "escape" || (!c && n === 27) ? "Esc" : ""; };
+  const press = (k) => send("key", { k, r: ask ? "หน้า Esc เปิดอยู่" : k === "F" ? flip() : slap() });
+  document.addEventListener("pointerdown", (e) => { const el = e.target.closest("[data-k]"); if (el && G && P && G.phase === "play" && !ask) { e.preventDefault(); press(el.dataset.k); } });
   document.addEventListener("keydown", (e) => {
-    const play = G && P && G.phase === "play";
-    if (play && (e.code === "Space" || e.code === "KeyF")) { e.preventDefault(); if (e.repeat) return; if (e.code === "Space") slap(); else flip(); return; }
-    if (e.code === "Escape") { if (help) help = false; else if (top) top = null; else if (play) { ask = !ask; return askBox(); } else if (!G) return send("close"); else return; render(); }
+    const play = G && P && G.phase === "play", k = keyName(e);
+    if (play && (k === "F" || k === "Space")) { e.preventDefault(); if (!e.repeat) press(k); return; }
+    if (k === "Esc" && !e.repeat) { if (help) help = false; else if (top) top = null; else if (play) { ask = !ask; send("key", { k, r: ask ? "เปิดหน้า Esc" : "กลับไปเล่น" }); return askBox(); } else if (!G) return send("close"); else return; render(); }
   });
   const scale = () => { const k = Math.min(innerWidth / 1920, innerHeight / 1080); $("stage").style.transform = `scale(${k}) translate(-50%, -50%)`; };
   addEventListener("resize", scale); scale(); send("ready");

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap (ฝั่งเซิร์ฟ)  v1.2.0: ไพ่ไฟตำนาน (เกมตบไพ่ของเซิร์ฟเราเอง)
+// Portkey_Snap (ฝั่งเซิร์ฟ)  v1.3.0: ไพ่ไฟตำนาน (เกมตบไพ่ของเซิร์ฟเราเอง)
 // - สำรับไพ่เป็นไอเท็มในกระเป๋า 2 แบบ ใช้แล้วไม่หาย · กางเล่นได้ทุกที่: เจ้าของนั่งลงตรงที่ยืน คนอื่นนั่งล้อมวงบนพื้น
 // - คนอื่นกด Alt ที่กองไพ่เพื่อร่วมวง · 2-6 คน · เล่นเฉยๆ (ไม่มีเงิน) เดิมพัน หรือเล่นกับบอท
 // - กติกาอยู่ที่ server/rules.js เวลา เงิน และผลตัดสินที่นี่ทั้งหมด · /snapcheck ตรวจ
@@ -10,14 +10,14 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Snap";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const PAGE = "snap", PERM = "snap", OWNER = "pksnap";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
 const USE_CM = 350, LEAVE_CM = 400, FLOOR_CM = 200, APART_CM = 450, CHESS_CM = 330, HEAR_CM = 1000;
 const MAX_SEATS = 6, WALK_TRIES = 4, MAX_LOG = 1000, IDLE_MS = 600000;
 // จังหวะในเกม (มิลลิวินาที)
-const T = { deal: 2600, gap: 1000, auto: 3000, late: 1500, cap: 1600, won: 1900, burn: 3900, game: 360000, hard: 480000, human: 120, lagMax: 500, show: 150 };
+const T = { deal: 2600, gap: 1000, gapHit: 2200, auto: 4000, grace: 700, cap: 1600, capHit: 2400, won: 1900, burn: 3900, game: 360000, hard: 480000, human: 120, lagMax: 500, show: 150 };
 const SIT = "/Game/Animation/Human/Stations/Sitting/";
 const anim = (n) => `${SIT}${n}.${n}`;
 const POSES = [["relax", "นั่งพื้น (ชาย)", "HUM_STN_SIT_RelaxOnFloor_Loop_ANM"], ["relaxf", "นั่งพื้น (หญิง)", "HUF_STN_SIT_RelaxOnFloor_Loop_ANM"]];
@@ -30,7 +30,7 @@ const PILE_MODEL = "/Game/Environment/Hogsmeade/BLDG_Zonkos/Meshes/SM_HM_Card_De
 const SND = { flip: "Stations_Gobstones_Place_Stones_Play", burn: "TransfigObs_Gobstones_Break_Play" };
 const BOT_BODIES = ["PercivalPippin", "GerboldOllivander", "T3TownspersonMale3", "T3TownspersonFemale4", "T3TownspersonMale7", "T3TownspersonFemale9"];
 // บอท: ตบเร็วช้า [ต่ำสุด, สูงสุด] · เห็นรูปซ้ำกี่ส่วน · เผลอตบผิดกี่ส่วน
-const BOTS = { easy: { name: "ง่าย", ms: [900, 1450], see: 0.6, slip: 0.04 }, mid: { name: "กลาง", ms: [620, 1100], see: 0.85, slip: 0.015 }, hard: { name: "ยาก", ms: [400, 780], see: 0.97, slip: 0.004 } };
+const BOTS = { easy: { name: "ง่าย", ms: [1300, 2100], see: 0.6, slip: 0.04 }, mid: { name: "กลาง", ms: [950, 1600], see: 0.85, slip: 0.015 }, hard: { name: "ยาก", ms: [650, 1100], see: 0.97, slip: 0.004 } };
 const BOT_NAMES = ["เปลวเทียน", "ขี้เถ้า", "ประกายไฟ"];
 
 // ---------------------------------------------------------------------
@@ -411,7 +411,7 @@ const counts = (c) => c.g.hands.map((h) => h.length);
 function stateFor(c, w) {
   const g = c.g, now = Date.now(), d = R.DECKS[c.deck], base = { id: c.id, phase: c.phase, deck: c.deck, bet: c.bet, coin: coin(), bot: !!c.bot, sound: S.sound };
   if (c.phase === "lobby") return { ...base, name: d.name, host: w.key === c.host, hostName: c.hostName, seats: c.seats.length, list: who(c).map((x) => ({ name: x.name, sit: x.phase === "sit", me: x === w })), result: c.result ? { ...c.result, keys: undefined, you: c.result.keys.includes(w.key) ? "win" : c.result.all.includes(w.key) ? "lose" : null, all: undefined } : null };
-  return { ...base, gid: c.gid, cards: c.kinds.map((k) => ({ img: `${c.deck}${String(k).padStart(2, "0")}`, name: d.names[k], from: d.from ? d.from[k] : "" })), ps: c.ps.map((x, i) => ({ name: x.name, n: g.hands[i].length, out: g.out[i] })), me: c.ps.indexOf(w), turn: g.turn, pile: g.pile.length, top: g.pile.length ? g.pile[g.pile.length - 1] : -1, seq: c.seq, pot: c.pot, cap: R.CAP, canIn: Math.max(0, c.canAt - now), left: Math.max(0, T.game - (now - c.startAt)) };
+  return { ...base, gid: c.gid, cards: c.kinds.map((k) => ({ img: `${c.deck}${String(k).padStart(2, "0")}`, name: d.names[k], from: d.from ? d.from[k] : "" })), ps: c.ps.map((x, i) => ({ name: x.name, n: g.hands[i].length, out: g.out[i] })), me: c.ps.indexOf(w), turn: g.turn, pile: g.pile.length, top: g.pile.length ? g.pile[g.pile.length - 1] : -1, seq: c.seq, pot: c.pot, cap: R.CAP, canIn: Math.max(0, c.canAt - now), auto: T.auto, left: Math.max(0, T.game - (now - c.startAt)) };
 }
 const push = (c) => each(c, (p, w) => send(p, "pksnap:state", stateFor(c, w)));
 
@@ -445,9 +445,9 @@ function begin(c) {
 // ---------------------------------------------------------------------
 // ระหว่างเล่น
 // ---------------------------------------------------------------------
-/** ให้คนที่ถึงตาเปิดไพ่ได้หลังจากนี้ ms · ไม่กด = เปิดเองใน 3 วินาที */
+/** ให้คนที่ถึงตาเปิดไพ่ได้หลังจากนี้ ms · มีเวลากดเต็ม 4 วินาที ไม่กด = เปิดเอง */
 function ready(c, ms) {
-  c.canAt = Date.now() + ms; c.autoAt = c.canAt + T.auto - Math.min(ms, T.gap);
+  c.canAt = Date.now() + ms; c.autoAt = c.canAt + T.auto;
   const w = c.ps[c.g.turn], seq = c.seq, gid = c.gid;
   if (w.bot) later(c, ms + 250 + Math.random() * 900, () => { if (c.gid === gid && c.seq === seq && c.ps[c.g.turn] === w) flip(c); });
 }
@@ -467,11 +467,12 @@ function flip(c) {
   if (!playing(c) || c.hold || c.burnAt || Date.now() < c.canAt) return;
   if (settle(c) || Date.now() < c.canAt) return;
   const g = c.g, p = g.turn, k = R.flip(g); if (k < 0) return;
-  c.prev = c.open; c.seq++;
+  c.prev = c.open; c.seq++; if (c.prev) c.prev.coverAt = Date.now();
   const op = c.open = { n: c.seq, at: Date.now(), match: R.matched(g), claims: [], did: new Set(), done: false };
   R.next(g);
-  if (R.full(g)) armBurn(c); else ready(c, T.gap);
-  cast(c, "pksnap:card", { n: op.n, k, p, turn: g.turn, hands: counts(c), pile: g.pile.length, canIn: T.gap, full: R.full(g) });
+  const wait = op.match ? T.gapHit : T.gap;      // รูปซ้ำ เว้นนานขึ้นให้ทุกคนมีเวลาตบ
+  if (R.full(g)) armBurn(c); else ready(c, wait);
+  cast(c, "pksnap:card", { n: op.n, k, p, turn: g.turn, hands: counts(c), pile: g.pile.length, canIn: wait, full: R.full(g) });
   heard(c, SND.flip); botsSee(c, op);
 }
 onClient("flip", (player) => { const x = mine(player); if (x && playing(x.c) && x.c.ps[x.c.g.turn] === x.w) flip(x.c); });
@@ -485,14 +486,17 @@ const lagOf = (w) => { const l = (w.lags || []).slice().sort((a, b) => a - b); r
 
 onClient("slap", (player, d) => {
   const x = mine(player); if (!x || !playing(x.c)) return;
-  const i = x.c.ps.indexOf(x.w), op = [x.c.open, x.c.prev].find((o) => o && o.n === d.n); if (i < 0 || !op) return;
+  const i = x.c.ps.indexOf(x.w), op = [x.c.open, x.c.prev].find((o) => o && o.n === d.n), q = x.c.prev; if (i < 0 || !op) return;
   // เวลาที่เครื่องบอกมา เชื่อได้ไม่เกินความช้าของเน็ตที่วัดไว้
   const el = Date.now() - op.at, said = fin(d.ms) && d.ms >= 0 ? d.ms : el;
-  slap(x.c, i, op, Math.round(Math.max(T.human, el - lagOf(x.w) - T.show - 80, Math.min(said, el))));
+  const ms = Math.round(Math.max(T.human, el - lagOf(x.w) - T.show - 80, Math.min(said, el)));
+  // ใบซ้ำเพิ่งโดนทับ: นับว่าตั้งใจตบใบนั้น ไม่ปรับ
+  if (op === x.c.open && !op.match && q && q.match && !q.done && ms <= T.grace) return slap(x.c, i, q, ms + op.at - q.at);
+  slap(x.c, i, op, ms);
 });
 function slap(c, i, op, ms) {
   const g = c.g; if (op.done || g.out[i] || op.did.has(i)) return;
-  if (op !== c.open && Date.now() - op.at > T.late + T.lagMax) return;
+  if (op !== c.open && Date.now() - op.coverAt > T.grace + T.show + T.lagMax) return;
   op.did.add(i);
   if (!op.match) {
     const n = R.fine(g, i); if (!n) return;
@@ -512,13 +516,13 @@ function decide(c, op) {
   const n = R.take(g, ok.i), w = c.ps[ok.i];
   if (!w.bot && !c.bot) { const s = stats[w.key] = { ...statOf(w.key), name: w.name }; if (!s.fast || ok.ms < s.fast) s.fast = ok.ms; save("stats"); }
   if (!c.fast || ok.ms < c.fast.ms) c.fast = { name: w.name, ms: ok.ms };
-  cast(c, "pksnap:won", { p: ok.i, ms: ok.ms, n, hands: counts(c), turn: g.turn, canIn: T.won });
+  cast(c, "pksnap:won", { on: op.n, p: ok.i, ms: ok.ms, n, hands: counts(c), turn: g.turn, canIn: T.won });
   if (!settle(c)) ready(c, T.won);
 }
 /** กองครบแล้ว: เหลือเวลาตบอีกนิดเดียว ไม่มีใครได้ = ไหม้ */
 function armBurn(c) {
   if (c.burnAt) return;
-  c.burnAt = Date.now() + T.cap; const gid = c.gid, wait = () => later(c, 200, tryBurn);
+  const cap = c.open && c.open.match ? T.capHit : T.cap; c.burnAt = Date.now() + cap; const gid = c.gid, wait = () => later(c, 200, tryBurn);
   function tryBurn() {
     if (c.gid !== gid || !playing(c) || !c.burnAt) return;
     if (c.hold) return wait();
@@ -527,7 +531,7 @@ function armBurn(c) {
     cast(c, "pksnap:burn", { n, hands: counts(c), turn: c.g.turn, canIn: T.burn }); heard(c, SND.burn);
     if (!settle(c)) ready(c, T.burn);
   }
-  later(c, T.cap, tryBurn);
+  later(c, cap, tryBurn);
 }
 function botsSee(c, op) {
   if (!c.bot) return; const b = BOTS[c.bot], gid = c.gid;
@@ -685,7 +689,7 @@ function checkLines(player, c) {
   const out = [`Portkey_Snap v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋า ${yn(bagOk)} · ตัวละคร ${key ? `เลข ${key.slice(1)} ✅` : "❌"}`,
     `วงไพ่ที่กางอยู่ ${circles.size} · คุณชนะ ${s.w} แพ้ ${s.l}${s.fast ? ` · ตบเร็วสุด ${(s.fast / 1000).toFixed(2)} วิ` : ""}${have.length ? ` · มีสำรับไพ่ ${have.length} แบบ` : ""}`,
     x ? `คุณอยู่ในวงของ ${x.c.hostName} · ${x.w.phase === "sit" ? "นั่งแล้ว ✅" : "กำลังเดินไปนั่ง"} · กองไพ่ ${x.c.shown}/${x.c.objs.length} ${yn(x.c.shown === x.c.objs.length)}` : `กางไพ่ตรงนี้: ${no ? `ไม่ได้ เพราะ${no}` : "ได้ ✅"}`];
-  if (c) out.push(`เครื่องคุณ: เห็นวงไพ่ ${Number(c.list) || 0} · ใกล้ตัว ${Number(c.near) || 0} · จอเพชร ${yn(c.view)} · ปุ่ม Alt ${yn(c.alt)}${c.scan ? ` · หาที่วางครั้งล่าสุด: ${String(c.scan).slice(0, 120)}` : ""}${c.fps ? ` · ไฟไหม้ไพ่ครั้งล่าสุด ${Number(c.fps)} ภาพต่อวินาที` : ""}${c.feet ? ` · เท้า: ${String(c.feet).slice(0, 60)}` : ""}`);
+  if (c) out.push(`เครื่องคุณ: เห็นวงไพ่ ${Number(c.list) || 0} · ใกล้ตัว ${Number(c.near) || 0} · จอเพชร ${yn(c.view)} · ปุ่ม Alt ${yn(c.alt)}${c.scan ? ` · หาที่วางครั้งล่าสุด: ${String(c.scan).slice(0, 120)}` : ""}${c.fps ? ` · ไฟไหม้ไพ่ครั้งล่าสุด ${Number(c.fps)} ภาพต่อวินาที` : ""}${` · ปุ่มล่าสุดตอนเล่น: ${c.key ? String(c.key).slice(0, 60) : "ยังไม่มี"}`}${c.feet ? ` · เท้า: ${String(c.feet).slice(0, 60)}` : ""}`);
   return out;
 }
 const checks = new Map();

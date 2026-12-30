@@ -60,6 +60,7 @@ tr.me td { background: #ead9b5; font-weight: 600; }
 .flat .last { background: rgba(255, 214, 102, .4); } .flat .sel { background: rgba(255, 205, 40, .75); } .flat .go { background: rgba(50, 170, 225, .6); } .flat .take, .flat .check { background: rgba(215, 45, 30, .65); }
 /* กล่องเล็กกลางล่าง: รุก เลื่อนขั้น ขอเสมอ รอคนหลุด */
 .panel.note { z-index: 4; left: 50%; bottom: 72px; transform: translateX(-50%); width: 450px; padding: 16px 28px; font-size: 14.5px; }
+.panel.note.mid-n { bottom: auto; top: 50%; transform: translate(-50%, -50%); text-align: center; font-size: 17px; }
 .panel.note.up { pointer-events: none; bottom: auto; top: 70px; width: auto; padding: 8px 22px; white-space: nowrap; border-color: #7a2e2a !important; }
 .sym { font: 32px/1.1 "Segoe UI Symbol", "DejaVu Sans", sans-serif !important; display: block; }
 #toast { position: fixed; left: 50%; top: 19%; transform: translateX(-50%); background: #2a1c14; color: #fff8e6; border: 2px solid #b98f4e; border-radius: 6px; padding: 8px 20px; font-size: 16px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 20; }

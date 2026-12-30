@@ -1,4 +1,4 @@
-/* Portkey_Snap v1.2.0: ต่อจาก theme.css + admin-look.css (ธีมครีมทองของเซิร์ฟ) */
+/* Portkey_Snap v1.3.0: ต่อจาก theme.css + admin-look.css (ธีมครีมทองของเซิร์ฟ) */
 body { font-size: 15px; }
 .panel.mid { left: 50%; top: 50%; transform: translate(-50%, -50%); padding-bottom: 26px; max-height: 94vh; }
 .body { padding: 6px 24px 0; position: relative; z-index: 2; }
@@ -31,6 +31,7 @@ tr.me td { background: #ead9b5; font-weight: 600; }
 /* ตอนเล่น: เวที 1920x1080 ย่อขยายตามจอ */
 #play { position: fixed; inset: 0; display: none; background: radial-gradient(ellipse at 50% 48%, rgba(20, 11, 6, .72), rgba(20, 11, 6, .35) 60%, rgba(20, 11, 6, .15)); }
 #play.on { display: block; }
+#play.hide { visibility: hidden; }
 #stage { position: absolute; left: 50%; top: 50%; width: 1920px; height: 1080px; transform-origin: 0 0; }
 #cv { position: absolute; left: 0; top: 0; }
 #hud > * { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; }
@@ -47,6 +48,12 @@ tr.me td { background: #ead9b5; font-weight: 600; }
 .key { display: inline-block; background: #49352c; color: #fff8e6; border-radius: 5px; padding: 2px 14px; margin-right: 8px; font-weight: 600; }
 .key.on { background: #c9872b; }
 .key.dim { opacity: .45; }
+.key.wait { background: #80591f; opacity: 1; }
+.key.on { transform: translateY(2px) scale(.94); }
+.kb { cursor: pointer; padding: 4px 6px; }
+#tF { display: inline-block; min-width: 72px; }
+.hs.pl .tm { position: absolute; left: 6px; right: 6px; bottom: 1px; height: 4px; border-radius: 2px; background: #b3711f; transform-origin: 0 50%; display: none; }
+.hs.pl.turn .tm { display: block; }
 #cnt.hot { color: #b3360d; }
 #hud .btn { padding: 6px 14px; font-size: 16px; }
 .panel.ask { z-index: 7; padding: 16px 28px; font-size: 18px; }
