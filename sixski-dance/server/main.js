@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dance";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dance";
 
@@ -291,9 +291,11 @@ const ACT = {
     const ex = invites.get(t.id); if (ex && ex.until > Date.now()) return ex.from === p.id ? `ชวน ${nameOf(t)} ไปแล้ว รอเขาตอบ` : `${nameOf(t)} มีคำชวนค้างอยู่`;
     const sec = num(settings.inviteSec, 5, 300, 30);
     invites.set(t.id, { room: room.id, from: p.id, until: Date.now() + sec * 1000 });
-    send(t, "pkdance:invited", { from: nameOf(p), sec });
-    send(t, "pkdance:state", stateFor(t));
-    notify(p, `✉️ ชวน ${nameOf(t)} มาเต้นแล้ว`);
+    // v1.2.1 คนถูกชวนได้หน้าต่างพร้อมการ์ดคำชวน (client เปิดเองถ้าไม่ได้เปิดเมนูอื่นอยู่) + ข้อความในแชตเสมอ
+    send(t, "pkdance:invited", { from: nameOf(p), sec, state: stateFor(t) });
+    say(t, `${nameOf(p)} invited you to dance - type /dance to answer (${sec}s)`);
+    notify(p, `✉️ ชวน ${nameOf(t)} มาเต้นแล้ว รอเขาตอบ ${sec} วิ`);
+    console.log(`[${RES}] invite ${nameOf(p)} -> ${nameOf(t)} (room ${room.id}, ${sec}s)`);
     return null;
   },
   accept(p) {
@@ -305,9 +307,10 @@ const ACT = {
     if (room.members.length >= maxRoom()) return "ห้องเต็มแล้ว";
     room.members.push(p.id); roomOf.set(p.id, room.id);
     for (const m of membersOf(room)) notify(m, `💃 ${nameOf(p)} เข้าห้องแล้ว (${room.members.length}/${maxRoom()})`);
+    { const f = byId(inv.from); if (f && f.id !== p.id) say(f, `${nameOf(p)} joined your dance room`); }
     pushRoom(room); return null;
   },
-  decline(p) { const inv = invites.get(p.id); invites.delete(p.id); if (inv) { const f = byId(inv.from); if (f) notify(f, `${nameOf(p)} ปฏิเสธคำชวน`, false); } send(p, "pkdance:state", stateFor(p)); return null; },
+  decline(p) { const inv = invites.get(p.id); invites.delete(p.id); if (inv) { const f = byId(inv.from); if (f) { notify(f, `${nameOf(p)} ปฏิเสธคำชวน`, false); say(f, `${nameOf(p)} declined your dance invite`); } } send(p, "pkdance:state", stateFor(p)); return null; },
   leave(p) { const room = getRoom(p); if (!room) return null; leaveRoom(room, p.id, `${nameOf(p)} ออกจากห้อง`); return null; },
   kick(p, d) {
     const room = getRoom(p); if (!room || room.host !== p.id) return "เฉพาะหัวห้อง";
@@ -453,7 +456,7 @@ function startUp() {
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
   t1 = setInterval(() => {
     const now = Date.now();
-    for (const [tid, inv] of [...invites]) if (inv.until <= now) { invites.delete(tid); const t = byId(tid); if (t) send(t, "pkdance:state", stateFor(t)); const f = byId(inv.from); if (f && t) notify(f, `${nameOf(t)} ไม่ได้ตอบคำชวน`, false); }
+    for (const [tid, inv] of [...invites]) if (inv.until <= now) { invites.delete(tid); const t = byId(tid); if (t) send(t, "pkdance:state", stateFor(t)); const f = byId(inv.from); if (f && t) { notify(f, `${nameOf(t)} ไม่ได้ตอบคำชวน`, false); say(f, `${nameOf(t)} did not answer your dance invite`); } }
   }, 1000);
   for (const p of all()) send(p, "pkdance:state", stateFor(p));
   const files = songFiles();

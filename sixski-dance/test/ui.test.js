@@ -39,6 +39,12 @@ const ok = (v, m) => { if (!v) throw new Error(m || "expected true"); };
     await pg.click("button[data-a=leave]"); ok(!(await out()).some((x) => x[1] && x[1].type === "leave"));
     await pg.click("button[data-a=leave]"); ok((await out()).some((x) => x[1] && x[1].type === "leave"));
   });
+  await t("invite card shows countdown and accept/decline", async () => {
+    const { fire, pg, out } = await page(); await fire("dn:win", { room: null, invite: { from: "Bee", sec: 20 }, invited: true, cfg: {} });
+    ok(await pg.isVisible("text=✉️ Bee ชวนมาเต้น")); ok(/^(19|20) วิ$/.test(await pg.textContent("[data-inv-left]")), await pg.textContent("[data-inv-left]"));
+    await pg.waitForTimeout(1100); ok(/^(18|19) วิ$/.test(await pg.textContent("[data-inv-left]")), "counts down");
+    await pg.click("button[data-a=accept]"); ok((await out()).some((x) => x[1] && x[1].type === "accept"));
+  });
   await t("play: countdown, arrows + Space on the 4 → PERFECT result sent; outro; end card", async () => {
     const { fire, pg, out, errs } = await page(); await fire("dn:win", room(true));
     await fire("dn:begin", { song: { name: "T", src: "songs/legasu.mp3", bpm: 120, phase: 0, start: 1, beatEnd: 9, end: 10 }, rounds: 2, seqs: [["u", "l"], ["d", "r", "u"]], cycle: [{ name: "เต้นรำ", clip: "/Game/A" }, { name: "เต้นสเต็ป 2", clip: "/Game/B" }], startIn: 600, win: { pf: 80, gr: 150, gd: 250 }, volume: 0, board: [] });

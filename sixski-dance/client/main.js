@@ -17,13 +17,14 @@
 
   // ---------------- หน้าต่าง (ห้อง / เต้น / อันดับ ใช้หน้าเดียวกัน) ----------------
   let view = null, ready = false, queue = [], cfg = { rankKey: "u", roomKey: "" };
+  let otherUi = false, selfUi = false; // เมนูของระบบอื่นเปิดอยู่ไหม (ไม่เด้งหน้าต่างทับ)
   let playing = null; // { clips, endClip } ระหว่างเต้น
   function emit(ev, d) { if (view !== null && ready) { try { Web.emit(view, ev, d); } catch (e) { warn("emit", e && e.message); } } else queue.push([ev, d]); }
   function openView() {
     if (view !== null) return true;
     try { view = Web.createView(URL, { focus: true, zIndex: 140 }); } catch (e) { notify(`เปิดหน้าต่างห้องเต้นไม่ได้: ${e && e.message ? e.message : e}`); view = null; return false; }
     const id = view;
-    try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ }
+    selfUi = true; try { Events.emit("portkey:uiOpen", true); } catch { /* ไม่เป็นไร */ } selfUi = false;
     Web.on(id, "dn:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
     Web.on(id, "dn:act", safe("act", (raw) => {
       const a = parse(raw) || {};
@@ -55,7 +56,7 @@
     if (view === null) return;
     try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ }
     view = null; ready = false; queue = [];
-    try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
+    selfUi = true; try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } selfUi = false;
   }
 
   // ---------------- ท่าเต้น + ล็อกตัว ----------------
@@ -132,7 +133,14 @@
     on("pkdance:board", (raw) => emit("dn:board", parse(raw) || []));
     on("pkdance:end", (raw) => { finish(true); emit("dn:end", parse(raw) || {}); });
     on("pkdance:stop", (raw) => { const d = parse(raw) || {}; if (playing) finish(false); emit("dn:stop", d); });
-    on("pkdance:invited", (raw) => { const d = parse(raw) || {}; notify(`💃 ${d.from} ชวนมาเต้น · พิมพ์ /dance เพื่อตอบ`); emit("dn:invited", d); });
+    // v1.2.1 ถูกชวน: หน้าต่างเปิดอยู่ = ขึ้นการ์ดในหน้าต่าง · ปิดอยู่และไม่มีเมนูอื่น = เปิดหน้าต่างพร้อมการ์ด · มีเมนูอื่น = ข้อความในแชต (เซิร์ฟส่งให้แล้ว)
+    on("pkdance:invited", (raw) => {
+      const d = parse(raw) || {};
+      if (view !== null) { if (d.state) emit("dn:state", d.state); emit("dn:invited", d); return; }
+      if (otherUi) { warn(`invite from ${d.from}: another menu is open, chat message only`); return; }
+      if (openView()) emit("dn:win", { ...(d.state || {}), invited: true });
+    });
+    on("portkey:uiOpen", (v) => { if (!selfUi) otherUi = v === true || v === "true"; });
     on("pkdance:notify", (raw) => { const d = parse(raw) || {}; if (!d.msg) return; if (view !== null && ready) Web.emit(view, "dn:msg", d); else notify(d.msg); });
     on("pkdance:try", (raw) => {
       const d = parse(raw) || {}; if (playing || !d.clip) return;

@@ -129,6 +129,14 @@
   const NAME = { pf: "PERFECT", gr: "GREAT", gd: "GOOD", ms: "MISS" };
   const RB = 8, HIT = 7 / RB;
   let S = null, near = [], mode = "", card = "", G = null, raf = 0, toastT = 0;
+  // v1.2.1 นับถอยหลังคำชวน
+  let invUntil = 0, invT = 0;
+  function trackInvite() {
+    invUntil = S && S.invite ? Date.now() + (Number(S.invite.sec) || 0) * 1000 : 0;
+    clearInterval(invT); if (!invUntil) return;
+    invT = setInterval(() => { const e = document.querySelector("[data-inv-left]"); const left = Math.max(0, Math.ceil((invUntil - Date.now()) / 1000));
+      if (e) e.textContent = `${left} วิ`; if (!left) clearInterval(invT); }, 500);
+  }
   let offMs = 0; try { offMs = Number(localStorage.getItem("sixski-dance-offset")) || 0; } catch { /* ไม่มี */ }
   let vol = null; try { const v = localStorage.getItem("sixski-dance-volume"); vol = v == null ? null : Number(v); } catch { /* ไม่มี */ }
   function toast(msg, ok = true) { const t = $("toast"); t.textContent = msg; t.classList.toggle("bad", !ok); t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
@@ -141,7 +149,8 @@
   function lobby() {
     if (!S) return;
     const R = S.room, cfg = S.cfg || {}, out = [];
-    if (S.invite) out.push(`<div class="inv"><b>✉️ ${esc(S.invite.from)} ชวนมาเต้น</b><button class="gold sm" data-a="accept">เข้าห้อง</button><button class="sm" data-a="decline">ไม่ไป</button></div>`);
+    if (S.invite) { const left = Math.max(0, Math.ceil((invUntil - Date.now()) / 1000));
+      out.push(`<div class="inv"><b>✉️ ${esc(S.invite.from)} ชวนมาเต้น</b><small class="o" data-inv-left>${left} วิ</small><button class="gold sm" data-a="accept">เข้าห้อง</button><button class="sm" data-a="decline">ไม่ไป</button></div>`); }
     if (!R) {
       out.push(`<div class="empty o">ยังไม่ได้อยู่ในห้องเต้น · สร้างห้องแล้วชวนเพื่อนที่อยู่ใกล้ ๆ ได้สูงสุด ${cfg.max || 8} คน</div>`);
       out.push(`<div class="bar2"><button class="gold" data-a="create">💃 สร้างห้อง</button></div>`);
@@ -333,8 +342,8 @@
 
   // ---------------- ข้อมูลจากเกม ----------------
   const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* */ } } try { f(d || {}); } catch (err) { report(`${n}: ${err.message}`); } });
-  onEv("dn:win", (d) => { S = d; if (Array.isArray(d.nearby)) near = d.nearby; if (mode !== "game" || !G || G.over) { show("lobby"); lobby(); } });
-  onEv("dn:state", (d) => { S = { ...(S || {}), ...d }; if (mode === "lobby") lobby(); });
+  onEv("dn:win", (d) => { S = d; trackInvite(); if (Array.isArray(d.nearby)) near = d.nearby; if (mode !== "game" || !G || G.over) { show("lobby"); lobby(); } });
+  onEv("dn:state", (d) => { S = { ...(S || {}), ...d }; if ("invite" in d) trackInvite(); if (mode === "lobby") lobby(); });
   onEv("dn:rank", (d) => { if (!mode) show(""); rankCard(d); });
   onEv("dn:begin", (d) => begin(d));
   onEv("dn:board", (d) => { if (!G) return; drawBoard(Array.isArray(d) ? d : []); const me = S && S.room ? S.room.me : null; const x = (G.board || []).find((y) => y.id === me); if (x) $("gscore").textContent = x.score.toLocaleString(); });
