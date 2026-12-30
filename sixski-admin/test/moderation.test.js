@@ -106,6 +106,11 @@ const H = 3600e3;
   const w2 = world({ root: w.root });
   ok("second start changes nothing", JSON.stringify(w2.menu.items) === JSON.stringify(saved.items));
 }
+{ // v1.27.1 เมนู วาร์ป -> สถานที่ · ชื่อที่ตั้งเองคงเดิม
+  const nm = (name) => world({ files: { "menu.json": { layout: 2, items: [{ id: "warp", kind: "page", page: "warp", name, ranks: ["mod"] }], shortcuts: {} } } }).menu.items.find((i) => i.page === "warp");
+  ok("warp menu renamed, ranks kept", nm("วาร์ป").name === "สถานที่" && nm("วาร์ป").ranks[0] === "mod"); ok("custom warp name kept", nm("ทางลัด").name === "ทางลัด");
+  ok("fresh menu uses new name", world().menu.items.find((i) => i.page === "warp").name === "สถานที่");
+}
 { // v1.18.0 หน้าเสริม inMenu:false (สนามแข่ง เป็นแท็บในหน้าพาหนะ) ไม่อยู่ในเมนูซ้าย · เอาออกถ้าเคยอยู่ · กลับมาได้
   const pg = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
   const items = [pg("self", "คำสั่งตัวเอง"), { id: "mg4", kind: "group", name: "กิจกรรม" }, pg("mounts", "พาหนะ"), { id: "mg5", kind: "group", name: "โลกในเกม" }, pg("broomrace", "สนามแข่ง")];

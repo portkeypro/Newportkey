@@ -13,3 +13,5 @@
 .wp-head b { flex: 1; font-size: 15px; min-width: 120px; }
 .wpg .rw .btn.sm { margin-right: 4px; }
 #sheet .op > div:first-child { flex: 1; min-width: 0; }
+.wp-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 2px 0; }
+.wp-pick b { font-size: 13px; margin-right: 4px; }

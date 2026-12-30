@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.27.0";
+const VERSION = "1.27.1";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1352,7 +1352,7 @@ const GROUPS = [
   ["mg5", "โลกในเกม", ["settings", "props", "npc", "effects", "mic", "fishlab"]],
   ["mg6", "ดูแลระบบ", ["ranks", "security", "activity"]],
 ];
-const PAGE_NAMES = { fit: "ชุดนักเรียน", self: "คำสั่งตัวเอง", overview: "ภาพรวม", players: "ผู้เล่น", give: "แจกของ", warp: "วาร์ป", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย", activity: "กิจกรรมแอดมิน" };
+const PAGE_NAMES = { fit: "ชุดนักเรียน", self: "คำสั่งตัวเอง", overview: "ภาพรวม", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย", activity: "กิจกรรมแอดมิน" };
 const BUILTIN = GROUPS.flatMap(([gid, name, pages]) => (gid ? [["#" + gid, name]] : []).concat(pages.filter((id) => PAGE_NAMES[id]).map((id) => [id, PAGE_NAMES[id]])));
 const pageItem = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
 const MENU_LAYOUT = 2;
@@ -1399,6 +1399,7 @@ const menu = (() => {
 })();
 menu.shortcuts = menu.shortcuts && typeof menu.shortcuts === "object" ? menu.shortcuts : {};
 for (const i of menu.items) if (i.page === "needscfg" && i.name === "อาหาร / น้ำ") i.name = "สถานะตัวละคร"; // v1.7.0 เปลี่ยนชื่อ
+for (const i of menu.items) if (i.page === "warp" && ["วาร์ป", "สถานีวาร์ป"].includes(i.name)) i.name = "สถานที่"; // v1.27.1 เปลี่ยนชื่อ (ชื่อที่ตั้งเองคงเดิม)
 // หน้าในตัวที่เพิ่มในเวอร์ชันหลัง ๆ
 for (const [id, name] of BUILTIN) {
   if (id.startsWith("#") || menu.items.some((i) => i.kind === "page" && i.page === id)) continue;

@@ -37,6 +37,8 @@
   .tb button { padding: 4px 14px; border: 1px solid var(--ed); border-radius: 8px; background: var(--win2); font-size: 14.5px; font-weight: 600; }
   .tb button:hover { border-color: var(--bd); }
   .tb .on { background: var(--btn); border-color: var(--bd); color: var(--bti); }
+  .q { display: block; width: calc(100% - 12px); margin: 0 6px 10px; padding: 7px 14px; border: 1px solid var(--ed); border-radius: 8px; background: var(--win2); color: var(--tx); font: inherit; font-size: 15px; user-select: text; }
+  .q::placeholder { color: var(--mu); opacity: 1; } .q:focus { outline: none; border-color: var(--bd); box-shadow: 0 0 0 1px var(--bd); }
   .list { flex: 1 1 auto; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
   .r { flex: none; display: flex; align-items: center; gap: 12px; height: 58px; padding: 0 10px 0 18px; background: var(--card); border: 1px solid var(--cb); border-radius: 10px; color: var(--ink); }
   .r div { flex: 1; min-width: 0; }
@@ -57,11 +59,12 @@
 </head>
 <body>
 <div class="win" id="win">
-  <div class="hd" id="hd"><span class="fl"></span><div class="tt"><h1>เตาผงฟลู</h1><small>เลือกเตาผงฟลูที่ต้องการจะไป</small></div><span class="chip" id="chip"></span><button class="x rs" data-r="1" title="กลับไปกลางจอ">↺</button><button class="x" data-a="close" title="ปิด">✕</button></div>
+  <div class="hd" id="hd"><span class="fl"></span><div class="tt"><h1 id="h1">เตาผงฟลู</h1><small id="sub">เลือกเตาผงฟลูที่ต้องการจะไป</small></div><span class="chip" id="chip"></span><button class="x rs" data-r="1" title="กลับไปกลางจอ">↺</button><button class="x" data-a="close" title="ปิด">✕</button></div>
   <div class="fd" id="fd"></div>
+  <input class="q" id="q" type="text" maxlength="40" placeholder="ค้นหาเตาผงฟลู" autocomplete="off" spellcheck="false">
   <div class="tb" id="tabs"></div>
   <div class="list" id="list"></div>
-  <div class="ft">กด Esc เพื่อปิด · ใช้ผงฟลูจากกระเป๋า</div>
+  <div class="ft" id="ft">กด Esc เพื่อปิด · ใช้ผงฟลูจากกระเป๋า</div>
 </div>
 <script>
   const $ = (i) => document.getElementById(i);
@@ -72,17 +75,22 @@
   const picOf = (src) => { src = String(src || ""); if (!src || /\/sixski-warp\/ui\/img\/powder\.png$/.test(src)) return POWDER; return /^(fw|https?|data):/.test(src) ? src : `fw://resources${src[0] === "/" ? src : `/Portkey_Bag/ui/${src}`}`; };
   const img = () => `<img src="${esc(picOf(D.item && D.item.image))}" alt="">`;
   document.addEventListener("error", (e) => { const t = e.target; if (t && t.tagName === "IMG" && !t.dataset.f) { t.dataset.f = "1"; t.src = POWDER; } }, true);
-  let D = null, cat = "", busy = "";
+  let D = null, cat = "", busy = "", find = "";
+  const hit = (x) => !find || (x.state !== "lock" && `${x.name} ${x.en || ""}`.toLowerCase().includes(find));
   const line = (x, cls, sub, btn) => `<div class="r ${cls}"><div><b>${esc(x.name)}</b><span>${sub}</span></div>${btn || ""}</div>`;
   function row(x) {
     if (x.state === "lock") return line(x, "lk", "ยังไม่ค้นพบ เดินไปให้ถึงก่อน");
     if (x.state === "here") return line(x, "on", "คุณอยู่ที่นี่");
+    if (D.free) return line(x, "", esc(x.cat || "สถานที่"), busy === x.id ? `<button disabled>กำลังไป…</button>` : `<button data-go="${esc(x.id)}"${busy ? " disabled" : ""}>วาร์ป</button>`);
     if (busy === x.id) return line(x, "", `${img()}1`, `<button disabled>กำลังไป…</button>`);
     if (!(D.powder > 0)) return line(x, "po", `${img()}1`, `<button disabled>ผงฟลูไม่พอ</button>`);
     return line(x, "", `${img()}1`, `<button data-go="${esc(x.id)}"${busy ? " disabled" : ""}>เดินทาง</button>`);
   }
   function render() {
     if (!D) return;
+    $("h1").textContent = D.free ? "วาร์ปแอดมิน" : "เตาผงฟลู"; $("sub").textContent = D.free ? "ไปได้ทุกเตาและทุกสถานที่ที่ปักไว้" : "เลือกเตาผงฟลูที่ต้องการจะไป";
+    $("ft").textContent = D.free ? "กด Esc เพื่อปิด · ไม่ใช้ผงฟลู" : "กด Esc เพื่อปิด · ใช้ผงฟลูจากกระเป๋า";
+    $("q").placeholder = D.free ? "ค้นหาเตาหรือสถานที่" : "ค้นหาเตาผงฟลู"; $("chip").style.display = D.free ? "none" : ""; $("fd").style.display = D.free ? "none" : "";
     $("chip").innerHTML = `${img()}${Number(D.powder || 0).toLocaleString("en-US")}`;
     $("chip").title = (D.item && D.item.label) || "ผงฟลู";
     const pct = D.total ? Math.round((D.found / D.total) * 100) : 0;
@@ -90,18 +98,20 @@
     const cats = D.cats || [];
     if (cat && !cats.includes(cat)) cat = "";
     $("tabs").innerHTML = cats.length > 1 ? [["", "ทั้งหมด"]].concat(cats.map((c) => [c, c])).map(([k, l]) => `<button class="${cat === k ? "on" : ""}" data-cat="${esc(k)}">${esc(l)}</button>`).join("") : "";
-    const list = (D.places || []).filter((x) => !cat || x.cat === cat), top = $("list").scrollTop;
-    $("list").innerHTML = list.map(row).join("") || `<div class="empty">ยังไม่มีสถานที่ให้ไป<br>ออกสำรวจเพื่อค้นพบสถานที่ใหม่</div>`;
+    const list = (D.places || []).filter((x) => (find ? hit(x) : !cat || x.cat === cat)), top = $("list").scrollTop;
+    $("list").innerHTML = list.map(row).join("") || (find ? `<div class="empty">ไม่พบชื่อนี้<br>ค้นได้เฉพาะเตาที่เคยไปแล้ว</div>` : "") || `<div class="empty">ยังไม่มีเตาให้ไป<br>ออกสำรวจเพื่อค้นพบเตาใหม่</div>`;
     $("list").scrollTop = top;
   }
   document.addEventListener("click", (e) => {
     const g = e.target.closest("[data-go]");
     if (g && !g.disabled) { const id = busy = g.dataset.go; render(); send("go", { id }); setTimeout(() => { if (busy === id) { busy = ""; render(); } }, 4000); return; }
-    const c = e.target.closest("[data-cat]"); if (c) { cat = c.dataset.cat; $("list").scrollTop = 0; render(); return; }
+    const c = e.target.closest("[data-cat]"); if (c) { find = $("q").value = ""; cat = c.dataset.cat; $("list").scrollTop = 0; render(); return; }
     if (e.target.closest("[data-r]")) { setPos(null); send("pos", { x: null }); return; }
     if (e.target.closest("[data-a=close]")) send("close");
   });
   let shownAt = 0; // กด Alt ค้างตอนเปิด ไม่ปิดเอง
+  $("q").addEventListener("input", (e) => { find = e.target.value.trim().toLowerCase(); $("list").scrollTop = 0; render(); });
+  $("q").addEventListener("focus", () => send("typing", { on: true })); $("q").addEventListener("blur", () => send("typing", { on: false }));
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("close"); }
     if (e.key === "Alt") { e.preventDefault(); if (!e.repeat && Date.now() - shownAt > 500) send("alt"); } });
   // ---------- ลากย้ายหน้าต่าง ----------

@@ -48,7 +48,7 @@ const PAGES = {
   props: { show: () => !!S.exts.props },
   fit: { show: () => !!(S.exts.dorm || S.exts.clothes) },
 };
-const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "วาร์ป"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"], ["activity", "กิจกรรมแอดมิน"]]
+const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"], ["activity", "กิจกรรมแอดมิน"]]
   .map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] }));
 const menuItems = () => (S.menu.items && S.menu.items.length ? S.menu.items : DEFAULT_MENU);
 const pageKey = (i) => (i.kind === "short" ? "sc:" + i.id : i.page);
@@ -362,7 +362,7 @@ function toast(msg, ok = true) { const t = $("toast"); t.textContent = msg; t.cl
 // หน้าต่าง ๆ
 // ---------------------------------------------------------------------
 const PLAYER_ACTS = [
-  ["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าวาร์ป"],
+  ["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"],
   ["goto", "🏃 ไปหา", "ไปยืนข้าง ๆ"], ["bring", "🧲 ดึงมา", "มาข้าง ๆ เรา"], ["give", "🎁 แจกของ", "ไอเทม เงิน คัมภีร์ ฯลฯ"], ["bag", "🎒 ดูกระเป๋า", "เงิน + ของทั้งหมด"],
   ["warn", "⚠️ เตือน", "เก็บเป็นประวัติ"], ["hist", "📋 ประวัติ", "เตือน เตะ แบน"], ["kick", "👢 เตะ", "ใส่เหตุผลได้"], ["ban", "🚫 แบน", "กี่วัน หรือถาวร", "dg"],
 ];
@@ -371,7 +371,7 @@ const RENDER = {
     const st = S.state || {}, si = S.selfInfo || {};
     const r = S.head ? { name: "Head_Admin", color: "#b8860b" } : S.rank;
     const stats = [si.hp != null ? `เลือด ${si.hp}%` : null, si.food != null ? `🍗 อาหาร ${si.food}%` : null, si.water != null ? `💧 น้ำ ${si.water}%` : null].filter(Boolean).join(" · ");
-    const cmd = [["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าวาร์ป"]];
+    const cmd = [["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"]];
     const tog = [["godmode", "🛡 อมตะ", "ไม่โดนดาเมจ", !!st.god], ["invisible", "👻 ล่องหน", "คนอื่นมองไม่เห็น", !!st.invisible], ["fly", "🧹 บิน", "WASD · Space · Ctrl", !!st.fly], ["mytags", "🏷 ป้ายบนหัว", "บนจอของฉัน", S.tags.mine !== false]];
     return `<div class="card">
       <div class="who">${av(S.me.name, r && r.color)}<div><div class="n">[${esc(S.me.id)}] ${esc(S.me.name)}${rankTag(r && r.name, r && r.color)}${nmSub(S.me.sub)}</div><div class="s">${esc(stats || "-")}</div></div></div>
