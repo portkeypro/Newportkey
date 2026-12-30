@@ -29,7 +29,7 @@
       `รัศมี ${d.radiusM} ม. · ${d.spawns.length} จุดเกิด · มอน ${d.st.alive}/${d.st.total}${d.boss ? ` · 👑 ${esc(d.boss.name || d.boss.enemy)} ${d.st.boss && d.st.boss.alive ? "(อยู่)" : ""}` : ""} · ทางเข้า ${(d.entrances || []).length} · ${dm(d.d)}`,
       `<span class="ch">›</span>`)).join("");
     return `${warn}<div class="dn-tip">ไปยืนกลางพื้นที่ที่จะเป็นดันเจียน แล้วกด ＋ · มอนเกิดเฉพาะตอนมีผู้เล่นใกล้ · มอนอยู่ทั้งเซิร์ฟตอนนี้ ${X.live} ตัว</div>
-      <div class="dn-chips"><span class="dn-chip on" data-dn="add">＋ สร้างดันเจียนตรงที่ฉันยืน</span><span class="dn-chip" data-dn="try">🧪 ลองเสกมอน 1 ตัว</span></div>
+      <div class="dn-chips"><span class="dn-chip on" data-dn="add">＋ สร้างดันเจียนตรงที่ฉันยืน</span><span class="dn-chip" data-dn="try">🧪 ลองเสกมอน 1 ตัว</span>${X.rec && X.list.length ? `<span class="dn-chip" data-dn="rec">🎁 ใช้ของดรอปที่แนะนำ</span>` : ""}</div>
       ${rows || `<div class="empty">ยังไม่มีดันเจียน</div>`}`;
   }
   function mobRow(d, s, boss) {
@@ -110,6 +110,26 @@
         });
         return false;
       }
+      return false;
+    });
+  }
+  // v1.14.0 🎁 ของดรอปที่แนะนำ: ดูก่อน ติ๊กออกได้ แล้วค่อยยืนยัน · จุดที่ตั้งเองไว้แล้วไม่แตะ
+  function recSheet() {
+    const R = X.rec, rows = R.rows.map((r) => ({ ...r, on: true }));
+    const dropText = (x) => `${esc(itemName(x.item))} ${x.min === x.max ? "×" + x.min : `${x.min}–${x.max}`} (${x.chance}%)`;
+    const lostTh = { ing_mongrel: "ขนสุนัขพันทาง", ing_trollbogey: "ขี้มูกโทรลล์", ing_dugbog: "ลิ้นดักบ็อก", ing_stench: "กลิ่นศพ" };
+    const lost = R.lost.length ? `<p>⚠️ ยังไม่มีไอเท็ม ${R.lost.map((x) => esc(lostTh[x] || x)).join(", ")} · พิมพ์ restart Portkey_Potion ที่หน้าต่างเซิร์ฟ แล้วเปิดหน้านี้ใหม่</p>` : "";
+    const okText = () => `ใส่ให้ ${rows.filter((r) => r.on).length} จุด`;
+    let last = "";
+    SX.openSheet(`<h4>🎁 ใช้ของดรอปที่แนะนำ</h4><p>ของที่ได้ตอนฆ่ามอน · เงินได้เฉพาะบอส${R.own ? ` · ตั้งเองไว้แล้ว ${R.own} จุด ไม่แตะ` : ""}</p>${lost}
+      <div class="dn-rec">${rows.map((r, i) => { const h = r.dun === last ? "" : `<div class="dn-mu">${esc(r.dun)}</div>`; last = r.dun; return `${h}<div class="op" data-pick="r:${i}"><span class="dn-tick">☑</span><div>${r.boss ? "👑 " : ""}${esc(r.enemy)}<small>${r.drops.map(dropText).join(" · ")}</small></div></div>`; }).join("") || `<div class="empty">ไม่มีจุดเกิดที่ต้องใส่เพิ่ม</div>`}</div>
+      <div class="ba"><button class="btn" data-cancel>ปิด</button>${rows.length ? `<button class="btn p" data-pick="ok" id="dn-recok">${okText()}</button>` : ""}</div>`, (v) => {
+      if (v == null) return false;
+      if (v === "ok") { const on = rows.filter((r) => r.on); if (!on.length) { SX.toast("ยังไม่ได้เลือกจุดเกิด", false); return false; } act("dropRec", { keys: on.map((r) => r.key) }); return; }
+      const i = Number(v.slice(2)), r = rows[i]; if (!r) return false;
+      r.on = !r.on;
+      const el = document.querySelector(`.dn-rec [data-pick="r:${i}"] .dn-tick`), ok = document.getElementById("dn-recok");
+      if (el) el.textContent = r.on ? "☑" : "☐"; if (ok) ok.textContent = okText();
       return false;
     });
   }
@@ -272,6 +292,7 @@
     if (a === "export") { exportAll(); return true; }
     if (a === "ptadd") { SX.askText("จดพิกัดตรงนี้", "ตั้งชื่อจุด", "เช่น หน้าถ้ำแมงมุม", (t) => { if (!t) return false; act("ptAdd", { name: t }); }, { max: 40, ok: "จด" }); return true; }
     if (a === "ptopen") { const x = (X.points || []).find((y) => y.id === d0.id); if (x) ptSheet(x); return true; }
+    if (a === "rec") { if (X.rec) recSheet(); return true; }
     if (a === "back") { open = ""; SX.renderAll(); return true; }
     if (a === "add") { SX.askText("สร้างดันเจียน", "ชื่อดันเจียน (สร้างตรงที่คุณยืน)", "เช่น ถ้ำแมงมุม", (t) => { if (!t) return false; act("dunAdd", { name: t }); }, { max: 30, ok: "สร้าง" }); return true; }
     if (a === "try") { pickEnemy("ลองเสกมอน (ตรงหน้า 6 ม. · หายใน 60 วิ)", (en) => act("mobTry", { enemy: en })); return true; }

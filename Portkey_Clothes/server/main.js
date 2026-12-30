@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -1299,7 +1299,7 @@ function adminState(player) {
   const shops = clothesShops();
   return {
     version: VERSION, perms: { manage: can(player, "manage") }, slots: slotsView(), houses: HOUSES.map((h) => [h, HOUSE_TH[h]]),
-    shops: shops.map((s) => ({ ...s, lines: linesOf(s.id).map((x) => ({ ...x, slot: slotOf(x.id), pic: picOf(x.id) })) })),
+    shops: shops.map((s) => ({ ...s, lines: linesOf(s.id).map((x) => ({ ...x, slot: slotOf(x.id), pic: picOf(x.id), rec: recOf(x.id) })) })), recPrice: REC_PRICE,
     shopOk: !!shopApi(), bagOk: !!b, dormOk: !!(dorm() && typeof dorm().gearCatalog === "function"), coreOk: !!hmpCore(), currency,
     charmSlots: charmSlotsView(), charms: [...CHARMS].map(([id, c]) => ({ id, name: c.name, slot: c.slot, g: c.g, ...(c.mod ? { mod: true, nat: natOf(c.slot) } : {}) })), charmOk: canCharm(me),
     gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
@@ -1389,7 +1389,23 @@ function lineFrom(p) {
   if (!isItem(id)) return null;
   return { id, name: clean(p.name, 40) || prettyGear(id), price: cleanPrice(p.price), houses: cleanHouses(p.houses), years: cleanYears(p.years) };
 }
+// v1.11.0 ราคาเริ่มต้นที่แนะนำตามช่อง (ตัวที่สวยหรือหรู แอดมินปรับขึ้นเอง)
+const REC_PRICE = { Outfit: 3000, Back: 1500, Head: 600, Neck: 500, Hand: 400, Face: 400, Mask: 400, Ears: 5000, Wings: 5000 };
+const recOf = (id) => REC_PRICE[slotOf(id)] || REC_PRICE[slotOf(id).replace(/^Mod/, "")] || 0;
 const actions = {
+  /** v1.11.0 ใส่ราคาที่แนะนำให้แถวที่เลือก: { items: ["ร้าน|รหัสชุด"] } · ราคาคิดที่เซิร์ฟ */
+  lineRec(actor, p) {
+    const e = need(actor); if (e) return e;
+    const want = new Set(Array.isArray(p.items) ? p.items.map(String) : []), done = [];
+    for (const s of clothesShops()) {
+      let n = 0;
+      for (const l of linesOf(s.id)) { const price = recOf(l.id); if (!price || price === l.price || !want.has(`${s.id}|${l.id}`)) continue; done.push({ shop: s.name, id: l.id, before: l.price, after: price }); l.price = price; n++; }
+      if (n) pushShopViewers(s.id);
+    }
+    if (!done.length) return err("ยังไม่ได้เลือกรายการ");
+    save("lines"); log("clothesShop", actor, null, { recommended: done });
+    return `ใส่ราคาที่แนะนำแล้ว ${done.length} ชิ้น`;
+  },
   // ---- ชุดที่วางขาย ----
   lineSave(actor, p) {
     const e = need(actor); if (e) return e;

@@ -25,7 +25,7 @@ function world(o = {}) {
     Events: { on: (n, f) => (w.ev[n] ||= []).push(f), onClient: (n, f) => { w.cl[n] = f; }, emit() {} },
     Exports: { get: (r) => r === "sixski-admin" ? host : r === "Portkey_Bag" && w.bagOn ? bag : r === "Portkey_Book" ? { event: (p, t, d) => { w.quests.push([p.id, t, d.id, d.name, d.n]); return 1; } } : null, register() {} },
     PlayerManager: { getAll: () => w.players }, WorldObject: { create: () => ({ destroy() {} }) } };
-  vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
+  w.ctx = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(res, "server", "main.js"), "utf8"), ctx);
   w.ev.resourceStart.forEach((f) => f("Portkey_Props"));
   w.join = (id, char, x = 0) => { const p = { id, char, nickname: "p" + id, accountId: "a" + id, bag: [], sent: [], chat: [], location: () => ({ x: p.x, y: 0, z: 95, yaw: 0, areaId: "Overland" }), x, emit(e, d) { p.sent.push([e, d]); }, sendChat: (t) => p.chat.push(t), equipProp() {}, clearProp() {} }; w.players.push(p); return p; };
   w.sit = (p, s) => { w.cl["pkprops:sit"](p, { id: s }); assert.equal(p.sent.filter((x) => x[0] === "pkprops:sitno").length, 0); };
@@ -217,4 +217,15 @@ test("v1.11.0 จุดนั่งบนพร็อพ: ลากแล้ว�
   fs.writeFileSync(path.join(d, "seats.json"), JSON.stringify({ list: [{ id: "q", propId: "P", ox: 0, oy: 0, oz: 0, oyaw: 0, group: "bench", pose: "bench_idle" }] }));
   const v = world({ root: w.root }), A = v.admin; assert.equal(v.act(A, "seatEdit", { id: "q" }), null); assert.equal(sent(A, "pkprops:edit").at(-1).like, 0);
   op(v, "place", { x: 520, y: 40, z: 20, yaw: 120 }); const s = file(v).list[0]; assert.deepEqual([s.ox, s.oy, s.oz, s.oyaw], [20, -10, 5, 30]);
+});
+test("v1.14.0 ของแจกที่แนะนำ: สร้าง 5 อย่าง แจกแค่ 5 อย่างนี้ ห้ามขายในตลาด · รุ่นเก่าบอกว่าต้องอัปเดต", () => {
+  const w = world(), made = [], ban = [], bag = w.ctx.Exports.get("Portkey_Bag"), get = w.ctx.Exports.get;
+  assert.ok(w.act(w.admin, "mealRec").error, "กระเป๋ารุ่นเก่า");
+  bag.ensureFood = (id, d) => { made.push([id, d.food, d.water]); w.cat[id] = { label: d.label, icon: d.icon, category: "food" }; return true; };
+  assert.match(w.act(w.admin, "mealRec").error, /Portkey_Shop 1.13.0/); assert.equal(made.length, 0, "ยังไม่สร้างถ้าห้ามขายไม่ได้");
+  w.ctx.Exports.get = (r) => (r === "Portkey_Shop" ? { banMarket: (ids) => { ban.push(...ids); return true; } } : get(r));
+  assert.match(w.act(w.admin, "mealRec"), /5 อย่าง/); assert.equal(made.filter((x) => x[2] === 20).length, 3); assert.equal(made.filter((x) => x[1] === 20).length, 2);
+  assert.deepEqual(ban, made.map((x) => x[0])); const m = w.page.state(w.admin, {}).meal; assert.deepEqual([m.first, m.every, m.max, m.items.map((x) => x.id).join()], [0.5, 1, 10, ban.join()]);
+  const p = w.join(1, "h"); w.sit(p, "t1"); w.run(600); assert.equal(p.bag.length, 10); assert.ok(p.bag.every((x) => x.startsWith("hall_")));
+  assert.ok(w.act(p, "mealRec").error, "ไม่มีสิทธิ์");
 });

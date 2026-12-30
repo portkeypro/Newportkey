@@ -29,7 +29,7 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
   const openSheet = (html, fn) => { $("sheet-box").innerHTML = html; sheetFn = fn; $("sheet").classList.remove("hidden"); };
   const closeSheet = () => { $("sheet").classList.add("hidden"); sheetFn = null; };
   $("sheet").addEventListener("click", (e) => { const el = e.target.closest("[data-pick],[data-ok]"); if (!el || !sheetFn) return; if (sheetFn(el.dataset.pick !== undefined ? el.dataset.pick : null) !== false) closeSheet(); });
-  window.SX = { esc, row, sw, S: { page: "${id}" },
+  window.SX = { esc, openSheet, closeSheet, row, sw, S: { page: "${id}" },
     toast: (m) => window.toasts.push(m), act: (pid, t, d) => window.acts.push([pid, t, d]),
     renderAll: () => { $("content").innerHTML = window.PAGE.render(); },
     pickList: (title, opts, cur, fn) => openSheet("<h4>" + esc(title) + "</h4>" + opts.map(([v, l]) => '<div class="op" data-pick="' + esc(v) + '">' + esc(l) + "</div>").join(""), (v) => (v == null ? false : fn(v))),
@@ -234,6 +234,21 @@ const shell = (res, file, id) => `<!doctype html><html><head><meta charset="utf-
     ok("accessories: put on sale", sv && sv[2].id === "Head_CatWhite_Common" && sv[2].price === 250, JSON.stringify(sv));
     PAGE.act(admin, "lineSave", sv[2]); await page.fill("#pkc-find", ""); await page.evaluate(() => document.activeElement.blur()); await load(PAGE.state(admin));
     ok("accessories: sold one listed with its own slot, gone from the picker", /หูแมว · 250/.test(await text()) && (await page.textContent('[data-pkc="cpick"]')).includes("(6)"));
+  }
+  // v1.11.0 ราคาที่แนะนำ
+  {
+    const set = (id, price) => PAGE.act(admin, "lineSave", { shop: "s1", id, name: id, price, houses: [] });
+    set("Outfit_014_Common", 450); set("Back_003_Common", 9000); set("Head_001_Common", 600); await page.evaluate(() => document.activeElement.blur()); await load(PAGE.state(admin));
+    await page.click('[data-pkc="rec"]'); const box = await page.innerText("#sheet-box");
+    ok("recommended: old → new by type, already right ones hidden", /450 → 3,000/.test(box) && /9,000 → 1,500/.test(box) && !/Head_001/.test(box), box);
+    const ticks = () => page.$$eval(".pkc-rec .op", (l) => l.map((e) => e.innerText.replace(/\s+/g, " ")).filter((x) => /9,000|450/.test(x)).map((x) => x.trim()[0]).join(""));
+    ok("recommended: dearer ones start unticked", (await ticks()) === "☑☐" || (await ticks()) === "☐☑", await ticks());
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.click('#pkc-recok'); const r = (await acts()).filter((a) => a[1] === "lineRec").pop();
+    ok("recommended: sends ticked only", r && r[2].items.includes("s1|Outfit_014_Common") && !r[2].items.includes("s1|Back_003_Common"), JSON.stringify(r));
+    PAGE.act(admin, "lineRec", { items: ["s1|Outfit_014_Common", "s1|nope"], price: 1 }); const l = PAGE.state(admin).shops[0].lines;
+    ok("recommended: server sets its own price, others untouched", l.find((x) => x.id === "Outfit_014_Common").price === 3000 && l.find((x) => x.id === "Back_003_Common").price === 9000);
+    ok("recommended: nothing picked → error", !!PAGE.act(admin, "lineRec", {}).error);
   }
   ok("no missing files", !bad.length, bad.join(", "));
   ok("no page errors", errs.length === 0, errs.join(" | "));

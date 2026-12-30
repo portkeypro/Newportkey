@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -634,6 +634,7 @@ function adminState(player) {
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
     // v1.11.0 ตลาดกลาง: กฎ (หน้าตั้งค่า) + ของที่วางขายอยู่ + ประวัติ
     market: { ...mk(), bagOk: mkBagOk() },
+    rec: perms.shopManage ? recState() : null,   // v1.13.0 ราคาที่แนะนำ
     ...(perms.shopManage ? { marketList: marketData.list.filter((l) => leftOf(l) > 0).map((l) => ({ id: l.id, itemId: l.itemId, who: l.who, n: leftOf(l), p: l.price, left: Math.max(0, l.end - Date.now()), down: !!l.down })), marketLog: marketData.log.slice(-100).reverse() } : {}),
   };
 }
@@ -802,6 +803,13 @@ const shopApi = {
     shop.buy = cleanBuyList(list);
     save("shops"); broadcast(); refreshShopFor(shop.id);
     log("shop", null, null, { edit: shop.name, by: String(actorName || "api"), before: { buy: before }, after: { buy: shop.buy } });
+    return true;
+  },
+  /** v1.13.0 ห้ามลงขายในตลาดกลาง (ของแจกฟรี เช่น อาหารห้องโถง): banMarket(["hall_soup"]) */
+  banMarket(ids) {
+    const set = new Set((ids || []).map(String).filter((id) => itemOf(id))); if (!set.size) return false;
+    mk().rules = [...mk().rules.filter((r) => !set.has(r.itemId)), ...[...set].map((itemId) => ({ itemId, lo: 0, hi: 0, ban: true }))];
+    save("settings"); refreshMarket(); refreshAdmin();
     return true;
   },
   /** ไอเท็มนี้อยู่ในร้านไหนบ้าง ["ขายในร้าน …", "ร้าน … รับซื้อ"] */
@@ -973,6 +981,101 @@ const econ = createEconomy({ res: RES, name: "shop", dir: DATA_DIR, on: (n, f) =
     return w.length ? `waiting for ${w.join(", ")} (up to 2 minutes)` : "";
   },
   before: ecoBefore, apply: ecoApply, undo: ecoUndo });
+
+// ---------------------------------------------------------------------
+// v1.13.0 💰 ใช้ราคาที่แนะนำ (หน้าร้านค้า): ราคาชุดเดียวกับข้างบน + อาหารคิดจากแต้มที่เพิ่ม · กดซ้ำได้ทุกครั้งที่มีของใหม่
+// เซิร์ฟคิดราคาเองทั้งหมด หน้าเว็บส่งมาแค่ว่าเลือกแถวไหน
+// ---------------------------------------------------------------------
+const REC_FOOD = [[0, 0], [10, 14], [20, 25], [35, 40], [50, 50], [75, 70], [100, 85], [200, 145]], REC_BOTH = [[0, 0], [20, 25], [50, 48], [75, 68], [100, 85], [200, 145]];
+function recCurve(t, x) { for (let i = 1; i < t.length; i++) if (x <= t[i][0]) { const [a, p] = t[i - 1], [b, q] = t[i]; return Math.max(1, Math.round(p + ((q - p) * (x - a)) / (b - a))); } return t[t.length - 1][1]; }
+const recFoodOf = (id) => { try { const f = bag().foodOf(id); return f && !f.mixed ? f : null; } catch { return null; } };
+const recPrice = (f) => recCurve(f.food && f.water ? REC_BOTH : REC_FOOD, f.food + f.water);
+// ของกินที่ร้านควรมีอย่างน้อย: [รหัส, ชื่อ, ไอคอน, อาหาร, น้ำ, ใช้ทำอะไร, มีของแบบนี้หรือยัง]
+const REC_MEALS = [
+  ["food_bread_s", "ขนมปังอบ", "🍞", 20, 0, "ข้าวชิ้นเล็ก ราคาถูกสำหรับผู้เล่นใหม่", (f) => !f.water && f.food >= 10 && f.food <= 35],
+  ["food_juice_s", "น้ำฟักทองแก้วเล็ก", "🥤", 0, 20, "น้ำแก้วเล็ก ราคาถูกสำหรับผู้เล่นใหม่", (f) => !f.food && f.water >= 10 && f.water <= 35],
+  ["food_roast_l", "ไก่อบทั้งจาน", "🍗", 100, 0, "ข้าวชิ้นใหญ่ คุ้มกว่าสำหรับคนเล่นนาน", (f) => !f.water && f.food >= 75],
+  ["food_juice_l", "น้ำฟักทองเหยือกใหญ่", "🍹", 0, 100, "น้ำเหยือกใหญ่ คุ้มกว่าสำหรับคนเล่นนาน", (f) => !f.food && f.water >= 75],
+];
+const recBanned = (id) => { const r = mkRule(id); return !!(r && r.ban); };
+function recState() {
+  const B = bag(); if (!B || !started) return null;
+  const P = ecoPlan(), shops = ecoShops(), sell = { ...P.sell }, foods = [], note = {}, name = (id) => (itemOf(id) || {}).label || id;
+  for (const x of B.items()) {
+    if (sell[x.id] !== undefined || P.buy[x.id] !== undefined || P.noSell.includes(x.id)) continue;
+    const f = recFoodOf(x.id); if (!f) continue;
+    sell[x.id] = recPrice(f); note[x.id] = [f.food ? `อาหาร +${Math.round(f.food)}` : "", f.water ? `น้ำ +${Math.round(f.water)}` : ""].filter(Boolean).join(" · ");
+    if (!recBanned(x.id)) foods.push([x.id, f]);   // ของแจกฟรีในห้องโถง (ห้ามขายในตลาด) ไม่นับว่าเป็นของในร้าน
+  }
+  const rows = [], add = [], make = [], warn = []; let same = 0;
+  const line = (s, x, kind, price) => { if (price === undefined || !itemOf(x.itemId)) return; if (x.price === price) { same++; return; } rows.push({ key: `${kind}|${s.id}|${x.itemId}`, kind, shop: s.id, itemId: x.itemId, now: x.price, price, note: note[x.itemId] || "" }); };
+  for (const s of shops) { for (const x of s.stock || []) line(s, x, "sell", sell[x.itemId]); for (const x of s.buy || []) line(s, x, "buy", P.buy[x.itemId]); }
+  for (const [kind, list, box] of [["sell", sell, "stock"], ["buy", P.buy, "buy"]]) for (const [id, price] of Object.entries(list)) {
+    if (!itemOf(id) || shops.some((s) => ecoHas(s[box], id)) || (kind === "sell" && note[id] && recBanned(id))) continue;
+    // ร้านที่น่าจะใช่: ร้านที่ขาย/รับซื้อของกลุ่มเดียวกันมากที่สุด
+    const mates = (P.farm && (P.farm.seeds || []).includes(id)) ? P.farm.seeds : P.herbs.includes(id) ? P.herbs : foods.some((x) => x[0] === id) ? foods.map((x) => x[0]) : Object.keys(kind === "buy" ? ECO_BUY : ECO_MAPS[id] ? ECO_MAPS : ECO_SELL);
+    const best = shops.map((s) => [s.id, (s[box] || []).filter((x) => mates.includes(x.itemId)).length]).sort((a, b) => b[1] - a[1])[0];
+    add.push({ kind, itemId: id, price, note: note[id] || "", shop: best ? best[0] : "" });
+  }
+  // ยังไม่มีไอเท็ม
+  const need = (id, label, icon, use, price, by) => { if (id && !itemOf(id)) make.push({ id, label, icon, use, price, by: by || "" }); };
+  for (const [id, label, icon, food, water, use, ok] of REC_MEALS) if (!foods.some((x) => ok(x[1]))) need(id, label, icon, use, recPrice({ food, water }));
+  if (P.farm) {
+    const root = (P.farm.crops || []).find((c) => c.key === "Roses" && c.price === 24);
+    need(P.farm.leaf, "ใบเหี่ยว", "🍂", "ใช้หมักปุ๋ยวิเศษ ได้ตอนเก็บพืช", null);
+    if (root) need(root.itemId, "รากกุหลาบ", "🌹", "ใช้หมักปุ๋ยวิเศษ ได้ตอนเก็บกุหลาบ", root.price);
+    if (!P.farm.leaf || !itemOf(P.farm.leaf)) warn.push("ไม่มีใบเหี่ยว ผู้เล่นหมักปุ๋ยวิเศษไม่ได้");
+    if (!root || !itemOf(root.itemId)) warn.push(`ไม่มีรากกุหลาบ ผู้เล่นหมักปุ๋ยวิเศษไม่ได้${root ? "" : " · ตั้งผลผลิตของกุหลาบที่หน้าฟาร์ม"}`);
+    if (!P.magic || !itemOf(P.magic)) warn.push("ไม่พบปุ๋ยวิเศษ · ตั้งที่หน้าฟาร์ม › ปุ๋ย");
+    if (!P.farm.fertBasic || !itemOf(P.farm.fertBasic)) warn.push("ไม่พบปุ๋ยธรรมดา ผู้เล่นปลูกพืชไม่ได้ · ตั้งที่หน้าฟาร์ม › ปุ๋ย");
+    for (const id of P.farm.seeds || []) need(id, "เมล็ดพืช", "🌱", "ใช้ปลูกพืช", ECO_SEED);
+  } else warn.push("ยังไม่ได้ค่าจาก Portkey_Farm · ราคาเมล็ด ปุ๋ย และสมุนไพรยังไม่ขึ้น");
+  need("floo_powder", "ผงฟลู", "🟢", "ใช้เดินทางที่เตาผงฟลู", ECO_SELL.floo_powder, "sixski-warp");
+  for (const [id, label] of [["tmap_normal", "แผนที่สมบัติ"], ["tmap_mid", "แผนที่สมบัติชั้นดี"], ["tmap_rare", "แผนที่สมบัติหายาก"]]) need(id, label, "🗺️", "ใช้หาหีบสมบัติ", ECO_MAPS[id], "Portkey_Treasure");
+  for (const [id, label] of [["potion_007", "น้ำยาเพิ่มเลือด(เล็ก)"], ["potion_008", "น้ำยาเพิ่มเลือด(กลาง)"], ["potion_009", "น้ำยาเพิ่มเลือด(ใหญ่)"], ["potion_003", "น้ำยาเพิ่มพลังเวท(เล็ก)"], ["potion_005", "น้ำยาเพิ่มพลังเวท(กลาง)"], ["potion_006", "น้ำยาเพิ่มพลังเวท(ใหญ่)"], ["potion_010", "ยาแก้พิษ"]]) need(id, label, "🧪", "ยาที่ได้จากหม้อปรุงยา", ECO_SELL[id], "item");
+  // ของที่ทำให้เศรษฐกิจรั่ว (คิดจากราคาหลังใส่ราคาแนะนำ)
+  for (const s of shops) {
+    if ((s.stock || []).some((x) => P.noSell.includes(x.itemId))) warn.push(`${s.name} ขาย${name(P.magic)}อยู่ แนะนำให้เอาออก ผู้เล่นจะได้หมักขายกันเอง`);
+    for (const x of s.buy || []) {
+      const get = P.buy[x.itemId] !== undefined ? P.buy[x.itemId] : x.price, at = shops.filter((o) => ecoHas(o.stock, x.itemId)).map((o) => (sell[x.itemId] !== undefined ? sell[x.itemId] : o.stock.find((y) => y.itemId === x.itemId).price));
+      if (at.length && get > 0 && get >= Math.min(...at)) warn.push(`${s.name} รับซื้อ${name(x.itemId)} ${get} ไม่ต่ำกว่าราคาที่ร้านขาย ${Math.min(...at)} ผู้เล่นซื้อแล้วขายคืนวนได้`);
+    }
+  }
+  return { rows, same, add, make, warn, old: typeof B.foodOf !== "function" };
+}
+Object.assign(actions, {
+  recApply(actor, p) {
+    if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
+    const R = recState(); if (!R) return err("ร้านปิดอยู่: ไม่พบ Portkey_Bag");
+    const want = new Set(Array.isArray(p.keys) ? p.keys.map(String) : []), done = R.rows.filter((r) => want.has(r.key));
+    if (!done.length) return err("ยังไม่ได้เลือกรายการ");
+    for (const r of done) { const s = findShop(r.shop); s[r.kind === "buy" ? "buy" : "stock"].find((x) => x.itemId === r.itemId).price = r.price; }
+    save("shops"); broadcast(); for (const id of new Set(done.map((r) => r.shop))) refreshShopFor(id);
+    log("shop", actor, null, { recommended: done.map((r) => ({ shop: (findShop(r.shop) || {}).name, kind: r.kind, itemId: r.itemId, before: r.now, after: r.price })) });
+    return `ใส่ราคาที่แนะนำแล้ว ${done.length} รายการ`;
+  },
+  /** เพิ่มของที่ยังไม่วางขาย / ยังไม่รับซื้อ ลงร้านที่เลือก ด้วยราคาที่แนะนำ */
+  recAdd(actor, p) {
+    if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
+    const R = recState(), x = R && R.add.find((r) => r.itemId === String(p.itemId) && r.kind === p.kind), s = ecoShops().find((o) => o.id === String(p.shop));
+    if (!x) return err("ของนี้อยู่ในร้านแล้ว หรือไม่มีราคาที่แนะนำ");
+    if (!s) return err("เลือกร้านขายของก่อน");
+    if (x.kind === "buy") s.buy = [...(s.buy || []), { itemId: x.itemId, price: x.price, dayLimit: 0 }]; else s.stock = [...(s.stock || []), { itemId: x.itemId, price: x.price, limited: false, qty: 0 }];
+    save("shops"); broadcast(); refreshShopFor(s.id);
+    log("shop", actor, null, { edit: s.name, recommendedAdd: x });
+    return `${x.kind === "buy" ? "รับซื้อ" : "วางขาย"} ${itemOf(x.itemId).label} ราคา ${x.price} ที่ ${s.name} แล้ว`;
+  },
+  recMake(actor, p) {
+    if (!can(actor, "shopManage")) return err("คุณไม่มีสิทธิ์");
+    const R = recState(), x = R && R.make.find((r) => r.id === String(p.id)); if (!x) return err("มีไอเท็มนี้แล้ว");
+    if (x.by) return err("ระบบอื่นเป็นคนสร้างไอเท็มนี้");
+    const m = REC_MEALS.find((r) => r[0] === x.id), B = bag(), d = { label: x.label, icon: x.icon };
+    const ok = m ? typeof B.ensureFood === "function" && B.ensureFood(x.id, { ...d, food: m[3], water: m[4], maxStack: 10 }) : B.ensureItem(x.id, { ...d, category: "farm", maxStack: 99, desc: x.use });
+    if (!ok) return err(m ? "สร้างไม่ได้ ต้องใช้ Portkey_Bag 2.22.0" : "สร้างไม่ได้");
+    broadcast(); log("shop", actor, null, { recommendedItem: x.id, label: x.label });
+    return `สร้าง ${x.label} แล้ว · เลือกรูปได้ที่ กระเป๋า › ไอเท็ม`;
+  },
+});
 
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด

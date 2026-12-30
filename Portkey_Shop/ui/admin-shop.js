@@ -91,6 +91,55 @@
   }
 
   // =====================================================================
+  // v1.13.0 💰 ใช้ราคาที่แนะนำ: ดูราคาเดิม → ใหม่ก่อน ติ๊กออกได้ แล้วค่อยยืนยัน
+  // =====================================================================
+  let recOpen = false, recLate = false; const recOff = new Set(), recShop = {};
+  const recOn = () => ((X.rec && X.rec.rows) || []).filter((r) => !recOff.has(r.key));
+  const recThumb = (id, fb) => { const it = cat()[id] || {}; return thumb(it.image, it.icon || fb || "📦", 30); };
+  const recName = (id) => (cat()[id] || {}).label || id;
+  const recKind = (k) => `<span class="pks-kind ${k}">${k === "buy" ? "รับซื้อ" : "ขาย"}</span>`;
+  function recHtml() {
+    const R = X.rec, n = recOn().length, plain = X.shops.filter((s) => !s.kind);
+    const groups = plain.map((s) => { const l = R.rows.filter((r) => r.shop === s.id); return l.length ? `<div class="pks-sub">${esc(s.name)}</div>` + l.map((r) => `<label class="pks-rr"><input type="checkbox" data-rec-k="${esc(r.key)}" ${recOff.has(r.key) ? "" : "checked"}>${recThumb(r.itemId)}<span class="g">${esc(recName(r.itemId))}${r.note ? `<small>${esc(r.note)}</small>` : ""}</span>${recKind(r.kind)}<span class="old">${r.now}</span><span>→</span><b>${r.price}</b></label>`).join("") : ""; }).join("");
+    const sel = (a) => { const k = a.kind + "|" + a.itemId, cur = recShop[k] || a.shop; return `<select data-rec-s="${esc(k)}">${plain.map((s) => `<option value="${esc(s.id)}" ${s.id === cur ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>`; };
+    return `<div class="pks-box pks-rec"><div class="pks-top"><h3>💰 ใช้ราคาที่แนะนำ</h3><button class="x" data-rec="close">×</button></div>
+      <div class="pks-scroll">
+      ${R.old ? `<div class="dupx">⚠ ราคาอาหารยังไม่ขึ้น ต้องใช้ Portkey_Bag 2.22.0 (พิมพ์ restart Portkey_Bag ที่หน้าต่างเซิร์ฟ)</div>` : ""}${R.warn.map((w) => `<div class="dupx">⚠ ${esc(w)}</div>`).join("")}
+      <h4>พร้อมใส่ราคา (${R.rows.length})${R.rows.length > 1 ? `<button class="btn alt" data-rec="all">${n === R.rows.length ? "ไม่เลือกเลย" : "เลือกทั้งหมด"}</button>` : ""}</h4>
+      ${groups || `<div class="muted">${R.same ? `ราคาตรงกับที่แนะนำครบแล้ว ${R.same} รายการ` : "ยังไม่มีของที่มีราคาแนะนำในร้าน"}</div>`}${groups && R.same ? `<div class="muted">อีก ${R.same} รายการตรงกับที่แนะนำอยู่แล้ว</div>` : ""}
+      ${R.add.length ? `<h4>มีไอเท็ม แต่ยังไม่อยู่ในร้าน (${R.add.length})</h4>${plain.length ? "" : `<div class="muted">ยังไม่มีร้านขายของ สร้างร้านก่อน</div>`}${R.add.map((a) => `<div class="pks-rr">${recThumb(a.itemId)}<span class="g">${esc(recName(a.itemId))}${a.note ? `<small>${esc(a.note)}</small>` : ""}</span>${recKind(a.kind)}<b>${a.price}</b>${plain.length ? `${sel(a)}<button class="btn alt" data-rec="add" data-k="${esc(a.kind)}" data-i="${esc(a.itemId)}">เพิ่มลงร้าน</button>` : ""}</div>`).join("")}` : ""}
+      ${R.make.length ? `<h4>ยังไม่มีไอเท็ม (${R.make.length})</h4>${R.make.map((m) => `<div class="pks-rr"><span class="ic">${esc(m.icon)}</span><span class="g">${esc(m.label)}<small>${esc(m.use)}</small></span>${m.price ? `<b>${m.price}</b>` : ""}${m.by === "item" ? `<small class="muted">สร้างที่ กระเป๋า › ไอเท็ม ใช้รหัส ${esc(m.id)}</small>` : m.by ? `<small class="muted">พิมพ์ restart ${esc(m.by)} แล้วจะสร้างให้เอง</small>` : `<button class="btn alt" data-rec="make" data-i="${esc(m.id)}">สร้างให้</button>`}</div>`).join("")}` : ""}
+      </div><div class="pks-mrow"><button class="btn alt" data-rec="close">ปิด</button><button class="btn" data-rec="ok" ${n ? "" : "disabled"}>ใส่ราคา ${n} รายการ</button></div></div>`;
+  }
+  function recDraw() {
+    let m = $("pks-rec");
+    if (!recOpen || !X || !X.rec || SX.S.page !== ID) { recOpen = false; if (m) m.classList.remove("show"); return; }
+    if (!m) {
+      m = document.createElement("div"); m.id = "pks-rec"; m.className = "pks-modal pks"; document.body.appendChild(m);
+      m.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-rec]"); if (!b) { if (e.target === m) { recOpen = false; recDraw(); } return; }
+        const a = b.dataset.rec;
+        if (a === "close") recOpen = false;
+        if (a === "all") { const all = recOn().length === X.rec.rows.length; recOff.clear(); if (all) X.rec.rows.forEach((r) => recOff.add(r.key)); }
+        if (a === "add") { const k = b.dataset.k + "|" + b.dataset.i, x = X.rec.add.find((r) => r.kind + "|" + r.itemId === k); if (x) act("recAdd", { itemId: x.itemId, kind: x.kind, shop: recShop[k] || x.shop }); b.disabled = true; return; }
+        if (a === "make") { act("recMake", { id: b.dataset.i }); b.disabled = true; return; }
+        if (a === "ok") { act("recApply", { keys: recOn().map((r) => r.key) }); b.disabled = true; return; }
+        recDraw();
+      });
+      m.addEventListener("change", (e) => {
+        const d = e.target.dataset;
+        if (d.recS) { recShop[d.recS] = e.target.value; e.target.blur(); }
+        if (d.recK) { if (e.target.checked) recOff.delete(d.recK); else recOff.add(d.recK); recDraw(); }
+      });
+      m.addEventListener("focusout", () => setTimeout(() => { if (recLate) recDraw(); }, 0));
+    }
+    const a = document.activeElement; if (a && a.tagName === "SELECT" && m.contains(a)) { recLate = true; return; }   // กำลังเลือกร้านอยู่ ไม่วาดทับ
+    recLate = false;
+    const box = m.querySelector(".pks-scroll"), top = box ? box.scrollTop : 0;
+    m.innerHTML = recHtml(); m.classList.add("show"); m.querySelector(".pks-scroll").scrollTop = top;
+  }
+
+  // =====================================================================
   // หน้า
   // =====================================================================
   function newKindSel() {
@@ -120,7 +169,7 @@
     if (draft) return shopPanel();
     const list = X.shops.map((s) => `<tr><td><b>${esc(s.name)}</b><div class="muted">${esc(npcLabel(s.npc))}</div></td><td>${s.kind === "market" ? "⚖️ ตลาดกลาง" : s.kind === "wand" ? "🪄 ร้านไม้กายสิทธิ์" : s.kind === "clothes" ? `👗 ร้านชุด · ${Number(s.lines) || 0} ชุด` : `${s.stock.length} รายการ${(s.buy || []).length ? ` · รับซื้อ ${s.buy.length}` : ""}`}</td>
       <td class="shop-oa"><button class="btn" data-shop-edit="${esc(s.id)}">แก้ไข</button> <button class="btn alt" data-shop-goto="${esc(s.id)}" title="วาร์ปไปหน้าร้าน">ไปที่ร้าน</button></td></tr>`).join("");
-    return `<div class="box"><h3>ร้านค้าทั้งหมด</h3>
+    return `<div class="box"><div class="pks-top"><h3>ร้านค้าทั้งหมด</h3>${P("shopManage") && X.rec ? `<button class="btn" data-shop-rec="1">💰 ใช้ราคาที่แนะนำ</button>` : ""}</div>
         <table><tr><th>ร้าน</th><th>สินค้า</th><th></th></tr>${list + otherRows() || `<tr><td class="muted">ยังไม่มีร้าน</td></tr>`}</table></div>
       ${newShopBox()}`;
   }
@@ -268,6 +317,7 @@
     if (d.shopMktab) { mkTab = d.shopMktab; render(); act("marketView"); return true; }
     if (d.shopMkdown) { const l = (X.marketList || []).find((x) => x.id === Number(d.shopMkdown)); if (l && await confirmBox(`ถอด ${(cat()[l.itemId] || {}).label || l.itemId} ของ ${l.who} ออกจากตลาด? ของจะรอคนขายรับคืน`)) act("marketDown", { id: l.id }); return true; }
     if (d.shopEdit) { const s = X.shops.find((x) => x.id === d.shopEdit); if (s) { draft = clone(s); catF.stock = catF.buy = ""; render(); } return true; }
+    if (d.shopRec) { recOff.clear(); recOpen = true; recDraw(); return true; }
     if (d.shopGoto) { act("shopGoto", { id: d.shopGoto }); return true; }
     if (d.shopBack) { draft = null; render(); return true; }
     if (d.shopBuild) {
@@ -359,6 +409,7 @@
         if (!s) draft = null; else if (reload) draft = clone(s);
         reload = false;
       }
+      if (recOpen) recDraw();
       if (first) return true;
       render();
       return false;

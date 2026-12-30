@@ -56,7 +56,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   }
 
   // ---------- เข้า / ออก ----------
-  bridge.onJoin((player) => {
+  function join(player) {
     const saved = storage.get(bridge.key(player));
     let needs = core.createNeeds(saved);
     if (saved && !cfg.pauseWhileOffline && saved.savedAt) {
@@ -66,7 +66,8 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     online.set(bridge.key(player), st);
     push(st);
     if (chatMode) sendStatus(st);
-  });
+  }
+  bridge.onJoin(join);
 
   bridge.onLeave((player) => {
     const st = online.get(bridge.key(player));
@@ -115,6 +116,17 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     setIntervalFn(saveAll, cfg.saveIntervalSeconds * 1000)
   ];
   if (chatMode && cfg.chatStatusMinutes > 0) timers.push(setIntervalFn(statusAll, cfg.chatStatusMinutes * 60000));
+
+  // v1.9.1 restart ตอนมีคนออนไลน์: เกมไม่ส่งว่าเข้าเซิร์ฟซ้ำ จึงดึงคนที่อยู่แล้วกลับมาเอง (เดิมหลอดหายจนกว่าจะออกแล้วเข้าใหม่)
+  function adoptOnline() {
+    let list = []; try { list = (typeof bridge.all === 'function' && bridge.all()) || []; } catch (e) { console.error('[rp-needs] read online players failed', e); }
+    let n = 0;
+    for (const p of list) { try { if (p && !online.has(bridge.key(p))) { join(p); n++; } } catch (e) { console.error('[rp-needs] load online player failed', e); } }
+    if (n) console.log('[rp-needs] players already online: ' + n);
+  }
+  adoptOnline();
+  // ปิด resource = บันทึกค่าล่าสุดก่อน (เดิมย้อนไปได้ถึง 1 นาที)
+  if (typeof bridge.onStop === 'function') bridge.onStop(() => { saveAll(); timers.forEach(clearInterval); });
 
   // ---------- คำสั่ง ----------
   const itemList = () => Object.entries(cfg.items).map(([id, it]) => id + ' (' + it.label + ')').join(', ');
