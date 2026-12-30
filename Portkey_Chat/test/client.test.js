@@ -19,7 +19,7 @@ function game(opts = {}) {
       Events: { on: (n, f) => { if (!g.on.has(n)) g.on.set(n, []); g.on.get(n).push(f); }, emit: (n, ...a) => g.fire(n, ...a), emitServer: (n, d) => g.server.push([n, typeof d === "string" ? JSON.parse(d) : d]) },
       Key: { bind: (k, s, f) => { (g.keys[k] = g.keys[k] || []).push(f || s); return true; }, getLabel: (k) => k },
       Chat: { setUIVisible: (v) => { g.chat.visible = v; }, isUIVisible: () => g.chat.visible, isOpen: () => g.chat.open, close: () => { g.chat.open = false; }, send: (t) => g.chat.sent.push(t) },
-      Game: { notify() {}, setKeySwallowed: (k, v) => { g.swallowed[k] = v; }, setActionScreenEnabled: () => { if (g.bookFails) throw new Error("no screen"); } },
+      Game: { notify() {}, setClipboard: (t) => { g.clip = t; return !opts.clipBusy; }, setKeySwallowed: (k, v) => { g.swallowed[k] = v; }, setActionScreenEnabled: () => { if (g.bookFails) throw new Error("no screen"); } },
       Fonts: { register: (n, f) => g.fonts.push([n, f]) },
       Web: { getScreenSize: () => g.size, createView: (url, o) => { if (opts.noWeb) return -1; const v = { url, o, focus: !!o.focus, h: {}, sent: [], dead: false }; g.views.push(v); return g.views.length; },
         on: (id, n, f) => { g.views[id - 1].h[n] = f; }, emit: (id, n, d) => g.views[id - 1].sent.push([n, typeof d === "string" ? d : JSON.parse(JSON.stringify(d))]), focusView: (id, f = true) => { g.views[id - 1].focus = f; }, destroyView: (id) => { g.views[id - 1].dead = true; g.views[id - 1].focus = false; },
@@ -48,9 +48,17 @@ test("ส่ง: ข้อความใช้โหมดที่เลือ
   const g = start(); const send = (d) => { g.server.length = 0; g.press("t"); g.v.h["c:send"](JSON.stringify(d)); return g.server.filter((s) => s[0] === "pkchat:say").map((s) => s[1])[0]; };
   assert.deepStrictEqual(send({ text: " สวัสดี ", mode: "me", range: 2 }), { mode: "me", text: "สวัสดี", range: 2 });
   assert.deepStrictEqual(send({ text: "/DO ลมพัด", mode: "me", range: 0 }), { mode: "do", text: "ลมพัด", range: 0 });
-  assert.strictEqual(send({ text: "/weartest off", mode: "me", range: 0 }), undefined); assert.deepStrictEqual(g.chat.sent, ["/weartest off"]);
-  assert.strictEqual(send({ text: "/meow", mode: "me", range: 0 }), undefined); assert.strictEqual(g.chat.sent[1], "/meow");
+  assert.strictEqual(send({ text: "/weartest off", mode: "me", range: 0 }), undefined); assert.deepStrictEqual(g.chat.sent, []); assert.deepStrictEqual(last({ sent: g.server }, "pkchat:cmd"), { text: "/weartest off" });
+  g.fire("pkchat:run", JSON.stringify({ text: "/weartest off" })); g.fire("pkchat:run", "{}"); assert.deepStrictEqual(g.chat.sent, ["/weartest off"]); assert.deepStrictEqual(last(g.v, "c:cmd"), { name: "/weartest" });
+  assert.strictEqual(send({ text: "/meow", mode: "me", range: 0 }), undefined); assert.deepStrictEqual(last({ sent: g.server }, "pkchat:cmd"), { text: "/meow" });
   assert.strictEqual(send({ text: "  ", mode: "me", range: 0 }), undefined); assert.strictEqual(g.v.focus, false);
+});
+test("v1.7.0 ก๊อบ: เฉพาะคนมียศ · คลิปบอร์ดไม่ว่างบอกว่าไม่ได้", () => {
+  for (const busy of [false, true]) {
+    const g = start({ clipBusy: busy }), cfg = (staff) => g.fire("pkchat:config", JSON.stringify({ mode: "say", range: 1, staff })), copy = () => g.v.h["c:copy"](JSON.stringify({ text: "ก\nข" }));
+    copy(); cfg(false); copy(); assert.strictEqual(g.clip, undefined); assert.strictEqual(last(g.v, "c:copied"), null);
+    cfg(true); assert.strictEqual(last(g.v, "c:config").staff, true); copy(); assert.strictEqual(g.clip, "ก\nข"); assert.deepStrictEqual(last(g.v, "c:copied"), { ok: !busy });
+  }
 });
 test("กำลังพิมพ์: ส่งต่อให้เซิร์ฟ · ปิด/ส่งแล้วบอกเลิกครั้งเดียว · ช่องปิดอยู่ไม่ส่ง", () => {
   const g = start(); const t = () => g.server.filter((s) => s[0].startsWith("pkchat:") && /typing|say/.test(s[0])).map((s) => (s[0] === "pkchat:say" ? "say" : s[1].on));
