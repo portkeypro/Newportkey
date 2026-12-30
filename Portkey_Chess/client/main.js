@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งผู้เล่น)  v1.3.1
+// Portkey_Chess (ฝั่งผู้เล่น)  v1.4.0
 // - กด Alt ค้างใกล้โต๊ะ = เพชรขึ้นบนกระดาน มองแล้วเต็มสี ปล่อย = เลือก (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งเกม รับคำท้า เล่น จบเกม อันดับ (ui/chess.html รับเมาส์)
 // - นั่งเก้าอี้ กล้องมองกระดาน และแปลงคลิกบนจอเป็นช่องบนกระดานจริง · กล้องไม่ขึ้นจอ = มีกระดานบนจอให้คลิกแทน
@@ -252,7 +252,7 @@
   on("pkchess:end", () => { game = null; wait = null; walking = false; sel = -1; promo = null; closePage(); marks(); camOff(); stand(); draw(); });
   on("pkchess:trysit", (raw) => { const d = parse(raw); if (!d.on) { if (chair && chair.test) stand(); return; } if (chair && !chair.test) return; sit({ ...d, test: true }, 3, ++sitSeq); });
   on("pkchess:peek", (raw) => { const d = parse(raw); if (!d.on) { peek = null; drawGrid(); if (!game) camOff(); return; } if (game) return; peek = d.geo; drawGrid(); look(d.geo, d.geo.yaw, 400); });
-  let peek = null;
+  let peek = null, kitLog = "";
   // แอดมินกำลังจัดโต๊ะ: บอกเซิร์ฟว่ากล้องหันทางไหน ปุ่มเลื่อนจะได้ตรงกับที่ตาเห็น
   let editing = false, camSent = null;
   on("pkchess:edit", (raw) => { editing = !!parse(raw).on; camSent = null; });
@@ -274,7 +274,7 @@
     }
     paint("g:", w);
   }
-  on("pkchess:check", () => { scan(); tell("check", { tables: tables.length, near: near.length, view: ovReady, alt: altOk, why: why(), cam: camLog ? { ...camLog, shapes: shapesOk } : null }); });
+  on("pkchess:check", () => { scan(); tell("check", { tables: tables.length, near: near.length, view: ovReady, alt: altOk, why: why(), kit: kitLog, cam: camLog ? { ...camLog, shapes: shapesOk } : null }); });
   on("portkey:hudHide", (raw) => { hudHid = raw === true || raw === "true"; draw(); });
 
   // ---------------- แอดมินเพิ่มโต๊ะ: หาโต๊ะ กระดานเดิม และเก้าอี้รอบตัว ----------------
@@ -311,6 +311,24 @@
     if (found) try { seats = LevelObjects.seats({ radius: 350, center: { x: found.x, y: found.y, z: found.z }, limit: 40 }).filter((s) => !s.bed && s.position).map((s) => [s.position.x, s.position.y, s.position.z, Number(s.yaw) || 0]); } catch (e) { warn("seats", e); }
     tell("scan", { tok: d.tok, found, seats });
   });
+
+  // ---------------- ชุดพกพา: นั่งลงตรงที่ยืน กระดานอยู่ข้างหน้า อีกฝั่งต้องมีที่นั่ง ----------------
+  const SEAT_CM = 90, KIT_NO = { none: "ไม่เจอพื้น", steep: "พื้นเอียงหรือไม่เรียบ", wall: "ติดกำแพงหรือแคบ", water: "อยู่ในน้ำ" };
+  const hits = (a, b) => { const h = quiet(() => World.lineTrace(a, b)); return !!(h && (h.location || h.position)); };
+  /** จุดนี้มีน้ำเหนือพื้นไหม */
+  const wet = (p, z) => { const h = quiet(() => World.lineTrace({ x: p.x, y: p.y, z: z + 250 }, { x: p.x, y: p.y, z: z - 5 }, { objectTypes: ["shallowWater", "deepWater"] })); return !!(h && /water/i.test(String(h.objectType || ""))); };
+  function findFloor(at) {
+    const feet = at.z - FEET, deg = Number((quiet(() => LocalPlayer.getRotation()) || {}).yaw) || 0, a = rad(deg), fx = Math.cos(a), fy = Math.sin(a), go = (f, s) => ({ x: at.x + fx * f - fy * s, y: at.y + fy * f + fx * s });
+    const ground = (p) => drop(p.x, p.y, feet + 60, feet - 40), me = ground(at); if (me === null) return { no: "none" };
+    if (wet(at, me) || wet(go(SEAT_CM, 0), me)) return { no: "water" };
+    // เช็กที่ระดับตัวและเหนือพื้นเล็กน้อย: ขอบบันไดหรือของเตี้ยๆ ก็วางกระดานไม่ได้
+    if ([60, 25].some((h) => hits({ x: at.x, y: at.y, z: me + h }, { ...go(SEAT_CM * 2 + 35, 0), z: me + h }))) return { no: "wall" };
+    const mid = go(SEAT_CM, 0), other = go(SEAT_CM * 2, 0), oz = ground(other), under = [mid, go(SEAT_CM - 30, -30), go(SEAT_CM - 30, 30), go(SEAT_CM + 30, -30), go(SEAT_CM + 30, 30)].map(ground);
+    if (oz === null || under.some((z) => z === null)) return { no: "steep" };
+    const top = Math.max(...under); if (top - Math.min(...under) > 6 || Math.abs(top - me) > 15 || Math.abs(oz - top) > 15) return { no: "steep" };
+    return { x: mid.x, y: mid.y, z: top, seats: [[at.x, at.y, me, deg], [other.x, other.y, oz, deg + 180]] };
+  }
+  on("pkchess:kit", (raw) => { const at = myPos(), f = (at && quiet(() => findFloor(at))) || { no: "none" }; kitLog = f.no ? KIT_NO[f.no] : "กางได้"; tell("kit", { ...f, tok: parse(raw).tok }); });
 
   // ---------------- เริ่ม / หยุด ----------------
   overlay();

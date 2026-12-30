@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap v1.0.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
+// Portkey_Snap v1.1.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
 // แสดงผลและส่งปุ่มอย่างเดียว · เวลาตบนับจากตอนที่ไพ่หงายบนจอเครื่องนี้
 // =====================================================================
 (() => {
@@ -30,7 +30,7 @@
     if (pick.mode === "bet" && !s.betOn) pick.mode = "free"; if (pick.mode === "bot" && !s.bots.length) pick.mode = "free"; pick.count = Math.min(pick.count, max); const bad = betBad();
     const opt = (k, t, x, off) => btn("mode", `<b>${t}</b><span>${x}</span>`, `opt ${pick.mode === k ? "gold" : ""}`, `data-v="${k}" ${off ? "disabled" : ""}`);
     return `<div class="panel mid" style="width:600px">${back(s.deck)}${head("ไพ่ไฟตำนาน", "close", `มี ${num(s.money)} ${esc(s.coin)}`)}<div class="body">
-      <div class="mu">${esc(s.name)} · ${s.kind === "table" ? `เล่นบนโต๊ะนี้ มีเก้าอี้ ${int(s.seats)} ตัว` : `นั่งล้อมวงบนพื้น ${int(s.seats)} ที่`}</div>
+      <div class="mu">${esc(s.name)} · นั่งลงตรงนี้เลย ล้อมวงได้ ${int(s.seats)} คน</div>
       <div class="lb">เล่นแบบไหน</div><div class="row" style="align-items:stretch">${opt("free", "เล่นเฉยๆ", "เล่นสนุก ไม่มีเงิน")}${opt("bet", "เดิมพัน", s.betOn ? "ผู้ชนะได้เงินทั้งกอง" : "ตอนนี้ปิดอยู่", !s.betOn)}${s.bots.length ? opt("bot", "เล่นกับบอท", "เริ่มได้เลย ไม่มีเงิน ไม่นับอันดับ") : ""}</div>
       ${pick.mode === "bot" ? `<div class="lb">ระดับบอท</div><div class="row">${s.bots.map(([k, n]) => btn("lv", esc(n), k === pick.lv ? "gold" : "", `data-v="${esc(k)}"`)).join("")}</div><div class="lb">จำนวนบอท</div><div class="row">${Array.from({ length: max }, (_, i) => btn("count", `${i + 1} ตัว`, i + 1 === pick.count ? "gold" : "", `data-v="${i + 1}"`)).join("")}</div>` : ""}
       ${pick.mode === "bet" ? `<div class="lb">วางเงินคนละ (สูงสุด ${num(s.betMax)} ${esc(s.coin)})</div><div class="row">${btn("add", "−10", "fix", `data-v="-10"`)}<input id="n" inputmode="numeric" maxlength="9" value="${pick.n}">${btn("add", "+10", "fix", `data-v="10"`)}${quick.map((n) => btn("bet", num(n), "", `data-v="${n}"`)).join("")}</div>` : ""}

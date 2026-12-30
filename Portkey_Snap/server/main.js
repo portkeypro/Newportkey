@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Snap (ฝั่งเซิร์ฟ)  v1.0.0: ไพ่ไฟตำนาน (เกมตบไพ่ของเซิร์ฟเราเอง)
-// - สำรับไพ่เป็นไอเท็มในกระเป๋า 2 แบบ ใช้แล้วไม่หาย · กางเล่นได้ทุกที่: มีโต๊ะกับเก้าอี้ = นั่งเก้าอี้ ไม่มี = นั่งล้อมวงบนพื้น
+// Portkey_Snap (ฝั่งเซิร์ฟ)  v1.1.0: ไพ่ไฟตำนาน (เกมตบไพ่ของเซิร์ฟเราเอง)
+// - สำรับไพ่เป็นไอเท็มในกระเป๋า 2 แบบ ใช้แล้วไม่หาย · กางเล่นได้ทุกที่: เจ้าของนั่งลงตรงที่ยืน คนอื่นนั่งล้อมวงบนพื้น
 // - คนอื่นกด Alt ที่กองไพ่เพื่อร่วมวง · 2-6 คน · เล่นเฉยๆ (ไม่มีเงิน) เดิมพัน หรือเล่นกับบอท
 // - กติกาอยู่ที่ server/rules.js เวลา เงิน และผลตัดสินที่นี่ทั้งหมด · /snapcheck ตรวจ
 // ข้อมูล: data/Portkey_Snap/ (config, ledger, stats, log .json) ผูกกับเลขตัวละคร
@@ -10,18 +10,17 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Snap";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE = "snap", PERM = "snap", OWNER = "pksnap";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
-const USE_CM = 350, LEAVE_CM = 400, FLOOR_CM = 200, APART_CM = 450, HEAR_CM = 1000;
+const USE_CM = 350, LEAVE_CM = 400, FLOOR_CM = 200, APART_CM = 450, CHESS_CM = 330, HEAR_CM = 1000;
 const MAX_SEATS = 6, WALK_TRIES = 4, MAX_LOG = 1000, IDLE_MS = 600000;
 // จังหวะในเกม (มิลลิวินาที)
 const T = { deal: 2600, gap: 1000, auto: 3000, late: 1500, cap: 1600, won: 1900, burn: 3900, game: 360000, hard: 480000, human: 120, lagMax: 500, show: 150 };
 const SIT = "/Game/Animation/Human/Stations/Sitting/";
 const anim = (n) => `${SIT}${n}.${n}`;
-const POSES = { chair: [["cards", "ท่าเล่นไพ่", "HU_STN_SIT_TableChair_CardGame_A1_anm"], ["desk", "นั่งโต๊ะ", "STU_STN_SIT_Desk_Idle_Standard_ANM"], ["bench", "นั่งเฉยๆ", "HU_STN_SIT_Bench_Idle_ANM"]],
-  floor: [["relax", "นั่งพื้นสบายๆ", "HUM_STN_SIT_RelaxOnFloor_Loop_ANM"], ["relaxf", "นั่งพื้นสบายๆ (หญิง)", "HUF_STN_SIT_RelaxOnFloor_Loop_ANM"], ["cross", "นั่งขัดสมาธิ", "HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM"]] };
+const POSES = { floor: [["relax", "นั่งพื้นสบายๆ", "HUM_STN_SIT_RelaxOnFloor_Loop_ANM"], ["relaxf", "นั่งพื้นสบายๆ (หญิง)", "HUF_STN_SIT_RelaxOnFloor_Loop_ANM"], ["cross", "นั่งขัดสมาธิ", "HU_STN_SIT_Wall_Idle_CrossLegsUpright_ANM"]] };
 const poseOf = (kind) => anim((POSES[kind].find(([k]) => k === S[kind]) || POSES[kind][0])[2]);
 const DECK_ITEM = { snap_deck_black: "b", snap_deck_white: "w" };
 const CARD_DIR = "/Game/Gameplay/Stations/ChildProps/CardGame/";
@@ -83,13 +82,14 @@ const rad = (a) => (a * Math.PI) / 180;
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
 
-const LIMITS = { betMax: [500, 1, 1000000], near: [250, 100, USE_CM], chairZ: [0, -80, 80], floorZ: [0, -80, 80], botZ: [0, -80, 80] };
+const LIMITS = { betMax: [500, 1, 1000000], near: [250, 100, USE_CM], floorZ: [0, -80, 80], botZ: [0, -80, 80] };
 const cfg = store("config", { settings: {}, zones: [] });
 if (!plain(cfg.settings)) cfg.settings = {};
 const S = cfg.settings;
 for (const [k, [d, lo, hi]] of Object.entries(LIMITS)) S[k] = fin(S[k]) ? clamp(S[k], lo, hi) : d;
 for (const k of ["on", "betOn", "botOn", "sound"]) if (typeof S[k] !== "boolean") S[k] = true;
-for (const k of ["chair", "floor"]) if (!POSES[k].some(([id]) => id === S[k])) S[k] = POSES[k][0][0];
+if (!POSES.floor.some(([id]) => id === S.floor)) S.floor = POSES.floor[0][0];
+delete S.chair; delete S.chairZ;            // v1.1.0 นั่งพื้นอย่างเดียว
 // เขตห้ามเล่น: { id, name, x, y, z, r, areaId, world }
 cfg.zones = (Array.isArray(cfg.zones) ? cfg.zones : []).filter((z) => z && z.id && [z.x, z.y, z.z, z.r].every(fin));
 const ledger = store("ledger", { escrow: {}, owed: {} });   // escrow = เงินในวงที่กำลังเล่น · owed = ต้องจ่ายแต่เจ้าตัวไม่อยู่
@@ -245,7 +245,7 @@ function putBot(c, i, label) {
       if (typeof Character.isAllowed === "function" && !Character.isAllowed(id)) continue;
       const b = Character.create(botKey(c, i), id, { x: s.x, y: s.y, z: r2(s.z + FEET + S.botZ), yaw: s.yaw, label }); if (!b) continue;
       try { b.setVirtualWorld(c.world || 0, c.areaId); } catch { /* โลกปกติ */ }
-      try { b.playClip(poseOf(c.kind === "table" ? "chair" : "floor"), { loop: true }); } catch (e) { console.warn(`[${RES}] bot pose: ${e && e.message}`); }
+      try { b.playClip(poseOf("floor"), { loop: true }); } catch (e) { console.warn(`[${RES}] bot pose: ${e && e.message}`); }
       return;
     } catch (e) { console.warn(`[${RES}] bot body ${id}: ${e && e.message}`); }
   }
@@ -257,18 +257,16 @@ function freeSeat(c, player) {
   c.seats.forEach((s, i) => { const d = at ? Math.hypot(at.x - s.x, at.y - s.y) : 0; if (d < bd && !seatTaken(c, s, player.id)) { best = i; bd = d; } });
   return best;
 }
-/** จุดยืนก่อนนั่ง: ข้างเก้าอี้ หรือหลังที่นั่งพื้น */
-function beside(c, s, at) {
-  if (c.kind === "floor") { const a = rad(s.yaw); return { x: s.x - Math.cos(a) * 45, y: s.y - Math.sin(a) * 45, z: s.z, yaw: s.yaw }; }
-  const a = rad(s.yaw + 90), p = [1, -1].map((k) => ({ x: s.x + Math.cos(a) * 70 * k, y: s.y + Math.sin(a) * 70 * k, z: s.z, yaw: s.yaw }));
-  return at && Math.hypot(at.x - p[1].x, at.y - p[1].y) < Math.hypot(at.x - p[0].x, at.y - p[0].y) ? p[1] : p[0];
-}
+/** จุดยืนก่อนนั่งและหลังลุก = จุดที่นั่งเลย (เช็กแล้วว่าพื้นราบ ไม่ติดกำแพง) */
+const standAt = (s) => ({ x: s.x, y: s.y, z: s.z, yaw: s.yaw });
 
 // ---------------------------------------------------------------------
 // กางไพ่: ใช้ไอเท็ม › เครื่องผู้เล่นหาที่ › เลือกแบบเล่น › วาง
 // ---------------------------------------------------------------------
 const zoneAt = (at) => cfg.zones.find((z) => sameArea(z, at) && Math.hypot(at.x - z.x, at.y - z.y) <= z.r && Math.abs(at.z - z.z) <= Math.max(300, z.r)) || null;
 const crowd = (at) => [...circles.values()].some((c) => sameArea(c, at) && Math.abs(c.z - at.z) < 300 && Math.hypot(c.x - at.x, c.y - at.y) < APART_CM);
+/** มีกระดานหมากรุกอยู่ใกล้ไหม (Portkey_Chess 1.4.0 ขึ้นไป) */
+function chessNear(at) { try { const c = Exports.get("Portkey_Chess", "api"); return !!(c && typeof c.near === "function" && c.near(at, CHESS_CM)); } catch { return false; } }
 /** กางตรงนี้ไม่ได้เพราะอะไร · "" = ได้ */
 function whyNot(player, at) {
   if (!S.on) return "ตอนนี้ปิดไพ่ไฟตำนานอยู่";
@@ -277,28 +275,23 @@ function whyNot(player, at) {
   try { const c = Exports.get("Portkey_Chess", "api"); if (c && typeof c.playing === "function" && c.playing(player)) return "ลุกจากโต๊ะหมากรุกก่อน"; } catch { /* ไม่มีหมากรุก */ }
   if (!at) return "อ่านตำแหน่งไม่ได้ ลองใหม่อีกครั้ง";
   const z = zoneAt(at); if (z) return `ตรงนี้ห้ามเล่นไพ่ (${z.name})`;
-  return crowd(at) ? "ใกล้วงไพ่อื่นเกินไป ขยับออกไปอีกหน่อย" : "";
-}
-function objectsNear(at, cm, re) {
-  let list = []; try { list = [...(WorldObjectManager.getAll() || [])]; } catch { return []; }
-  const out = [];
-  for (const o of list) { try { const name = String(o.modelPath || "").split(".").pop(), p = o.position; if (!p || !re.test(name) || (Number(o.virtualWorld) || 0) !== (at.world || 0)) continue; const d = Math.hypot(p.x - at.x, p.y - at.y); if (d <= cm && Math.abs(p.z - at.z) <= 200) out.push({ x: p.x, y: p.y, z: p.z, d }); } catch { /* หายระหว่างอ่าน */ } }
-  return out.sort((a, b) => a.d - b.d);
+  if (crowd(at)) return "ใกล้วงไพ่อื่นเกินไป ขยับออกไปอีกหน่อย";
+  return chessNear(at) ? "ใกล้กระดานหมากรุกเกินไป ขยับออกไปอีกหน่อย" : "";
 }
 function useDeck(player, deck) {
   const at = posOf(player), no = whyNot(player, at); if (no) return toast(player, no);
   const q = scans.get(player.id); if (q && Date.now() - q.t < 1500) return;
-  const tok = newId(), floor = { ...at, z: at.z - FEET };
+  const tok = newId();
   scans.set(player.id, { tok, deck, t: Date.now() });
-  send(player, "pksnap:scan", { tok, tables: objectsNear(floor, 300, /table|desk/i).slice(0, 10), chairs: objectsNear(floor, 400, /chair|stool|bench/i).slice(0, 20) });
+  send(player, "pksnap:scan", { tok });
 }
 onClient("scan", (player, d) => {
   const q = scans.get(player.id); if (!q || q.tok !== d.tok || Date.now() - q.t > 15000) return;
   scans.delete(player.id);
   const at = posOf(player), no = whyNot(player, at); if (no) return toast(player, no);
-  if (d.no) return toast(player, d.no === "steep" ? "พื้นตรงนี้เอียงหรือแคบเกินไป ลองที่ราบกว่านี้" : "หาที่วางไพ่ไม่ได้ ลองขยับไปที่อื่น");
-  const kind = d.kind === "table" ? "table" : "floor", feet = at.z - FEET;
-  if (![d.x, d.y, d.z].every(fin) || Math.hypot(d.x - at.x, d.y - at.y) > 400 || d.z < feet - 60 || d.z > feet + 160) return toast(player, "หาที่วางไพ่ไม่ได้ ลองขยับไปที่อื่น");
+  if (d.no) return toast(player, d.no === "water" ? "กางในน้ำไม่ได้ ขึ้นมาบนพื้นก่อน" : d.no === "steep" ? "พื้นตรงนี้เอียงเกินไป ลองที่ราบกว่านี้" : d.no === "wall" ? "ข้างหน้าติดกำแพงหรือแคบไป หันไปทางโล่งแล้วลองใหม่" : "หาที่วางไพ่ไม่ได้ ลองขยับไปที่อื่น");
+  const feet = at.z - FEET;
+  if (![d.x, d.y, d.z].every(fin) || Math.hypot(d.x - at.x, d.y - at.y) > 400 || d.z < feet - 60 || d.z > feet + 60) return toast(player, "หาที่วางไพ่ไม่ได้ ลองขยับไปที่อื่น");
   const seats = [];
   for (const s of (Array.isArray(d.seats) ? d.seats : []).slice(0, 40)) {
     if (!Array.isArray(s) || s.length < 4 || !s.slice(0, 4).every(fin)) continue;
@@ -306,8 +299,8 @@ onClient("scan", (player, d) => {
     if (seats.length < MAX_SEATS && far >= 25 && far <= 260 && Math.abs(s[2] - feet) < 90 && !seats.some((x) => Math.hypot(x.x - s[0], x.y - s[1]) < 40)) seats.push({ x: r1(s[0]), y: r1(s[1]), z: r1(s[2]), yaw: wrap(s[3]), who: null });
   }
   if (seats.length < 2) return toast(player, "ที่นั่งไม่พอ ลองขยับไปที่กว้างกว่านี้");
-  pending.set(player.id, { deck: q.deck, t: Date.now(), kind, x: r2(d.x), y: r2(d.y), z: r2(d.z), areaId: at.areaId, world: at.world, seats });
-  send(player, "pksnap:setup", { kind, deck: q.deck, name: R.DECKS[q.deck].name, seats: seats.length, money: moneyOf(player), coin: coin(), betOn: S.betOn, betMax: S.betMax, bots: S.botOn ? Object.entries(BOTS).map(([k, b]) => [k, b.name]) : [] });
+  pending.set(player.id, { deck: q.deck, t: Date.now(), x: r2(d.x), y: r2(d.y), z: r2(d.z), areaId: at.areaId, world: at.world, seats });
+  send(player, "pksnap:setup", { deck: q.deck, name: R.DECKS[q.deck].name, seats: seats.length, money: moneyOf(player), coin: coin(), betOn: S.betOn, betMax: S.betMax, bots: S.botOn ? Object.entries(BOTS).map(([k, b]) => [k, b.name]) : [] });
 });
 onClient("open", (player, d) => {
   const q = pending.get(player.id); pending.delete(player.id);
@@ -365,7 +358,7 @@ function sitDown(c, i, player) {
 function walk(c, s, w) {
   if (!walking(s, w)) return;
   const p = playerOf(w), at = p && posOf(p); if (!p) return;
-  const to = beside(c, s, at), d = at ? Math.hypot(at.x - to.x, at.y - to.y) : 1000;
+  const to = standAt(s), d = at ? Math.hypot(at.x - to.x, at.y - to.y) : 1000;
   if (d <= 80 || typeof p.moveTo !== "function" || w.tries >= WALK_TRIES) return arrive(c, s, w);
   const ttl = Math.round(Math.min(15000, (d / 140) * 1000 + 4000)); let ok = false; w.tries++;
   try { ok = p.moveTo(to.x, to.y, to.z + FEET, { owner: OWNER, gait: "walk", acceptRadius: 50, lockInput: true, ttlMs: ttl }) !== false; } catch (e) { console.warn(`[${RES}] moveTo: ${e && e.message}`); }
@@ -382,8 +375,7 @@ function arrive(c, s, w) {
   w.timers = [setTimeout(() => { if (walking(s, w)) { toast(p, "นั่งไม่ได้ตอนนี้ ลองใหม่อีกครั้ง"); leave(c, w); } }, 8000)];
 }
 function sendSit(c, s, p) {
-  const chair = c.kind === "table";
-  send(p, "pksnap:sit", { id: c.id, x: s.x, y: s.y, z: r2(s.z + (chair ? S.chairZ : S.floorZ)), yaw: s.yaw, pose: poseOf(chair ? "chair" : "floor"), exit: beside(c, s, posOf(p)) });
+  send(p, "pksnap:sit", { id: c.id, x: s.x, y: s.y, z: r2(s.z + S.floorZ), yaw: s.yaw, pose: poseOf("floor"), exit: standAt(s) });
 }
 Events.on("playerMoveEnded", (player, owner, reason) => {
   try {
@@ -634,19 +626,19 @@ const err = (error) => ({ error });
 const ACT = {
   set(p, d) {
     if (["on", "betOn", "botOn", "sound"].includes(d.k)) S[d.k] = !!d.v;
-    else if (d.k === "chair" || d.k === "floor") { if (!POSES[d.k].some(([k]) => k === d.v)) return err("ไม่มีท่านี้"); S[d.k] = d.v; }
+    else if (d.k === "floor") { if (!POSES.floor.some(([k]) => k === d.v)) return err("ไม่มีท่านี้"); S.floor = d.v; }
     else if (Object.hasOwn(LIMITS, String(d.k))) { const v = Number(d.v), [, lo, hi] = LIMITS[d.k]; if (d.v === "" || !Number.isInteger(v) || v < lo || v > hi) return err(`ใส่ตัวเลข ${lo} ถึง ${hi}`); S[d.k] = v; }
     else return null;
     save("config"); adminLog(p, { set: d.k, to: S[d.k] });
     if (d.k === "near") pushListAll();
     // ปรับท่าหรือความสูงแล้วเห็นผลทันที ถ้าแอดมินนั่งอยู่
-    const x = mine(p); if (x && x.w.phase === "sit" && ["chair", "floor", "chairZ", "floorZ"].includes(d.k)) sendSit(x.c, x.s, p);
+    const x = mine(p); if (x && x.w.phase === "sit" && ["floor", "floorZ"].includes(d.k)) sendSit(x.c, x.s, p);
     return "บันทึกแล้ว";
   },
   zoneAdd(p, d) {
     const at = posOf(p), r = Number(d.r), name = String(d.name || "").replace(/[\u0000-\u001f]+/g, " ").trim().slice(0, 40);
     if (!at) return err("อ่านตำแหน่งไม่ได้ ลองใหม่อีกครั้ง"); if (!name) return err("ใส่ชื่อเขตก่อน"); if (!Number.isInteger(r) || r < 2 || r > 200) return err("ใส่รัศมี 2 ถึง 200 เมตร"); if (cfg.zones.length >= 60) return err("มีได้ไม่เกิน 60 เขต");
-    cfg.zones.push({ id: newId(), name, x: r1(at.x), y: r1(at.y), z: r1(at.z), r: r * 100, areaId: at.areaId, world: at.world }); saveNow("config"); adminLog(p, { zone: name, r }); return `ห้ามเล่นไพ่ใน "${name}" แล้ว`;
+    cfg.zones.push({ id: newId(), name, x: r1(at.x), y: r1(at.y), z: r1(at.z), r: r * 100, areaId: at.areaId, world: at.world }); saveNow("config"); adminLog(p, { zone: name, r }); return `ห้ามเล่นไพ่และกางหมากรุกใน "${name}" แล้ว`;
   },
   zoneDel(p, d) { const i = cfg.zones.findIndex((z) => z.id === d.id); if (i < 0) return err("ไม่พบเขตนี้"); const [z] = cfg.zones.splice(i, 1); saveNow("config"); adminLog(p, { zoneDel: z.name }); return `ลบเขต "${z.name}" แล้ว`; },
   stop(p, d) { const c = circles.get(String(d.id || "")); if (!c) return err("วงนี้ปิดไปแล้ว"); each(c, (q) => toast(q, "แอดมินเก็บวงไพ่นี้ ถ้าเดิมพันไว้ได้เงินคืน")); adminLog(p, { stop: who(c).map((w) => w.name) }); closeCircle(c); return "เก็บวงไพ่แล้ว คืนเงินให้ทุกคน"; },
@@ -655,7 +647,7 @@ const ACT = {
 function adminState(p) {
   const at = posOf(p);
   return { v: VERSION, coin: coin(), set: { ...S }, poses: Object.fromEntries(Object.entries(POSES).map(([k, l]) => [k, l.map(([a, b]) => [a, b])])), items: Object.entries(DECK_ITEM).map(([id, k]) => ({ id, name: R.DECKS[k].name, n: R.DECKS[k].names.length })), bag: bagOk,
-    circles: [...circles.values()].map((c) => { const m = distTo(c, at); return { id: c.id, host: c.hostName, names: who(c).map((w) => w.name), phase: c.phase, bet: c.bet, kind: c.kind, away: Number.isFinite(m) ? Math.round(m / 10) / 10 : null }; }),
+    circles: [...circles.values()].map((c) => { const m = distTo(c, at); return { id: c.id, host: c.hostName, names: who(c).map((w) => w.name), phase: c.phase, bet: c.bet, away: Number.isFinite(m) ? Math.round(m / 10) / 10 : null }; }),
     zones: cfg.zones.map((z) => ({ id: z.id, name: z.name, r: z.r / 100, inside: zoneAt(at || {}) === z })), log: history.slice(-200).reverse() };
 }
 let adminOk = false;
@@ -687,7 +679,7 @@ function checkLines(player, c) {
   try { have = Object.keys(DECK_ITEM).filter((id) => b && typeof b.count === "function" && b.count(player, id) > 0); } catch { /* ไม่มีคำสั่งนี้ */ }
   const out = [`Portkey_Snap v${VERSION} · เมนู Home ${yn(adminOk)} · กระเป๋า ${yn(bagOk)} · ตัวละคร ${key ? `เลข ${key.slice(1)} ✅` : "❌"}`,
     `วงไพ่ที่กางอยู่ ${circles.size} · คุณชนะ ${s.w} แพ้ ${s.l}${s.fast ? ` · ตบเร็วสุด ${(s.fast / 1000).toFixed(2)} วิ` : ""}${have.length ? ` · มีสำรับไพ่ ${have.length} แบบ` : ""}`,
-    x ? `คุณอยู่ในวงของ ${x.c.hostName} (${x.c.kind === "table" ? "โต๊ะ" : "พื้น"}) · ${x.w.phase === "sit" ? "นั่งแล้ว ✅" : "กำลังเดินไปนั่ง"} · ของบนโต๊ะ ${x.c.shown}/${x.c.objs.length} ${yn(x.c.shown === x.c.objs.length)}` : `กางไพ่ตรงนี้: ${no ? `ไม่ได้ เพราะ${no}` : "ได้ ✅"}`];
+    x ? `คุณอยู่ในวงของ ${x.c.hostName} · ${x.w.phase === "sit" ? "นั่งแล้ว ✅" : "กำลังเดินไปนั่ง"} · กองไพ่ ${x.c.shown}/${x.c.objs.length} ${yn(x.c.shown === x.c.objs.length)}` : `กางไพ่ตรงนี้: ${no ? `ไม่ได้ เพราะ${no}` : "ได้ ✅"}`];
   if (c) out.push(`เครื่องคุณ: เห็นวงไพ่ ${Number(c.list) || 0} · ใกล้ตัว ${Number(c.near) || 0} · จอเพชร ${yn(c.view)} · ปุ่ม Alt ${yn(c.alt)}${c.scan ? ` · หาที่วางครั้งล่าสุด: ${String(c.scan).slice(0, 120)}` : ""}${c.fps ? ` · ไฟไหม้ไพ่ครั้งล่าสุด ${Number(c.fps)} ภาพต่อวินาที` : ""}`);
   return out;
 }
@@ -747,7 +739,12 @@ Events.on("resourceStop", (name) => {
   try { const b = bag(); if (b && b.unregisterItemMenu) b.unregisterItemMenu(OWNER); } catch { /* ไม่เป็นไร */ }
 });
 
-const api = { version: VERSION, playing: (player) => !!mine(player), stats: (player) => statOf(keyOf(player)) };
+/** at = { x, y, z, areaId, world } · zone = ชื่อเขตห้ามเล่นหรือ "" · near = มีวงไพ่ในระยะ cm ไหม (หมากรุกใช้ร่วมกัน) */
+const api = {
+  version: VERSION, playing: (player) => !!mine(player), stats: (player) => statOf(keyOf(player)),
+  zone: (at) => { const z = at && zoneAt(at); return z ? z.name : ""; },
+  near: (at, cm) => !!at && [...circles.values()].some((c) => sameArea(c, at) && Math.abs(c.z - at.z) < 300 && Math.hypot(c.x - at.x, c.y - at.y) < cm),
+};
 try { Exports.register("api", api); } catch (e) { console.warn(`[${RES}] register api failed: ${e && e.message}`); }
 
 if (typeof module === "object" && module && module.exports) module.exports = { VERSION, cfg, S, T, ledger, stats, history, circles, ACT, adminState, checkLines, tick, flushAll, topData, R, MENU };

@@ -1,13 +1,13 @@
 // =====================================================================
-// Portkey_Snap (ฝั่งผู้เล่น)  v1.0.0
-// - ใช้สำรับไพ่: หาโต๊ะกับเก้าอี้รอบตัว ไม่มีก็หาที่ราบบนพื้น แล้วบอกเซิร์ฟ
+// Portkey_Snap (ฝั่งผู้เล่น)  v1.1.0
+// - ใช้สำรับไพ่: เช็กพื้นตรงที่ยืนว่าราบและกว้างพอไหม แล้วบอกเซิร์ฟ
 // - กด Alt ค้างใกล้กองไพ่ = เพชรขึ้น ปล่อย = ร่วมวง (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งวง รอเพื่อน เล่น จบเกม (ui/snap.html รับเมาส์และปุ่ม F / Space)
 // แสดงผลและส่งปุ่มอย่างเดียว กติกา เงิน และเวลาตัดสินที่เซิร์ฟ
 // =====================================================================
 (() => {
  try {
-  const RES = "Portkey_Snap", FEET = 95, PICK_R = 0.42, FLOOR_CM = 200;
+  const RES = "Portkey_Snap", FEET = 95, PICK_R = 0.42, FLOOR_CM = 200, RING = 105;
   const UI = (p) => `fw://resources/${RES}/ui/${p}.html`;
   const warn = (what, e) => console.warn(`[${RES}] ${what}:`, e && e.message ? e.message : e);
   const quiet = (fn) => { try { return fn(); } catch { return undefined; } };
@@ -107,52 +107,31 @@
   }
 
   // ---------------- หาที่กางไพ่ ----------------
-  const label = (o) => [o.mesh, o.class, o.actor, o.component].map((v) => String(v || "").split(".").pop()).join(" ");
   const trace = (a, b) => { const h = quiet(() => World.lineTrace(a, b)), p = h && (h.location || h.position); return p && Number.isFinite(p.z) ? p : null; };
   const drop = (x, y, top, bottom) => { const p = trace({ x, y, z: top }, { x, y, z: bottom }); return p ? p.z : null; };
   const toward = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
-  /** โต๊ะตรงหน้าที่มีเก้าอี้อย่างน้อย 2 ตัว */
-  function findTable(at, d) {
-    const feet = at.z - FEET, yaw = myYaw(), front = { x: at.x + Math.cos(yaw) * 60, y: at.y + Math.sin(yaw) * 60 }, okTop = (z) => z !== null && z > feet + 30 && z < feet + 140;
-    let all = []; try { all = LevelObjects.near({ radius: 300, instances: true, hidden: false, limit: 500 }) || []; } catch (e) { warn("near", e); }
-    const spots = [];
-    for (const o of all) {
-      const b = o.bounds, n = label(o); if (!b || !b.center || !b.extent || !/table|desk/i.test(n) || /cloth|lamp|chair|bench|stool|tabletop|book|food|plate/i.test(n)) continue;
-      const { x, y } = b.center, ex = b.extent.x, ey = b.extent.y, hi = b.center.z + b.extent.z; if (!okTop(hi) || ex < 20 || ey < 20) continue;
-      const far = Math.hypot(Math.max(0, Math.abs(x - front.x) - ex), Math.max(0, Math.abs(y - front.y) - ey)); if (far > 130) continue;
-      // โต๊ะยาว: ใช้จุดตรงหน้าแทนกลางโต๊ะ
-      const mid = (c, e, f) => (e > 90 ? Math.min(c + e - 40, Math.max(c - e + 40, f)) : c); spots.push({ x: mid(x, ex, front.x), y: mid(y, ey, front.y), hi, far });
-    }
-    for (const p of Array.isArray(d.tables) ? d.tables : []) if (p && [p.x, p.y, p.z].every(Number.isFinite) && Math.hypot(p.x - front.x, p.y - front.y) < 200) spots.push({ x: p.x, y: p.y, hi: p.z + 110, far: Math.hypot(p.x - front.x, p.y - front.y), prop: true });
-    for (const s of spots.sort((a, b) => a.far - b.far).slice(0, 4)) {
-      const top = drop(s.x, s.y, s.hi + 50, feet), z = okTop(top) ? top : s.prop ? null : s.hi; if (z === null) continue;
-      let seats = []; try { seats = (LevelObjects.seats({ radius: 260, center: { x: s.x, y: s.y, z }, limit: 40 }) || []).filter((q) => !q.bed && q.position).map((q) => [q.position.x, q.position.y, q.position.z, Number(q.yaw) || 0]); } catch (e) { warn("seats", e); }
-      for (const p of Array.isArray(d.chairs) ? d.chairs : []) if (p && [p.x, p.y].every(Number.isFinite)) seats.push([p.x, p.y, feet, toward(p, s)]);
-      seats = seats.map((q) => ({ q, d: Math.hypot(q[0] - s.x, q[1] - s.y) })).filter((q) => q.d >= 25 && q.d <= 200 && Math.abs(q.q[2] - feet) < 90).sort((a, b) => a.d - b.d).map((q) => q.q.map(r1));
-      if (seats.filter((q, i) => !seats.slice(0, i).some((w) => Math.hypot(w[0] - q[0], w[1] - q[1]) < 40)).length >= 2) return { kind: "table", x: s.x, y: s.y, z, seats };
-    }
-    return null;
-  }
-  /** วงบนพื้นตรงหน้า: 6 ที่รอบกอง ต้องราบและไม่มีกำแพงคั่น */
+  /** จุดนี้มีน้ำเหนือพื้นไหม */
+  const wet = (p, z) => { const h = quiet(() => World.lineTrace({ x: p.x, y: p.y, z: z + 250 }, { x: p.x, y: p.y, z: z - 5 }, { objectTypes: ["shallowWater", "deepWater"] })); return !!(h && /water/i.test(String(h.objectType || ""))); };
+  /** วงบนพื้นตรงหน้า: ที่ 1 คือจุดที่ยืนอยู่ กองไพ่อยู่ข้างหน้า 105 ซม. ต้องราบและไม่มีกำแพงคั่น */
   function findFloor(at) {
-    const feet = at.z - FEET, yaw = myYaw(); let steep = false;
-    for (const dist of [110, 60, 150]) {
-      const x = at.x + Math.cos(yaw) * dist, y = at.y + Math.sin(yaw) * dist, z = drop(x, y, feet + 90, feet - 60); if (z === null) continue;
-      if (Math.abs(z - feet) > 30 || trace({ x: at.x, y: at.y, z: feet + 60 }, { x, y, z: z + 60 })) { steep = true; continue; }
-      const seats = [];
-      for (let i = 0; i < 6; i++) {
-        const a = yaw + Math.PI + (i * Math.PI) / 3, sx = x + Math.cos(a) * 105, sy = y + Math.sin(a) * 105, sz = drop(sx, sy, z + 90, z - 60);
-        if (sz === null || Math.abs(sz - z) > 18 || trace({ x, y, z: z + 45 }, { x: x + Math.cos(a) * 140, y: y + Math.sin(a) * 140, z: z + 45 })) continue;
-        seats.push([r1(sx), r1(sy), r1(sz), r1(toward({ x: sx, y: sy }, { x, y }))]);
-      }
-      if (seats.length >= 2) return { kind: "floor", x, y, z, seats };
-      steep = true;
+    const feet = at.z - FEET, yaw = myYaw(), x = at.x + Math.cos(yaw) * RING, y = at.y + Math.sin(yaw) * RING;
+    const mine = drop(at.x, at.y, feet + 60, feet - 40), z = drop(x, y, feet + 90, feet - 60);
+    if (mine === null) return { no: "none" };
+    if (wet(at, mine) || wet({ x, y }, mine)) return { no: "water" };
+    if (trace({ x: at.x, y: at.y, z: mine + 60 }, { x, y, z: mine + 60 })) return { no: "wall" };
+    if (z === null || Math.abs(z - mine) > 18) return { no: "steep" };
+    const seats = [[r1(at.x), r1(at.y), r1(mine), r1((yaw * 180) / Math.PI)]];
+    for (let i = 1; i < 6; i++) {
+      const a = yaw + Math.PI + (i * Math.PI) / 3, sx = x + Math.cos(a) * RING, sy = y + Math.sin(a) * RING, sz = drop(sx, sy, z + 90, z - 60);
+      if (sz === null || Math.abs(sz - z) > 18 || trace({ x, y, z: z + 45 }, { x: x + Math.cos(a) * 140, y: y + Math.sin(a) * 140, z: z + 45 })) continue;
+      seats.push([r1(sx), r1(sy), r1(sz), r1(toward({ x: sx, y: sy }, { x, y }))]);
     }
-    return { no: steep ? "steep" : "none" };
+    return seats.length >= 2 ? { x, y, z, seats } : { no: "wall" };
   }
+  const NO = { none: "ไม่เจอพื้น", steep: "พื้นเอียง", wall: "ติดกำแพงหรือแคบ", water: "อยู่ในน้ำ" };
   on("pksnap:scan", (raw) => {
-    const d = parse(raw), at = myPos(), f = (at && ((quiet(() => findTable(at, d))) || quiet(() => findFloor(at)))) || { no: "none" };
-    lastScan = f.no ? (f.no === "steep" ? "พื้นเอียงหรือแคบ" : "ไม่เจอพื้น") : `${f.kind === "table" ? "โต๊ะ" : "พื้น"} ที่นั่ง ${f.seats.length}`;
+    const d = parse(raw), at = myPos(), f = (at && quiet(() => findFloor(at))) || { no: "none" };
+    lastScan = f.no ? NO[f.no] : `ที่นั่ง ${f.seats.length}`;
     tell("scan", { ...f, tok: d.tok });
   });
 
