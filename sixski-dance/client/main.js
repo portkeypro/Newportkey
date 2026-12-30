@@ -36,8 +36,9 @@
       const d = parse(raw) || {};
       Events.emitServer("pkdance:res", { r: d.r, res: d.res });
       if (!playing) return;
-      const clip = d.res && d.res !== "ms" ? playing.clips[d.r] : "";
-      clipPlay(clip, true);
+      const hit = d.res && d.res !== "ms";
+      // v1.1.0 กดโดน = เริ่มท่าใหม่ตรงจังหวะทุกครั้ง (แม้เป็นท่าเดิม) ตามความเร็วของท่า
+      if (hit) { lastClip = null; clipPlay(playing.clips[d.r], true, playing.rates[d.r]); } else clipPlay("", false);
     }));
     Web.on(id, "dn:outro", safe("outro", () => { /* ท่อนจบ: ค้างท่าเดิมไว้ */ }));
     return true;
@@ -52,10 +53,17 @@
 
   // ---------------- ท่าเต้น + ล็อกตัว ----------------
   let lastClip = null;
-  function clipPlay(clip, loop) {
+  function clipPlay(clip, loop, rate) {
+    clip = clip || "";
     if (clip === lastClip) return;
     lastClip = clip;
-    try { LocalPlayer.playClip(clip || "", clip ? { loop: !!loop } : undefined); } catch (e) { warn("playClip", e && e.message); }
+    if (!clip) { try { LocalPlayer.stopEmote(); } catch { try { LocalPlayer.playClip(""); } catch { /* ไม่เป็นไร */ } } return; }
+    const r = Number(rate), o = { loop: !!loop };
+    if (Number.isFinite(r) && r > 0 && r !== 1) o.rate = r;
+    let ok;
+    try { ok = LocalPlayer.playClip(clip, o); } catch (e) { warn("playClip", clip, e && e.message); ok = false; }
+    if (ok === false && o.rate) { try { ok = LocalPlayer.playClip(clip, { loop: !!loop }); } catch { ok = false; } }
+    if (ok === false) warn("clip not played", clip);
   }
   let anchored = false, inputStopped = false;
   function lock(yaw) {
@@ -109,7 +117,7 @@
       const d = parse(raw) || {};
       if (!openView()) return;
       clearTimeout(endTimer);
-      playing = { clips: Array.isArray(d.clips) ? d.clips : [], endClip: String(d.endClip || "") };
+      playing = { clips: Array.isArray(d.clips) ? d.clips : [], rates: Array.isArray(d.rates) ? d.rates : [], endClip: String(d.endClip || "") };
       lastClip = null; lock(d.yaw);
       emit("dn:begin", d);
     });
@@ -120,7 +128,7 @@
     on("pkdance:notify", (raw) => { const d = parse(raw) || {}; if (!d.msg) return; if (view !== null && ready) Web.emit(view, "dn:msg", d); else notify(d.msg); });
     on("pkdance:try", (raw) => {
       const d = parse(raw) || {}; if (playing || !d.clip) return;
-      lastClip = null; clipPlay(String(d.clip), true);
+      lastClip = null; clipPlay(String(d.clip), true, d.rate);
       setTimeout(safe("try end", () => { if (!playing) clipPlay("", false); }), Math.max(1, Math.min(15, Number(d.sec) || 4)) * 1000);
     });
     on("resourceStop", (name) => {
