@@ -21,10 +21,10 @@
 
   // ---------------- เงื่อนไข / รางวัล (ใช้ร่วมกันทั้งหน้าภารกิจและหน้าอาจารย์) ----------------
   function condOf(X, k) { return (X.conds || []).find((c) => c.k === k) || { k, n: k, tgt: "none", unit: "ครั้ง", h: "" }; }
-  function itemName(X, id) { const i = (X.items || []).find((x) => x.id === id); return i ? i.label : id; }
+  function itemName(X, id) { const i = (X.items || []).concat(X.cats || []).find((x) => x.id === id); return i ? i.label : id; }
   function rwText(X, rw) {
     if (!rw || !rw.length) return "ไม่มีรางวัล";
-    return rw.map((r) => r.t === "hp" ? `${r.n} แต้มบ้าน` : r.t === "sickle" ? `${r.n} ${X.money.sickle}` : r.t === "galleon" ? `${r.n} ${X.money.galleon}` : `${itemName(X, r.id)} ×${r.n}`).join(" + ");
+    return rw.map((r) => r.t === "hp" ? `${r.n} แต้มบ้าน` : r.t === "dp" ? `${r.n} แต้มขยัน` : r.t === "sickle" ? `${r.n} ${X.money.sickle}` : r.t === "galleon" ? `${r.n} ${X.money.galleon}` : `${itemName(X, r.id)} ×${r.n}`).join(" + ");
   }
   /** ปุ่มเลือก 1 อย่าง: rows = [[ค่า, ชื่อ]] */
   const seg = (label, bk, cur, rows, hint) => `<div class="bk-row"><label>${label}</label><div class="bk-seg">${rows.map(([v, n]) => `<button class="${String(cur) === String(v) ? "on" : ""}" data-bk="${bk}" data-v="${v}">${n}</button>`).join("")}</div></div>${hint ? `<div class="bk-hint">${hint}</div>` : ""}`;
@@ -51,7 +51,7 @@
     if (c.lesson) return `${pickC}${lessonFields(X, q)}<div class="bk-hint">${esc(c.h)}</div>`;
     const items = X.items || [];
     let tgt = "";
-    if (c.tgt === "item") tgt = `<div class="bk-row"><label>ไอเทม</label><select data-bk="cv">${q.cond.type === "give" ? "" : opt("", q.cond.v, "อะไรก็ได้")}${items.map((i) => opt(i.id, q.cond.v, `${i.label} (${i.id})`)).join("")}</select></div>`;
+    if (c.tgt === "item") tgt = `<div class="bk-row"><label>ไอเทม</label><select data-bk="cv">${q.cond.type === "give" ? (q.cond.v ? "" : opt("", "", "— เลือกไอเทม —")) : opt("", q.cond.v, "อะไรก็ได้")}${(X.cats || []).map((i) => opt(i.id, q.cond.v, i.label)).join("")}${items.map((i) => opt(i.id, q.cond.v, `${i.label} (${i.id})`)).join("")}</select></div>`;
     else if (c.tgt === "text") tgt = `<div class="bk-row"><label>ชื่อ</label><input data-bk="cv" data-keep="no" list="bk-dl" value="${esc(q.cond.v)}" placeholder="เว้นว่าง = อะไรก็ได้"><datalist id="bk-dl">${(c.opts || []).map((o) => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join("")}</datalist></div>`;
     else if (c.tgt === "subject") tgt = `<div class="bk-row"><label>วิชา</label><select data-bk="cv">${opt("", q.cond.v, "วิชาอะไรก็ได้")}${(X.subjects || []).map((s) => opt(s, q.cond.v, s)).join("")}</select></div>`;
     let place = "";
@@ -69,7 +69,7 @@
   }
   function rwRows(X, rw) {
     const items = X.items || [];
-    return (rw.length ? rw.map((r, j) => `<div class="bk-rw"><select data-bk="rt" data-j="${j}">${opt("hp", r.t, "แต้มบ้าน")}${opt("sickle", r.t, X.money.sickle)}${opt("galleon", r.t, X.money.galleon)}${opt("item", r.t, "ไอเทม")}</select>
+    return (rw.length ? rw.map((r, j) => `<div class="bk-rw"><select data-bk="rt" data-j="${j}">${opt("hp", r.t, "แต้มบ้าน")}${X.dpOk ? opt("dp", r.t, "แต้มขยัน") : ""}${opt("sickle", r.t, X.money.sickle)}${opt("galleon", r.t, X.money.galleon)}${opt("item", r.t, "ไอเทม")}</select>
       ${r.t === "item" ? `<select data-bk="ri" data-j="${j}">${items.map((i) => opt(i.id, r.id, i.label)).join("")}</select><span class="bk-mu">×</span>` : ""}<input type="number" min="1" data-bk="rn" data-j="${j}" data-keep="no" value="${r.n}"><button class="bk-x" data-bk="rx" data-j="${j}" title="ลบ">✕</button></div>`).join("")
       : `<p class="bk-mu" style="margin:4px 0">ไม่มีรางวัล</p>`) + `<button class="btn sm" data-bk="rwadd">＋ เพิ่มรางวัล</button>`;
   }
@@ -121,7 +121,7 @@
     if (qsel && !QX.quests.some((x) => x.id === qsel)) { qsel = ""; QD = null; }
     const left = `<div class="bk-list"><div class="bk-tabs">${[["solo", "ภารกิจเดี่ยว"], ["team", "ร่วมของบ้าน"]].map(([k, n]) => `<button class="${qk === k ? "on" : ""}" data-bk="qk" data-v="${k}">${n}</button>`).join("")}</div>
       <input class="in bk-full" id="bk-qs" data-bk="qsearch" placeholder="🔍 ค้นหาภารกิจ" value="${esc(qsearch)}">
-      <div class="bk-qs">${list.map((q) => `<div class="bk-q ${q.id === qsel ? "on" : ""} ${q.on === false ? "off" : ""}" data-bk="qpick" data-v="${esc(q.id)}"><b>${esc(q.name)}</b><small>${tag(esc(condOf(QX, q.cond.type).n), "o")}${tag(q.house ? TH[q.house] : "ทุกบ้าน")}${tag(esc(rwText(QX, q.rw)), q.rw.length ? "g" : "")}${q.pool ? tag("🎲") : ""}${q.lesson ? tag(`👩‍🏫 ${esc(q.by || "บทเรียน")}`) : ""}${q.on === false ? tag("ปิดอยู่", "x") : ""}</small></div>`).join("") || `<p class="bk-mu" style="padding:6px">ยังไม่มีภารกิจ</p>`}</div>
+      <div class="bk-qs">${list.map((q) => `<div class="bk-q ${q.id === qsel ? "on" : ""} ${q.on === false ? "off" : ""}" data-bk="qpick" data-v="${esc(q.id)}"><b>${esc(q.name)}</b><small>${tag(esc(condOf(QX, q.cond.type).n), "o")}${tag(q.house ? TH[q.house] : "ทุกบ้าน")}${tag(esc(rwText(QX, q.rw)), q.rw.length ? "g" : "")}${q.pool ? tag("🎲") : ""}${q.lesson ? tag(`👩‍🏫 ${esc(q.by || "บทเรียน")}`) : ""}${q.time === "weekly" && q.wk ? tag(`ชุด ${q.wk}`) : ""}${q.wait ? tag(q.wait === "place" ? "📍 รอตั้งจุด" : "รอเลือกไอเทม", "x") : q.on === false ? tag("ปิดอยู่", "x") : ""}</small></div>`).join("") || `<p class="bk-mu" style="padding:6px">ยังไม่มีภารกิจ</p>`}</div>
       <button class="bk-add" data-bk="qnew">＋ สร้างภารกิจใหม่</button></div>`;
     return `<div class="bk-lib">${left}<div class="bk-ed">${QD ? editor(QD) : `<p class="bk-mu">เลือกภารกิจทางซ้าย หรือกด ＋ สร้างภารกิจใหม่</p>`}</div></div>`;
   }
@@ -140,6 +140,7 @@
       ${QX.hpOk ? "" : `<div class="bk-hint">⚠️ ยังไม่พบ hmp-houses: แต้มบ้านนับเป็นแต้มส่วนตัวในสมุดอย่างเดียว ยังไม่เข้าถ้วยบ้าน</div>`}</div>
     ${q.lesson ? "" : `<div class="bk-sec"><div class="bk-t"><i>4</i>เวลา</div>
       <div class="bk-row"><label>รอบภารกิจ</label><div class="bk-seg">${Object.entries(TIME).map(([k, v]) => `<button class="${q.time === k ? "on" : ""}" data-bk="qtime" data-v="${k}">${v}</button>`).join("")}</div></div>
+      ${q.time === "weekly" && !team && !q.pool ? `<div class="bk-row"><label>สลับสัปดาห์</label><div class="bk-seg">${[[0, "ทุกสัปดาห์"], [1, "ชุด 1"], [2, "ชุด 2"]].map(([v, n]) => `<button class="${num(q.wk) === v ? "on" : ""}" data-bk="qwk" data-v="${v}">${n}</button>`).join("")}</div></div><div class="bk-hint">ชุด 1 กับชุด 2 ขึ้นสลับกันสัปดาห์เว้นสัปดาห์ · สัปดาห์นี้เป็นชุด ${QX.weekSet}</div>` : ""}
       ${q.time === "until" ? `<div class="bk-row"><label>หมดเขต</label><input type="date" class="in" data-bk="qend" data-keep="no" value="${esc(q.end)}"></div>` : ""}
       <div class="bk-row"><label>เข้ากองสุ่ม</label><label class="bk-w"><input type="checkbox" data-bk="qpool" ${q.pool ? "checked" : ""}> ให้ระบบสุ่มหยิบภารกิจนี้ได้</label></div><div class="bk-hint">ติ๊ก = ขึ้นเฉพาะรอบที่สุ่มได้ (${team ? "ประจำสัปดาห์" : "ประจำวัน"}) · ไม่ติ๊ก = เปิดตลอดตามรอบที่ตั้ง</div>
       ${team ? "" : `<div class="bk-row"><label>ทำซ้ำได้</label><label class="bk-w"><input type="checkbox" data-bk="qrep" ${q.repeat ? "checked" : ""}> ทำได้อีกเมื่อขึ้นรอบใหม่${q.time === "always" ? " (เปิดตลอด = ทำต่อได้ทันที)" : ""}</label></div>`}</div>`}
@@ -188,6 +189,7 @@
     if (k === "qcancel") { QD = null; SX.renderAll(); return true; }
     if (k === "qon" && QD) { QD.on = QD.on === false; SX.renderAll(); return true; }
     if (k === "qtime" && QD) { QD.time = v; SX.renderAll(); return true; }
+    if (k === "qwk" && QD) { QD.wk = num(v); SX.renderAll(); return true; }
     if (k === "qtr" && QD) { QD.teamRw = v; SX.renderAll(); return true; }
     if (k === "here") { qAct("here", {}); return true; }
     if (k === "qsave" && QD) {
@@ -400,6 +402,9 @@
         <div class="bk-row"><label class="bk-wl">ดองภารกิจได้ไม่เกิน</label><input type="number" min="0" max="10" id="bk-lim" value="${X.limit}"><span class="bk-mu">บท</span></div>
         <div class="bk-row"><label class="bk-wl">ระยะ "ในห้องเรียน"</label><input type="number" min="3" max="100" id="bk-cr" value="${X.classRadius}"><span class="bk-mu">เมตร จากอาจารย์</span></div>
         <div class="bk-row"><label class="bk-wl">เพดานรางวัลที่อาจารย์ให้ได้</label><input type="number" min="0" id="bk-chp" value="${X.caps.hp}"><span class="bk-mu">แต้มบ้าน</span><input type="number" min="0" id="bk-cs" value="${X.caps.sickle}"><span class="bk-mu">${esc(X.money.sickle)}</span><input type="number" min="0" id="bk-cg" value="${X.caps.galleon}"><span class="bk-mu">${esc(X.money.galleon)}</span><input type="number" min="0" id="bk-ci" value="${X.caps.item}"><span class="bk-mu">ไอเทม/ชิ้น</span></div>
+        ${X.dil ? `<div class="bk-row"><label class="bk-wl">แต้มบ้านจากภารกิจเดี่ยว</label><span class="bk-mu">ไม่เกินวันละ</span><input type="number" min="0" id="bk-dcap" value="${X.dil.cap}"><span class="bk-mu">ต่อบ้าน (0 = ไม่จำกัด)</span></div>
+        <div class="bk-row"><label class="bk-wl">แต้มขยันจากการเข้าเรียน</label><span class="bk-mu">คาบละ</span><input type="number" min="0" id="bk-dcls" value="${X.dil.cls}"><span class="bk-mu">ไม่เกินสัปดาห์ละ</span><input type="number" min="0" max="50" id="bk-dmax" value="${X.dil.clsMax}"><span class="bk-mu">คาบ</span></div>
+        <div class="bk-row"><label class="bk-wl">นักเรียนดีเด่น ขั้นต่ำ</label><input type="number" min="0" id="bk-dmin" value="${X.dil.min}"><span class="bk-mu">แต้มขยันต่อเดือน (บ้านละ 1 คน)</span></div>` : ""}
         <div class="bk-row"><label class="bk-wl">เขตเวลา (รีเซ็ตภารกิจ)</label><input type="number" min="-12" max="14" step="0.5" id="bk-tz" value="${X.tz}"><span class="bk-mu">ชั่วโมงจาก UTC (ไทย = 7)</span></div>
         <div class="bk-row"><label class="bk-wl">ขนาดสมุด</label><input type="number" min="50" max="100" step="5" id="bk-lsz" value="${(X.look || {}).size ?? 100}"><span class="bk-mu">% (100 = ใหญ่สุดที่จอรับได้)</span></div>
         <div class="bk-row"><label class="bk-wl">เสียงพลิกหน้า</label><input type="number" min="0" max="100" step="5" id="bk-lsf" value="${(X.look || {}).sfx ?? 60}"><span class="bk-mu">% (0 = ปิดเสียง)</span></div>
@@ -447,7 +452,7 @@
     if (k === "tadd") { if (TABS.length < SXD.max) { TABS.push({ n: "แท็บใหม่", t: "notes", on: false, who: "all" }); dirty = true; SX.renderAll(); } return true; }
     if (k === "treset") { TABS = null; dirty = false; SX.renderAll(); return true; }
     if (k === "tsave") { sAct("tabs", { tabs: TABS }); dirty = false; return true; }
-    if (k === "rsave") { sAct("rules", { limit: num(val("bk-lim"), 2), classRadius: num(val("bk-cr"), 15), tz: num(val("bk-tz"), 7), look: { size: num(val("bk-lsz"), 100), sfx: num(val("bk-lsf"), 60) }, caps: { hp: num(val("bk-chp")), sickle: num(val("bk-cs")), galleon: num(val("bk-cg")), item: num(val("bk-ci")) } }); return true; }
+    if (k === "rsave") { sAct("rules", { limit: num(val("bk-lim"), 2), classRadius: num(val("bk-cr"), 15), tz: num(val("bk-tz"), 7), look: { size: num(val("bk-lsz"), 100), sfx: num(val("bk-lsf"), 60) }, caps: { hp: num(val("bk-chp")), sickle: num(val("bk-cs")), galleon: num(val("bk-cg")), item: num(val("bk-ci")) }, dil: SXD.dil ? { cap: num(val("bk-dcap"), 200), cls: num(val("bk-dcls"), 40), clsMax: num(val("bk-dmax"), 3), min: num(val("bk-dmin"), 600) } : undefined }); return true; }
     if (k === "tcadd") { const v = val("bk-tid").replace(/^#/, "").trim(); if (!v) return SX.toast("ใส่ #ID ของผู้เล่นที่ออนไลน์", false), true; sAct("teacher", { sid: v }); return true; }
     if (k === "tcquick") { sAct("teacher", { sid: el.dataset.v }); return true; }
     if (k === "tcdel") { const t = SXD.teachers.find((x) => x.key === el.dataset.v); SX.askText("เอาอาจารย์ออก", `เอา ${t ? t.name : ""} ออกจากอาจารย์ประจำวิชา? (ตราที่ประทับไปแล้วยังอยู่)`, null, () => sAct("teacherDel", { key: el.dataset.v }), { ok: "เอาออก", danger: true }); return true; }
