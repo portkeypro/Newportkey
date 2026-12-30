@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Chess v1.3.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
-//   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน รางวัล) · เสียง · ประวัติ
+// Portkey_Chess v1.3.1: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+//   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน บอท) · เสียง · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 (() => {
@@ -47,7 +47,6 @@
   const field = (k, label, unit) => `<div class="ch-row"><span class="ch-lb">${label}</span><input class="in" type="number" id="ch-${k}" data-keep="no" value="${X.set[k]}" style="width:100px"> ${unit} ${b("set", "ตั้ง", "sm", `data-k="${k}"`)}</div>`;
   const setTab = () => `<div class="ch-card"><div class="ch-h">เดิมพัน</div><div class="ch-row"><span class="ch-lb">เล่นแบบเดิมพัน</span>${b("betOn", X.set.betOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.betOn ? "sm p" : "sm")}</div>${field("betMax", "วางได้สูงสุด", `${esc(X.coin)}ต่อคน`)}
       <div class="ch-mu">หลุดกลางเกมเดิมพันครบ 2 ครั้งในวันเดียว วันนั้นเดิมพันไม่ได้</div></div>
-    <div class="ch-card"><div class="ch-h">รางวัลเล่นเฉยๆ</div>${field("reward", "ชนะได้", esc(X.coin))}${field("rewardMax", "วันละไม่เกิน", "ครั้ง")}<div class="ch-mu">คู่เดิมนับวันละครั้ง · ใส่ 0 = ไม่มีรางวัล</div></div>
     <div class="ch-card"><div class="ch-h">เล่นกับบอท</div><div class="ch-row"><span class="ch-lb">ให้เล่นกับบอท</span>${b("botOn", X.set.botOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.botOn ? "sm p" : "sm")}</div><div class="ch-row"><span class="ch-lb">ตัวละครบอท</span><select id="ch-bot">${X.bodies.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.bot ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div><div class="ch-mu">ไม่มีเงิน ไม่นับสถิติและอันดับ · ปรับความสูงบอทที่ จัดโต๊ะ › เก้าอี้</div></div>
     <div class="ch-card"><div class="ch-h">ที่โต๊ะ</div>${field("near", "เห็นเพชรในระยะ", "ซม.")}<div class="ch-row"><span class="ch-lb">ท่านั่งปกติ</span><select id="ch-pose">${X.poses.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.pose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div></div>`;
   function sndTab() {

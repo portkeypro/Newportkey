@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.3.0: หมากรุกพ่อมด
+// Portkey_Chess (ฝั่งเซิร์ฟ)  v1.3.1: หมากรุกพ่อมด
 // - แอดมินเปิดใช้โต๊ะไหนก็ได้ (มีกระดานอยู่แล้ว หรือโต๊ะเปล่า) ในเมนู Home › หมากรุกพ่อมด
 // - กด Alt มองโต๊ะ › ตั้งเกม / รับคำท้า › ตัวละครเดินไปนั่งเอง › นั่งครบสองคนเริ่มเกม
 // - เล่นเฉยๆ หรือเดิมพัน (เงินพักที่กองกลาง เซิร์ฟปิดกลางเกม = คืนทั้งคู่) · หลุดเกิน 2 นาที = คืนเงิน ไม่นับผล
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)
@@ -100,7 +100,7 @@ const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
 
 // ค่าที่แอดมินปรับได้: [ค่าเริ่มต้น, ต่ำสุด, สูงสุด]
 const LIMITS = {
-  betMax: [500, 1, 1000000], reward: [20, 0, 100000], rewardMax: [3, 0, 100],
+  betMax: [500, 1, 1000000],
   cell: [7.05, 1, 100], cellY: [6.85, 1, 100], top: [2.5, -50, 100], pieceScale: [1, 0.05, 20], boardTurn: [0, 0, 270], pieceTurn: [0, 0, 270],
   camDist: [2.4, 1, 6], camPitch: [66, 35, 88], boardX: [-0.8, -20, 20], boardY: [0, -20, 20], botZ: [0, -80, 80], near: [250, 100, USE_CM],
 };
@@ -110,6 +110,7 @@ const S = cfg.settings;
 // v1.2.1 ช่องของกระดานในเกมกว้างกับลึกไม่เท่ากัน: ค่าเดิมมีค่าเดียว จึงตั้งใหม่ทั้งคู่ตามที่วัดได้
 if (!fin(S.cellY)) S.cell = LIMITS.cell[0];
 for (const [k, [d, lo, hi]] of Object.entries(LIMITS)) S[k] = fin(S[k]) ? clamp(S[k], lo, hi) : d;
+delete S.reward; delete S.rewardMax;   // v1.3.1 เล่นเฉยๆ ไม่มีเงิน
 if (typeof S.betOn !== "boolean") S.betOn = true;
 if (typeof S.botOn !== "boolean") S.botOn = true;
 if (!BOT_BODIES.some(([k]) => k === S.bot)) S.bot = "PercivalPippin";
@@ -557,7 +558,7 @@ onClient("pkchess:look", (player, d) => {
   const { key, t, rt } = x;
   if (rt.phase === "idle") {
     if (freeSide(player, t) < 0) return toast(player, "โต๊ะไม่ว่าง มีคนอยู่ที่เก้าอี้");
-    return send(player, "pkchess:setup", { id: t.id, money: moneyOf(player), coin: coin(), noBet: betWhy(key), betMax: S.betMax, reward: S.reward, mins: MINUTES, bots: S.botOn ? Object.entries(BOT.LEVELS).map(([k, l]) => [k, l.name]) : [] });
+    return send(player, "pkchess:setup", { id: t.id, money: moneyOf(player), coin: coin(), noBet: betWhy(key), betMax: S.betMax, mins: MINUTES, bots: S.botOn ? Object.entries(BOT.LEVELS).map(([k, l]) => [k, l.name]) : [] });
   }
   if (rt.phase === "open") {
     const i = rt.sides.findIndex(Boolean), host = rt.sides[i];
@@ -637,9 +638,6 @@ function finish(t, rt, win, why) {
     if (win === null) keys.forEach((k, i) => { gain[i] = rt.bet; owe(k, rt.bet, "คืนเงินเดิมพัน"); });
     else { gain[win] = pot; owe(keys[win], pot, `ชนะเดิมพัน ${rt.names[1 - win]}`); }
     saveNow("ledger");
-  } else if (!rt.bot && win !== null && S.reward > 0 && !D.pair[pair] && (D.win[keys[win]] || 0) < S.rewardMax) {
-    D.pair[pair] = 1; D.win[keys[win]] = (D.win[keys[win]] || 0) + 1; saveNow("daily");
-    gain[win] = S.reward; owe(keys[win], S.reward, "รางวัลชนะ"); saveNow("ledger");
   }
   rt.over = { win, why, gain, pot, keys, ms: Date.now() - rt.startAt, at: Date.now() };
   logGame({ t: Date.now(), table: t.name, names: rt.names, bet: rt.bet, win: win === null ? "" : rt.names[win], why });
@@ -936,7 +934,7 @@ const ACT = {
     if (d.k === "betOn" || d.k === "botOn") S[d.k] = !!d.v;
     else if (d.k === "bot") { if (!BOT_BODIES.some(([k]) => k === d.v)) return err("ไม่มีตัวละครนี้"); S.bot = d.v; const t = edited(p); if (t) relay(t); }
     else if (d.k === "pose") { if (!isPose(d.v)) return err("ไม่มีท่านี้"); S.pose = d.v; const t = edited(p); if (t) tryPush(p, t); }
-    else if (["betMax", "reward", "rewardMax", "near"].includes(d.k)) { const v = Number(d.v), [, lo, hi] = LIMITS[d.k]; if (d.v === "" || !Number.isInteger(v) || v < lo || v > hi) return err(`ใส่ตัวเลข ${lo} ถึง ${hi}`); S[d.k] = v; }
+    else if (["betMax", "near"].includes(d.k)) { const v = Number(d.v), [, lo, hi] = LIMITS[d.k]; if (d.v === "" || !Number.isInteger(v) || v < lo || v > hi) return err(`ใส่ตัวเลข ${lo} ถึง ${hi}`); S[d.k] = v; }
     else return null;
     save("config"); adminLog(p, { set: d.k, to: S[d.k] }); if (d.k === "near") pushTablesAll(); return "บันทึกแล้ว";
   },
