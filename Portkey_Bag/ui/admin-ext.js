@@ -62,7 +62,8 @@
   let catSel = "", catDraft = null, itemSel = "", itemDraft = null;
   let editCmd = -1;                       // คำสั่งที่กางแก้อยู่ (ลำดับในร่าง)
   let pendingOpenItem = "", pendingOpenCat = "";
-  const lib = { mode: { anims: "mine", props: "mine" }, q: { anims: "", props: "" }, cat: { anims: "", props: "" }, res: { anims: null, props: null }, pending: { anims: false, props: false }, adding: "", editing: "", previewing: "", browseAfter: false };   // v1.9.0 ท่าถือเริ่มต้นเก็บที่เซิร์ฟ (B().holdPose)
+  const lib = { mode: { anims: "mine", props: "mine" }, q: { anims: "", props: "" }, cat: { anims: "", props: "" }, res: { anims: null, props: null }, pending: { anims: false, props: false }, adding: "", editing: "", previewing: "", browseAfter: false,
+    f: { anims: [], props: ["hold"] }, check: { anims: "", props: "" }, mark: null };   // v2.20.0 ปุ่มกรอง · กรองตามการยืนยัน · mark = { kind, path, d } กำลังแก้ ✎   // v1.9.0 ท่าถือเริ่มต้นเก็บที่เซิร์ฟ (B().holdPose)
   let libTimer = 0;
 
   // ---------------- ตัวช่วย ----------------
@@ -448,11 +449,95 @@
   // =====================================================================
   // แท็บคลัง: ท่าทาง / ของในมือ / รูป
   // =====================================================================
-  const KIND_TXT = { anims: { one: "ท่า", play: "กำลังเล่นท่า", ph: "ค้นหา เช่น drink, sit, dance, laugh" }, props: { one: "ของ", play: "กำลังถือ", ph: "ค้นหา เช่น potion, book, butterbeer" } };
+  const KIND_TXT = { anims: { one: "ท่า", play: "กำลังเล่นท่า", ph: "ค้นหา เช่น ดื่ม นั่ง เต้น drink, laugh" }, props: { one: "ของ", play: "กำลังถือ", ph: "ค้นหา เช่น แก้ว ตะกร้า หนังสือ potion" } };
+  // ---------------- v2.20.0 บัญชีท่า / ของในมือ: ป้าย ปุ่มกรอง ปุ่มยืนยัน ----------------
+  const B_TXT = { stand: "🧍 ยืน", sit: "🪑 นั่ง", crouch: "🧎 ย่อ", lie: "🛌 นอน" };
+  const F_ANIM = [["stand", "🧍 ยืน"], ["sit", "🪑 นั่ง"], ["crouch", "🧎 ย่อ"], ["lie", "🛌 นอน"], 0, ["empty", "🖐️ มือเปล่า"], ["own", "🥤 มีของ"], 0, ["up_r", "ยกมือขวา"], ["up_l", "ยกมือซ้าย"], ["front", "ยื่นหน้า"], ["point", "👉 ชี้นิ้ว"], 0, ["still", "นิ่ง"], ["move", "ขยับ"], ["loop", "🔁 วนเนียน"]];
+  const BAD_TXT = { play: "เล่นไม่ได้", sunk: "จมดิน", tpose: "กางแขนค้าง", crash: "ทำเกมเด้ง", layer: "ท่าซ้อน เล่นเดี่ยวไม่ได้", mark: "ใช้ไม่ได้" };
+  const V_PROP = { ok: "ถือได้", big: "ใหญ่ไป", no: "ไม่ใช่ของถือ" };
+  const rowName = (x) => x.th || x.name;
+  const REST_CAT = "🧱 ของอื่นในเกม";
+  const catsOf = (kind) => ((B().gameCats || {})[kind] || []).filter((c) => !(kind === "props" && c === REST_CAT && lib.f.props.includes("hold")));
+  const libFindNow = (kind) => ({ q: lib.q[kind], cat: lib.cat[kind], f: lib.f[kind], check: lib.check[kind] });
+  function libTags(kind, x) {
+    const t = (txt, cls, tip) => `<span class="ptag ${cls || ""}"${tip ? ` title="${esc(tip)}"` : ""}>${esc(txt)}</span>`;
+    const who = x.by ? `ยืนยันโดย ${x.by}` : "";
+    if (kind === "props") return x.v ? t(`${x.v === "ok" ? "✔" : "✖"} ${V_PROP[x.v]}`, x.v === "ok" ? "gold" : "bad", who) : t(x.hold ? "น่าจะถือได้?" : "ยังไม่รู้ว่าถือได้ไหม", "dim");
+    if (x.scan === undefined) return "";
+    const out = [], st = (g) => (x.v === "ok" ? "gold" : g ? "dim" : "");
+    if (x.bad) out.push(t(`✖ ${BAD_TXT[x.bad] || "ใช้ไม่ได้"}`, "bad", x.v === "bad" ? who : ""));
+    if (x.b) out.push(t(`${B_TXT[x.b] || x.b}${x.bGuess ? "?" : ""}`, st(x.bGuess), who));
+    out.push(t(`${x.own ? "🥤 มีของ" : "🖐️ มือเปล่า"}${x.ownGuess ? "?" : ""}`, st(x.ownGuess), x.ownGuess ? "เดาจากชื่อท่า" : who));
+    if (x.prop) out.push(t(`คู่กับ ${propName(x.prop)}`, "gold"));
+    if (!x.scan) { out.push(t("ยังไม่สแกน", "dim")); return out.join(""); }
+    if (!x.r) return out.join("");
+    if (x.r.includes("u")) out.push(t("ยกมือขวา")); if (x.l.includes("u")) out.push(t("ยกมือซ้าย"));
+    if (x.point && x.point.length) out.push(t(x.finger ? "👉 ชี้นิ้ว" : "👉 แขนชี้", "", `ค้างได้ที่ภาพ${x.point.includes("first") ? "แรก" : "สุดท้าย"}`));
+    else if ((x.r + x.l).includes("f")) out.push(t("ยื่นหน้า"));
+    out.push(t(x.still ? "นิ่ง" : "ขยับ"));
+    if (x.sec) out.push(t(x.cut ? `${Math.round(x.sec)} วิ (ดูแค่ 30 วิแรก)` : `${x.sec < 10 ? x.sec : Math.round(x.sec)} วิ`));
+    if (x.loop) out.push(t("🔁 วนเนียน")); if (x.go) out.push(t("ตัวเลื่อนเอง", "dim")); if (x.un) out.push(t("สแกนไม่ชัด", "dim"));
+    return out.join("");
+  }
+  const propName = (p) => { const e = (B().library.props || []).find((y) => y.path === p); return e ? e.name : String(p).slice(String(p).lastIndexOf("/") + 1).split(".")[0]; };
+  function libFilterHtml(kind) {
+    const pill = (on, attr, txt) => `<button class="pill ${on ? "on" : ""}" ${attr}>${esc(txt)}</button>`;
+    const r = lib.res[kind], c = (r && r.count) || null, f = lib.f[kind];
+    if (r && r.book === false) return `<div class="muted">⚠️ ปุ่มกรองใช้ได้เมื่อเปิด Portkey_Emote v1.7.0 ขึ้นไป ตอนนี้ค้นได้ด้วยชื่ออย่างเดียว</div>`;
+    const n = (v) => (c ? ` (${Number(v).toLocaleString()})` : "");
+    const first = kind === "anims" ? F_ANIM.map((x) => (x ? pill(f.includes(x[0]), `data-bag-libf="${x[0]}"`, x[1]) : `<span class="psep"></span>`)).join("")
+      : pill(f.includes("hold"), `data-bag-libf="hold"`, `✋ น่าจะถือได้${n(c && c.hold)}`) + pill(!f.includes("hold"), `data-bag-libf="hold-off"`, `ทั้งหมด${n(c && c.all)}`);
+    const checks = [["", "ใช้ได้ทั้งหมด"], ["todo", "ยังไม่ตรวจ"], ["ok", `✔ ยืนยันแล้ว${n(c && c.ok)}`], ["bad", kind === "anims" ? "✖ ใช้ไม่ได้" : `✖ ไม่ใช้${n(c && c.bad)}`]];
+    return `<div class="row chips">${first}${f.length && kind === "anims" ? `<button class="pill" data-bag-libf="">ล้าง</button>` : ""}</div>
+      <div class="row chips">${checks.map(([k, t]) => pill(lib.check[kind] === k, `data-bag-libcheck="${k}"`, t)).join("")}${kind === "anims" && c ? `<span class="muted">สแกนแล้ว ${c.scan.toLocaleString()} จาก ${c.all.toLocaleString()} ท่า · พิมพ์ /posebook ในแชทเพื่อสแกน</span>` : ""}</div>`;
+  }
+  /** ช่องแก้ ✎ (ใช้ทั้งในรายการและแผงไล่ดู) */
+  function markForm(kind, x) {
+    const d = lib.mark.d, opt = (v, t, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(t)}</option>`;
+    const nm = `<input class="pq" data-bag-mf="name" placeholder="ชื่อไทย" maxlength="40" autocomplete="off" value="${esc(d.name ?? x.th ?? "")}">`;
+    const body = kind === "props" ? `<select data-bag-mf="v">${opt("", "ยังไม่ยืนยัน", d.v ?? x.v)}${Object.entries(V_PROP).map(([v, t]) => opt(v, t, d.v ?? x.v)).join("")}</select>`
+      : `<select data-bag-mf="b">${x.b || d.b ? "" : opt("", "ท่าอะไร", "")}${Object.entries(B_TXT).map(([v, t]) => opt(v, t, d.b ?? x.b)).join("")}</select>
+        <select data-bag-mf="own">${opt("0", "🖐️ มือเปล่า", String(Number(d.own ?? x.own)))}${opt("1", "🥤 มีของติดมา", String(Number(d.own ?? x.own)))}</select>
+        <select data-bag-mf="prop" data-search="1">${opt("", "คู่กับของ: ไม่มี", d.prop ?? x.prop)}${x.prop && !(B().library.props || []).some((y) => y.path === x.prop) ? opt(x.prop, propName(x.prop), d.prop ?? x.prop) : ""}${(B().library.props || []).map((y) => opt(y.path, y.name, d.prop ?? x.prop)).join("")}</select>`;
+    return `<div class="mform">${nm}${body}<div class="pr"><button class="btn" data-bag-mksave="1">✔ บันทึก</button><button class="btn alt" data-bag-mkedit="">ยกเลิก</button></div></div>`;
+  }
+  const libRow = (kind, path) => { const r = lib.res[kind]; return (r && r.rows.find((x) => x.path === path)) || null; };
+  function libMark(kind, path, d) { act("libMark", { kind, path, d, find: libFindNow(kind) }); }
+  function markField(el) {
+    const k = el.dataset.bagMf; if (!lib.mark || !k) return false;
+    lib.mark.d[k] = k === "own" ? el.value === "1" : el.value; return true;
+  }
+  /** ปุ่ม ✔ ✎ ✖ ในรายการ */
+  function markClick(kind, d) {
+    if (d.bagMkedit !== undefined) { lib.mark = d.bagMkedit ? { kind, path: d.bagMkedit, d: {} } : null; updateLibList(kind); return true; }
+    if (d.bagMksave) { const m = lib.mark; if (!m) return true; lib.mark = null; libMark(m.kind, m.path, markOut(m)); return true; }
+    if (d.bagMk) { const x = libRow(kind, d.bagMk); if (x) libMark(kind, x.path, { v: x.v === d.v ? "" : d.v }); return true; }
+    return false;
+  }
+  /** กดบันทึกในช่องแก้ = ยืนยันด้วย (ของในมือใช้ค่าที่เลือกเอง) */
+  const markOut = (m) => (m.kind === "props" ? { ...m.d } : { ...m.d, v: "ok" });
+  function onLibRow(data) {
+    const r = lib.res[data.kind], i = r ? r.rows.findIndex((x) => x.path === data.row.path) : -1;
+    if (i >= 0) {
+      const old = r.rows[i];
+      r.rows[i] = { ...data.row, gone: !data.keep };
+      if (!old.gone !== !!data.keep) r.gone = Math.max(0, (r.gone || 0) + (data.keep ? -1 : 1));   // หลุดจากตัวกรองแล้ว หน้าถัดไปต้องนับใหม่
+      if (data.count) r.count = data.count;
+    }
+    updateLibList(data.kind); updateLibFilter(data.kind);
+    if (browse && browse.src === data.kind) {
+      const it = browse.list.find((x) => x.key === data.row.path); if (it) it.name = rowName(data.row);
+      if (browse.adv === data.row.path) { browse.adv = ""; browseOp("next"); } else if (typeof A.miniUpdate === "function") A.miniUpdate({ label: browse.list[browse.i].name });
+    }
+  }
+  function updateLibFilter(kind) { const el = $("bag-lib-filter"); if (el && A.sub(TAB_LIB) === kind) el.innerHTML = libFilterHtml(kind); }
+  const nextOffset = (r, d) => (d > 0 ? r.offset + r.rows.length - (r.gone || 0) : r.offset > 0 ? Math.max(0, r.offset - 60) : -1);
+  const hasPage = (r, d) => (d > 0 ? nextOffset(r, 1) < r.total - (r.gone || 0) : r.offset > 0);
+
   function libPage(kind) {
     const mode = lib.mode[kind], L = B().library[kind] || [];
     const total = (B().gameTotals || {})[kind] || 0;
-    const cats2 = mode === "mine" ? [...new Set(L.map((x) => x.cat))] : ((B().gameCats || {})[kind] || []);
+    const cats2 = mode === "mine" ? [...new Set(L.map((x) => x.cat))] : catsOf(kind);
     const canEdit = P("library");
     return `${lib.previewing ? `<div class="playbar">▶ ${KIND_TXT[kind].play} <b>${esc(lib.previewing)}</b> บนตัวคุณ<span style="flex:1"></span><button class="btn alt" data-bag-a="previewStop">หยุด</button></div>` : ""}
       <div class="row"><button class="pill ${mode === "mine" ? "on" : ""}" data-bag-libmode="mine">คลังของเซิร์ฟ (${L.length})</button>
@@ -461,9 +546,10 @@
       <div class="muted">▶ = ไล่ดูในจอเกม: เมนูหดไปทางขวา กด <kbd>←</kbd> <kbd>→</kbd> เปลี่ยนชิ้น · <kbd>↑</kbd> ค้นหา · <kbd>Esc</kbd> หยุด</div>
       <input id="bag-lq" data-kind="${kind}" placeholder="🔍 ${KIND_TXT[kind].ph}" value="${esc(lib.q[kind])}" autocomplete="off" style="width:100%">
       <div class="row chips"><button class="pill ${!lib.cat[kind] ? "on" : ""}" data-bag-libcat="">ทั้งหมด</button>${cats2.map((c) => `<button class="pill ${c === lib.cat[kind] ? "on" : ""}" data-bag-libcat="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+      ${mode === "game" ? `<div id="bag-lib-filter">${libFilterHtml(kind)}</div>` : ""}
       <div class="box" id="bag-lib-list">${libListHtml(kind)}</div>
       ${mode === "mine" && canEdit ? `<div class="box"><h3>เพิ่มเองด้วยพาธ</h3><div class="row"><input id="bag-lib-path" placeholder="/Game/Animation/.../ชื่อ.ชื่อ" style="flex:2;min-width:200px"><input id="bag-lib-name" placeholder="ชื่อภาษาไทย" style="flex:1"><button class="btn" data-bag-libaddpath="${kind}">เพิ่ม</button></div></div>` : ""}
-      <div class="muted">${mode === "mine" ? `ท่าทางและของในมือที่อยู่ในคลังของเซิร์ฟเท่านั้น ที่เลือกได้ตอนตั้งค่าคำสั่งคลิกขวา` : `ท่าไหนเล่นกับตัวละครผู้เล่นได้จริง ต้องกด ▶ ลองก่อน (บางท่าเป็นของ NPC เฉพาะ)`}</div>`;
+      <div class="muted">${mode === "mine" ? `ท่าทางและของในมือที่อยู่ในคลังของเซิร์ฟเท่านั้น ที่เลือกได้ตอนตั้งค่าคำสั่งคลิกขวา` : kind === "anims" ? `ป้ายมี ? = ระบบเดา · ✔ = ป้ายที่เห็นถูกหมด · ✎ แก้ · ✖ ใช้ไม่ได้ (ซ่อน กดปุ่มกรอง "ใช้ไม่ได้" เพื่อเรียกคืน) · ที่ยืนยันแล้วสแกนใหม่ไม่ทับ` : `คัดจากชื่อไฟล์ บางชิ้นอาจใหญ่เกินมือ · ✔ ถือได้ · ✎ เลือก ใหญ่ไป / ไม่ใช่ของถือ หรือตั้งชื่อ · ✖ ไม่ใช่ของถือ (ซ่อน)`}</div>`;
   }
   // v1.5.0 🖐️ ท่าตอนถือ: เลือกจากท่าในคลังของเซิร์ฟ
   const poseOpts = (sel, none) => `<option value="">${esc(none)}</option><option value="none" ${sel === "none" ? "selected" : ""}>🖐️ มือเปล่า (ไม่เล่นท่า)</option>${(B().library.anims || []).map((a) => `<option value="${esc(a.path)}" ${a.path === sel ? "selected" : ""}>${esc(a.name)}</option>`).join("")}`;
@@ -475,7 +561,7 @@
   // v1.9.0 รายการที่ไล่ดูได้ (ตามที่ค้นอยู่)
   function libRows(kind) {
     if (lib.mode[kind] === "mine") return libMine(kind).map((x) => ({ key: x.path, name: x.name }));
-    const r = lib.res[kind]; return r ? r.rows.map((x) => ({ key: x.path, name: x.name })) : [];
+    const r = lib.res[kind]; return r ? r.rows.map((x) => ({ key: x.path, name: rowName(x) })) : [];
   }
   function libListHtml(kind) {
     const mode = lib.mode[kind], canEdit = P("library");
@@ -492,13 +578,16 @@
     }
     const r = lib.res[kind];
     if (!r) return `<div class="muted">กำลังค้นหา…</div>`;
-    const head = `<div class="muted">พบ ${r.total.toLocaleString()} รายการ${r.total > 60 ? ` · แสดง ${r.offset + 1}-${Math.min(r.total, r.offset + 60)}` : ""}</div>`;
-    const rows = r.rows.map((x) => `<div class="lrow">${x.inLib ? `<span class="star" title="อยู่ในคลังแล้ว">⭐</span>` : ""}<div class="nm">${esc(x.name)}</div><span class="tagc">${esc(x.cat)}</span>
-        <button class="btn alt mini" data-bag-try="${esc(x.path)}" data-name="${esc(x.name)}" title="ไล่ดูในจอเกม (← → เปลี่ยนชิ้น)">▶</button>
+    const head = `<div class="muted">พบ ${r.total.toLocaleString()} รายการ${r.total > 60 ? ` · แสดง ${(r.offset + 1).toLocaleString()}-${(r.offset + r.rows.length).toLocaleString()}` : ""}</div>`;
+    const mk = (x, v, txt, tip) => `<button class="btn mini ${x.v === v ? (v === "ok" ? "gold" : "bad") : "alt"}" data-bag-mk="${esc(x.path)}" data-v="${v}" title="${tip}${x.v === v ? " (กดซ้ำ = ยกเลิก)" : ""}">${txt}</button>`;
+    const rows = r.rows.map((x) => `<div class="lrow ${x.gone ? "gone" : ""}">${x.inLib ? `<span class="star" title="อยู่ในคลังแล้ว">⭐</span>` : ""}<div class="nm">${x.th ? `<b>${esc(x.th)}</b> <span class="muted">${esc(x.name)}</span>` : esc(x.name)}${r.book ? `<div class="ptags">${libTags(kind, x)}</div>` : ""}</div><span class="tagc">${esc(x.cat)}</span>
+        <button class="btn alt mini" data-bag-try="${esc(x.path)}" data-name="${esc(rowName(x))}" title="ไล่ดูในจอเกม (← → เปลี่ยนชิ้น)">▶</button>
+        ${canEdit && r.book ? `${mk(x, "ok", "✔", kind === "anims" ? "ถูกต้อง" : "ถือได้")}<button class="btn alt mini" data-bag-mkedit="${esc(x.path)}" title="แก้ป้าย / ตั้งชื่อไทย">✎</button>${mk(x, kind === "anims" ? "bad" : x.v === "big" ? "big" : "no", "✖", kind === "anims" ? "ใช้ไม่ได้" : x.v === "big" ? "ใหญ่ไป" : "ไม่ใช่ของถือ")}` : ""}
         ${!x.inLib && canEdit ? `<button class="btn alt" data-bag-libadd="${esc(x.path)}">⭐ เพิ่ม</button>` : ""}</div>
-        ${lib.adding === x.path ? `<div class="lrow edit"><input id="bag-la-name" placeholder="ตั้งชื่อภาษาไทย" maxlength="40" style="flex:1"><button class="btn" data-bag-libaddok="${esc(x.path)}" data-cat="${esc(x.cat)}">บันทึกเข้าคลัง</button><button class="btn alt" data-bag-libadd="">ยกเลิก</button></div>` : ""}`).join("");
-    const pager = r.total > 60 ? `<div class="row" style="justify-content:center">${r.offset > 0 ? `<button class="btn alt" data-bag-libpage="-60">← ก่อนหน้า</button>` : ""}${r.offset + 60 < r.total ? `<button class="btn alt" data-bag-libpage="60">ถัดไป →</button>` : ""}</div>` : "";
-    return head + (rows || `<div class="muted">ไม่พบ ลองคำค้นอื่น (ชื่อในเกมเป็นภาษาอังกฤษ)</div>`) + pager;
+        ${lib.mark && lib.mark.kind === kind && lib.mark.path === x.path && !browse ? `<div class="lrow edit">${markForm(kind, x)}</div>` : ""}
+        ${lib.adding === x.path ? `<div class="lrow edit"><input id="bag-la-name" placeholder="ตั้งชื่อภาษาไทย" maxlength="40" value="${esc(x.th || "")}" style="flex:1"><button class="btn" data-bag-libaddok="${esc(x.path)}" data-cat="${esc(x.cat)}">บันทึกเข้าคลัง</button><button class="btn alt" data-bag-libadd="">ยกเลิก</button></div>` : ""}`).join("");
+    const pager = hasPage(r, 1) || hasPage(r, -1) ? `<div class="row" style="justify-content:center">${hasPage(r, -1) ? `<button class="btn alt" data-bag-libpage="-1">← ก่อนหน้า</button>` : ""}${hasPage(r, 1) ? `<button class="btn alt" data-bag-libpage="1">ถัดไป →</button>` : ""}</div>` : "";
+    return head + (rows || `<div class="muted">ไม่พบ ลองคำค้นอื่น หรือกดปุ่มกรองที่เปิดอยู่ออก</div>`) + pager;
   }
   // v1.7.5 🖐️ ปรับการถือ (ใช้ทุกที่ที่ถือของชิ้นนี้: คำสั่งไอเท็ม คลังเอฟเฟกต์ ฟาร์ม)
   const HOLD_DEF = { hand: "r", scale: 1, ox: 0, oy: 0, oz: 0, rp: 0, ry: 0, rr: 0 };
@@ -575,13 +664,14 @@
     let h = "";
     if (brLibKind()) {
       const game = lib.mode[src] === "game";
-      const cats = game ? ((B().gameCats || {})[src] || []) : [...new Set((B().library[src] || []).map((x) => x.cat || "อื่น ๆ"))];
+      const cats = game ? catsOf(src) : [...new Set((B().library[src] || []).map((x) => x.cat || "อื่น ๆ"))];
       h += `<div class="i">${game ? "ค้นจากไฟล์เกม" : "คลังของเรา"}</div>
         <select data-bag-brcat="1"><option value="">ทุกหมวด</option>${cats.map((c) => `<option value="${esc(c)}" ${c === lib.cat[src] ? "selected" : ""}>${esc(c)}</option>`).join("")}</select>
         <input class="pq" data-bag-brq="1" placeholder="🔍 พิมพ์คำค้น แล้วกด Enter" value="${esc(brQ ?? lib.q[src])}" autocomplete="off">`;
     }
     h += `<select data-bag-brsel="1" data-live="bag-brsel">${browse.list.map((x, i) => `<option value="${i}" ${i === browse.i ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select>`;
     if (browse.game && browse.total > browse.list.length) h += `<div class="i">รายการนี้ ${(browse.base + 1).toLocaleString()}–${(browse.base + browse.list.length).toLocaleString()} จาก ${browse.total.toLocaleString()} · ◀ ▶ ที่ปลายรายการ = หน้าถัดไป</div>`;
+    if (it) h += brMarkHtml(src, it);
     if ((src === "anims" || src === "props") && it) h += brCamHtml();
     if (src === "props" && it && P("library")) h += brHoldHtml();
     if (brLibKind() && it && P("library")) {
@@ -590,6 +680,24 @@
         : `<div class="pr"><input class="pq" data-bag-brname="1" placeholder="ชื่อไทย เช่น ดื่มน้ำ" maxlength="40" autocomplete="off" value="${esc(brName)}"><button data-bag-brsave="1">⭐ เก็บ</button></div>`;
     }
     return h;
+  }
+  // v2.20.0 ยืนยันข้อมูลในแผงไล่ดู (เฉพาะโหมดค้นจากไฟล์เกม) · ปุ่ม 1 2 3 · กดแล้วไปชิ้นถัดไปเอง
+  const BR_MARK = { anims: [["มือเปล่า", { own: false, v: "ok" }], ["มีของ", { own: true, v: "ok" }], ["ใช้ไม่ได้", { v: "bad" }]], props: [["ถือได้", { v: "ok" }], ["ใหญ่ไป", { v: "big" }], ["ไม่ใช่ของถือ", { v: "no" }]] };
+  const brRow = (src, it) => (browse && browse.game && brLibKind() && P("library") && lib.res[src] && lib.res[src].book ? libRow(src, it.key) : null);
+  function brMarkHtml(src, it) {
+    const x = brRow(src, it); if (!x) return "";
+    if (lib.mark && lib.mark.path === x.path) return `<div class="pf">${markForm(src, x)}</div>`;
+    const on = (d) => x.v === d.v && (d.own === undefined || (x.own === d.own && x.v === "ok"));
+    return `<div class="pf mark"><div class="ptags">${libTags(src, x)}</div>
+      <div class="pr">${BR_MARK[src].map(([t, d], i) => `<button class="${on(d) ? "on" : ""}" data-bag-brmark="${i + 1}"><kbd>${i + 1}</kbd> ${t}</button>`).join("")}</div>
+      <div class="pr">${src === "anims" ? `<button data-bag-brmark="ok">✔ ถูกต้อง</button>` : ""}<button data-bag-brmark="edit">✎ แก้</button></div></div>`;
+  }
+  function brMark(k) {
+    const it = browse && browse.list[browse.i], x = it && brRow(browse.src, it); if (!x) return;
+    if (k === "edit") { lib.mark = { kind: browse.src, path: x.path, d: {} }; A.miniUpdate({}); return; }
+    const d = k === "ok" ? { v: "ok" } : BR_MARK[browse.src][Number(k) - 1][1], name = brName.trim();
+    browse.adv = x.path; lib.mark = null;
+    libMark(browse.src, x.path, { ...d, ...(name && name !== x.th ? { name } : {}) });
   }
   function brRestart() {
     const src = browse.src;
@@ -601,7 +709,15 @@
   function brPanel(e) {
     if (!browse) return;
     const el = e.target, src = browse.src;
+    if (el.dataset && el.dataset.bagMf && (e.type === "input" || e.type === "change")) { markField(el); return; }
     if (e.type === "click") {
+      const mb = el.closest && el.closest("[data-bag-brmark], [data-bag-mksave], [data-bag-mkedit]");
+      if (mb) {
+        if (mb.dataset.bagBrmark) { brMark(mb.dataset.bagBrmark); return; }
+        const m = lib.mark; lib.mark = null;
+        if (mb.dataset.bagMksave && m) { browse.adv = m.path; libMark(m.kind, m.path, markOut(m)); } else A.miniUpdate({});
+        return;
+      }
       if (el.closest && el.closest("[data-bag-brfreeze]")) { brFreeze = !brFreeze; const fb = el.closest("[data-bag-brfreeze]"); fb.classList.toggle("on", brFreeze); fb.textContent = brFreeze ? "⏸ ค้างท่า" : "▶ เล่นวน"; brShow(true); return; }
       if (el.closest && el.closest("[data-bag-brgizmo]")) { brGizmo(); return; }
       const cb = el.closest && el.closest("[data-bag-brcam], [data-bag-brturn]");
@@ -666,8 +782,9 @@
   }
   function brShow(keepHold) {   // keepHold = เปลี่ยนท่าถือ ไม่เปลี่ยนชิ้น (ค่าที่ปรับไว้ยังอยู่)
     const it = browse.list[browse.i];
-    if (!keepHold) brName = "";
-    if (browse.src === "anims") act("preview", { clips: [it.key], seconds: 30, browse: true });
+    const row = brRow(browse.src, it);
+    if (!keepHold) { brName = (row && row.th) || ""; lib.mark = null; browse.adv = ""; }
+    if (browse.src === "anims") act("preview", { clips: [it.key], seconds: 30, browse: true, ...(row && row.prop && !row.own ? { prop: row.prop } : {}) });   // จับคู่ของไว้ = ถือให้ดูด้วย
     else if (browse.src === "props") {
       const ent = (B().library.props || []).find((x) => x.path === it.key);
       if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = (ent && ent.pose) || ""; }
@@ -684,7 +801,7 @@
   }
   function endBrowse() {
     if (!browse) return;
-    const b = browse; browse = null; brGizmoHide(false);
+    const b = browse; browse = null; lib.mark = null; brGizmoHide(false);
     act("previewStop", {});
     if (browsePv) { browsePv.remove(); browsePv = null; }
     const it = b.list[b.i]; brFocus = it ? it.key : "";
@@ -709,11 +826,13 @@
       setTimeout(() => { const q = $(src === "web" ? "bag-web-q" : src === "img" ? "bag-img-q" : "bag-lq"); if (q) { q.focus(); q.select(); } A.toast("พิมพ์คำค้น แล้วกด Enter เพื่อไล่ดูต่อ", true); }, 160);
       return;
     }
+    if (/^mark[123]$/.test(op)) { brMark(op.slice(4)); return; }
+    if (op !== "next" && op !== "prev") return;
     const d = op === "next" ? 1 : -1, n = browse.i + d;
     if (n >= 0 && n < browse.list.length) { browse.i = n; brShow(); return; }
     if (browse.game) {   // ค้นจากไฟล์เกม: ถึงท้าย/ต้นหน้า → โหลดหน้าถัดไป/ก่อนหน้า
-      const r = lib.res[browse.src], off = r ? r.offset + d * 60 : -1;
-      if (r && off >= 0 && off < r.total) { browse.wait = d; libSearch(browse.src, off); }
+      const r = lib.res[browse.src];
+      if (r && hasPage(r, d)) { browse.wait = d; libSearch(browse.src, nextOffset(r, d)); } else A.toast(d > 0 ? "หมดรายการแล้ว" : "นี่คือชิ้นแรกแล้ว", true);
       return;
     }
     if (browse.list.length > 1) { browse.i = d > 0 ? 0 : browse.list.length - 1; brShow(); }   // วนกลับ
@@ -721,13 +840,13 @@
   // ผลค้นหาจากไฟล์เกมมาถึง: ไล่ดูต่อ
   function brLibResult(data) {
     if (browse && browse.game && browse.wait && data.kind === browse.src) {
-      const rows = (data.rows || []).map((x) => ({ key: x.path, name: x.name }));
+      const rows = (data.rows || []).map((x) => ({ key: x.path, name: rowName(x) }));
       if (!rows.length) { browse.wait = 0; return; }
       browse.list = rows; browse.base = data.offset; browse.total = data.total;
       browse.i = browse.wait > 0 ? 0 : rows.length - 1; browse.wait = 0; brShow();
       return;
     }
-    if (lib.browseAfter === data.kind) { lib.browseAfter = false; startBrowse(data.kind, (data.rows || []).map((x) => ({ key: x.path, name: x.name })), 0, { game: true, base: data.offset, total: data.total }); }
+    if (lib.browseAfter === data.kind) { lib.browseAfter = false; startBrowse(data.kind, (data.rows || []).map((x) => ({ key: x.path, name: rowName(x) })), 0, { game: true, base: data.offset, total: data.total }); }
   }
   // Enter ในช่องค้นหาหลังกด ↑
   function brResumeKey(e) {
@@ -744,7 +863,7 @@
     return false;
   }
 
-  function libSearch(kind, offset = 0) { lib.pending[kind] = true; act("libSearch", { kind, q: lib.q[kind], cat: lib.cat[kind], offset }); }
+  function libSearch(kind, offset = 0) { lib.pending[kind] = true; act("libSearch", { kind, ...libFindNow(kind), offset }); }
   function updateLibList(kind) { const el = $("bag-lib-list"); if (el && A.sub(TAB_LIB) === kind) el.innerHTML = libListHtml(kind); }
 
   // v1.9.0 ติ๊กเลือกรูป → มีช่องชื่อขึ้นมา · ตั้งชื่อเรียงกัน · 💾 บันทึกชื่อ / 🗑 ลบ หลายรูปพร้อมกัน · 👁 ไล่ดูในจอเกม
@@ -1107,7 +1226,15 @@
     // ---- คลัง ----
     if (d.bagLibmode) { const k = A.sub(TAB_LIB); lib.mode[k] = d.bagLibmode; lib.cat[k] = ""; lib.adding = ""; lib.editing = ""; if (d.bagLibmode === "game") lib.res[k] = null; A.render(); return true; }
     if (d.bagLibcat !== undefined) { const k = A.sub(TAB_LIB); lib.cat[k] = d.bagLibcat; if (lib.mode[k] === "game") lib.res[k] = null; A.render(); return true; }
-    if (d.bagLibpage) { const k = A.sub(TAB_LIB); const r = lib.res[k]; if (r) libSearch(k, Math.max(0, r.offset + Number(d.bagLibpage))); return true; }
+    if (d.bagLibpage) { const k = A.sub(TAB_LIB); const r = lib.res[k], w = Number(d.bagLibpage); if (r && hasPage(r, w)) libSearch(k, nextOffset(r, w)); return true; }
+    if (d.bagLibf !== undefined || d.bagLibcheck !== undefined) {   // v2.20.0 ปุ่มกรอง
+      const k = A.sub(TAB_LIB), v = d.bagLibf;
+      if (d.bagLibcheck !== undefined) lib.check[k] = d.bagLibcheck;
+      else if (k === "props") { lib.f.props = v === "hold" ? ["hold"] : []; if (v === "hold" && lib.cat.props === REST_CAT) lib.cat.props = ""; }
+      else lib.f.anims = !v ? [] : lib.f.anims.includes(v) ? lib.f.anims.filter((x) => x !== v) : [...lib.f.anims, v];
+      lib.mark = null; libSearch(k); A.render(); return true;
+    }
+    if ((d.bagMk || d.bagMksave || d.bagMkedit !== undefined) && markClick(A.sub(TAB_LIB), d)) return true;
     if (d.bagHold) { if (lib.holdId === d.bagHold) { lib.holdId = ""; lib.hold = null; } else { const e = (B().library.props || []).find((x) => x.id === d.bagHold); lib.holdId = d.bagHold; lib.hold = { ...HOLD_DEF, ...((e && e.hold) || {}) }; } updateLibList(A.sub(TAB_LIB)); return true; }
     if (d.bagHhand && lib.hold) { lib.hold.hand = d.bagHhand; if (d.bagHhand === "b" && !lib.hold.l2) lib.hold.l2 = { ...L2_DEF }; updateLibList(A.sub(TAB_LIB)); return true; }
     if (d.bagHreset && lib.hold) { lib.hold = { ...HOLD_DEF }; updateLibList(A.sub(TAB_LIB)); return true; }
@@ -1297,6 +1424,7 @@
   function onInput(e) {
     const el = e.target;
     if (el.id === "bag-web-q") { web.q = el.value; const r = $("bag-web-res"); if (r) r.innerHTML = webGrid(); return; }   // v1.8.0
+    if (el.dataset.bagMf && markField(el)) return;   // v2.20.0
     if (AC[el.id]) { acState.hl = 0; acShow(el); return; }
     if (el.id === "bag-lq") {
       const k = el.dataset.kind; lib.q[k] = el.value;
@@ -1317,6 +1445,7 @@
   }
   function onChange(e) {
     const el = e.target;
+    if (el.dataset.bagMf && markField(el)) return true;   // v2.20.0
     if (el.id === "bag-holdpose") { act("holdPoseSave", { pose: el.value }); return true; }   // v1.9.0
     if (el.dataset.bagHl2prop !== undefined && lib.hold) { lib.hold.l2 = lib.hold.l2 || { ...L2_DEF }; lib.hold.l2.prop = el.value; return true; }
     if (el.id === "bag-web-dir") { web.dir = el.value; A.render(); return true; }
@@ -1351,9 +1480,10 @@
     if (name === "bag.lib" && data) {
       lib.res[data.kind] = data;
       lib.pending[data.kind] = false;
-      updateLibList(data.kind);
+      updateLibList(data.kind); updateLibFilter(data.kind);
       brLibResult(data);   // v1.9.0
     }
+    if (name === "bag.libRow" && data && data.row) onLibRow(data);   // v2.20.0
     if (name === "bag.gizmo" && data) brGizmoDone(data);   // v2.15.0 ลากแกนเสร็จ
     if (name === "bag.browse" && data) browseOp(data.op);   // v1.9.0 ปุ่ม ← → ↑ จากในเกม
     if (name === "bag.saved" && data && itemDraft && itemDraft.id === data.id && A.sub(TAB_ITEMS) === "item") {   // v1.9.1 บันทึกแล้วกลับหน้าจัดหมวดหมู่

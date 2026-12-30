@@ -100,3 +100,9 @@ html.pkb-gizmo #pkb-shrink { visibility: hidden; }   /* v2.15.0 กำลัง�
 /* v2.5.1 ⏸ ค้างท่า */
 #pkb-shrink .hold .pr button.frz { margin: 0; flex: none; white-space: nowrap; background: var(--c2a2a2f, #2a2a2f); }
 #pkb-shrink .hold .pr button.frz.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
+
+/* v2.20.0 ยืนยันข้อมูลในแผงไล่ดู */
+#pkb-shrink .mark .pr button { margin: 0; flex: 1; background: var(--c2a2a2f, #2a2a2f); padding: 5px 4px; font-size: 12px; white-space: nowrap; }
+#pkb-shrink .mark .pr button.on { background: var(--c2f6fde, #2f6fde); color: var(--on, inherit); }
+#pkb-shrink .mform .pr { width: 100%; }
+#pkb-shrink .mform .pr button { margin: 0; flex: 1; }
