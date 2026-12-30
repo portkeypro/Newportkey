@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.5.0 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.5.1 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
 // 🔥 เตาผงฟลู (สถานีที่ floo: true): ผู้เล่นกด Alt ที่เตา เลือกไปเตาอื่นที่เคยเดินไปถึง · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ
 //    เตาของเกม 84 จุดอยู่ใน server/flames.json ใส่ให้ครั้งแรกครั้งเดียว (ft = รหัสเตาในเกม ใช้ fastTravel ไปโผล่หน้าเตา)
 // 🛡️ แอดมิน: เสา (สถานีที่ไม่ใช่เตา) กด F ไปได้ทุกที่ ไม่ใช้ผงฟลู · สถานที่ที่ปักไว้ (places) ผู้เล่นไม่เห็น
@@ -15,7 +15,7 @@ const path = require("path");
 const { makeAreas } = require("./areas.js");
 
 const RES = "sixski-warp";
-const VERSION = "1.5.0";
+const VERSION = "1.5.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DORM = "Portkey_Dormitory";
@@ -335,29 +335,61 @@ function teleport(p, to) {
 const pending = new Map(); // `player.id:t|f:requestId` -> { x: ที่ที่กำลังไป, paid: ใช้ผงฟลูไหม }
 const arrived = (p, x) => notify(p, `ถึง${plain(x.name)}แล้ว`, true);
 function failMsg(p, x, paid) {
-  if (!paid) return "เดินทางไม่สำเร็จ ลองใหม่อีกครั้ง";
+  if (!paid) return "เกมพาไปไม่ได้ ลองใหม่อีกครั้ง";
   const B = bag(); let ok = false;
   try { const r = B && B.give(p, POWDER, 1); ok = !!(r && r.ok); } catch (e) { dbg("refund:", e.message); }
   if (!ok) log("warp", p, null, { refundFailed: x.name });
-  return ok ? "เดินทางไม่สำเร็จ คืนผงฟลูให้แล้ว" : "เดินทางไม่สำเร็จ และคืนผงฟลูไม่ได้ แจ้งทีมงานได้เลย";
+  return ok ? "เกมพาไปไม่ได้ (ผงฟลูยังอยู่ครบ)" : "เกมพาไปไม่ได้ และคืนผงฟลูไม่ได้ แจ้งทีมงานได้เลย";
 }
-/** เริ่มเดินทาง: เตาของเกมที่ยังไม่ถูกย้าย = ให้เกมพาไปโผล่หน้าเตาเอง · นอกนั้นย้ายไปที่พิกัด · false = ไปไม่ได้ */
-function travel(p, x, paid, noFt) {
-  if (x.ft && !x.moved && !noFt && typeof p.fastTravel === "function") {
-    const id = tryCall("fastTravel", () => p.fastTravel(x.ft));
-    if (typeof id === "number" && id > 0) { pending.set(`${p.id}:f:${id}`, { x, paid }); return true; }
+// v1.5.1 เตาที่อยู่ไม่เกิน 10 ม. จากเตาของเกม (รวมเตาเดิมที่รวมเข้าด้วยกัน) = ให้เกมพาไปเองพร้อมคัตซีน
+const GAME_NEAR = 1000;
+function byGame(x) {
+  if (!x.ft) return false;
+  if (!x.moved) return true;
+  const f = FLAMES.find((v) => v.id === x.ft);
+  return !!f && sameArea(f, x) && dist2(f, x) <= GAME_NEAR && Math.abs(f.z - Number(x.gz)) <= GAME_NEAR;
+}
+/** จุดยืนหน้าสถานี: มี NPC / พร็อพวางอยู่ = ห่างออกมาข้างหน้า (cm ติดลบ = ข้างหลัง) · ไม่มีของวาง = ตรงจุดที่ปัก */
+function standAt(x, cm) {
+  const o = spotOf(x); if (x.gz === undefined || !x.look || x.look === "label") return o;
+  const r = (Number(x.yaw || 0) * Math.PI) / 180; return { ...o, x: o.x + Math.cos(r) * cm, y: o.y + Math.sin(r) * cm };
+}
+/** วิธีพาไปเรียงตามลำดับ: อันแรกไม่ได้ลองอันถัดไป · "game" = เกมพาไป · พิกัด = ย้ายไปตรงนั้น */
+function waysTo(x) {
+  const can = !!x.ft, first = standAt(x, 200);
+  if (byGame(x)) return ["game", first];
+  if (can) return [first, "game"];
+  const o = standAt(x, -200); return [first, o.x === first.x && o.y === first.y ? { ...o, z: o.z + 100 } : o];
+}
+const FAILS = { game: ["", "newer trip", "game not ready", "unknown place", "no answer"], move: ["", "newer trip", "game not ready", "world changed", "game refused", "timed out"] };
+const lastTrip = new Map(); // player.id -> { to, steps: ["game trip: OK"] } ไว้ให้ /checkfloo บอก
+function step(p, kind, text) { const t = lastTrip.get(p.id); if (t) t.steps.push(`${kind === "f" ? "game trip" : "move"}: ${text}`); }
+/** ลองวิธีที่เหลือทีละอัน · false = ไปไม่ได้สักวิธี */
+function travel(p, x, paid, ways = waysTo(x)) {
+  while (ways.length) {
+    const [w, ...rest] = ways; ways = rest;
+    if (w === "game") {
+      const id = typeof p.fastTravel === "function" ? tryCall("fastTravel", () => p.fastTravel(x.ft)) : 0;
+      if (typeof id === "number" && id > 0) { pending.set(`${p.id}:f:${id}`, { x, paid, ways: rest }); return true; }
+      step(p, "f", "unknown place");
+    } else {
+      const id = teleport(p, w);
+      if (id !== false) {
+        if (typeof id === "number") pending.set(`${p.id}:t:${id}`, { x, paid, ways: rest }); else { step(p, "t", "OK"); arrived(p, x); }
+        return true;
+      }
+      step(p, "t", "refused");
+    }
   }
-  const id = teleport(p, spotOf(x));
-  if (id === false) return false;
-  if (typeof id === "number") pending.set(`${p.id}:t:${id}`, { x, paid }); else arrived(p, x);
-  return true;
+  return false;
 }
 function done(p, kind, requestId, status) {
   const k = `${p && p.id}:${kind}:${requestId}`, t = pending.get(k); if (!t) return;
   pending.delete(k);
+  step(p, kind, status === 0 ? "OK" : `${FAILS[kind === "f" ? "game" : "move"][status] || "failed"} (${status})`);
   if (status === 0) return arrived(p, t.x);
   dbg(`${kind === "f" ? "fastTravel" : "teleport"} to "${t.x.name}" failed: status ${status}`);
-  if (kind === "f" && status !== 1 && travel(p, t.x, t.paid, true)) return; // เกมพาไปไม่ได้ = ย้ายไปที่พิกัดเตาแทน
+  if (status !== 1 && travel(p, t.x, t.paid, t.ways)) return; // วิธีนี้ไม่ได้ = ลองวิธีถัดไป (1 = มีการเดินทางใหม่กว่ามาแทน)
   lastWarp.delete(p.id);
   notify(p, failMsg(p, t.x, t.paid), false);
 }
@@ -381,10 +413,11 @@ function doWarp(p, placeId) {
     let paid = false; try { paid = B.take(p, POWDER, 1) === true; } catch (e) { dbg("take:", e.message); }
     if (!paid) return { ok: false, msg: "ไม่มีผงฟลูในกระเป๋า" };
   }
+  lastTrip.set(p.id, { to: x.en || x.name, steps: [] });
   if (!travel(p, x, !free)) return { ok: false, msg: failMsg(p, x, !free) };
   poof(at);
   lastWarp.set(p.id, Date.now());
-  setTimeout(() => poof(spotOf(x)), 350);
+  setTimeout(() => poof(standAt(x, 200)), 350);
   if (isFloo(x)) discover(p, x);
   log("warp", p, null, { to: x.name });
   return { ok: true };
@@ -416,7 +449,7 @@ Events.onClient("pkwarp:pos", (p, data) => {
   else fd.uiPos[a] = { x: Math.round(num(d.x, 0, 100, 50) * 10) / 10, y: Math.round(num(d.y, 0, 100, 50) * 10) / 10 };
   save("found");
 });
-Events.on("playerDisconnect", (p) => { openFor.delete(p.id); lastWarp.delete(p.id); staffSeen.delete(p.id); areas.leave(p); for (const k of [...pending.keys()]) if (k.startsWith(`${p.id}:`)) pending.delete(k); });
+Events.on("playerDisconnect", (p) => { openFor.delete(p.id); lastWarp.delete(p.id); lastTrip.delete(p.id); staffSeen.delete(p.id); areas.leave(p); for (const k of [...pending.keys()]) if (k.startsWith(`${p.id}:`)) pending.delete(k); });
 
 // /checkfloo ในแชทเกม: เช็กว่าระบบพร้อมไหม
 Events.on("chatCommand", (p, message, command) => {
@@ -428,6 +461,8 @@ Events.on("chatCommand", (p, message, command) => {
   const live = st.list.filter((s) => s.on !== false && (staff || isFloo(s))), at = posOf(p);
   const nst = at ? live.filter((s) => sameArea(at, s)).map((s) => [s, dist2(at, s)]).sort((x, y) => x[1] - y[1])[0] : null;
   sayTo(p, `Fireplaces (Alt): ${live.filter(isFloo).length}${staff ? ` - admin posts (F): ${live.filter((s) => !isFloo(s)).length} - pinned places: ${pl.list.length}` : ""} - nearest: ${nst ? `${(nst[1] / 100).toFixed(1)} m (height ${((at.z - spotOf(nst[0]).z) / 100).toFixed(1)} m), key ${isFloo(nst[0]) ? "Alt" : "F"}` : "none"} - use range: ${settings.useRangeM} m`);
+  const T = lastTrip.get(p.id);
+  sayTo(p, `Last trip: ${T ? `${T.to} - ${T.steps.join(" > ") || "waiting for the game"}` : "none yet"}`);
   const A = areas.status(p);
   sayTo(p, `Places: ${A.ok} approved, ${A.wait} waiting - game area here: ${A.region || "none"} - you are in: ${A.here.join(", ") || "none"} - pins on your map: ${A.pins}`);
 });
