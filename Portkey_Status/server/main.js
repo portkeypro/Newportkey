@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.13.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.13.1
 // v1.13.0 เว็บ: เอาประวัติแชทกับสิทธิ์ webChat ออก (แชทส่งเข้า Discord: Portkey_DiscordLog)
 // v1.11.0 เว็บ: แชทและคำสั่งที่พิมพ์อยู่ในหน้า Log (Portkey_Chat 1.6.0) · /statuscheck บอกสถานะ
 // v1.12.0 ปิงเฉลี่ยใน web-live.json (หน้าต่างสถานะเครื่อง) · เอาหน้า Log กับสิทธิ์ webLog ออก (ไปอยู่ใน Discord: Portkey_DiscordLog)
@@ -29,7 +29,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.13.0";
+const VERSION = "1.13.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
