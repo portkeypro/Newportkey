@@ -1,0 +1,168 @@
+// เทสฝั่งเซิร์ฟ sixski-dance v1.0.0: node sixski-dance/test/server.test.js
+const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
+const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
+let pass = 0, fail = 0;
+const t = (name, fn) => { try { fn(); pass++; console.log("ok  ", name); } catch (e) { fail++; console.log("FAIL", name, "-", e.message); } };
+const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m || ""} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
+const ok = (v, m) => { if (!v) throw new Error(m || "expected true"); };
+
+function world(opt = {}) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "dance-"));
+  const resDir = path.join(tmp, "resources", "sixski-dance"); fs.mkdirSync(path.join(resDir, "ui", "songs"), { recursive: true });
+  fs.writeFileSync(path.join(resDir, "package.json"), "{}");
+  if (!opt.noSong) fs.writeFileSync(path.join(resDir, "ui", "songs", "legasu.mp3"), "x");
+  if (opt.extraFile) fs.writeFileSync(path.join(resDir, "ui", "songs", opt.extraFile), "x");
+  if (opt.scores) { const dd = path.join(tmp, "data", "sixski-dance"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "scores.json"), JSON.stringify(opt.scores)); }
+  const handlers = {}, client = {}, logs = [], timers = [], chat = [];
+  let clock = 1_000_000;
+  const players = [];
+  const mkP = (id, name, x = 0) => { const out = []; const p = { id, nickname: name, accountId: "a" + id, location: () => ({ x: x * 100, y: 0, z: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), sendChat: (m) => chat.push([id, m]) }; p.out = out; players.push(p); return p; };
+  const ctx = {
+    require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"),
+    console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W " + a.join(" ")), error: (...a) => logs.push("E " + a.join(" ")) },
+    setInterval: () => 0, clearInterval: () => {}, setTimeout: (f, ms) => { timers.push({ f, at: clock + (ms || 0) }); return timers.length; }, clearTimeout: () => {},
+    Date: { now: () => clock }, Math, JSON,
+    Events: { on: (n, f) => { (handlers[n] = handlers[n] || []).push(f); }, onClient: (n, f) => { client[n] = f; } },
+    Exports: { get: (r) => (r === "sixski-admin" ? { registerPage(d) { ctx.page = d; }, registerPerms() {}, can: () => true, log() {}, refreshPage() {} } : null), register() {} },
+    PlayerManager: { getAll: () => players },
+  };
+  vm.runInNewContext(SRC, ctx, { filename: "main.js" });
+  const act = (p, d) => client["pkdance:act"](p, JSON.stringify(d));
+  const res = (p, r, v) => client["pkdance:res"](p, JSON.stringify({ r, res: v }));
+  const last = (p, ev) => p.out.filter((e) => e[0] === ev).map((e) => e[1]).pop();
+  const notes = (p) => p.out.filter((e) => e[0] === "pkdance:notify").map((e) => e[1].msg);
+  const advance = (ms) => { clock += ms; for (;;) { const due = timers.filter((x) => x.at <= clock); if (!due.length) break; for (const x of due) { timers.splice(timers.indexOf(x), 1); x.f(); } } };
+  const chatCmd = (p, c) => (handlers.chatCommand || []).forEach((f) => f(p, "/" + c, c));
+  const admin = (p, type, d) => ctx.page.act(p, type, d || {});
+  const pageState = (p) => ctx.page.state(p);
+  advance(2100); // startUp
+  return { ctx, client, logs, chat, mkP, act, res, last, notes, advance, chatCmd, admin, pageState, tmp, now: () => clock };
+}
+function room3(w) {
+  const a = w.mkP(1, "A"), b = w.mkP(2, "B", 5), c = w.mkP(3, "C", 10);
+  w.act(a, { type: "create" });
+  w.act(a, { type: "invite", id: 2 }); w.act(b, { type: "accept" });
+  w.act(a, { type: "invite", id: 3 }); w.act(c, { type: "accept" });
+  return { a, b, c };
+}
+// เพลงเริ่มต้น: 120 BPM · รอบแรก 10.525 วิ · หนึ่งรอบ 4 วิ · กดที่ +3.5 วิ
+const HIT0 = 10.525 + 3.5;
+
+t("legasu: 19 rounds, last hit before outro (88.6 s)", () => {
+  const w = world(); const st = w.pageState(w.mkP(9, "Admin"));
+  eq(st.songs[0].rounds, 19); ok(10.525 + 18 * 4 + 3.5 <= 88.6);
+});
+t("create room → host, song preselected", () => {
+  const w = world(); const a = w.mkP(1, "A"); w.act(a, { type: "create" });
+  const s = w.last(a, "pkdance:win"); eq(s.room.isHost, true); eq(s.room.song, "legasu"); eq(s.songs.length, 1);
+});
+t("invite only nearby list; accept joins; room full blocks", () => {
+  const w = world(); const { a } = room3(w);
+  eq(w.last(a, "pkdance:state").room.members.length, 3);
+  w.admin(a, "settings", { maxRoom: 3 });
+  const d = w.mkP(4, "D", 2); w.act(a, { type: "invite", id: 4 });
+  ok(w.notes(a).some((m) => /ห้องเต็ม/.test(m)), w.notes(a).join("|"));
+});
+t("only host can start / pick song / invite", () => {
+  const w = world(); const { b } = room3(w);
+  w.act(b, { type: "start" }); ok(w.notes(b).some((m) => /เฉพาะหัวห้อง/.test(m)));
+});
+t("start sends begin to all with same arrows and moves", () => {
+  const w = world(); const { a, b, c } = room3(w);
+  w.act(a, { type: "start", yaw: 90 });
+  const ba = w.last(a, "pkdance:begin"), bb = w.last(b, "pkdance:begin"), bc = w.last(c, "pkdance:begin");
+  ok(ba && bb && bc, "everyone got begin"); eq(ba.seqs, bb.seqs); eq(ba.moves, bc.moves); eq(ba.rounds, 19); eq(ba.yaw, 90); eq(ba.song.src, "songs/legasu.mp3");
+  eq(ba.seqs[0].length, 4); eq(ba.seqs[18].length, 8);
+});
+t("early result is ignored (anti-cheat)", () => {
+  const w = world(); const { a } = room3(w); w.act(a, { type: "start" });
+  w.res(a, 5, "pf"); // ยังไม่ถึงรอบ 5
+  eq(w.last(a, "pkdance:board"), undefined, "no board update");
+  ok(w.logs.some((l) => /early result ignored/.test(l)), w.logs.join("\n"));
+});
+t("scoring: PF 10 with combo bonus 5%, miss resets combo", () => {
+  const w = world(); const { a, b } = room3(w); w.act(a, { type: "start" });
+  w.advance(4000 + HIT0 * 1000); w.res(a, 0, "pf"); w.res(b, 0, "gd");
+  w.advance(4000); w.res(a, 1, "pf"); w.res(b, 1, "ms");
+  const bd = w.last(a, "pkdance:board"), A = bd.find((x) => x.name === "A"), B = bd.find((x) => x.name === "B");
+  eq(A.score, Math.round(10 * 1.05) + Math.round(10 * 1.1)); eq(A.combo, 2);
+  eq(B.score, Math.round(4 * 1.05)); eq(B.combo, 0); eq(B.missed, true);
+  eq(bd[0].name, "A", "sorted by score");
+});
+t("duplicate result for same round ignored", () => {
+  const w = world(); const { a } = room3(w); w.act(a, { type: "start" });
+  w.advance(4000 + HIT0 * 1000); w.res(a, 0, "pf"); w.res(a, 0, "pf");
+  eq(w.last(a, "pkdance:board").find((x) => x.name === "A").score, 11);
+});
+t("song end → totals saved per character, rank works, room back to lobby", () => {
+  const w = world(); const { a, b, c } = room3(w); w.act(a, { type: "start" });
+  w.advance(4000 + HIT0 * 1000); w.res(a, 0, "pf"); w.res(b, 0, "gr");
+  w.advance(100000);
+  const e = w.last(a, "pkdance:end"); ok(e, "end sent"); eq(e.board[0].name, "A"); eq(e.mine.score, 11); eq(e.place, 1); eq(e.mine.cnt.ms, 18);
+  eq(w.last(c, "pkdance:end").mine.score, 0);
+  eq(w.last(a, "pkdance:state").room.state, "lobby");
+  w.client["pkdance:rank"](b); const r = w.last(b, "pkdance:rank");
+  eq(r.top.map((x) => x.name), ["A", "B"]); eq(r.me.place, 2); ok(r.top[1].me);
+  w.advance(2000);
+  const saved = JSON.parse(fs.readFileSync(path.join(w.tmp, "data", "sixski-dance", "scores.json"), "utf8"));
+  eq(saved.a1.total, 11); eq(saved.a1.best.legasu, 11);
+});
+t("total accumulates across songs", () => {
+  const w = world({ scores: { a1: { name: "A", total: 100, plays: 3, best: {} } } }); const { a } = room3(w); w.act(a, { type: "start" });
+  w.advance(4000 + HIT0 * 1000); w.res(a, 0, "pf"); w.advance(100000);
+  eq(w.last(a, "pkdance:end").mine.total, 111);
+});
+t("leaver mid-song gets no score; host leaving passes host", () => {
+  const w = world(); const { a, b } = room3(w); w.act(a, { type: "start" });
+  w.advance(4000 + HIT0 * 1000); w.res(a, 0, "pf");
+  w.act(a, { type: "leave" });
+  ok(w.last(a, "pkdance:stop"), "leaver told to stop");
+  eq(w.last(b, "pkdance:state").room.isHost, true);
+  w.advance(100000);
+  eq(w.last(b, "pkdance:end").board.map((x) => x.name), ["B", "C"]);
+});
+t("leave removes from room", () => {
+  const w = world(); const { a, b } = room3(w);
+  w.act(b, { type: "leave" }); eq(w.last(a, "pkdance:state").room.members.length, 2);
+});
+t("no song file → start refused with message", () => {
+  const w = world({ noSong: true }); const a = w.mkP(1, "A"); w.act(a, { type: "create" }); w.act(a, { type: "start" });
+  ok(w.notes(a).some((m) => /ยังไม่มีเพลง/.test(m)), w.notes(a).join("|"));
+  ok(w.logs.some((l) => /song file missing/.test(l)));
+});
+t("admin: new mp3 shows up, add + set BPM/times, rounds recomputed", () => {
+  const w = world({ extraFile: "Waltz Night.mp3" }); const ad = w.mkP(9, "Admin");
+  eq(w.pageState(ad).files, ["Waltz Night.mp3"]);
+  w.admin(ad, "songAdd", { file: "Waltz Night.mp3" });
+  const s = w.pageState(ad).songs.find((x) => x.file === "Waltz Night.mp3"); ok(s);
+  const r = w.admin(ad, "songSet", { id: s.id, bpm: 90, start: 8, beatEnd: 100, end: 110 });
+  ok(/รอบ/.test(r), r);
+  eq(w.pageState(ad).songs.find((x) => x.id === s.id).rounds, Math.floor((100 - 8 - 7 * (60 / 90)) / (8 * 60 / 90)) + 1);
+  ok(w.admin(ad, "songSet", { id: s.id, bpm: 999 }).error);
+});
+t("admin: moves add/rename/up/delete, try sends clip to admin only", () => {
+  const w = world(); const ad = w.mkP(9, "Admin");
+  const n = w.pageState(ad).moves.length;
+  ok(w.admin(ad, "moveAdd", { clip: "bad" }).error);
+  w.admin(ad, "moveAdd", { clip: "/Game/X/Y_anm.Y_anm", name: "หมุน" }); eq(w.pageState(ad).moves.length, n + 1);
+  w.admin(ad, "moveUp", { i: n }); eq(w.pageState(ad).moves[n - 1].name, "หมุน");
+  w.admin(ad, "moveDel", { i: n - 1 }); eq(w.pageState(ad).moves.length, n);
+  w.admin(ad, "tryClip", { clip: "/Game/X/Y_anm.Y_anm" }); eq(w.last(ad, "pkdance:try").clip, "/Game/X/Y_anm.Y_anm");
+});
+t("admin: settings change points + rank key pushed to players", () => {
+  const w = world(); const a = w.mkP(1, "A"); const ad = w.mkP(9, "Admin");
+  w.admin(ad, "settings", { pts_pf: 20, rankKey: "K" });
+  eq(w.pageState(ad).settings.pts.pf, 20); eq(w.last(a, "pkdance:state").cfg.rankKey, "k");
+});
+t("admin: clear one player's score and all", () => {
+  const w = world({ scores: { a1: { name: "A", total: 50 }, a2: { name: "B", total: 30 } } }); const ad = w.mkP(9, "Admin");
+  eq(w.pageState(ad).rank.length, 2);
+  w.admin(ad, "scoreDel", { acc: "a1" }); eq(w.pageState(ad).rank.map((x) => x.name), ["B"]);
+  w.admin(ad, "scoreReset"); eq(w.pageState(ad).rank.length, 0);
+});
+t("/checkdance reports in English", () => {
+  const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.0\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+});
+t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
+console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

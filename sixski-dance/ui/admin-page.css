@@ -1,0 +1,19 @@
+/* sixski-dance v1.0.0 — หน้า 💃 ห้องเต้น ในเมนู ADMIN (คลาสขึ้นต้น dn- ไม่ชนกับ style.css ของ sixski-admin) */
+.dn-tip { margin: 6px 4px; background: #0f2e1f55; border: 1px solid #1d5a3a; color: #cff3dd; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.5; }
+.dn-card { margin: 6px 4px; background: #18181b; border-radius: 12px; padding: 8px 10px; border: 1px solid transparent; }
+.dn-card.bad { border-color: #8a3a32; }
+.dn-ch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dn-ch b { font-size: 14px; cursor: pointer; }
+.dn-mu { font-size: 11px; color: #8d8d94; flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dn-fs { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; align-items: center; }
+.dn-f { display: flex; flex-direction: column; align-items: flex-start; gap: 0; padding: 4px 10px; border-radius: 8px; border: 1px solid #333338; background: #222226; color: #eee; cursor: pointer; font: inherit; }
+.dn-f:hover { border-color: #5a5a62; }
+.dn-f small { font-size: 10.5px; color: #8d8d94; } .dn-f b { font-size: 13px; }
+.dn-r { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 8px; background: #173a2b; color: #7ee2a8; }
+.dn-mv { display: flex; align-items: center; gap: 8px; margin: 4px; padding: 6px 10px; border-radius: 10px; background: #18181b; font-size: 13px; }
+.dn-mv b { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+.dn-n { width: 24px; text-align: center; color: #8d8d94; font-weight: 700; }
+.dn-clip { font-family: monospace; }
+.dn-sc { font-weight: 700; min-width: 60px; text-align: right; }
+.dn-mv.r1 b, .dn-mv.r1 .dn-sc { color: #ffd34d; } .dn-mv.r2 b, .dn-mv.r2 .dn-sc { color: #a9c4e0; } .dn-mv.r3 b, .dn-mv.r3 .dn-sc { color: #e39a5c; }
+.dn-ver { margin: 12px 4px 4px; font-size: 11px; color: #6d6d74; }
