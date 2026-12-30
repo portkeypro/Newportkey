@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>sixski-warp</title>
-<!-- sixski-warp v1.3.0 — ป้ายกระดาษเหนือเตาผงฟลู (หน้าโปร่งใส ไม่รับเมาส์) · แจ้งเตือนย้ายไป sixski-hud -->
+<!-- sixski-warp v1.4.0 — ป้ายกระดาษเหนือเตาผงฟลู (หน้าโปร่งใส ไม่รับเมาส์) · แจ้งเตือนย้ายไป sixski-hud -->
 <link rel="stylesheet" href="pridi.css">
 <style>
   * { box-sizing: border-box; }
@@ -30,7 +30,7 @@
       seen.add(f.id);
       let el = els[f.id];
       if (!el) { el = document.createElement("div"); el.className = "lb"; document.body.appendChild(el); els[f.id] = el; }
-      if (el._sig !== f.name) { el._sig = f.name; el.innerHTML = `<i>F</i><div><b>${esc(f.name)}</b><span>เลือกที่หมายผงฟลู</span></div>`; }
+      if (el._sig !== f.name) { el._sig = f.name; el.innerHTML = `<i>F</i><div><b>${esc(f.name)}</b><span>วาร์ปแอดมิน</span></div>`; }
       el.classList.toggle("near", !!f.near);
       el.style.transform = `translate(${Math.round(f.x * W - el.offsetWidth / 2)}px, ${Math.round(f.y * H - el.offsetHeight)}px) scale(${f.near ? 1 : f.s})`;
       el.style.opacity = String(f.a);

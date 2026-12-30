@@ -1,7 +1,9 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — เตาผงฟลู (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
-// สถานี: วางตรงที่แอดมินยืน · หน้าตาเลือกได้ทีละสถานี (NPC · พร็อพ · ป้ายลอยอย่างเดียว) · กด F เปิดรายชื่อสถานที่
-// สถานที่: ชื่อ ไอคอน หมวด ลำดับ · ปลดล็อกตั้งแต่แรกได้ทีละที่ · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ (แอดมินไปได้ทุกบ้าน)
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// 🔥 เตาผงฟลู (สถานีที่ floo: true): ผู้เล่นกด Alt ที่เตา เลือกไปเตาอื่นที่เคยเดินไปถึง · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ
+//    เตาของเกม 84 จุดอยู่ใน server/flames.json ใส่ให้ครั้งแรกครั้งเดียว (ft = รหัสเตาในเกม ใช้ fastTravel ไปโผล่หน้าเตา)
+// 🛡️ แอดมิน: เสา (สถานีที่ไม่ใช่เตา) กด F ไปได้ทุกที่ ไม่ใช้ผงฟลู · สถานที่ที่ปักไว้ (places) ผู้เล่นไม่เห็น
+// แผนที่ของเกม: ผู้เล่นกดวาร์ปไม่ได้ (settings.mapTravel) แอดมินกดได้
 // ค้นพบ: เดินไปถึงในรัศมีที่ตั้ง = ปลดล็อก · สวิตช์ปลดล็อกทุกที่ (โหมดทดสอบ) ปิดแล้วความคืบหน้าไม่หาย
 // ผงฟลู: ใช้ไอเทมในกระเป๋า (Portkey_Bag) ครั้งละ 1 อันเท่ากันทุกที่ · หักก่อนเดินทาง ไม่สำเร็จ = คืนให้
 // ข้อมูล: data\sixski-warp\ (stations.json, places.json, found.json, settings.json)
@@ -11,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-warp";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DORM = "Portkey_Dormitory";
@@ -40,6 +42,7 @@ const DEFAULT_CATS = ["🏰 ปราสาท", "🏘️ หมู่บ้า�
 const DEFAULT_SETTINGS = {
   discoverM: 5,        // เดินเข้าใกล้สถานที่ในรัศมีนี้ = ค้นพบ
   hideLocked: false,   // false = ที่ยังไม่ค้นพบขึ้นเป็น ??? · true = ซ่อน
+  mapTravel: false,    // ผู้เล่นวาร์ปจากแผนที่ของเกมได้ไหม (แอดมินได้เสมอ)
   testAll: false,      // 🧪 ปลดล็อกทุกที่ (โหมดทดสอบ)
   useRangeM: 2.5,      // ระยะกด F / Alt ที่สถานี
   hereM: 20,           // อยู่ใกล้สถานที่เท่านี้ = "คุณอยู่ที่นี่" (วาร์ปไม่ได้)
@@ -56,12 +59,49 @@ if (!(Number(savedSettings.rev) >= 2)) { settings.discoverM = DEFAULT_SETTINGS.d
 const st = readJson(FILES.stations, {}); if (!Array.isArray(st.list)) st.list = [];
 const pl = readJson(FILES.places, {}); if (!Array.isArray(pl.list)) pl.list = []; if (!Array.isArray(pl.cats) || !pl.cats.length) pl.cats = DEFAULT_CATS.slice();
 const fd = readJson(FILES.found, {}); if (!fd.byAcc || typeof fd.byAcc !== "object") fd.byAcc = {}; if (!fd.uiPos || typeof fd.uiPos !== "object") fd.uiPos = {};
+const FLAMES = (() => { const l = readJson(path.join(findResDir(), "server", "flames.json"), []); return Array.isArray(l) ? l : []; })();
+const FLOO_CATS = ["หอพัก", "ห้องเรียน", "ในปราสาท", "หอคอย", "ลานและทางออก", "ฮอกส์มี้ด", "นอกปราสาท", "เตาอื่น"];
 const timers = {};
 const dataOf = (n) => (n === "stations" ? st : n === "places" ? pl : n === "found" ? fd : settings);
 function save(name) {
   if (timers[name]) return;
   timers[name] = setTimeout(() => { timers[name] = null; try { writeJson(FILES[name], dataOf(name)); } catch (e) { console.error(`[${RES}] save ${name}: ${e.message}`); } }, 1000);
 }
+const flameStation = (f) => ({ id: `g-${f.id}`, ft: f.id, name: f.name, en: f.en, cat: f.cat, house: f.house || "", floo: true, look: "label", npc: "T3TownspersonMale3", scale: 1, labelCm: 130, on: true, x: f.x, y: f.y, gz: f.z, yaw: 0, areaId: "Overland" });
+// v1.4.0 ย้ายข้อมูลเดิมครั้งเดียว: ใส่เตาของเกม · สถานีเดิมที่อยู่ใกล้เตาของเกม 10 ม. รวมเป็นเตานั้น (ใช้ตำแหน่งและชื่อเดิม) · การค้นพบตามสถานที่เดิม → เตาที่อยู่ใกล้ 10 ม.
+let migrated = null;
+function migrateNet() {
+  if (Number(settings.net) >= 1) return;
+  if (!FLAMES.length) { console.error(`[${RES}] server/flames.json missing: fireplaces not added`); return; }
+  const stamp = path.join(DATA_DIR, "backup-1.3.0");
+  try { fs.mkdirSync(stamp, { recursive: true }); for (const n of Object.keys(FILES)) if (fs.existsSync(FILES[n]) && !fs.existsSync(path.join(stamp, `${n}.json`))) fs.copyFileSync(FILES[n], path.join(stamp, `${n}.json`)); }
+  catch (e) { console.error(`[${RES}] backup failed, not migrating: ${e.message}`); return; }
+  const NEAR = 1000, UP = 400, near = (a, az, b, bz) => ((a.areaId || "Overland") === (b.areaId || "Overland") && Math.abs(az - bz) <= UP ? Math.hypot(a.x - b.x, a.y - b.y) : Infinity);
+  const pairs = [];
+  for (const s of st.list) for (const f of FLAMES) { const d = near(s, s.gz, f, f.z); if (d <= NEAR) pairs.push([d, s, f]); }
+  pairs.sort((a, b) => a[0] - b[0]);
+  const used = new Set(), old = st.list.length; let merged = 0;
+  for (const [, s, f] of pairs) {
+    if (s.ft || used.has(f.id)) continue;
+    used.add(f.id); merged++;
+    Object.assign(s, { ft: f.id, moved: true, en: f.en, cat: f.cat, house: f.house || "", floo: true });
+  }
+  for (const f of FLAMES) if (!used.has(f.id)) st.list.push(flameStation(f));
+  for (const s of st.list) if (s.floo === true) {
+    const by = pl.list.filter((x) => near(s, s.gz + 95, x, x.z) <= NEAR);
+    if (!s.house) { const h = by.find((x) => x.house); s.house = h ? h.house : ""; }
+    if (!s.cat) s.cat = s.house ? "หอพัก" : "เตาอื่น";
+    if (by.some((x) => x.start)) s.start = true;
+    s._by = by.map((x) => x.id);
+  }
+  for (const r of Object.values(fd.byAcc)) {
+    const ids = new Set(Array.isArray(r.ids) ? r.ids : []);
+    r.ids = st.list.filter((s) => s.floo === true && (s._by || []).some((id) => ids.has(id))).map((s) => s.id);
+  }
+  for (const s of st.list) delete s._by;
+  settings.testAll = false; settings.net = 1; migrated = { old, merged, total: st.list.filter((s) => s.floo === true).length };
+}
+migrateNet();
 function saveAllNow() { for (const n of Object.keys(FILES)) { if (timers[n]) { clearTimeout(timers[n]); timers[n] = null; } try { writeJson(FILES[n], dataOf(n)); } catch { /* ไม่เป็นไร */ } } }
 
 // ---------------------------------------------------------------------
@@ -107,6 +147,12 @@ const sameArea = (a, b) => !a || !b || !a.areaId || !b.areaId || a.areaId === b.
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const placeById = (id) => pl.list.find((x) => x.id === id) || null;
 const stationById = (id) => st.list.find((x) => x.id === id) || null;
+const isFloo = (s) => !!s && s.floo === true;
+const fires = () => st.list.filter((s) => isFloo(s) && s.on !== false); // เตาที่เปิดอยู่ = ปลายทางของผู้เล่น
+const fireById = (id) => { const s = stationById(id); return isFloo(s) ? s : null; };
+const spotOf = (x) => (x && x.gz !== undefined ? { x: x.x, y: x.y, z: x.gz + GROUND_CM, areaId: x.areaId } : x); // จุดของเตาหรือสถานที่
+/** แอดมินที่จัดการวาร์ปได้: เห็นทุกเตา ใช้เสา และวาร์ปจากแผนที่ของเกม */
+const isStaff = (p) => can(p, "warpManage");
 
 // ---------------------------------------------------------------------
 // 🔥 สถานี: หน้าตา
@@ -173,24 +219,24 @@ function recOf(p) {
 // เฉพาะบ้าน: "" = ทุกบ้าน · แอดมินที่จัดการวาร์ปได้เห็นทุกบ้าน
 const HOUSES = { Gryffindor: "กริฟฟินดอร์", Slytherin: "สลิธีริน", Ravenclaw: "เรเวนคลอ", Hufflepuff: "ฮัฟเฟิลพัฟ" };
 const houseOf = (p) => { const d = dorm(); try { return d ? String(d.houseOf(p) || "") : ""; } catch { return ""; } };
-const visible = (p, place) => !place.house || houseOf(p) === place.house || can(p, "warpManage");
+const visible = (p, place) => !place.house || houseOf(p) === place.house || isStaff(p);
 const hasFound = (p, place) => { const r = recOf(p); return !!(r && r.ids.includes(place.id)); };
-const unlocked = (p, place) => visible(p, place) && !!(settings.testAll || place.start || hasFound(p, place));
+const unlocked = (p, place) => visible(p, place) && !!(settings.testAll || place.start || isStaff(p) || hasFound(p, place));
 function discover(p, place) {
   const r = recOf(p); if (!r || r.ids.includes(place.id)) return false;
   r.ids.push(place.id); save("found");
-  if (!place.start && !settings.testAll && settings.notifyFound !== false) send(p, "pkwarp:found", { name: plain(place.name) });
+  if (!place.start && !settings.testAll && !isStaff(p) && settings.notifyFound !== false) send(p, "pkwarp:found", { name: plain(place.name) });
   return true;
 }
-// ทุก 1 วิ: เช็กว่าใครเดินถึงสถานที่ใหม่
+// ทุก 1 วิ: เช็กว่าใครเดินถึงเตาใหม่
 function discoverTick() {
   const R = num(settings.discoverM, 1, 500, 5) * 100, up = Math.max(300, Math.min(1500, R)); // ชั้นบนชั้นล่างของตึกไม่นับ
-  const on = pl.list.filter((x) => x.on !== false);
+  const on = fires();
   if (!on.length) return;
   for (const p of all()) {
     const at = posOf(p); if (!at) continue;
     let any = false;
-    for (const place of on) if (sameArea(at, place) && dist2(at, place) <= R && Math.abs(at.z - place.z) <= up && visible(p, place) && discover(p, place)) any = true;
+    for (const place of on) if (sameArea(at, place) && dist2(at, place) <= R && Math.abs(at.z - spotOf(place).z) <= up && visible(p, place) && discover(p, place)) any = true;
     if (any && openFor.has(p.id)) pushList(p);
   }
 }
@@ -207,15 +253,22 @@ function lookNow() {
     fromProps: !!(L && L.warp !== undefined),
   };
 }
-function stationsData() {
+function stationsData(staff) {
   return {
-    list: st.list.filter((s) => s.on !== false).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId, alt: s.floo === true })),
+    list: st.list.filter((s) => s.on !== false && (staff || isFloo(s))).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId, alt: isFloo(s) })),
     range: num(settings.useRangeM, 1, 20, 2.5), look: lookNow(),
   };
 }
-const pushStations = (p) => { const d = stationsData(); if (p) send(p, "pkwarp:stations", d); else for (const x of all()) send(x, "pkwarp:stations", d); };
+const staffSeen = new Map(); // player.id -> ส่งเสาแอดมินให้แล้วไหม + วาร์ปจากแผนที่ได้ไหม
+function mapGate(p, staff) { const on = staff || !!settings.mapTravel; tryCall("map travel", () => { if (typeof p.setFastTravelEnabled === "function") p.setFastTravelEnabled(on); }); return on; }
+function pushStations(p) {
+  const both = [stationsData(false), stationsData(true)];
+  for (const x of p ? [p] : all()) { const staff = isStaff(x); staffSeen.set(x.id, `${staff}:${mapGate(x, staff)}`); send(x, "pkwarp:stations", both[staff ? 1 : 0]); }
+}
+/** ยศเปลี่ยนระหว่างเล่น หรือเมนูแอดมินเพิ่งพร้อม */
+function staffTick() { for (const p of all()) { const staff = isStaff(p); if (staffSeen.has(p.id) && staffSeen.get(p.id) !== `${staff}:${staff || !!settings.mapTravel}`) pushStations(p); } }
 let lookSig = "";
-setInterval(() => { const s = JSON.stringify(lookNow()); if (s !== lookSig) { lookSig = s; pushStations(); } }, 5000);
+setInterval(() => { staffTick(); const s = JSON.stringify(lookNow()); if (s !== lookSig) { lookSig = s; pushStations(); } }, 5000);
 
 const openFor = new Map();   // player.id -> station id ที่เปิดหน้าต่างอยู่
 const lastWarp = new Map();  // player.id -> เวลาวาร์ปล่าสุด
@@ -223,27 +276,30 @@ function nearStation(p, s, extraM) {
   const at = posOf(p); if (!at || !s) return false;
   return sameArea(at, s) && dist2(at, s) <= (num(settings.useRangeM, 1, 20, 2.5) + (extraM || 0)) * 100 && Math.abs(at.z - (s.gz + GROUND_CM)) < 400;
 }
-const catIndex = (c) => { const i = pl.cats.indexOf(c); return i < 0 ? 999 : i; };
+const catIndex = (c) => { const i = FLOO_CATS.concat(pl.cats).indexOf(c); return i < 0 ? 999 : i; };
+/** ปลายทางจากสถานีนี้: เตา = เตาอื่น · เสาแอดมิน = เตาทุกจุด + สถานที่ที่ปักไว้ */
+const destsOf = (p, s) => (isFloo(s) ? fires() : isStaff(p) ? fires().concat(pl.list.filter((x) => x.on !== false)) : []);
+const destById = (p, s, id) => destsOf(p, s).find((x) => x.id === id) || null;
+function isHere(at, s, x) {
+  if (s && s.id === x.id) return true;
+  const to = spotOf(x), r = isFloo(x) ? 500 : num(settings.hereM, 0, 500, 20) * 100; // เตาในปราสาทอยู่ใกล้กันและซ้อนชั้นกัน
+  return !!(at && sameArea(at, to) && dist2(at, to) <= r && Math.abs(at.z - to.z) < 400);
+}
 function listFor(p, s) {
-  const at = posOf(p), B = bag(), shown = pl.list.filter((x) => x.on !== false && visible(p, x));
-  const here = num(settings.hereM, 0, 500, 20) * 100;
-  const out = [];
+  const at = posOf(p), B = bag(), shown = destsOf(p, s).filter((x) => visible(p, x)), rows = [];
   for (const x of shown) {
     const ok = unlocked(p, x);
     if (!ok && settings.hideLocked) continue;
-    const isHere = !!(at && sameArea(at, x) && dist2(at, x) <= here);
-    out.push(ok
-      ? { id: x.id, name: plain(x.name), cat: x.cat || "", state: isHere ? "here" : "ok" }
-      : { id: x.id, name: "???", cat: x.cat || "", state: "lock" });
+    rows.push([x, ok ? { id: x.id, name: plain(x.name), en: x.en || "", cat: x.cat || "", state: isHere(at, s, x) ? "here" : "ok" } : { id: x.id, name: "???", cat: x.cat || "", state: "lock" }]);
   }
-  out.sort((a, b) => catIndex(a.cat) - catIndex(b.cat) || (placeById(a.id).order || 0) - (placeById(b.id).order || 0) || (a.state === "lock") - (b.state === "lock") || String(placeById(a.id).name).localeCompare(String(placeById(b.id).name), "th"));
-  const r = recOf(p), total = shown.length;
-  const foundN = settings.testAll ? total : shown.filter((x) => x.start || (r && r.ids.includes(x.id))).length;
+  // ที่ยังไม่ค้นพบอยู่ท้ายรายชื่อ
+  rows.sort(([a, x], [b, y]) => (x.state === "lock") - (y.state === "lock") || catIndex(a.cat) - catIndex(b.cat) || (a.order || 0) - (b.order || 0) || (a.ft && b.ft ? FLAMES.findIndex((f) => f.id === a.ft) - FLAMES.findIndex((f) => f.id === b.ft) : String(a.name).localeCompare(String(b.name), "th")));
+  const out = rows.map((r) => r[1]), total = shown.length;
   const it = B && typeof B.item === "function" ? tryCall("item", () => B.item(POWDER)) : null;
   return {
-    station: { id: s.id, name: plain(s.name) }, places: out.map((x) => ({ ...x, cat: plain(x.cat) })), cats: [...new Set(pl.cats.filter((c) => out.some((x) => x.cat === c)).map(plain))],
+    station: { id: s.id, name: plain(s.name) }, free: !isFloo(s), places: out.map((x) => ({ ...x, cat: plain(x.cat) })), cats: [...new Set(FLOO_CATS.concat(pl.cats).filter((c) => out.some((x) => x.cat === c)).map(plain))],
     powder: B ? tryCall("count", () => B.count(p, POWDER)) || 0 : 0, item: { label: (it && it.label) || POWDER_DEF.label, image: (it && it.image) || "" }, bag: !!B,
-    found: foundN, total, testAll: !!settings.testAll, pos: fd.uiPos[accOf(p)] || null,
+    found: shown.filter((x) => unlocked(p, x)).length, total, testAll: !!settings.testAll, pos: fd.uiPos[accOf(p)] || null,
   };
 }
 function pushList(p) { const s = stationById(openFor.get(p.id)); if (!s) { openFor.delete(p.id); return; } send(p, "pkwarp:list", listFor(p, s)); }
@@ -262,44 +318,61 @@ function teleport(p, to) {
   try { const id = p.teleport(to.x, to.y, to.z, { snapToGround: true }); return typeof id === "number" ? (id > 0 ? id : false) : id !== false; }
   catch (e) { dbg("teleport:", e.message); try { p.position = { x: to.x, y: to.y, z: to.z }; return true; } catch { return false; } }
 }
-const pending = new Map(); // `player.id:requestId` -> สถานที่ที่กำลังไป
+const pending = new Map(); // `player.id:t|f:requestId` -> { x: ที่ที่กำลังไป, paid: ใช้ผงฟลูไหม }
 const arrived = (p, x) => notify(p, `ถึง${plain(x.name)}แล้ว`, true);
-function refund(p, x) {
+function failMsg(p, x, paid) {
+  if (!paid) return "เดินทางไม่สำเร็จ ลองใหม่อีกครั้ง";
   const B = bag(); let ok = false;
   try { const r = B && B.give(p, POWDER, 1); ok = !!(r && r.ok); } catch (e) { dbg("refund:", e.message); }
   if (!ok) log("warp", p, null, { refundFailed: x.name });
   return ok ? "เดินทางไม่สำเร็จ คืนผงฟลูให้แล้ว" : "เดินทางไม่สำเร็จ และคืนผงฟลูไม่ได้ แจ้งทีมงานได้เลย";
 }
-Events.on("playerTeleportCompleted", (p, requestId, status) => {
-  const k = `${p && p.id}:${requestId}`, x = pending.get(k); if (!x) return;
+/** เริ่มเดินทาง: เตาของเกมที่ยังไม่ถูกย้าย = ให้เกมพาไปโผล่หน้าเตาเอง · นอกนั้นย้ายไปที่พิกัด · false = ไปไม่ได้ */
+function travel(p, x, paid, noFt) {
+  if (x.ft && !x.moved && !noFt && typeof p.fastTravel === "function") {
+    const id = tryCall("fastTravel", () => p.fastTravel(x.ft));
+    if (typeof id === "number" && id > 0) { pending.set(`${p.id}:f:${id}`, { x, paid }); return true; }
+  }
+  const id = teleport(p, spotOf(x));
+  if (id === false) return false;
+  if (typeof id === "number") pending.set(`${p.id}:t:${id}`, { x, paid }); else arrived(p, x);
+  return true;
+}
+function done(p, kind, requestId, status) {
+  const k = `${p && p.id}:${kind}:${requestId}`, t = pending.get(k); if (!t) return;
   pending.delete(k);
-  if (status === 0) return arrived(p, x);
-  dbg(`teleport to "${x.name}" failed: status ${status}`);
+  if (status === 0) return arrived(p, t.x);
+  dbg(`${kind === "f" ? "fastTravel" : "teleport"} to "${t.x.name}" failed: status ${status}`);
+  if (kind === "f" && status !== 1 && travel(p, t.x, t.paid, true)) return; // เกมพาไปไม่ได้ = ย้ายไปที่พิกัดเตาแทน
   lastWarp.delete(p.id);
-  notify(p, refund(p, x), false);
-});
-// เดินทาง: เช็กทุกอย่าง → หักผงฟลู 1 อัน → ย้าย (ไม่สำเร็จ = คืนให้)
+  notify(p, failMsg(p, t.x, t.paid), false);
+}
+Events.on("playerTeleportCompleted", (p, requestId, status) => done(p, "t", requestId, status));
+Events.on("playerFastTravelCompleted", (p, requestId, status) => done(p, "f", requestId, status));
+// เดินทาง: เช็กทุกอย่าง → หักผงฟลู 1 อัน (เตา) → ย้าย (ไม่สำเร็จ = คืนให้)
 function doWarp(p, placeId) {
   const s = stationById(openFor.get(p.id));
   if (!s || s.on === false) return { ok: false, msg: "เตานี้ปิดอยู่" };
-  if (!nearStation(p, s, 3)) return { ok: false, msg: "อยู่ไกลเตาผงฟลูเกินไป" };
-  const x = placeById(placeId); if (!x || x.on === false || !visible(p, x)) return { ok: false, msg: "ไม่พบสถานที่นี้แล้ว" };
-  if (!unlocked(p, x)) return { ok: false, msg: "ยังไม่ค้นพบสถานที่นี้ เดินไปให้ถึงก่อน" };
+  const free = !isFloo(s);
+  if (free && !isStaff(p)) return { ok: false, msg: "จุดนี้ใช้ได้เฉพาะแอดมิน" };
+  if (!nearStation(p, s, 3)) return { ok: false, msg: free ? "อยู่ไกลจุดวาร์ปเกินไป" : "อยู่ไกลเตาผงฟลูเกินไป" };
+  const x = destById(p, s, placeId); if (!x || !visible(p, x)) return { ok: false, msg: "ไม่พบสถานที่นี้แล้ว" };
+  if (!unlocked(p, x)) return { ok: false, msg: "ยังไม่ค้นพบเตานี้ เดินไปให้ถึงก่อน" };
   const at = posOf(p);
-  if (at && sameArea(at, x) && dist2(at, x) <= num(settings.hereM, 0, 500, 20) * 100) return { ok: false, msg: "คุณอยู่ที่นี่แล้ว" };
-  const cd = num(settings.cooldownSec, 0, 3600, 5) * 1000, last = lastWarp.get(p.id) || 0;
+  if (isHere(at, s, x)) return { ok: false, msg: "คุณอยู่ที่นี่แล้ว" };
+  const cd = free ? 0 : num(settings.cooldownSec, 0, 3600, 5) * 1000, last = lastWarp.get(p.id) || 0;
   if (Date.now() - last < cd) return { ok: false, msg: `รออีก ${Math.ceil((cd - (Date.now() - last)) / 1000)} วินาทีก่อนเดินทางอีกครั้ง` };
-  const B = bag(); if (!B) return { ok: false, msg: "ระบบกระเป๋ายังไม่พร้อม เดินทางไม่ได้" };
-  let paid = false; try { paid = B.take(p, POWDER, 1) === true; } catch (e) { dbg("take:", e.message); }
-  if (!paid) return { ok: false, msg: "ไม่มีผงฟลูในกระเป๋า" };
-  const id = teleport(p, x);
-  if (id === false) return { ok: false, msg: refund(p, x) };
+  if (!free) {
+    const B = bag(); if (!B) return { ok: false, msg: "ระบบกระเป๋ายังไม่พร้อม เดินทางไม่ได้" };
+    let paid = false; try { paid = B.take(p, POWDER, 1) === true; } catch (e) { dbg("take:", e.message); }
+    if (!paid) return { ok: false, msg: "ไม่มีผงฟลูในกระเป๋า" };
+  }
+  if (!travel(p, x, !free)) return { ok: false, msg: failMsg(p, x, !free) };
   poof(at);
   lastWarp.set(p.id, Date.now());
-  setTimeout(() => poof(x), 350);
-  discover(p, x);
+  setTimeout(() => poof(spotOf(x)), 350);
+  if (isFloo(x)) discover(p, x);
   log("warp", p, null, { to: x.name });
-  if (typeof id === "number") pending.set(`${p.id}:${id}`, x); else arrived(p, x);
   return { ok: true };
 }
 
@@ -307,6 +380,7 @@ Events.onClient("pkwarp:hello", (p) => { pushStations(p); recOf(p); });
 Events.onClient("pkwarp:open", (p, data) => {
   const d = parseD(data), s = stationById(String(d.id || ""));
   if (!s || s.on === false) return notify(p, "เตานี้ปิดอยู่", false);
+  if (!isFloo(s) && !isStaff(p)) return notify(p, "จุดนี้ใช้ได้เฉพาะแอดมิน", false);
   if (!nearStation(p, s, 2)) return notify(p, "อยู่ไกลเตาผงฟลูเกินไป", false);
   openFor.set(p.id, s.id);
   send(p, "pkwarp:list", listFor(p, s));
@@ -328,18 +402,18 @@ Events.onClient("pkwarp:pos", (p, data) => {
   else fd.uiPos[a] = { x: Math.round(num(d.x, 0, 100, 50) * 10) / 10, y: Math.round(num(d.y, 0, 100, 50) * 10) / 10 };
   save("found");
 });
-Events.on("playerDisconnect", (p) => { openFor.delete(p.id); lastWarp.delete(p.id); for (const k of [...pending.keys()]) if (k.startsWith(`${p.id}:`)) pending.delete(k); });
+Events.on("playerDisconnect", (p) => { openFor.delete(p.id); lastWarp.delete(p.id); staffSeen.delete(p.id); for (const k of [...pending.keys()]) if (k.startsWith(`${p.id}:`)) pending.delete(k); });
 
 // /checkfloo ในแชทเกม: เช็กว่าระบบพร้อมไหม
 Events.on("chatCommand", (p, message, command) => {
   if (String(command || "").toLowerCase() !== "checkfloo") return;
-  const B = bag(), h = houseOf(p), vis = pl.list.filter((x) => x.on !== false && visible(p, x));
+  const B = bag(), h = houseOf(p), vis = fires().filter((x) => visible(p, x)), staff = isStaff(p);
   sayTo(p, `sixski-warp v${VERSION} - powder item: ${B && (typeof B.item !== "function" || B.item(POWDER)) ? "OK" : "FAIL"} - you have ${B ? B.count(p, POWDER) : 0}`);
-  sayTo(p, `Your house: ${h || "none"}${can(p, "warpManage") ? " (staff: all houses)" : ""} - places you can see: ${vis.length} - discovered: ${vis.filter((x) => unlocked(p, x)).length}`);
-  sayTo(p, `Discover range: ${settings.discoverM} m - test mode: ${settings.testAll ? "ON" : "OFF"} - house system: ${dorm() ? "OK" : "FAIL"}`);
-  const live = st.list.filter((s) => s.on !== false), at = posOf(p);
+  sayTo(p, `Your house: ${h || "none"}${staff ? " (staff: sees all)" : ""} - fireplaces you can see: ${vis.length} - walked to: ${vis.filter((x) => hasFound(p, x)).length}`);
+  sayTo(p, `Discover range: ${settings.discoverM} m - test mode: ${settings.testAll ? "ON" : "OFF"} - house system: ${dorm() ? "OK" : "FAIL"} - game map travel for you: ${staff || settings.mapTravel ? "ON" : "OFF"}`);
+  const live = st.list.filter((s) => s.on !== false && (staff || isFloo(s))), at = posOf(p);
   const nst = at ? live.filter((s) => sameArea(at, s)).map((s) => [s, dist2(at, s)]).sort((x, y) => x[1] - y[1])[0] : null;
-  sayTo(p, `Fireplaces (Alt): ${live.filter((s) => s.floo === true).length} of ${live.length} stations - nearest: ${nst ? `${(nst[1] / 100).toFixed(1)} m, key ${nst[0].floo === true ? "Alt" : "F"}` : "none"} - use range: ${settings.useRangeM} m`);
+  sayTo(p, `Fireplaces (Alt): ${live.filter(isFloo).length}${staff ? ` - admin posts (F): ${live.filter((s) => !isFloo(s)).length} - pinned places: ${pl.list.length}` : ""} - nearest: ${nst ? `${(nst[1] / 100).toFixed(1)} m (height ${((at.z - spotOf(nst[0]).z) / 100).toFixed(1)} m), key ${isFloo(nst[0]) ? "Alt" : "F"}` : "none"} - use range: ${settings.useRangeM} m`);
 });
 
 // ---------------------------------------------------------------------
@@ -366,19 +440,29 @@ function pageState(p, opts) {
   const dm = (o) => (at && o && sameArea(at, o) ? Math.round(dist2(at, o) / 10) / 10 : null);
   const q = String((opts && opts.q) || "").toLowerCase();
   const online = new Map(all().map((x) => [accOf(x), x]));
-  const total = pl.list.length;
-  const players = Object.entries(fd.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), n: (r.ids || []).filter((id) => placeById(id)).length, on: online.has(acc) }))
+  const total = fires().length;
+  const players = Object.entries(fd.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), n: (r.ids || []).filter((id) => { const s = fireById(id); return s && s.on !== false; }).length, on: online.has(acc) }))
     .filter((r) => !q || `${r.name} ${r.sub}`.toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.n - a.n).slice(0, 150);
   return {
     version: VERSION, bag: !!bag(), dorm: !!dorm(), houses: Object.entries(HOUSES),
     charApi: typeof Character !== "undefined", objApi: typeof WorldObject !== "undefined",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
-    stations: st.list.map((s) => ({ ...s, d: dm(s), lookName: s.look === "npc" ? lookName(s.npc) : s.look === "prop" ? ((PROP_PRESETS.find(([k]) => k === s.prop) || [0, s.prop])[1]) : "" })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
-    places: pl.list.map((x) => ({ ...x, d: dm(x), found: foundCount(x.id) })).sort((a, b) => catIndex(a.cat) - catIndex(b.cat) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), "th")),
-    cats: pl.cats, looks: npcLooks(), presets: PROP_PRESETS.map(([k, n]) => [k, n]),
+    stations: st.list.map((s) => ({ ...s, d: dm(s), lookName: s.look === "npc" ? lookName(s.npc) : s.look === "prop" ? ((PROP_PRESETS.find(([k]) => k === s.prop) || [0, s.prop])[1]) : "", found: isFloo(s) ? foundCount(s.id) : 0 })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
+    places: pl.list.map((x) => ({ ...x, d: dm(x) })).sort((a, b) => catIndex(a.cat) - catIndex(b.cat) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), "th")),
+    cats: pl.cats, flooCats: FLOO_CATS, gone: FLAMES.filter((f) => !st.list.some((s) => s.ft === f.id)).map((f) => ({ id: f.id, name: f.name, en: f.en, cat: f.cat })), looks: npcLooks(), presets: PROP_PRESETS.map(([k, n]) => [k, n]),
     settings, look: lookNow(), players, total,
     pdetail: opts && opts.pd && fd.byAcc[String(opts.pd)] ? { acc: String(opts.pd), name: charOf(String(opts.pd), fd.byAcc[String(opts.pd)].name), sub: subOf(String(opts.pd)), ids: (fd.byAcc[String(opts.pd)].ids || []).slice() } : null,
   };
+}
+function setKind(s, floo) { s.floo = floo; if (floo && !FLOO_CATS.includes(s.cat)) s.cat = s.house ? "หอพัก" : "เตาอื่น"; }
+/** หน้าต่างที่เปิดค้างอยู่เห็นรายชื่อใหม่ทันที · เตาถูกลบ ปิด หรือกลายเป็นของแอดมิน = ปิดหน้าต่างให้ */
+function pushOpen() {
+  for (const [pid, sid] of [...openFor]) {
+    const q = all().find((y) => y.id === pid), s = stationById(sid);
+    if (!q) openFor.delete(pid);
+    else if (!s || s.on === false || (!isFloo(s) && !isStaff(q))) { openFor.delete(pid); send(q, "pkwarp:done", {}); }
+    else pushList(q);
+  }
 }
 const ADMIN = {
   // ---------- 🔥 สถานี ----------
@@ -386,7 +470,8 @@ const ADMIN = {
     const e = need(a, "warpManage"); if (e) return e;
     const look = LOOKS.includes(p.look) ? p.look : "npc";
     const pose = stationPose(a, look); if (!pose) return err("อ่านตำแหน่งไม่ได้");
-    const s = { id: "s" + newId(), name: clip(p.name, 30) || "สถานีวาร์ป", look, npc: "T3TownspersonMale3", prop: PROP_PRESETS[0][0], scale: 1, labelCm: LOOK_LABEL_CM[look], on: true, ...pose };
+    const s = { id: "s" + newId(), name: clip(p.name, 30) || "สถานีวาร์ป", look, npc: "T3TownspersonMale3", prop: PROP_PRESETS[0][0], scale: 1, labelCm: LOOK_LABEL_CM[look], on: true, floo: p.floo === true, house: "", ...pose };
+    if (s.floo) s.cat = FLOO_CATS.includes(p.cat) ? p.cat : "เตาอื่น";
     st.list.push(s); save("stations"); spawnStation(s); pushStations();
     log("warp", a, null, { stationAdd: s.name });
     return `วาง "${s.name}" แล้ว${look === "label" ? "" : " (ข้างหน้าคุณ 1.5 ม.)"}`;
@@ -401,18 +486,47 @@ const ADMIN = {
     if (p.prop !== undefined) { if (!isGamePath(p.prop)) return err("path ต้องขึ้นต้นด้วย /Game/ เช่น /Game/…/SM_X.SM_X"); s.prop = String(p.prop).slice(0, 300); const pre = PROP_PRESETS.find(([k]) => k === s.prop); if (pre) s.labelCm = pre[2] + 40; respawn = true; }
     if (p.scale !== undefined) { s.scale = num(p.scale, 0.1, 10, 1); respawn = true; }
     if (p.labelCm !== undefined) s.labelCm = int(p.labelCm, 0, 2000, 150);
-    if (p.floo !== undefined) s.floo = p.floo === true; // v1.3.0 เตาผงฟลู: กด Alt ไม่มีป้ายและปุ่ม F
+    if (p.floo !== undefined) setKind(s, p.floo === true);
+    if (p.house !== undefined) s.house = Object.prototype.hasOwnProperty.call(HOUSES, p.house) ? p.house : "";
+    if (p.cat !== undefined && FLOO_CATS.includes(p.cat)) s.cat = p.cat;
+    if (p.start !== undefined) s.start = p.start === true;
     if (p.on !== undefined) { s.on = !!p.on; respawn = true; }
-    if (p.here) { const pose = stationPose(a, s.look); if (pose) { Object.assign(s, pose); respawn = true; } }
+    if (p.here) { const pose = stationPose(a, s.look); if (pose) { Object.assign(s, pose); if (s.ft) s.moved = true; respawn = true; } }
     if (p.turn !== undefined) { s.yaw = ((Math.round(Number(s.yaw || 0) + num(p.turn, -360, 360, 0)) % 360) + 360) % 360; respawn = true; }
-    save("stations"); if (respawn) spawnStation(s); pushStations();
+    save("stations"); if (respawn) spawnStation(s); pushStations(); pushOpen();
     return "บันทึกแล้ว";
+  },
+  /** หลายจุดพร้อมกัน: do = floo | post | on | off | del */
+  stBulk(a, p) {
+    const e = need(a, "warpManage"); if (e) return e;
+    const want = new Set((Array.isArray(p.ids) ? p.ids : []).slice(0, 1000).map(String)), list = st.list.filter((s) => want.has(s.id)), k = String(p.do || "");
+    if (!list.length) return err("ยังไม่ได้เลือกจุด");
+    const say = { floo: "ย้ายไปเป็นเตาผงฟลู", post: "ย้ายไปเป็นของแอดมิน", on: "เปิดใช้งาน", off: "ปิดใช้งาน", del: "ลบ" };
+    if (!Object.prototype.hasOwnProperty.call(say, k)) return err("ไม่รู้จักคำสั่งนี้");
+    for (const s of list) {
+      if (k === "floo" || k === "post") setKind(s, k === "floo");
+      else if (k === "del") despawnStation(s);
+      else { s.on = k === "on"; spawnStation(s); }
+    }
+    if (k === "del") st.list = st.list.filter((s) => !want.has(s.id));
+    save("stations"); pushStations(); pushOpen();
+    log("warp", a, null, { stationBulk: k, n: list.length });
+    return `${say[k]} ${list.length} จุดแล้ว`;
+  },
+  /** ใส่เตาของเกมที่ลบไปแล้วกลับมา */
+  flAdd(a, p) {
+    const e = need(a, "warpManage"); if (e) return e;
+    const want = new Set((Array.isArray(p.ids) ? p.ids : []).map(String)), add = FLAMES.filter((f) => want.has(f.id) && !st.list.some((s) => s.ft === f.id));
+    if (!add.length) return err("ไม่มีเตาให้เพิ่ม");
+    for (const f of add) st.list.push(flameStation(f));
+    save("stations"); pushStations(); pushOpen();
+    log("warp", a, null, { stationAdd: `${add.length} fireplaces` });
+    return `เพิ่มเตาของเกม ${add.length} จุดแล้ว`;
   },
   stDel(a, p) {
     const e = need(a, "warpManage"); if (e) return e;
     const s = stationById(String(p.id || "")); if (!s) return err("ไม่พบสถานี");
-    despawnStation(s); st.list = st.list.filter((x) => x !== s); save("stations"); pushStations();
-    for (const [pid, sid] of [...openFor]) if (sid === s.id) openFor.delete(pid);
+    despawnStation(s); st.list = st.list.filter((x) => x !== s); save("stations"); pushStations(); pushOpen();
     log("warp", a, null, { stationDel: s.name });
     return `ลบ "${s.name}" แล้ว`;
   },
@@ -428,10 +542,10 @@ const ADMIN = {
     } else at = placeAt(a, 0);
     if (!at) return err("อ่านตำแหน่งไม่ได้");
     if (pl.list.length >= 300) return err("สถานที่เต็ม (300)");
-    const x = { id: "p" + newId(), name: clip(p.name, 30) || "สถานที่ใหม่", icon: clip(p.icon, 4) || "📍", cat: pl.cats.includes(p.cat) ? p.cat : pl.cats[0], order: 0, house: "", start: false, on: true, ...at };
+    const x = { id: "p" + newId(), name: clip(p.name, 30) || "สถานที่ใหม่", icon: clip(p.icon, 4) || "📍", cat: pl.cats.includes(p.cat) ? p.cat : pl.cats[0], order: 0, on: true, ...at };
     pl.list.push(x); save("places");
     log("warp", a, null, { placeAdd: x.name });
-    return `เพิ่ม "${x.name}" แล้ว · ผู้เล่นต้องเดินมาถึงก่อนถึงใช้ผงฟลูมาได้ (ติ๊ก "ปลดล็อกตั้งแต่แรก" ได้)`;
+    return `เพิ่ม "${x.name}" แล้ว · เฉพาะแอดมินเห็น`;
   },
   plSet(a, p) {
     const e = need(a, "warpManage"); if (e) return e;
@@ -440,19 +554,15 @@ const ADMIN = {
     if (p.icon !== undefined) x.icon = clip(p.icon, 4) || "📍";
     if (p.cat !== undefined && pl.cats.includes(p.cat)) x.cat = p.cat;
     if (p.order !== undefined) x.order = int(p.order, -999, 999, 0);
-    if (p.house !== undefined) x.house = Object.prototype.hasOwnProperty.call(HOUSES, p.house) ? p.house : "";
-    if (p.start !== undefined) x.start = !!p.start;
     if (p.on !== undefined) x.on = !!p.on;
     if (p.here) { const at = placeAt(a, 0); if (at) Object.assign(x, at); }
-    save("places"); for (const pid of openFor.keys()) { const q = all().find((y) => y.id === pid); if (q) pushList(q); }
+    save("places"); pushOpen();
     return null;
   },
   plDel(a, p) {
     const e = need(a, "warpManage"); if (e) return e;
     const x = placeById(String(p.id || "")); if (!x) return err("ไม่พบสถานที่");
-    pl.list = pl.list.filter((y) => y !== x); save("places");
-    for (const r of Object.values(fd.byAcc)) if (Array.isArray(r.ids)) r.ids = r.ids.filter((id) => id !== x.id);
-    save("found");
+    pl.list = pl.list.filter((y) => y !== x); save("places"); pushOpen();
     log("warp", a, null, { placeDel: x.name });
     return `ลบ "${x.name}" แล้ว`;
   },
@@ -470,7 +580,7 @@ const ADMIN = {
   pUnlockAll(a, p) {
     const e = need(a, "warpPlayers"); if (e) return e;
     const r = fd.byAcc[String(p.acc)]; if (!r) return err("ไม่พบผู้เล่น");
-    r.ids = pl.list.map((x) => x.id); save("found");
+    r.ids = st.list.filter(isFloo).map((x) => x.id); save("found");
     log("warp", a, null, { unlockAll: r.name });
     return `${r.name}: ปลดล็อกครบ ${r.ids.length} ที่`;
   },
@@ -484,7 +594,7 @@ const ADMIN = {
   pToggle(a, p) {
     const e = need(a, "warpPlayers"); if (e) return e;
     const r = fd.byAcc[String(p.acc)]; if (!r) return err("ไม่พบผู้เล่น");
-    const id = String(p.place || ""); if (!placeById(id)) return err("ไม่พบสถานที่");
+    const id = String(p.place || ""); if (!fireById(id)) return err("ไม่พบเตา");
     r.ids = r.ids.includes(id) ? r.ids.filter((x) => x !== id) : r.ids.concat(id); save("found");
     return null;
   },
@@ -492,10 +602,9 @@ const ADMIN = {
   settings(a, p) {
     const e = need(a, "warpSettings"); if (e) return e;
     for (const [k, lo, hi] of [["discoverM", 1, 500], ["useRangeM", 1, 20], ["hereM", 0, 500], ["cooldownSec", 0, 3600], ["labelM", 1, 200], ["streamRangeM", 10, 2000]]) if (p[k] !== undefined) settings[k] = num(p[k], lo, hi, settings[k]);
-    for (const k of ["hideLocked", "fx", "notifyFound"]) if (p[k] !== undefined) settings[k] = !!p[k];
+    for (const k of ["hideLocked", "fx", "notifyFound", "mapTravel"]) if (p[k] !== undefined) settings[k] = !!p[k];
     if (p.testAll !== undefined) { settings.testAll = !!p.testAll; log("warp", a, null, { testAll: settings.testAll }); }
-    save("settings"); pushStations();
-    for (const pid of openFor.keys()) { const q = all().find((y) => y.id === pid); if (q) pushList(q); }
+    save("settings"); pushStations(); pushOpen();
     if (p.testAll !== undefined) for (const q of all()) notify(q, settings.testAll ? "ผงฟลู: เปิดโหมดทดสอบ เดินทางได้ทุกที่" : "ผงฟลู: ปิดโหมดทดสอบ ต้องค้นพบก่อน", true);
     return p.testAll !== undefined ? (settings.testAll ? "🧪 เปิดโหมดทดสอบแล้ว · ทุกคนไปได้ทุกที่ (เตาเฉพาะบ้านยังกันอยู่)" : "ปิดโหมดทดสอบแล้ว · ความคืบหน้าผู้เล่นยังอยู่ครบ") : "บันทึกแล้ว";
   },
@@ -506,7 +615,7 @@ function registerWithHost() {
   if (!api) { if (!warned) console.warn(`[${RES}] ${HOST} v1.9.1+ not found: admin page off`); warned = true; return false; }
   warned = false;
   api.registerPerms(RES, PERMS, "วาร์ป");
-  api.registerPage({ id: PAGE_ID, name: "สถานีวาร์ป", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
+  api.registerPage({ id: PAGE_ID, name: "สถานที่", resource: RES, script: `/${RES}/ui/admin-page.js`, style: `/${RES}/ui/admin-page.css`, show: anyPerm, state: pageState,
     act(p, type, data) { const fn = ADMIN[type]; const r = fn ? fn(p, data || {}) : null; refreshSoon(); return r; } });
   return true;
 }
@@ -518,12 +627,12 @@ const refreshSoon = () => { if (!refTimer) refTimer = setTimeout(() => { refTime
 // ---------------------------------------------------------------------
 Exports.register("api", {
   version: VERSION,
-  /** รายชื่อสถานที่ทั้งหมด [{ id, name, icon, cat, house }] */
-  places: () => pl.list.filter((x) => x.on !== false).map((x) => ({ id: x.id, name: x.name, icon: x.icon, cat: x.cat, house: x.house || "" })),
+  /** รายชื่อเตาผงฟลูที่เปิดอยู่ [{ id, name, icon, cat, house }] */
+  places: () => fires().map((x) => ({ id: x.id, name: x.name, icon: "🔥", cat: x.cat, house: x.house || "" })),
   /** ผู้เล่นไปที่นี่ได้ไหม (ค้นพบแล้ว และไม่ใช่เตาของบ้านอื่น) */
-  isUnlocked: (p, id) => { const x = placeById(id); return !!(x && unlocked(p, x)); },
+  isUnlocked: (p, id) => { const x = fireById(id); return !!(x && unlocked(p, x)); },
   /** ปลดล็อกสถานที่ให้ผู้เล่น (เช่น จบเควส) */
-  unlock: (p, id) => { const x = placeById(id); return x ? discover(p, x) : false; },
+  unlock: (p, id) => { const x = fireById(id); return x ? discover(p, x) : false; },
 });
 
 // ---------------------------------------------------------------------
@@ -534,6 +643,7 @@ function startUp() {
   if (started) return;
   started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
+  if (migrated) { saveAllNow(); console.log(`[${RES}] v1.4.0: ${migrated.total} fireplaces (${migrated.merged} of ${migrated.old} old stations merged), test mode off, backup in data/${RES}/backup-1.3.0`); }
   if (savedSettings.rev !== settings.rev) save("settings");
   for (const s of st.list) spawnStation(s);
   discTimer = setInterval(() => { try { discoverTick(); } catch (e) { console.warn(`[${RES}] discover: ${e.message}`); } }, 1000);
@@ -551,6 +661,7 @@ setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   for (const s of st.list) despawnStation(s);
+  for (const p of all()) tryCall("map travel", () => { if (typeof p.setFastTravelEnabled === "function") p.setFastTravelEnabled(true); });
   saveAllNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   if (discTimer) clearInterval(discTimer);

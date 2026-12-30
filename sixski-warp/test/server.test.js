@@ -1,17 +1,21 @@
-// เทส v1.1.0 เซิร์ฟจำลอง: ใช้ผงฟลู คืนเมื่อไม่สำเร็จ เฉพาะบ้าน ระยะค้นพบ
+// เทส v1.4.0 เซิร์ฟจำลอง: ใช้ผงฟลู คืนเมื่อไม่สำเร็จ เฉพาะบ้าน ระยะค้นพบ
 const test = require("node:test"), assert = require("node:assert/strict");
 const fs = require("fs"), os = require("os"), path = require("path"), vm = require("vm");
 const SRC = path.join(__dirname, ".."), KEY = "sixski-warp";
-function boot({ settings, places, bag = true, tp = "id", dorm = true, root } = {}) {
+function boot({ settings, stations, pins, found, flames, raw, bag = true, tp = "id", dorm = true, root } = {}) {
   root = root || fs.mkdtempSync(path.join(os.tmpdir(), "warp-"));
   const res = path.join(root, "resources", KEY), data = path.join(root, "data", KEY);
   fs.mkdirSync(path.join(res, "server"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
   fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
   const P = (id, x, o = {}) => ({ id, name: o.name || id, icon: "📍", cat: "🏰 ปราสาท", x, y: 0, z: 95, areaId: "Overland", order: 0, price: 50, start: false, on: true, ...o });
   const put = (f, v) => { const n = path.join(data, f); if (!fs.existsSync(n)) fs.writeFileSync(n, JSON.stringify(v)); };
-  put("stations.json", { list: [{ id: "s1", name: "🔥 เตากลาง", look: "label", x: 0, y: 0, gz: 0, areaId: "Overland", on: true }] });
-  put("places.json", { list: places ? places(P) : [P("home", 0), P("hog", 100000, { name: "🏘️ ฮอกส์มี้ด" }), P("rav", 200000, { name: "หอเรเวนคลอ", house: "Ravenclaw" })], cats: ["🏰 ปราสาท", "🌲 ธรรมชาติ"] });
-  if (settings) put("settings.json", settings);
+  fs.writeFileSync(path.join(res, "server", "flames.json"), flames ? JSON.stringify(flames) : fs.readFileSync(path.join(SRC, "server", "flames.json")));
+  const F = (id, x, o = {}) => ({ id, name: o.name || id, look: "label", labelCm: 130, x, y: 0, gz: 0, areaId: "Overland", floo: true, cat: "ในปราสาท", house: "", on: true, ...o });
+  const S1 = { name: "🔥 เตากลาง" }, D = [F("s1", 0, S1), F("hog", 100000, { name: "🏘️ ฮอกส์มี้ด", en: "Hogsmeade" }), F("rav", 200000, { name: "หอเรเวนคลอ", house: "Ravenclaw", cat: "หอพัก" })];
+  if (found) put("found.json", found);
+  put("stations.json", { list: stations ? stations(F, D) : D });
+  put("places.json", { list: pins ? pins(P) : [], cats: ["🏰 ปราสาท", "🌲 ธรรมชาติ"] });
+  if (!raw || settings) put("settings.json", raw ? settings : { net: 1, rev: 2, ...settings });
   const w = { root, data, all: [], ev: {}, cl: {}, page: null, logs: [], houses: {}, admins: new Set(), items: {}, defs: {}, ensured: 0, hasBag: bag, hasDorm: dorm, tp, api: null, later: [], ticks: [] };
   const host = { registerPerms() {}, registerPage(p) { w.page = p; }, unregisterPage() {}, refreshPage() {}, can: (p, k) => w.admins.has(p.nickname) && k.startsWith(KEY), log: (...a) => w.logs.push(a) };
   const B = { ensureItem(id, d) { w.ensured++; if (!w.defs[id]) w.defs[id] = d; return true; }, item: (id) => w.defs[id] || null, count: (p) => w.items[p.nickname] || 0,
@@ -28,13 +32,13 @@ function boot({ settings, places, bag = true, tp = "id", dorm = true, root } = {
   w.fire("resourceStart", KEY);
   let n = 0, req = 0;
   w.join = (name, x = 0, z = 95) => {
-    const p = { id: ++n, nickname: name, accountId: "acc-" + name, position: { x, y: 0, z }, sent: [], chat: [], emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat(t) { p.chat.push(t); },
+    const p = { id: ++n, nickname: name, accountId: "acc-" + name, position: { x, y: 0, z }, sent: [], chat: [], map: null, setFastTravelEnabled(v) { p.map = v; }, emit(e, d) { p.sent.push([e, JSON.parse(d)]); }, sendChat(t) { p.chat.push(t); },
       teleport(a, b, c) { if (w.tp === "throw") { delete p.position; Object.defineProperty(p, "position", { get: () => ({ x: 0, y: 0, z: 95 }), set() { throw new Error("no"); }, configurable: true }); throw new Error("x"); } if (w.tp === "zero") return 0; p.position = { x: a, y: b, z: c }; return w.tp === "void" ? undefined : ++req; } };
-    w.all.push(p); return p;
+    if (w.ft !== undefined) p.fastTravel = (n) => { p.ft = n; return w.ft ? ++req : 0; }; w.all.push(p); return p;
   };
   w.tick = () => w.ticks.find((t) => t[1] === 1000)[0]();
   w.last = (p, e) => (p.sent.filter((x) => x[0] === e).at(-1) || [])[1];
-  w.open = (p) => { p.sent.length = 0; w.cl["pkwarp:open"](p, JSON.stringify({ id: "s1" })); return w.last(p, "pkwarp:list"); };
+  w.open = (p, id = "s1") => { p.sent.length = 0; w.cl["pkwarp:open"](p, JSON.stringify({ id })); return w.last(p, "pkwarp:list"); };
   w.go = (p, id) => { p.sent.length = 0; w.cl["pkwarp:go"](p, JSON.stringify({ id })); return w.last(p, "pkwarp:notify"); };
   w.req = () => req; w.act = (p, t, d) => w.page.act(p, t, d);
   w.flush = () => { const l = w.later.splice(0); for (const [f] of l) f(); };
@@ -51,8 +55,8 @@ test("ไอเทมผงฟลูถูกสร้างพร้อมร�
 });
 test("เดินทางใช้ผงฟลู 1 อัน ไม่ใช้เงิน แจ้งครั้งเดียวตอนถึง", () => {
   const w = boot({ settings: { testAll: true } }), a = w.join("a"); w.items.a = 2;
-  const l = w.open(a); assert.equal(l.powder, 2); assert.equal(l.money, undefined); assert.equal(l.places.find((x) => x.id === "hog").name, "ฮอกส์มี้ด"); assert.deepEqual([...l.cats], ["ปราสาท"]); assert.equal(l.places[0].cat, "ปราสาท");
-  assert.equal(l.places.find((x) => x.id === "home").state, "here");
+  const l = w.open(a); assert.equal(l.powder, 2); assert.equal(l.money, undefined); assert.equal(l.places.find((x) => x.id === "hog").name, "ฮอกส์มี้ด"); assert.deepEqual([...l.cats], ["ในปราสาท"]); assert.equal(l.places[0].cat, "ในปราสาท");
+  assert.equal(l.places.find((x) => x.id === "s1").state, "here");
   assert.equal(w.go(a, "hog"), undefined, "ยังไม่แจ้งจนกว่าจะถึง"); assert.equal(w.items.a, 1); assert.ok(w.last(a, "pkwarp:done")); assert.equal(a.position.x, 100000);
   w.fire("playerTeleportCompleted", a, w.req(), 0); w.fire("playerTeleportCompleted", a, w.req(), 0);
   assert.deepEqual(a.sent.filter((x) => x[0] === "pkwarp:notify").map((x) => x[1]), [{ msg: "ถึงฮอกส์มี้ดแล้ว", ok: true }]);
@@ -73,12 +77,12 @@ test("ย้ายไม่สำเร็จทุกแบบ = คืนผ�
 });
 test("รอเวลา อยู่ไกล อยู่ที่นี่แล้ว ไม่เสียผงฟลู", () => {
   const w = boot({ settings: { testAll: true } }), a = w.join("a"); w.items.a = 5; w.open(a);
-  assert.equal(w.go(a, "home").msg, "คุณอยู่ที่นี่แล้ว"); w.go(a, "hog"); a.position = { x: 0, y: 0, z: 95 }; w.open(a); assert.match(w.go(a, "hog").msg, /^รออีก \d วินาที/);
+  assert.equal(w.go(a, "s1").msg, "คุณอยู่ที่นี่แล้ว"); w.go(a, "hog"); a.position = { x: 0, y: 0, z: 95 }; w.open(a); assert.match(w.go(a, "hog").msg, /^รออีก \d วินาที/);
   a.position = { x: 5000, y: 0, z: 95 }; assert.equal(w.go(a, "hog").msg, "อยู่ไกลเตาผงฟลูเกินไป"); assert.equal(w.items.a, 4);
   w.act(Object.assign(w.join("adm"), w.admins.add("adm") && {}), "stSet", { id: "s1", on: false }); a.position = { x: 0, y: 0, z: 95 }; assert.equal(w.go(a, "hog").msg, "เตานี้ปิดอยู่"); assert.ok(w.last(a, "pkwarp:done"), "ปิดหน้าต่างให้");
 });
 test("ระยะค้นพบ 5 ม. คนละชั้นไม่นับ · ปรับค่าเก่าครั้งเดียว", () => {
-  const w = boot({ settings: { discoverM: 15 } }); w.flush();
+  const w = boot({ settings: { discoverM: 15, rev: 1 } }); w.flush();
   const saved = JSON.parse(fs.readFileSync(path.join(w.data, "settings.json"), "utf8")); assert.equal(saved.discoverM, 5); assert.equal(saved.rev, 2);
   const a = w.join("a", 100600), b = w.join("b", 100000, 95 + 800), c = w.join("c", 100400); w.tick(); w.tick();
   assert.equal(w.last(a, "pkwarp:found"), undefined); assert.equal(w.last(b, "pkwarp:found"), undefined);
@@ -94,40 +98,84 @@ test("เฉพาะบ้าน: บ้านอื่นและคนไม
   assert.equal(w.open(g).total, 2); assert.equal(w.open(g).found, 2); assert.equal(w.go(g, "rav").msg, "ไม่พบสถานที่นี้แล้ว"); assert.equal(w.items.g, 3);
   assert.equal(w.api.isUnlocked(g, "rav"), false); assert.equal(w.api.isUnlocked(r, "rav"), true);
 });
-test("ย้ายบ้านแล้วเปลี่ยนทันที ที่เคยค้นพบหายไป · แอดมินไปได้ทุกบ้านแต่ต้องค้นพบและใช้ผงฟลู", () => {
+test("ย้ายบ้านแล้วเปลี่ยนทันที · แอดมินเห็นทุกเตาตั้งแต่แรกแต่ใช้ผงฟลู", () => {
   const w = boot(), r = w.join("r", 200000); w.houses.r = "Ravenclaw"; w.items.r = 2; w.tick(); r.position = { x: 0, y: 0, z: 95 }; w.open(r);
   w.houses.r = "Slytherin"; assert.equal(w.go(r, "rav").ok, false); assert.ok(!ids(w.last(r, "pkwarp:list")).includes("rav"));
-  const a = w.join("a", 0); w.admins.add("a"); w.items.a = 1; assert.equal(w.open(a).places.find((x) => x.id === "rav").state, "lock"); assert.match(w.go(a, "rav").msg, /ยังไม่ค้นพบ/);
-  a.position = { x: 200000, y: 0, z: 95 }; w.tick(); a.position = { x: 0, y: 0, z: 95 }; w.open(a); w.go(a, "rav"); assert.equal(w.items.a, 0);
+  const a = w.join("a", 0); w.admins.add("a"); w.items.a = 1; const l = w.open(a); assert.deepEqual([l.places.map((x) => x.state).sort().join(), l.free], ["here,ok,ok", false]);
+  w.go(a, "rav"); assert.equal(w.items.a, 0); assert.equal(a.position.x, 200000);
+  a.position = { x: 100000, y: 0, z: 95 }; a.sent.length = 0; w.tick(); assert.equal(w.last(a, "pkwarp:found"), undefined, "แอดมินไม่โดนแจ้งค้นพบ");
   const v = boot({ dorm: false }), x = v.join("x"); assert.equal(v.open(x).total, 2, "ไม่มีระบบบ้าน = ซ่อนเตาเฉพาะบ้าน");
 });
-test("แอดมินตั้งเฉพาะบ้าน ค่าผิดกลับเป็นทุกบ้าน ไม่มีสิทธิ์แก้ไม่ได้ · ไม่มีช่องราคา", () => {
-  const w = boot(), a = w.join("a"), z = w.join("z"); w.admins.add("a");
-  w.act(a, "plSet", { id: "hog", house: "Hufflepuff", price: 99 }); const s = w.page.state(a, {}); const p = s.places.find((x) => x.id === "hog");
-  assert.equal(p.house, "Hufflepuff"); assert.equal(p.price, 50); assert.equal(s.houses.length, 4); assert.equal(s.dorm, true);
-  assert.ok(!ids(w.open(z)).includes("hog")); assert.ok(w.act(z, "plSet", { id: "hog", house: "" }).error);
-  w.act(a, "plSet", { id: "hog", house: "constructor" }); assert.equal(w.page.state(a, {}).places.find((x) => x.id === "hog").house, "");
-  w.act(a, "plAdd", { name: "ใหม่" }); assert.equal(w.page.state(a, {}).places.find((x) => x.name === "ใหม่").house, "");
+test("แอดมินตั้งเฉพาะบ้าน ค่าผิดกลับเป็นทุกบ้าน ไม่มีสิทธิ์แก้ไม่ได้", () => {
+  const w = boot(), a = w.join("a"), z = w.join("z"); w.admins.add("a"); const S = (id) => w.page.state(a, {}).stations.find((x) => x.id === id);
+  w.act(a, "stSet", { id: "hog", house: "Hufflepuff", cat: "หอพัก", start: true }); assert.deepEqual([S("hog").house, S("hog").cat, S("hog").start], ["Hufflepuff", "หอพัก", true]);
+  assert.ok(!ids(w.open(z)).includes("hog")); assert.ok(w.act(z, "stSet", { id: "hog", house: "" }).error);
+  w.act(a, "stSet", { id: "hog", house: "constructor", cat: "มั่ว" }); assert.deepEqual([S("hog").house, S("hog").cat], ["", "หอพัก"]);
+  assert.equal(w.open(z).places.find((x) => x.id === "hog").state, "ok", "ปลดล็อกตั้งแต่แรก");
 });
 test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอัปเดต และผูกกับบัญชี", () => {
   const w = boot(), a = w.join("a", 100000); w.tick(); w.fire("resourceStop", KEY);
   const v = boot({ root: w.root }), b = v.join("other"); v.join("a"); const a2 = v.all.at(-1); assert.notEqual(a2.id, a.id);
   assert.equal(v.open(a2).places.find((x) => x.id === "hog").state, "ok"); assert.equal(v.open(b).places.find((x) => x.name === "???").state, "lock");
 });
-test("/checkfloo ตอบในแชท", () => {
-  const w = boot(), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.3\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - places you can see: 2/); assert.match(a.chat[2], /5 m .*house system: OK/);
+test("/checkfloo ตอบในแชท ผู้เล่นไม่เห็นจำนวนเสา", () => {
+  const w = boot({ stations: (F, D) => [...D, F("post", 300, { floo: false })], pins: (P) => [P("pin", 5000)] }), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.tick(); w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
+  assert.match(a.chat[0], /v1\.4\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
   w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 4);
+  const s = w.join("s", 300); w.admins.add("s"); w.fire("chatCommand", s, "", "checkfloo"); assert.match(s.chat.join("|"), /staff: sees all.*travel for you: ON.*Alt\): 3 - admin posts \(F\): 1 - pinned places: 1 - nearest: 0\.0 m .*key F/);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);
 });
-
-test("เตาผงฟลู (Alt): ตั้งต้นปิด เปิดทีละสถานี เฉพาะแอดมิน และ /checkfloo", () => {
-  const w = boot(), a = w.join("a"), b = w.join("boss"); w.admins.add("boss");
-  w.act(b, "stAdd", { look: "label", name: "เสา" }); const L = () => w.last(a, "pkwarp:stations").list;
-  assert.deepEqual(L().map((s) => s.alt), [false, false]);
-  w.act(a, "stSet", { id: "s1", floo: true }); assert.equal(L()[0].alt, false);
-  w.act(b, "stSet", { id: "s1", floo: true }); assert.deepEqual(L().map((s) => s.alt), [true, false]);
-  w.act(b, "stSet", { id: "s1", name: "เตาใหม่" }); assert.equal(L()[0].alt, true);
-  assert.ok(w.open(a)); a.chat.length = 0; w.fire("chatCommand", a, "", "checkfloo"); assert.match(a.chat.join("|"), /v1\.3\.0.*Fireplaces \(Alt\): 1 of 2 stations - nearest: 0\.0 m, key Alt/);
-  w.act(b, "stSet", { id: "s1", floo: false }); assert.equal(L()[0].alt, false);
+const POST = { stations: (F, D) => [...D, F("post", 0, { floo: false, name: "เสา" })], pins: (P) => [P("pin", 50000, { name: "จุดฟาร์ม 1" })] };
+test("เสาแอดมิน: ผู้เล่นไม่เห็นเสาและสถานที่ ใช้ไม่ได้ · แอดมินไปได้ทุกที่ ไม่ใช้ผงฟลู", () => {
+  const w = boot(POST), a = w.join("a"), s = w.join("s"); w.admins.add("s"); for (const p of [a, s]) w.cl["pkwarp:hello"](p);
+  assert.ok(!w.last(a, "pkwarp:stations").list.some((x) => x.id === "post")); assert.ok(w.last(s, "pkwarp:stations").list.some((x) => x.id === "post" && !x.alt));
+  assert.equal(w.open(a, "post"), undefined); assert.match(w.last(a, "pkwarp:notify").msg, /เฉพาะแอดมิน/); w.items.a = 5; assert.equal(w.go(a, "pin").ok, false); assert.equal(a.position.x, 0);
+  assert.ok(!ids(w.open(a)).includes("pin")); assert.equal(w.go(a, "pin").msg, "ไม่พบสถานที่นี้แล้ว"); assert.equal(w.items.a, 5);
+  const l = w.open(s, "post"); assert.equal(l.free, true); assert.ok(["s1", "hog", "rav", "pin"].every((x) => ids(l).includes(x))); w.go(s, "pin"); assert.equal(s.position.x, 50000);
+  s.position = { x: 0, y: 0, z: 95 }; assert.ok(!ids(w.open(s)).includes("pin"), "ที่เตาไปได้เฉพาะเตา");
+  w.open(s, "post"); w.admins.delete("s"); assert.match(w.go(s, "hog").msg, /เฉพาะแอดมิน/, "ถอดยศกลางทาง");
+});
+test("แผนที่ของเกม: ผู้เล่นปิด แอดมินเปิด ยศเปลี่ยนแล้วตาม มีสวิตช์ ปิด resource คืนให้", () => {
+  const w = boot(POST), a = w.join("a"), s = w.join("s"); w.admins.add("s"); for (const p of [a, s]) w.cl["pkwarp:hello"](p); assert.deepEqual([a.map, s.map], [false, true]);
+  const five = () => w.ticks.filter((t) => t[1] === 5000).forEach((t) => t[0]());
+  w.admins.add("a"); five(); assert.equal(a.map, true); assert.ok(w.last(a, "pkwarp:stations").list.some((x) => x.id === "post")); w.admins.delete("a"); five(); assert.equal(a.map, false);
+  w.act(s, "settings", { mapTravel: true }); assert.equal(a.map, true); w.act(s, "settings", { mapTravel: false }); assert.equal(a.map, false); w.fire("resourceStop", KEY); assert.equal(a.map, true);
+});
+test("เตาของเกม: ให้เกมพาไป ไม่สำเร็จย้ายด้วยพิกัด ไม่ได้อีกคืนผงฟลู · เตาที่ถูกย้ายใช้พิกัด", () => {
+  const o = { stations: (F, D) => [D[0], F("g", 100000, { ft: "FT_X" }), F("m", 150000, { ft: "FT_Y", moved: true })], settings: { testAll: true } };
+  const w = boot(o); w.ft = true; const a = w.join("a"); w.items.a = 9; w.open(a); w.go(a, "g"); assert.equal(a.ft, "FT_X"); assert.equal(a.position.x, 0); w.fire("playerTeleportCompleted", a, w.req(), 4); assert.equal(w.items.a, 8, "ผลของการย้ายอีกแบบไม่เกี่ยว");
+  w.fire("playerFastTravelCompleted", a, w.req(), 0); assert.equal(w.last(a, "pkwarp:notify").msg, "ถึงgแล้ว");
+  const b = w.join("b"); w.items.b = 1; w.open(b); w.go(b, "g"); w.fire("playerFastTravelCompleted", b, w.req(), 2); assert.equal(b.position.x, 100000); assert.equal(w.items.b, 0); w.fire("playerTeleportCompleted", b, w.req(), 4); assert.equal(w.items.b, 1);
+  const c = w.join("c"); w.items.c = 1; w.open(c); w.go(c, "m"); assert.equal(c.ft, undefined); assert.equal(c.position.x, 150000);
+  w.ft = false; const d = w.join("d"); w.items.d = 1; w.open(d); w.go(d, "g"); assert.equal(d.position.x, 100000);
+});
+test("ไฟล์เตาของเกม: 84 จุด รหัสและชื่อไม่ซ้ำ หอพักครบ 4 บ้าน", () => {
+  const f = JSON.parse(fs.readFileSync(path.join(SRC, "server", "flames.json"), "utf8")); assert.equal(f.length, 84);
+  for (const k of ["id", "name"]) assert.equal(new Set(f.map((x) => x[k].toLowerCase())).size, 84); assert.deepEqual(f.filter((x) => x.house).map((x) => x.house).sort(), ["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin"]);
+  assert.ok(f.every((x) => x.name.length <= 30 && x.en && [x.x, x.y, x.z].every(Number.isFinite) && (x.cat === "หอพัก") === !!x.house));
+});
+test("ย้ายข้อมูลจาก 1.3.0: รวมเตาใกล้กัน โอนการค้นพบ ปิดโหมดทดสอบ สำรองไฟล์ ทำครั้งเดียว", () => {
+  const f = JSON.parse(fs.readFileSync(path.join(SRC, "server", "flames.json"), "utf8")), H = f.find((x) => x.id === "FT_HW_GreatHall"), R = f.find((x) => x.id === "FT_HW_RavenclawCommonRoom");
+  const at = (x, dx) => ({ x: x.x + dx, y: x.y, gz: x.z, floo: undefined, cat: undefined, house: undefined });
+  const w = boot({ raw: true, settings: { testAll: true, rev: 2, useRangeM: 4 },
+    stations: (F) => [F("near", 0, { ...at(H, 700), name: "เตาห้องอาหาร", look: "npc" }), F("far", 0, { ...at(H, 1500), name: "เสา" }), F("mine", 5000, { ...at(H, 9000), floo: true, name: "เตาฉัน" }), F("up", 0, { ...at(R, 0), gz: R.z + 900 })],
+    pins: (P) => [P("hall", 0, { x: H.x + 200, y: H.y, z: H.z + 95 }), P("farm", 0, { x: 1, y: 1 }), P("rv", 0, { x: H.x + 9000, y: H.y, z: H.z + 95, house: "Ravenclaw" })],
+    found: { byAcc: { "acc-a": { name: "a", ids: ["hall", "farm"] }, "acc-b": { name: "b", ids: ["farm"] } } } });
+  w.flush(); const rd = (n) => JSON.parse(fs.readFileSync(path.join(w.data, n), "utf8")), L = rd("stations.json").list, S = (id) => L.find((x) => x.id === id);
+  assert.equal(L.filter((x) => x.floo).length, 85); assert.equal(L.length, 87); assert.deepEqual([S("near").ft, S("near").name, S("near").floo, S("near").moved, S("near").cat], ["FT_HW_GreatHall", "เตาห้องอาหาร", true, true, "ในปราสาท"]);
+  assert.ok(!S("far").floo && !S("up").floo && !S("g-FT_HW_GreatHall")); assert.deepEqual([S("mine").house, S("mine").cat], ["Ravenclaw", "หอพัก"]); assert.ok(L.every((x) => !("_by" in x)));
+  assert.deepEqual(rd("found.json").byAcc["acc-a"].ids, ["near"]); assert.deepEqual(rd("found.json").byAcc["acc-b"].ids, []);
+  assert.deepEqual([rd("settings.json").testAll, rd("settings.json").net, rd("settings.json").useRangeM], [false, 1, 4]); assert.equal(rd("backup-1.3.0/stations.json").list.length, 4); assert.deepEqual(rd("backup-1.3.0/found.json").byAcc["acc-a"].ids, ["hall", "farm"]);
+  const b = w.join("boss"); w.admins.add("boss"); w.act(b, "stDel", { id: "g-FT_HW_Library" }); w.act(b, "settings", { testAll: true }); w.fire("resourceStop", KEY);
+  const v = boot({ root: w.root, raw: true }), c = v.join("boss"); v.admins.add("boss"); const X = v.page.state(c, {}); assert.equal(X.settings.testAll, true, "ไม่ย้ายซ้ำ"); assert.equal(X.gone.map((x) => x.id).join(), "FT_HW_Library");
+  assert.match(v.act(c, "flAdd", { ids: ["FT_HW_Library", "FT_HW_GreatHall", "มั่ว"] }), /1 จุด/); assert.equal(v.page.state(c, {}).gone.length, 0); assert.ok(v.act(c, "flAdd", { ids: ["FT_HW_Library"] }).error);
+});
+test("หลายจุดพร้อมกัน: ย้ายแบบ เปิดปิด ลบ เฉพาะแอดมิน และปิดหน้าต่างที่ค้าง", () => {
+  const w = boot(POST), a = w.join("a"), s = w.join("s"); w.admins.add("s"); const S = () => w.page.state(s, {}).stations, K = (id) => S().find((x) => x.id === id);
+  assert.ok(w.act(a, "stBulk", { ids: ["s1"], do: "del" }).error); assert.ok(w.act(s, "stBulk", { ids: [], do: "on" }).error); assert.ok(w.act(s, "stBulk", { ids: ["s1"], do: "constructor" }).error);
+  w.act(s, "stBulk", { ids: ["post"], do: "floo" }); assert.deepEqual([K("post").floo, K("post").cat], [true, "ในปราสาท"]);
+  w.open(a); a.sent.length = 0; w.act(s, "stBulk", { ids: ["s1", "hog"], do: "post" }); assert.ok(w.last(a, "pkwarp:done")); assert.ok(!K("s1").floo && !K("hog").floo);
+  w.act(s, "stBulk", { ids: ["s1", "hog"], do: "off" }); assert.equal(K("hog").on, false); w.act(s, "stBulk", { ids: ["s1", "hog"], do: "on" }); assert.equal(K("hog").on, true);
+  w.act(s, "stBulk", { ids: ["s1", "hog"], do: "del" }); assert.equal(S().length, 2);
+  w.act(s, "stAdd", { look: "label", floo: true, name: "เตาใหม่" }); const n = S().find((x) => x.name === "เตาใหม่"); assert.deepEqual([n.floo, n.cat, n.on], [true, "เตาอื่น", true]);
 });

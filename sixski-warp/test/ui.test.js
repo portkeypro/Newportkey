@@ -1,4 +1,4 @@
-// เทส v1.3.0 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
+// เทส v1.4.0 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const REPO = path.join(__dirname, "..", ".."), SHOT = process.argv[2];
@@ -87,6 +87,15 @@ function client() {
   ok("ปุ่มเดินทาง 3 ที่ · ที่อยู่ตอนนี้และที่ยังไม่ค้นพบไม่มีปุ่ม", (await p.$$("[data-go]")).length === 3 && (await p.$$(".r.on button, .r.lk button")).length === 0);
   ok("ชื่อที่มีโค้ดหน้าเว็บไม่ถูกรัน ไม่มีอีโมจิ ไม่มีคำว่าวาร์ป", (await txt()).includes("<b>x</b>") && !/[\u{1F300}-\u{1FAFF}]|วาร์ป/u.test(await txt()));
   ok("รูปโหลดครบ", await p.evaluate(() => [...document.images].every((i) => i.naturalWidth > 0)));
+  {
+    const L = () => p.$$eval("#list .r", (x) => x.map((e) => e.innerText)); const D2 = { ...DATA, places: DATA.places.map((x) => (x.id === "pห้องอาหาร" ? { ...x, en: "Great Hall" } : x)) };
+    await ev(p, "warp:data", D2); await p.fill("#q", "great h"); ok("ค้นหาอังกฤษเจอเตา", (await L()).length === 1 && /ห้องอาหาร/.test((await L())[0])); ok("พิมพ์ค้นหาแล้วแจ้งว่ากำลังพิมพ์ (F ไม่ปิดหน้าต่าง)", await p.evaluate(() => window.sent.some((x) => x[1] && x[1].type === "typing")));
+    await p.fill("#q", "เรือน"); ok("ค้นหาไทยเจอเตา", (await L()).length === 1); await p.fill("#q", "???"); ok("เตาที่ยังไม่ค้นพบค้นไม่เจอ", !(await p.$$("#list .r")).length);
+    if (SHOT) { await p.fill("#q", "ฮอก"); await p.screenshot({ path: path.join(SHOT, "floo-search.png") }); }
+    await p.fill("#q", ""); await ev(p, "warp:data", { ...DATA, free: true }); await p.waitForTimeout(80); ok("เสาแอดมิน: หัวเปลี่ยน ไม่มีผงฟลู ไปได้ทุกที่", /วาร์ปแอดมิน/.test(await txt()) && !(await p.isVisible("#chip")) && (await p.$$("[data-go]")).length === 3);
+    if (SHOT) await p.screenshot({ path: path.join(SHOT, "floo-admin-post.png") });
+    await ev(p, "warp:data", { ...DATA, free: true, powder: 0 }); ok("เสาแอดมิน: ไม่มีผงฟลูก็ไปได้", (await p.$$("[data-go]")).length === 3); await ev(p, "warp:data", DATA); await p.waitForTimeout(60);
+  }
   await p.click('[data-cat="หมู่บ้าน"]'); ok("แท็บหมวดกรองรายชื่อ", (await p.$$(".r")).length === 2); await p.click('[data-cat=""]');
   await p.click('[data-go="pห้องอาหาร"]'); ok("กดเดินทางส่งถูกที่ และกดซ้ำไม่ได้", (await last())[1].id === "pห้องอาหาร" && (await p.$$("[data-go]:not(:disabled)")).length === 0);
   await ev(p, "warp:data", { ...DATA, powder: 0 }); ok("ไม่มีผงฟลู = เห็นรายชื่อ แต่ปุ่มกดไม่ได้", (await p.$$("[data-go]")).length === 0 && (await p.$$(".r.po")).length === 3 && /ผงฟลูไม่พอ/.test(await txt()));
@@ -105,34 +114,35 @@ function client() {
 
   // ---------------- ป้าย ----------------
   const q = await open("/sixski-warp/ui/hud.html"); await ev(q, "hud:labels", [{ id: "a", name: "เรือนกระจก", x: .3, y: .5, s: 1, a: 1, near: true }, { id: "b", name: "ฮอกส์มี้ด", x: .7, y: .5, s: .8, a: 1, near: false }]); await q.waitForTimeout(250);
-  ok("ป้ายใกล้มี F ป้ายไกลมีแค่ชื่อ", (await q.$eval(".lb.near", (e) => e.innerText.replace(/\s+/g, " "))) === "F เรือนกระจก เลือกที่หมายผงฟลู" && (await q.$eval(".lb:not(.near)", (e) => e.innerText.trim())) === "ฮอกส์มี้ด");
+  ok("ป้ายใกล้มี F ป้ายไกลมีแค่ชื่อ", (await q.$eval(".lb.near", (e) => e.innerText.replace(/\s+/g, " "))) === "F เรือนกระจก วาร์ปแอดมิน" && (await q.$eval(".lb:not(.near)", (e) => e.innerText.trim())) === "ฮอกส์มี้ด");
   if (SHOT) { await q.addStyleTag({ content: "html{background:#6d7a63!important}" }); await q.screenshot({ path: path.join(SHOT, "floo-game-sign.png"), clip: { x: 250, y: 300, width: 900, height: 180 } }); }
   await ev(q, "hud:labels", []); ok("ออกห่างแล้วป้ายหาย", (await q.$$(".lb")).length === 0);
 
   // ---------------- หน้าแอดมิน ----------------
-  const S = { version: "1.3.0", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true }, stations: [], places: [{ id: "p1", name: "หอเรเวนคลอ", icon: "📍", cat: "ปราสาท", house: "Ravenclaw", found: 2, d: 5 }, { id: "p2", name: "ฮอกส์มี้ด", icon: "📍", cat: "ปราสาท", price: 50, found: 1, d: 9 }],
-    cats: ["ปราสาท"], looks: [], presets: [], settings: { discoverM: 5, testAll: false }, look: { rangeM: 30, fromProps: true }, players: [], total: 2, pdetail: null };
+  const FL = (id, name, o = {}) => ({ id, name, look: "label", labelCm: 130, on: true, floo: true, cat: "ในปราสาท", house: "", d: 4, found: 1, ...o });
+  const S = { version: "1.4.0", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true },
+    stations: [FL("f1", "หอเรเวนคลอ", { cat: "หอพัก", house: "Ravenclaw", en: "Ravenclaw Common Room" }), FL("f2", "ห้องสมุด", { en: "Library" }), FL("f3", "ฮอกส์มี้ด", { cat: "ฮอกส์มี้ด", en: "Hogsmeade", on: false }), FL("a1", "เสาหน้าปราสาท", { floo: false, look: "npc", lookName: "พ่อค้า" })],
+    places: [{ id: "p1", name: "จุดฟาร์ม 1", icon: "📍", cat: "ปราสาท", d: 9 }], gone: Array.from({ length: 30 }, (_, i) => ({ id: "FT_" + i, name: "เตาเกม " + i, en: "Game " + i, cat: "นอกปราสาท" })), flooCats: ["หอพัก", "ในปราสาท", "ฮอกส์มี้ด", "เตาอื่น"],
+    cats: ["ปราสาท"], looks: [], presets: [], settings: { discoverM: 5, testAll: false, mapTravel: false }, look: { rangeM: 30, fromProps: true }, players: [], total: 3, pdetail: null };
   const a = await open("/ui/index.html"), push = (s) => a.evaluate((s) => window.dispatchEvent(new CustomEvent("ui:data", { detail: { kind: "ext", data: { id: "warp", data: s } } })), s);
-  await ev(a, "ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [{ id: "1", nickname: "Boss", lv: 0 }], exts: [{ id: "warp", name: "สถานีวาร์ป", script: "/sixski-warp/ui/admin-page.js", style: "/sixski-warp/ui/admin-page.css" }] });
-  await a.waitForTimeout(400); await a.evaluate(() => go("warp")); await push(S); await a.click('[data-wp="tab"][data-v="pl"]'); await a.waitForTimeout(100);
-  const at = () => a.$eval("#content", (e) => e.innerText);
-  ok("แอดมิน: บอกเตาเฉพาะบ้าน ไม่มีราคา", /เฉพาะเรเวนคลอ/.test(await at()) && !/ฟรี|💰|50/.test(await at()) && /5 ม\. = ค้นพบ/.test(await at()));
-  await a.click('[data-wp="pledit"][data-id="p2"]'); await a.waitForTimeout(80); if (SHOT) await a.screenshot({ path: path.join(SHOT, "floo-admin.png") });
-  ok("แอดมิน: ไม่มีช่องค่าวาร์ป", !(await a.$('[data-pick="price"]')) && !!(await a.$('[data-pick="house"]')));
-  await a.click('[data-pick="house"]'); await a.waitForTimeout(80); await a.click('[data-pick="Slytherin"]'); await a.waitForTimeout(60);
-  const lastA = async () => (await a.evaluate(() => window.sent.filter((x) => x[1] && x[1].action === "xAct").at(-1)))[1].data;
-  ok("แอดมิน: ตั้งเฉพาะบ้าน", (await lastA()).id === "p2" && (await lastA()).house === "Slytherin");
-  await a.click('[data-wp="pledit"][data-id="p1"]'); await a.waitForTimeout(80); await a.click('[data-pick="house"]'); await a.waitForTimeout(80); await a.click('[data-pick="all"]'); await a.waitForTimeout(60);
-  ok("แอดมิน: กลับเป็นทุกบ้าน", (await lastA()).id === "p1" && (await lastA()).house === "");
-  {
-    const ST = { id: "s9", name: "เตาโถง", look: "label", labelCm: 130, on: true, d: 1, lookName: "" };
-    await push({ ...S, stations: [ST] }); await a.click('[data-wp="tab"][data-v="st"]'); await a.click('[data-wp="stedit"]'); await a.waitForTimeout(80);
-    await a.click('[data-pick="floo"]'); await a.waitForTimeout(60); ok("แอดมิน: เปิดสวิตช์เตาผงฟลู", (await lastA()).id === "s9" && (await lastA()).floo === true);
-    await push({ ...S, stations: [{ ...ST, floo: true }] }); await a.waitForTimeout(60); ok("แอดมิน: รายการบอกว่าเป็นเตา Alt", /เตา · Alt/.test(await at()));
-    await a.click('[data-wp="stedit"]'); await a.waitForTimeout(80); if (SHOT) await a.screenshot({ path: path.join(SHOT, "floo-admin-alt.png") }); await a.click('[data-pick="floo"]'); await a.waitForTimeout(60); ok("แอดมิน: ปิดสวิตช์กลับเป็น F", (await lastA()).floo === false);
-    await push(S);
-  }
-  for (const v of ["st", "pp", "set"]) { await a.click(`[data-wp="tab"][data-v="${v}"]`); await a.waitForTimeout(40); }
+  await ev(a, "ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [{ id: "1", nickname: "Boss", lv: 0 }], exts: [{ id: "warp", name: "สถานที่", script: "/sixski-warp/ui/admin-page.js", style: "/sixski-warp/ui/admin-page.css" }] });
+  await a.waitForTimeout(400); await a.evaluate(() => go("warp")); await push(S); await a.waitForTimeout(100);
+  const at = () => a.$eval("#content", (e) => e.innerText), W = (ms = 70) => a.waitForTimeout(ms), wp = async (k, v) => { await a.click(`[data-wp="${k}"]${v ? `[data-v="${v}"]` : ""}`); await W(); }, pk = async (k) => { await a.click(`[data-pick="${k}"]`); await W(); };
+  const acts = async () => (await a.evaluate(() => window.sent.filter((x) => x[1] && x[1].action === "xAct"))).map((x) => x[1]), lastX = async () => (await acts()).at(-1), lastA = async () => (await lastX()).data, edit = async (id) => { await a.click(`[data-wp="stedit"][data-id="${id}"]`); await W(); };
+  const shot = async (n) => { if (SHOT) await a.screenshot({ path: path.join(SHOT, n + ".png") }); };
+  ok("แอดมิน: เมนูซ้ายชื่อ สถานที่", await a.evaluate(() => pageName("warp") === "สถานที่"));
+  await wp("tab", "fl"); await shot("adm-floo"); ok("แอดมิน: แท็บผงฟลูมีแต่เตา บอกเตาเฉพาะบ้าน", /เรเวนคลอ/.test(await at()) && /ห้องสมุด/.test(await at()) && !/เสาหน้าปราสาท|จุดฟาร์ม/.test(await at()));
+  await a.fill("#wp-fq", "libr"); await W(); ok("แอดมิน: ค้นหาอังกฤษ ช่องไม่เสียโฟกัส", (await a.$$('[data-wp="stedit"]')).length === 1 && (await a.evaluate(() => document.activeElement.id)) === "wp-fq");
+  await a.fill("#wp-fq", ""); await W(); await edit("f2"); await shot("adm-edit"); await pk("house"); await pk("Slytherin"); ok("แอดมิน: ตั้งเฉพาะบ้าน", (await lastA()).id === "f2" && (await lastA()).house === "Slytherin");
+  await edit("f1"); await pk("house"); await pk("all"); ok("แอดมิน: กลับเป็นทุกบ้าน", (await lastA()).id === "f1" && (await lastA()).house === "");
+  await edit("f2"); await pk("here"); ok("แอดมิน: ย้ายเตามาตรงที่ยืน", (await lastA()).here === true); await wp("fladd"); await W(); await shot("adm-add"); ok("แอดมิน: ปักเตาถามชื่อ", !!(await a.$("#sheet-box input"))); await a.keyboard.press("Escape"); await a.evaluate(() => { const c = document.querySelector("[data-cancel]"); if (c) c.click(); }); await W();
+  await wp("pick"); await a.click('[data-wp="stpick"][data-id="f2"]'); await W(); await a.click('[data-wp="stpick"][data-id="f3"]'); await W(); await shot("adm-pick"); await wp("bulk", "post"); ok("แอดมิน: ย้ายหลายจุดเป็นเสาแอดมิน", (await lastX()).t === "stBulk" && (await lastA()).do === "post" && (await lastA()).ids.sort().join() === "f2,f3", JSON.stringify(await lastX()));
+  if (await a.$('[data-wp="stpick"]')) await wp("pick");
+  await wp("flgone"); await pk("g:FT_1"); await a.evaluate(() => { document.getElementById("sheet-box").scrollTop = 400; }); await pk("g:FT_12"); ok("แอดมิน: เลือกเตาแล้วรายการไม่เด้งขึ้นบน", (await a.evaluate(() => document.getElementById("sheet-box").scrollTop)) > 200); await shot("adm-gone"); await pk("ok"); ok("แอดมิน: เพิ่มเตาของเกมหลายจุด", (await lastX()).t === "flAdd" && (await lastA()).ids.join() === "FT_1,FT_12", JSON.stringify(await lastX()));
+  await wp("tab", "ad"); await shot("adm-post"); ok("แอดมิน: แท็บแอดมินมีเสาและสถานที่ ไม่มีเตา", /เสาหน้าปราสาท/.test(await at()) && /จุดฟาร์ม 1/.test(await at()) && !/ห้องสมุด/.test(await at()));
+  await edit("a1"); await pk("floo"); ok("แอดมิน: เปลี่ยนเสาเป็นเตา", (await lastA()).id === "a1" && (await lastA()).floo === true);
+  await a.click('[data-wp="pledit"]'); await W(); ok("แอดมิน: สถานที่ไม่มีค่าวาร์ปและเฉพาะบ้าน", !(await a.$('[data-pick="price"]')) && !(await a.$('[data-pick="house"]'))); await a.evaluate(() => document.querySelector("[data-cancel]").click()); await W();
+  await wp("tab", "set"); await shot("adm-set"); await a.click('[data-wp="sw"][data-v="mapTravel"]'); await W(); ok("แอดมิน: สวิตช์วาร์ปจากแผนที่ของเกม", (await lastX()).t === "settings" && (await lastA()).mapTravel === true, JSON.stringify(await lastX())); await wp("tab", "pp");
   await push({ ...S, bag: false, dorm: false }); await a.waitForTimeout(60); ok("แอดมิน: เตือนเมื่อระบบกระเป๋าหรือบ้านหาย", /Portkey_Bag/.test(await at()) && /Portkey_Dormitory/.test(await at()));
   ok("ไม่มี error ในหน้า ไฟล์ครบ", !errs.length && !miss.filter((m) => m.includes("sixski-warp")).length, errs.concat(miss).join());
   await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

@@ -1,8 +1,8 @@
 // =====================================================================
-// sixski-warp (ฝั่งผู้เล่น)  v1.3.0 — เตาผงฟลู
+// sixski-warp (ฝั่งผู้เล่น)  v1.4.0 — เตาผงฟลู
 // - ป้ายกระดาษลอยเหนือเตา: ไกล = ชื่อ · ใกล้ = ปุ่ม F (ระยะมองเห็นตั้งที่ Portkey_Props)
 // - กด F ที่เตา = เปิดหน้าต่างเลือกสถานที่ (ลากย้ายได้ จำตำแหน่ง · โหมดมืดตาม /ondark)
-// - v1.3.0 สถานีที่แอดมินติ๊ก "เตาผงฟลู" (alt): ไม่มีป้าย ไม่มีปุ่ม F · เดินไปใกล้แล้วกด Alt
+// - เตาผงฟลู (alt): ไม่มีป้าย ไม่มีปุ่ม F · เดินไปใกล้แล้วกด Alt · ป้ายและ F มีเฉพาะเสาของแอดมิน (เซิร์ฟส่งให้แอดมินเท่านั้น)
 // - ปุ่ม F ใช้ร่วมกับ resource อื่น (portkey:fClaim): ทำงานเฉพาะป้ายที่ใกล้ที่สุด
 // - แจ้งเตือนทั้งหมดส่งเข้าแจ้งเตือนกลาง (sixski-hud) ไม่มี = Game.notify
 // ทุกอย่างอยู่ใน try: ถ้าคำสั่งไหนไม่มีในเกมเวอร์ชันนี้ ระบบนี้ปิดตัวเองเงียบ ๆ ไม่ทำให้เข้าเซิร์ฟไม่ได้
@@ -90,7 +90,7 @@
   function winAlt() { const id = winData && winData.station && winData.station.id, s = stations.find((x) => x.id === id); return !!(s && s.alt); }
 
   // ---------------- หน้าต่างรายชื่อสถานที่ ----------------
-  let win = null, winReady = false, winData = null;
+  let win = null, winReady = false, winData = null, typing = false;
   function winOpen(d) {
     winData = d;
     if (win !== null) { if (winReady) Web.emit(win, "warp:data", d); return; }
@@ -103,6 +103,7 @@
       const a = parse(raw) || {};
       if (a.type === "close") return winClose();
       if (a.type === "alt") { if (winAlt()) winClose(); return; }
+      if (a.type === "typing") { typing = !!a.on; return; }
       if (a.type === "go") return Events.emitServer("pkwarp:go", { id: a.id });
       if (a.type === "pos") return Events.emitServer("pkwarp:pos", { x: a.x, y: a.y });
     }));
@@ -110,14 +111,14 @@
   function winClose(silent) {
     if (win === null) return;
     try { Web.destroyView(win); } catch { /* ไม่เป็นไร */ }
-    win = null; winReady = false; winData = null;
+    win = null; winReady = false; winData = null; typing = false;
     waitUntil = Math.max(waitUntil, Date.now() + 300); // ปุ่มที่กดปิด ไม่เปิดกลับซ้ำ
     try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ }
     hudEmit("hud:hide", { hide: false });
     if (!silent) { try { Events.emitServer("pkwarp:close", {}); } catch { /* ไม่เป็นไร */ } }
   }
   function pressF() {
-    if (win !== null) { if (!winAlt()) winClose(); return; }
+    if (win !== null) { if (!winAlt() && !typing) winClose(); return; }
     if (!near || near.alt || Date.now() < waitUntil || uiBusy() || !iAmNearest(nearD)) return;
     waitUntil = Date.now() + 800;
     Events.emitServer("pkwarp:open", { id: near.id });
