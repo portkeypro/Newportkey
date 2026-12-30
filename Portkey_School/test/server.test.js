@@ -7,6 +7,7 @@ const path = require("node:path");
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), "pkschool-"));
 process.env.PKSCHOOL_DATA_DIR = DATA;
+fs.writeFileSync(path.join(DATA, "before-economy.json"), JSON.stringify({ status: "undone", before: {} }));   // เทสชุดนี้ใช้ราคาตั้งต้นเดิม · การตั้งราคาเองเทสแยกใน economy.test.js
 
 // ---- ตัวจับเวลา: เก็บไว้ แล้วสั่งรันเอง ----
 let timers = [], tid = 0;
