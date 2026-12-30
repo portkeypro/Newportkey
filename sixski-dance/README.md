@@ -1,14 +1,14 @@
-# sixski-dance v1.2.1 — 💃 ห้องเต้นตามจังหวะ
+# sixski-dance v1.3.0 — 💃 ห้องเต้นตามจังหวะ
 
 ## ใช้งาน
 - ผู้เล่นพิมพ์ `/dance` → สร้างห้อง → ชวนคนใกล้ ๆ → หัวห้องเลือกเพลง → ▶ เริ่มเต้น
-- แต่ละรอบ: นับ 1 2 3 4 · 1 2 3 4 · กดลูกศรตามลำดับให้ครบ แล้วกด Space ตรง "4" ตัวที่สอง
+- แต่ละรอบ: กดลูกศรตามลำดับให้ครบ แล้วกด Space ตอนเส้นขาวในหลอดถึงช่องทอง (ตรงแถบสว่างกลางช่อง = PERFECT)
 - กด `U` ดูอันดับคะแนนสะสมทั้งเซิร์ฟ · `Esc` สองครั้งระหว่างเพลง = ออกจากห้อง
 - `/checkdance` ตรวจสถานะ (ภาษาอังกฤษ)
 
 ## ติดตั้ง
 - ต้องมี sixski-admin (หน้าแอดมินอยู่ที่ ADMIN › กิจกรรม › ห้องเต้น)
-- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.2.1 ready · 1 songs · 4 moves · room max 8`
+- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.3.0 ready · 1 songs · 4 moves · room max 8`
 - ข้อมูลอยู่ที่ `data\sixski-dance\` (settings.json · scores.json) ไม่อยู่ใน git
 
 ## เพิ่มเพลง

@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น sixski-dance v1.2.1: node sixski-dance/test/client.test.js
+// เทสฝั่งผู้เล่น sixski-dance v1.3.0: node sixski-dance/test/client.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -29,6 +29,11 @@ function world(opt = {}) {
 const begin = { song: { name: "S", src: "songs/s.mp3" }, rounds: 2, seqs: [["u"], ["d"]], cycle: [{ name: "m1", clip: "/Game/A", rate: 1 }, { name: "m2", clip: "/Game/B", rate: 1.4 }], endClip: "/Game/End", startIn: 4000, yaw: 90 };
 t("rank key U bound on start", () => { const w = world(); eq(w.binds.includes("u"), true); });
 t("admin changes rank key → rebinds", () => { const w = world(); w.ev["pkdance:state"](JSON.stringify({ cfg: { rankKey: "k", roomKey: "" } })); eq(w.binds.slice(-1), ["k"]); });
+t("dark mode: asked on start, sent when window is ready, updates live", () => {
+  const w = world(); w.ev["portkey:dark"]("true"); w.ev["pkdance:win"](JSON.stringify({ room: null })); eq(w.toWeb.length, 0);
+  w.web["dn:ready"](); eq(w.toWeb.map((x) => x[0]), ["dn:dark", "dn:win"]); eq(w.toWeb[0][1], { on: true });
+  w.ev["portkey:dark"](false); eq(w.toWeb.at(-1), ["dn:dark", { on: false }]);
+});
 t("begin: opens view, anchors without turning (no yaw, z - 95)", () => {
   const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
   eq(w.views(), 1); const a = w.calls.find((c) => c[0] === "anchor"); eq(a[1], { x: 10, y: 20, z: 100, camera: false });
