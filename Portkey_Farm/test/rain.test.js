@@ -94,4 +94,38 @@ t("v3.13.1 แม่แบบเลือกฝนของเกมเอง: �
   page(w).act(admin, "templateRain", { id: "tp1", style: "can" });
   eq(w.farm.run("tplById('tp1').can.style"), "can");
 });
+t("v3.14.0 ตั้งฝนในเกม (ลูกศร): เปิด = ฝนตกที่กระถาง · ลากแล้วหยุด = ตกใหม่ตรงใหม่ · ◀ ▶ ขนาด · Enter บันทึกค่ารวม", () => {
+  const { w, h, admin } = setup({});
+  const r = page(w).act(admin, "buildStart", { kind: "rain", rain: { size: "Small_Plant", u: 0 } });
+  yes(!(r && r.error), JSON.stringify(r));
+  const gz = last(admin, "pkfarm:giz"); eq([gz.mode, gz.noRot, gz.base.x], ["rain", true, 1000]);
+  eq(h.log.filter((x) => x[0] === "place").length, 1);
+  call(w, admin, "pkfarm:gizSet", { pose: { f: 0, r: 40, u: -25 } });
+  w.runTimers(400);
+  const pls = h.log.filter((x) => x[0] === "place"); eq(pls.length, 2, JSON.stringify(h.log));
+  eq([pls[1][3], pls[1][4]], [40, -25], "ขวา 40 จม 25");
+  yes(h.log.some((x) => x[0] === "remove"), "เอาอันเก่าออกก่อน");
+  call(w, admin, "pkfarm:gizOp", { op: "rstep", v: 1 });
+  eq(last(admin, "pkfarm:giz").rain.size, "Medium_Plant");
+  call(w, admin, "pkfarm:gizOp", { op: "rset", v: { k: "sec", val: 6 } });
+  call(w, admin, "pkfarm:gizOp", { op: "done" });
+  const c = w.farm.run("settings.can"); eq([c.style, c.rain.size, c.rain.r, c.rain.u, c.rain.sec], ["rain", "Medium_Plant", 40, -25, 6]);
+  eq(h.live.size, 0, "ปิดแล้วไม่มีกระถางเกมค้าง");
+  eq(last(admin, "pkfarm:giz").on, false);
+});
+t("v3.14.0 ตั้งฝนเฉพาะแม่แบบ: ต้องยืนใกล้กระถางของแม่แบบ · Enter = บันทึกที่แม่แบบ ค่ารวมไม่เปลี่ยน · Esc = ไม่เปลี่ยน", () => {
+  const TPL = { id: "tp1", name: "โต๊ะ", model: "", slots: POINT.slots, adj: {} };
+  const { w, h, admin } = setup({}, true, { "templates.json": { list: [TPL, { ...TPL, id: "tp2", name: "อื่น" }] }, "points.json": { list: [{ ...POINT, tpl: "tp1" }] } });
+  const bad = page(w).act(admin, "buildStart", { kind: "rain", tplId: "tp2" }); yes(bad && bad.error, "ไม่มีกระถางของแม่แบบนี้ใกล้ ๆ");
+  page(w).act(admin, "buildStart", { kind: "rain", tplId: "tp1" });
+  call(w, admin, "pkfarm:gizSet", { pose: { f: 30, r: 0, u: -10 } }); w.runTimers(400);
+  call(w, admin, "pkfarm:gizOp", { op: "cancel" });
+  yes(!w.farm.run("tplById('tp1').can"), "ยกเลิก = ไม่สร้างค่า");
+  page(w).act(admin, "buildStart", { kind: "rain", tplId: "tp1" });
+  call(w, admin, "pkfarm:gizSet", { pose: { f: 30, r: 0, u: -10 } }); w.runTimers(400);
+  call(w, admin, "pkfarm:gizOp", { op: "done" });
+  const tc = w.farm.run("tplById('tp1').can"); eq([tc.style, tc.rain.f, tc.rain.u], ["rain", 30, -10]);
+  eq(w.farm.run("settings.can.style"), "can");
+  eq(h.live.size, 0);
+});
 done();

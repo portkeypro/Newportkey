@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.13.1";   // v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
+const VERSION = "3.14.0";   // v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -2405,6 +2405,27 @@ const extActions = {
       startBuild(actor, { kind: "got", got: gotPos({ ...h.got, ...(c.got || {}) }), steal: stealPos({ ...h.steal, ...(c.steal || {}) }), stealTpl: String((c.steal && c.steal.text) || h.steal.text || STEAL_TEXT) });
       return null;
     }
+    if (p.kind === "rain") {   // v3.14.0 🌧️ ตั้งฝนของเกมในเกม: ลากลูกศรที่กระถางใกล้ตัว · ปล่อยเมาส์ = ฝนตกใหม่
+      if (!herbOk()) return err("เซิร์ฟนี้ไม่มีระบบกระถางของเกม (Herbology)");
+      const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+      const tp = p.tplId ? tplById(String(p.tplId)) : null;
+      if (p.tplId && !tp) return err("ไม่พบแม่แบบ");
+      let pot = null;
+      if (tp) {   // แม่แบบ: ใช้กระถางจริงที่ใช้แม่แบบนี้ที่ใกล้สุด
+        let bd = 1500;
+        for (const q of pointsData.list) {
+          if (q.tpl !== tp.id) continue;
+          const bq = basePose(q); if (!bq || (bq.areaId || "Overland") !== (at.areaId || "Overland")) continue;
+          const d = Math.hypot(bq.x - at.x, bq.y - at.y); if (d < bd) { bd = d; pot = { x: bq.x, y: bq.y, z: bq.z, yaw: bq.yaw || 0, areaId: bq.areaId, potFrame: true }; }
+        }
+        if (!pot) return err(`ยืนใกล้กระถางที่ใช้แม่แบบ "${tp.name}" ก่อน (ไม่เกิน 15 ม.)`);
+      } else pot = nearPotBase(at, 1500);
+      if (!pot) return err("ยืนใกล้กระถางฟาร์มก่อน (ไม่เกิน 15 ม.)");
+      const base = tp ? (tp.can || settings.can) : settings.can;
+      const rain = cleanRain({ ...(base.rain || {}), ...(p.rain && typeof p.rain === "object" ? p.rain : {}) });
+      startBuild(actor, { kind: "rain", pot, rain, start: { ...rain }, tplId: tp ? tp.id : "", tplName: tp ? tp.name : "", uid: 0 });
+      return null;
+    }
     if (p.kind === "can") {
       if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
       const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
@@ -2652,6 +2673,7 @@ function buildInfo(player, b) {
   if (b.kind === "hva") return "ตั้งค่าแอนิเมชั่นตอนเก็บ · เลือกชุดในหน้าต่างขวามือ · ▶ ลองเก็บจริง";
   if (b.kind === "got") return "ลากการ์ดแจ้งเตือนบนจอ · ล้อเมาส์ = ขนาด · Enter บันทึก · Esc ยกเลิก";
   if (b.kind === "hp") return "ปรับป้ายและปุ่ม F · ลากขึ้นลงบนจอ = ความสูง · ล้อเมาส์ = ขนาด · Enter บันทึก";
+  if (b.kind === "rain") return `ตั้งฝนของเกม · ${({ Small_Plant: "เล็ก", Medium_Plant: "กลาง", Large_Plant: "ใหญ่" })[b.rain.size] || ""}${b.tplName ? ` · แม่แบบ ${b.tplName}` : ""}`;
   if (b.kind === "can") return `ตั้งบัวรดน้ำ · ${b.fxList[b.fxIdx] ? shortPath(b.fxList[b.fxIdx]) : "ไม่มีเอฟเฟกต์"}`;
   const pt = b.pointId ? pointById(b.pointId) : null;
   if (b.step === 1) return `ขั้น 1 · เลือกกระถาง${pt ? ` (เลือกอยู่: ${pt.name})` : ""}`;
@@ -2803,6 +2825,7 @@ function startBuild(player, b) {
   builds.set(player.id, b);
   if (b.kind === "giz") sendGiz(player, b);
   else if (b.kind === "can") sendCan(player, b);
+  else if (b.kind === "rain") { rainLoop(b); sendRain(player, b); }
   else if (b.kind === "hp") sendHp(player, b);
   else if (b.kind === "got") sendGotPos(player, b);
   else if (b.kind === "hva") { hvaPlant(b); sendHva(player, b); }
@@ -2822,11 +2845,12 @@ function stopBuild(player, swap = false) {
   if (b.temp) dropTemp(b);
   if (b.back && b.back.temp) dropTemp(b.back);
   if (b.kind === "can") { stopCan(b.canId); dropObject(b.potKey); }
+  if (b.kind === "rain") { clearTimeout(b.moveT); rainDrop(b); }
   if (b.kind === "hp") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); send(player, "pkfarm:hpPreview", { on: false }); }
   if (b.kind === "place") { placeDropGhosts(b); send(player, "pkfarm:place", { on: false }); }
   if (b.kind === "hva") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); try { effects().stop(player); } catch { /* ไม่เป็นไร */ } send(player, "pkfarm:clipStop", {}); send(player, "pkfarm:hva", { on: false }); }
   else if (b.kind === "got") send(player, "pkfarm:gotpos", { on: false });
-  else if (b.kind === "giz" || b.kind === "can" || b.kind === "hp") send(player, "pkfarm:giz", { on: false });
+  else if (b.kind === "giz" || b.kind === "can" || b.kind === "hp" || b.kind === "rain") send(player, "pkfarm:giz", { on: false });
   else send(player, "pkfarm:setup", { on: false });
   const pt = b.pointId && pointById(b.pointId);
   if (pt) { save("points"); syncPlantsOf(pt); for (const pl of plantsAt(pt)) showPlant(pl); }
@@ -2881,6 +2905,74 @@ function movePot(pt, pose) {
   syncPlantsOf(pt);
 }
 let gizSaveTimer = null;
+// ---- v3.14.0 🌧️ ตั้งฝนของเกมในเกม (ลูกศร f/r/u ไม่มีวงหมุน · ฝนตกวนซ้ำ · ปล่อยเมาส์ = ฝนตกใหม่) ----
+const RAIN_SIZE_LIST = ["Small_Plant", "Medium_Plant", "Large_Plant"];
+function rainDrop(b) {
+  if (!b.uid) return;
+  clearTimeout(rainLive.get(b.uid)); rainLive.delete(b.uid);
+  try { Herbology.remove(b.uid); } catch { /* ไม่เป็นไร */ }
+  b.uid = 0;
+}
+function rainLoop(b) {
+  clearInterval(b.timer); rainDrop(b);
+  b.uid = playRain(b.pot, b.rain, null, {}) || 0;
+  b.timer = setInterval(() => { rainDrop(b); b.uid = playRain(b.pot, b.rain, null, {}) || 0; }, Math.round((b.rain.sec + 1.5) * 1000));
+}
+function sendRain(player, b) {
+  let anims = []; try { anims = ((bag() && bag().library()) || {}).anims || []; } catch { anims = []; }
+  const r = b.rain;
+  send(player, "pkfarm:giz", { on: true, mode: "rain", noRot: true, base: { x: b.pot.x, y: b.pot.y, z: b.pot.z, yaw: b.pot.yaw || 0 }, anchor: { u: 0, r: 0, f: 0 },
+    pose: { f: r.f, r: r.r, u: r.u, rot: 0, scale: 1 }, title: "🌧️ ตั้งฝนของเกม", rain: { ...r }, saveTo: b.tplId ? `แม่แบบ "${b.tplName}"` : "ค่ารวม (ตั้งค่าฟาร์ม)",
+    anims: anims.slice(0, 300).map((x) => ({ path: x.path, name: x.name })) });
+  tellAdmin(player, b);
+}
+function rainSet(player, b, ps) {
+  const pk = (k) => (ps[k] === undefined ? b.rain[k] : int(ps[k], -500, 500, b.rain[k]));
+  b.rain = cleanRain({ ...b.rain, f: pk("f"), r: pk("r"), u: pk("u") });
+  clearTimeout(b.moveT); b.moveT = setTimeout(() => { if (builds.get(player.id) === b) rainLoop(b); }, 350);   // ลากอยู่ = ยังไม่ตก · หยุดลาก = ตกใหม่
+}
+function rainOp(player, b, op, v) {
+  if (op === "rsize" || op === "rstep") {
+    const i = RAIN_SIZE_LIST.indexOf(b.rain.size);
+    const size = op === "rsize" ? String(v || "") : RAIN_SIZE_LIST[(i + (Number(v) < 0 ? -1 : 1) + 3) % 3];
+    if (!RAIN_SIZE_LIST.includes(size)) return;
+    b.rain = cleanRain({ ...b.rain, size }); rainLoop(b); return sendRain(player, b);
+  }
+  if (op === "rset" && v && typeof v === "object") {
+    const k = String(v.k || "");
+    if (!["u", "sec", "plant", "clip", "clipSec"].includes(k)) return;
+    if (k === "clip" && v.val && !isGamePath(String(v.val))) return toast(player, "path ท่าต้องขึ้นต้นด้วย /Game/", false);
+    b.rain = cleanRain({ ...b.rain, [k]: k === "plant" || k === "clip" ? String(v.val || "") : Number(v.val) });
+    if (k === "u" || k === "sec" || k === "plant") rainLoop(b);
+    return sendRain(player, b);
+  }
+  if (op === "tryClip") { if (!b.rain.clip) return toast(player, "ยังไม่ได้เลือกท่า", false); send(player, "pkfarm:clip", { clip: b.rain.clip, seconds: b.rain.clipSec }); return; }
+  if (op === "rnow") { rainLoop(b); return; }
+  if (op === "reset") { b.rain = { ...b.start }; rainLoop(b); return sendRain(player, b); }
+  if (op === "cancel") { toast(player, "ยกเลิก ค่าฝนไม่เปลี่ยน"); return finish(player); }
+  if (op === "done") {
+    if (b.tplId) {
+      if (!can(player, "farmPoints")) return finish(player);
+      const tp = tplById(b.tplId); if (!tp) { toast(player, "ไม่พบแม่แบบแล้ว", false); return finish(player); }
+      const base = tp.can || settings.can;
+      tp.can = cleanSettings({ can: { ...base, off: { ...(base.off || {}) }, style: "rain", rain: { ...b.rain } } }, settings).can;
+      save("templates"); pushAll();
+      log("farmTemplate", player, null, { rain: tp.name });
+      toast(player, `บันทึกฝนของแม่แบบ "${tp.name}" แล้ว`);
+      try { admin().sendToAdminUI(player, "farm.rainSaved", { tplId: tp.id, can: tp.can }); } catch { /* ไม่เป็นไร */ }
+      return finish(player);
+    }
+    if (!anyPerm(player, "farmSettings")) return finish(player);
+    const next = cleanSettings({ can: { ...settings.can, off: { ...settings.can.off }, style: "rain", rain: { ...b.rain } } }, settings);
+    for (const k of Object.keys(settings)) delete settings[k];
+    Object.assign(settings, next, { version: VERSION });
+    save("settings"); pushAll();
+    log("farmSettings", player, null, { rain: settings.can.rain });
+    toast(player, "บันทึกฝนของเกม (ค่ารวม) แล้ว");
+    try { admin().sendToAdminUI(player, "farm.rainSaved", { tplId: "", can: settings.can }); } catch { /* ไม่เป็นไร */ }
+    return finish(player);
+  }
+}
 function canSetLists() {   // v2.6.3 ชุดจาก 🎬 คลังเอฟเฟกต์ให้เลือกในหน้าต่างบัว
   if (!effOk()) return null;
   try { return { anim: [...effects().list("anim"), ...libClips()], snd: effects().list("snd"), done: effects().list("fx"), hand: effects().list("hand"), obj: effects().list("obj"), combo: effects().list("combo") }; } catch { return null; }
@@ -2999,6 +3091,7 @@ function canOp(player, b, op, v) {
 onClient("pkfarm:gizSet", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canSet(player, b, d.pose || {});
+  if (b.kind === "rain") return rainSet(player, b, d.pose || {});
   if (!can(player, "farmPoints")) return stopBuild(player);
   const pt = pointById(b.pointId); if (!pt) return stopBuild(player);
   const ps = d.pose || {};
@@ -3140,6 +3233,7 @@ function hpOp(player, b, op, v) {
 onClient("pkfarm:gizOp", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canOp(player, b, String(d.op || ""), d.v);
+  if (b.kind === "rain") return rainOp(player, b, String(d.op || ""), d.v);
   if (b.kind === "hp") return hpOp(player, b, String(d.op || ""), d.v);
   if (b.kind === "setup") return setupOp(player, b, String(d.op || ""), d.v);
   const pt = pointById(b.pointId); if (!pt) return stopBuild(player);

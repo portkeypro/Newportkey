@@ -549,7 +549,7 @@
         <div class="mkv"><span class="k">พืชที่ใช้ปลุกฝน</span><span class="olab"><input class="oin" data-fp-trn="plant" value="${esc(rn.plant)}" placeholder="Mandrake"></span></div>
         <div class="mkv"><span class="k">ท่าตัวละคร (แบบฝน)</span><input class="oin" style="width:100%;text-align:left" data-fp-trn="clip" value="${esc(rn.clip)}" placeholder="เว้นว่าง = ไม่ใช้ท่า"></div>
         <div class="mkv"><span class="k">ท่านาน</span>${numIn("clipSec", rn.clipSec, 0.5, 15, 0.5, "วินาที")}</div></div>` : `<div class="omut">ใช้บัวรดน้ำ · ตั้งตำแหน่งบัวด้วยปุ่ม 🫖 ด้านล่าง</div>`}
-      <div class="orow">${rainy ? `<button class="btn blue" data-fp-trtry="${esc(t.id)}">▶ ลองฝนที่กระถางใกล้ฉัน</button>` : ""}<button class="btn gold" data-fp-trsave="${esc(t.id)}">💾 บันทึกแบบรดน้ำของแม่แบบ</button>${tplRain.dirty ? `<span class="omut" style="margin:0">ยังไม่ได้บันทึก</span>` : ""}</div></div>`;
+      <div class="orow">${rainy ? `<button class="btn gold" data-fp-tplrain="${esc(t.id)}">🌧️ ปรับฝนในเกม (ย่อจอ)</button><button class="btn blue" data-fp-trtry="${esc(t.id)}">▶ ลองฝนที่กระถางใกล้ฉัน</button>` : ""}<button class="btn gold" data-fp-trsave="${esc(t.id)}">💾 บันทึกแบบรดน้ำของแม่แบบ</button>${tplRain.dirty ? `<span class="omut" style="margin:0">ยังไม่ได้บันทึก</span>` : ""}</div></div>`;
   }
   function templatesPage() {
     const f = F(), all = f.templates || [];
@@ -595,6 +595,7 @@
         <div class="row fp-foot"><button class="btn alt" data-fp-tpledit="${esc(t.id)}">✏️ แก้ไขในหน้าจอ</button>
           <button class="btn alt" data-fp-tplcopy="${esc(t.id)}">📄 ทำสำเนาแม่แบบ</button>
           <button class="btn blue" data-fp-tplto="${esc(t.id)}">🔁 ใช้กับจุดปลูกอื่น</button>
+          <button class="btn alt" data-fp-tplrain="${esc(t.id)}" title="ลากลูกศรตั้งจุดที่ฝนตกในเกม (ย่อหน้าต่าง) · ยืนใกล้กระถางที่ใช้แม่แบบนี้">🌧️ ปรับฝนเฉพาะแม่แบบนี้</button>
           <button class="btn alt" data-fp-tplcan="${esc(t.id)}" title="ตั้งบัวรดน้ำเฉพาะแม่แบบนี้ (ย่อหน้าต่าง)">🫖 ปรับบัวเฉพาะแม่แบบนี้</button>${t.can ? `<button class="btn alt mini" data-fp-tplcanreset="${esc(t.id)}" title="กลับไปใช้บัวค่ารวม">↺</button>` : ""}
           <span style="flex:1"></span><button class="btn bad" data-fp-tpldel="${esc(t.id)}">🗑️ ลบแม่แบบ</button></div></div>`;
     }
@@ -922,7 +923,7 @@
           <div class="mkv w"><span class="k">ปุ๋ยของเกม</span><span class="olab"><input class="oin" data-fp-gf="id" value="${esc(gf.id)}" placeholder="MooncalfDungFertilizer"></span></div>
           <div class="mkv w"><span class="k">ขึ้นนาน</span><span class="olab"><input type="number" min="2" max="20" step="0.5" class="oin" data-fp-gf="sec" value="${esc(gf.sec)}"> วินาที</span></div></div>
         <div class="omut">ใช้ขนาดและตำแหน่งเดียวกับ "ฝนของเกม" ด้านบน (เปิดได้แม้ใช้แบบบัวรดน้ำ)</div>
-        <div class="orow"><button class="obtn blue" data-fp-tryrain="1">▶ ลองฝน${gf.on ? " + ปุ๋ย" : ""}ที่กระถางใกล้ฉัน</button><span class="omut" style="margin:0">ยังไม่ต้องบันทึกก็ลองได้ · ไม่มีกระถางฟาร์มใกล้ = วางตรงหน้า 2 ม.</span></div></div>`;
+        <div class="orow"><button class="obtn gold" data-fp-rainset="1">🌧️ ปรับฝนในเกม (ย่อจอ)</button><button class="obtn blue" data-fp-tryrain="1">▶ ลองฝน${gf.on ? " + ปุ๋ย" : ""}ที่กระถางใกล้ฉัน</button><span class="omut" style="margin:0">ยังไม่ต้องบันทึกก็ลองได้ · ไม่มีกระถางฟาร์มใกล้ = วางตรงหน้า 2 ม.</span></div></div>`;
     }
     if (setTab === "hv") {
       const who = h.who || "all", st = h.steal, g = h.got;
@@ -1388,6 +1389,8 @@
     if (d.fpMpick !== undefined) { mPick = Number(d.fpMpick); mQ = ""; A.render(); return true; }   // v2.8.0
     if (d.fpMclose) { mPick = -1; A.render(); return true; }
     if (d.fpMset !== undefined && typeDraft && typeDraft.stages[mPick]) { typeDraft.stages[mPick].model = d.fpMset; mPick = -1; A.render(); return true; }
+    if (d.fpTplrain) { const rain = tplRain && tplRain.id === d.fpTplrain ? tplRain.rain : undefined; startBuild("rain", { tplId: d.fpTplrain, ...(rain ? { rain } : {}) }, "🌧️ ฝนเฉพาะแม่แบบ", "ลากลูกศร · ◀ ▶ ขนาด · Enter บันทึก", ["ลากลูกศร = ขยับจุดที่ฝนตก", "ปล่อยเมาส์ = ฝนตกใหม่", "คลิกขวาค้าง = หมุนกล้อง", "Enter บันทึก · Esc ยกเลิก"]); return true; }   // v3.14.0
+    if (d.fpRainset && setDraft) { startBuild("rain", { rain: setDraft.can.rain || {} }, "🌧️ ตั้งฝนของเกม", "ลากลูกศร · ◀ ▶ ขนาด · Enter บันทึก", ["ลากลูกศร = ขยับจุดที่ฝนตก", "ปล่อยเมาส์ = ฝนตกใหม่", "คลิกขวาค้าง = หมุนกล้อง", "Enter บันทึก · Esc ยกเลิก"]); return true; }
     if (d.fpTrst && tplRain) { const [k, v] = d.fpTrst.split(":"); if (k === "style") tplRain.style = v; else tplRain.rain = { ...tplRain.rain, [k]: v }; tplRain.dirty = true; A.render(); return true; }   // v3.13.1
     if (d.fpTrtry && tplRain) { const tp = (F().templates || []).find((x) => x.id === d.fpTrtry); const can = { ...tplRainCan(tp), style: "rain", rain: { ...tplRain.rain } }; tryRain(can, null, "🌧️ ลองฝน · แม่แบบ"); return true; }
     if (d.fpTrsave && tplRain) { act("templateRain", { id: d.fpTrsave, style: tplRain.style, rain: tplRain.rain }); tplRain.dirty = false; return true; }
@@ -1637,6 +1640,10 @@
     if (name === "farm.hpSaved" && data) { if (setDraft) { setDraft.prompt = { ...setDraft.prompt, ...data.prompt }; setDraft.label = { ...setDraft.label, ...data.label }; } try { F().settings.prompt = data.prompt; F().settings.label = data.label; } catch { /* ไม่เป็นไร */ } A.render(); }
     if (name === "farm.hvaSaved" && data && data.sets) { if (setDraft) setDraft.harvest.sets = { ...data.sets }; try { F().settings.harvest.sets = data.sets; } catch { /* ไม่เป็นไร */ } A.render(); return; }
     if (name === "farm.gotSaved" && data) { for (const k of ["got", "steal"]) { if (setDraft && data[k]) setDraft.harvest[k] = { ...setDraft.harvest[k], ...data[k] }; try { F().settings.harvest[k] = { ...F().settings.harvest[k], ...data[k] }; } catch { /* ไม่เป็นไร */ } } A.render(); return; }
+    if (name === "farm.rainSaved" && data && data.can) {   // v3.14.0 บันทึกฝนจากในเกม → ร่างในหน้าตรงกัน
+      if (data.tplId) { if (tplRain && tplRain.id === data.tplId) tplRain = { id: data.tplId, style: "rain", rain: { ...(data.can.rain || {}) }, dirty: false }; }
+      else { if (setDraft) setDraft.can = { ...setDraft.can, style: "rain", rain: { ...(data.can.rain || {}) } }; try { F().settings.can = data.can; } catch { /* ไม่เป็นไร */ } }
+    }
     if (name === "farm.canSaved" && data && data.can) { if (setDraft) setDraft.can = { ...setDraft.can, ...data.can }; try { F().settings.can = data.can; } catch { /* ไม่เป็นไร */ } A.render(); }
     if (name === "farm.open" && data && data.kind === "point") { pendingPt = data.id; A.setSub(TAB, "points"); }
     if (name === "farm.open" && data && data.kind === "tpl") { tplSel = data.id; A.render(); }

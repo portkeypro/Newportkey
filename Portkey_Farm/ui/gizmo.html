@@ -197,6 +197,28 @@
       <span data-show="ground"><br><kbd>V</kbd> ค้างไว้ = ดูต้นตัวอย่างจริง · สี่เหลี่ยม <b style="color:#5dff70">เขียว</b> = วางได้ · <b style="color:#ff6b6b">แดง</b> = มองไม่เจอพื้น</span>
     </div>
   </div>
+  <div data-show="rain">
+    <div class="t">ลากลูกศร = ขยับจุดที่ฝนตก (ลูกกลมสีขาว) · <b class="val">ปล่อยเมาส์ = ฝนตกใหม่ตรงนั้น</b> · ฝนตกวนซ้ำให้ดูเรื่อย ๆ</div>
+    <div class="cset">
+      <label>ขนาดกระถางเกม (<kbd>◀</kbd> <kbd>▶</kbd>)</label>
+      <div class="pills" id="rSizes"><button data-op="rsize" data-v="Small_Plant">เล็ก</button><button data-op="rsize" data-v="Medium_Plant">กลาง</button><button data-op="rsize" data-v="Large_Plant">ใหญ่</button></div>
+      <div class="m" id="rVals">-</div>
+      <div class="num"><span>สูง-ต่ำ</span><button class="b" data-rstep="u:-5">−</button><b id="rU">-</b><button class="b" data-rstep="u:5">+</button><span>ซม. (ลบ = จม)</span></div>
+      <div class="hr"></div>
+      <label>⏱ เวลา</label>
+      <div class="num"><span>ฝนขึ้นนาน</span><button class="b" data-rstep="sec:-0.5">−</button><b id="rSec">-</b><button class="b" data-rstep="sec:0.5">+</button><span>วินาที</span></div>
+      <div class="hr"></div>
+      <label>🌱 พืชที่ใช้ปลุกฝน (ชื่อพืชของเกม)</label>
+      <div class="row2"><input type="text" id="rPlant" placeholder="Mandrake" spellcheck="false" autocomplete="off"><button class="b" data-rset="plant">ใช้</button></div>
+      <div class="hr"></div>
+      <label>ท่าผู้เล่นตอนรดน้ำ (แบบฝน)</label>
+      <select id="rClip"></select>
+      <div class="num"><span>ท่านาน</span><button class="b" data-rstep="clipSec:-0.5">−</button><b id="rClipSec">-</b><button class="b" data-rstep="clipSec:0.5">+</button><span>วินาที</span></div>
+      <div class="two"><button class="b" data-op="tryClip">👁 ลองท่า</button><button class="b" data-op="rnow">🌧️ ฝนตกอีกรอบ</button></div>
+      <button class="b" data-op="reset">↺ ค่าก่อนเปิดหน้านี้</button>
+      <div class="m" id="rSave">-</div>
+    </div>
+  </div>
   <div data-show="tpledit"><div class="warn" id="tplEditNote">-</div></div>
   <div data-show="pot">
     <div class="t">ลากลูกศร = ขยับกระถาง · วงทอง = หมุน</div>
@@ -243,6 +265,20 @@
     document.body.classList.toggle("walk", !!st.walk);
     document.body.classList.toggle("cam", !!st.cam);
     const can = !setup && st.mode === "can", place = !setup && st.mode === "place", hp = !setup && st.mode === "hp";
+    const rain = !setup && st.mode === "rain";   // v3.14.0 🌧️ ตั้งฝนของเกม
+    show("rain", rain);
+    if (rain && st.rain) {
+      for (const el of document.querySelectorAll("#rSizes [data-v]")) el.classList.toggle("on", el.dataset.v === st.rain.size);
+      const p = st.pose || {};
+      $("rVals").textContent = `หน้า-หลัง ${Math.round(p.f || 0)} · ซ้าย-ขวา ${Math.round(p.r || 0)} · สูง-ต่ำ ${Math.round(p.u || 0)} ซม. · ฝนขึ้น ${st.rain.sec} วิ`;
+      $("rSave").textContent = st.saveTo ? `Enter = บันทึกเข้า ${st.saveTo}` : "";
+      $("rU").textContent = Math.round(p.u || 0); $("rSec").textContent = st.rain.sec; $("rClipSec").textContent = st.rain.clipSec;
+      if (document.activeElement !== $("rPlant")) $("rPlant").value = st.rain.plant || "";
+      const an = st.anims || [], ak = an.map((x) => x.path).join("|") + "#" + st.rain.clip;
+      if ($("rClip")._k !== ak) { $("rClip")._k = ak; const known = !st.rain.clip || an.some((x) => x.path === st.rain.clip);
+        $("rClip").innerHTML = `<option value="">(ไม่มีท่า)</option>${known ? "" : `<option value="${esc(st.rain.clip)}">(เดิม) ${esc(String(st.rain.clip).split("/").pop().split(".")[0])}</option>`}${an.map((x) => `<option value="${esc(x.path)}">${esc(x.name)}</option>`).join("")}`; }
+      $("rClip").value = st.rain.clip || "";
+    }
     show("hp", hp);
     if (hp && st.hp) {
       $("pZ").textContent = st.hp.plantZ ?? 45; $("pS").textContent = "×" + (st.hp.plantScale ?? 1);
@@ -264,9 +300,9 @@
       const cur = $("multiBox").querySelector(".mi.on"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
     }
     $("acts").style.display = place ? "none" : "";
-    show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp); show("can", can); show("drag", (!setup && !hp) || step === 3);
+    show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp && !rain); show("can", can); show("drag", (!setup && !hp) || step === 3);
     show("tpledit", setup && !!st.tplEdit);
-    show("ground", place && !!st.ground); show("ground2", !setup && !can && !place && !!st.ground); show("back", !setup && !can && !place && !!st.back);
+    show("ground", place && !!st.ground); show("ground2", !setup && !can && !place && !rain && !!st.ground); show("back", !setup && !can && !place && !rain && !!st.back);
     show("canmove", setup && step > 1 && !!st.canMove && !st.tplNew); show("pointonly", setup && !!st.pointOnly);
     if (st.tplEdit) $("tplEditNote").textContent = st.tplNew ? "➕ กำลังสร้างแม่แบบใหม่ · เสร็จแล้วกระถางนี้อยู่ในรายการจุดปลูก (ยกเลิก = เอาออก)" : `✏️ กำลังแก้แม่แบบ "${st.tplEdit}" · เสร็จแล้วกระถางนี้อยู่ในรายการจุดปลูก (ยกเลิก = เอาออก)`;
     if ($("fxName")) $("fxName").textContent = st.fxName || "(ไม่มีเอฟเฟกต์)";
@@ -315,7 +351,7 @@
     $("finUpd").textContent = `📋 เสร็จ + อัปเดตแม่แบบ "${st.tplName || ""}"`;
     $("finApplyTxt").textContent = `อัปเดตกระถางที่ใช้แม่แบบนี้ด้วย (${Number(st.tplUses) || 0} จุด)`;
     $("title").textContent = st.title || "-";
-    $("crumb").textContent = setup ? `${st.tplNew ? "แม่แบบใหม่" : st.tplEdit ? "แก้แม่แบบ" : "กำหนดจุดปลูก"}${st.pot ? " · " + st.pot : ""}` : st.mode === "can" ? "ตั้งบัวรดน้ำ" : st.mode === "hp" ? "ตั้งค่าฟาร์ม" : st.mode === "place" ? "วางกระถาง" : "ย้ายกระถาง";
+    $("crumb").textContent = setup ? `${st.tplNew ? "แม่แบบใหม่" : st.tplEdit ? "แก้แม่แบบ" : "กำหนดจุดปลูก"}${st.pot ? " · " + st.pot : ""}` : st.mode === "can" ? "ตั้งบัวรดน้ำ" : st.mode === "rain" ? "ตั้งฝนของเกม" : st.mode === "hp" ? "ตั้งค่าฟาร์ม" : st.mode === "place" ? "วางกระถาง" : "ย้ายกระถาง";
     $("mode").textContent = st.walk ? "🚶 โหมดเดิน · กด Tab เพื่อคลิก/ลาก" : "🖱️ โหมดคลิก/ลาก · กด Tab เพื่อเดิน";
     $("modeHelp").textContent = st.walk ? "เดินด้วย W/A/S/D และหมุนกล้องได้ปกติ · ปุ่มในหน้าต่างนี้กดไม่ได้จนกว่าจะกด Tab" : "ตัวละครหยุดอยู่กับที่ · เมาส์ใช้คลิก/ลากในฉาก · กด Tab เมื่ออยากเดินไปดูมุมอื่น";
     for (const b of document.querySelectorAll(".steps button")) b.classList.toggle("on", Number(b.dataset.v) === step);
@@ -391,6 +427,8 @@
     if (b.dataset.hstep) { const [k, d] = b.dataset.hstep.split(":"); return send("g:op", { op: "step", v: { k, d: Number(d) } }); }
     if (b.dataset.cstep && st.can) { const [k, d] = b.dataset.cstep.split(":"); const v = Math.round((Number(st.can[k]) + Number(d)) * 100) / 100; return send("g:op", { op: "set", v: { k, val: v } }); }
     if (b.dataset.op === "done" && st.setup) return openFin();
+    if (b.dataset.rstep && st.rain) { const [k, d] = b.dataset.rstep.split(":"); const cur = k === "u" ? Number((st.pose || {}).u) || 0 : Number(st.rain[k]) || 0; return send("g:op", { op: "rset", v: { k, val: Math.round((cur + Number(d)) * 100) / 100 } }); }   // v3.14.0
+    if (b.dataset.rset === "plant") return send("g:op", { op: "rset", v: { k: "plant", val: $("rPlant").value.trim() } });
     if (b.dataset.sc) return send("g:scale", { v: Number(b.dataset.sc) });
     if (b.dataset.op) {
       if (b.dataset.op === "type") st.typeId = b.dataset.v;
@@ -403,9 +441,11 @@
   window.addEventListener("keydown", (e) => {
     if (vKey(e, true)) return;
     const map = { Enter: "done", NumpadEnter: "done", F6: "done", Home: "done", Escape: "cancel", Backspace: "cancel", Tab: "walk", Delete: "del", KeyF: "pickNear", KeyH: "ghost" };
+    if (!st.setup && st.mode === "rain" && (e.code === "ArrowLeft" || e.code === "ArrowRight") && !(e.target && e.target.tagName === "INPUT")) { e.preventDefault(); return send("g:op", { op: "rstep", v: e.code === "ArrowLeft" ? -1 : 1 }); }   // v3.14.0
     const o = map[e.code]; if (!o) return;
     const typing = e.target && (e.target.tagName === "SELECT" || (e.target.tagName === "INPUT" && e.target.type === "text"));
     if (typing && !finOpen()) {
+      if (o === "done" && e.target.id === "rPlant") { e.preventDefault(); return send("g:op", { op: "rset", v: { k: "plant", val: e.target.value.trim() } }); }
       if (o === "done" && e.target.id === "canModel") { e.preventDefault(); return send("g:op", { op: "set", v: { k: "model", val: e.target.value.trim() } }); }
       if (o === "done" && e.target.id === "fxPath") { e.preventDefault(); const v = e.target.value.trim(); e.target.value = ""; return send("g:op", { op: "fxPath", v }); }
       if (o !== "done" && o !== "walk") return;
@@ -426,6 +466,7 @@
     send("g:op", { op: o });
   });
   document.addEventListener("change", (e) => {
+    if (e.target.id === "rClip") send("g:op", { op: "rset", v: { k: "clip", val: e.target.value } });   // v3.14.0
     if (e.target.id === "fxSel" && e.target.value !== "") send("g:op", { op: "fxPick", v: Number(e.target.value) });
     if (e.target.id === "canSel" && e.target.value) send("g:op", { op: "set", v: { k: "model", val: e.target.value } });
     if (e.target.dataset && e.target.dataset.cset2) send("g:op", { op: "set", v: { k: `set:${e.target.dataset.cset2}`, val: e.target.value } });
