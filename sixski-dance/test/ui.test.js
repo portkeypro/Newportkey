@@ -41,7 +41,7 @@ const ok = (v, m) => { if (!v) throw new Error(m || "expected true"); };
   });
   await t("play: countdown, arrows + Space on the 4 → PERFECT result sent; outro; end card", async () => {
     const { fire, pg, out, errs } = await page(); await fire("dn:win", room(true));
-    await fire("dn:begin", { song: { name: "T", src: "songs/legasu.mp3", bpm: 120, phase: 0, start: 1, beatEnd: 9, end: 10 }, rounds: 2, seqs: [["u", "l"], ["d", "r", "u"]], moves: ["m1", "m2"], startIn: 600, win: { pf: 80, gr: 150, gd: 250 }, volume: 0, board: [] });
+    await fire("dn:begin", { song: { name: "T", src: "songs/legasu.mp3", bpm: 120, phase: 0, start: 1, beatEnd: 9, end: 10 }, rounds: 2, seqs: [["u", "l"], ["d", "r", "u"]], cycle: [{ name: "เต้นรำ", clip: "/Game/A" }, { name: "เต้นสเต็ป 2", clip: "/Game/B" }], startIn: 600, win: { pf: 80, gr: 150, gd: 250 }, volume: 0, board: [] });
     ok(await pg.isVisible("#game"));
     const map = { "↑": "ArrowUp", "↓": "ArrowDown", "←": "ArrowLeft", "→": "ArrowRight" };
     for (let r = 0; r < 2; r++) {
@@ -49,6 +49,8 @@ const ok = (v, m) => { if (!v) throw new Error(m || "expected true"); };
       for (const a of await pg.$$eval("#arrows .ar", (e) => e.map((x) => x.textContent))) await pg.keyboard.press(map[a]);
       await pg.waitForFunction(() => document.getElementById("count").textContent === "4 กด!", null, { timeout: 6000, polling: "raf" });
       await pg.waitForTimeout(30); await pg.keyboard.press(" ");
+      if (!r) { ok(/ท่าต่อไป: เต้นรำ/.test(await pg.textContent("#next")) || /ท่า/.test(await pg.textContent("#next")), "next move shown");
+        await fire("dn:move", { name: "เต้นรำ", on: true }); ok(/ท่า: เต้นรำ/.test(await pg.textContent("#next")), await pg.textContent("#next")); }
     }
     const res = (await out()).filter((x) => x[0] === "dn:res").map((x) => x[1]);
     ok(res.length === 2 && res.every((x) => ["pf", "gr"].includes(x.res)), JSON.stringify(res));

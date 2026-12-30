@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น sixski-dance v1.1.0: node sixski-dance/test/client.test.js
+// เทสฝั่งผู้เล่น sixski-dance v1.2.0: node sixski-dance/test/client.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -26,33 +26,43 @@ function world(opt = {}) {
   flush();
   return { ctx, ev, web, binds, toWeb, logs, clips, toServer, calls, flush, views: () => views };
 }
-const begin = { song: { name: "S", src: "songs/s.mp3" }, rounds: 2, seqs: [["u"], ["d"]], moves: ["m1", "m2"], clips: ["/Game/A", "/Game/B"], rates: [1.4, 1], endClip: "/Game/End", startIn: 4000, yaw: 90 };
+const begin = { song: { name: "S", src: "songs/s.mp3" }, rounds: 2, seqs: [["u"], ["d"]], cycle: [{ name: "m1", clip: "/Game/A", rate: 1 }, { name: "m2", clip: "/Game/B", rate: 1.4 }], endClip: "/Game/End", startIn: 4000, yaw: 90 };
 t("rank key U bound on start", () => { const w = world(); eq(w.binds.includes("u"), true); });
 t("admin changes rank key → rebinds", () => { const w = world(); w.ev["pkdance:state"](JSON.stringify({ cfg: { rankKey: "k", roomKey: "" } })); eq(w.binds.slice(-1), ["k"]); });
-t("begin: opens view, anchors facing host yaw (z - 95)", () => {
+t("begin: opens view, anchors without turning (no yaw, z - 95)", () => {
   const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
-  eq(w.views(), 1); const a = w.calls.find((c) => c[0] === "anchor"); eq(a[1], { x: 10, y: 20, z: 100, yaw: 90, camera: false });
+  eq(w.views(), 1); const a = w.calls.find((c) => c[0] === "anchor"); eq(a[1], { x: 10, y: 20, z: 100, camera: false });
 });
 t("no anchor → falls back to stopPlayerInput and logs", () => {
   const w = world({ noAnchor: true }); w.ev["pkdance:begin"](JSON.stringify(begin));
   eq(w.calls.includes("stopInput"), true); eq(w.logs.some((l) => /anchor not available/.test(l)), true);
 });
-t("hit plays that round's move, miss clears to stand still, result sent to server", () => {
+const hit = (w, r, res) => w.web["dn:res"](JSON.stringify({ r, res }));
+const moveMsgs = (w) => (w.web["dn:ready"] && w.web["dn:ready"](), w.toWeb).filter((x) => x[0] === "dn:move").map((x) => x[1]);
+t("hit keeps dancing the same move without restart; result sent to server", () => {
   const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
-  w.web["dn:res"](JSON.stringify({ r: 0, res: "pf" })); eq(w.clips.pop(), ["/Game/A", { loop: true, rate: 1.4 }]);
-  w.web["dn:res"](JSON.stringify({ r: 1, res: "ms" })); eq(w.clips.pop(), ["STOP"]);
-  eq(w.toServer.filter((x) => x[0] === "pkdance:res").map((x) => x[1]), [{ r: 0, res: "pf" }, { r: 1, res: "ms" }]);
+  hit(w, 0, "pf"); hit(w, 1, "gr"); hit(w, 2, "gd");
+  eq(w.clips.filter((c) => c[0] !== "STOP"), [["/Game/A", { loop: true }]], "played once, keeps looping");
+  eq(w.toServer.filter((x) => x[0] === "pkdance:res").map((x) => x[1]), [{ r: 0, res: "pf" }, { r: 1, res: "gr" }, { r: 2, res: "gd" }]);
+  eq(moveMsgs(w), [{ name: "m1", on: true }]);
 });
-t("every hit restarts the move, even the same clip; rate 1 sends no rate", () => {
-  const w = world(); w.ev["pkdance:begin"](JSON.stringify({ ...begin, clips: ["/Game/A", "/Game/A"], rates: [1.4, 1] }));
-  w.web["dn:res"](JSON.stringify({ r: 0, res: "gd" })); w.web["dn:res"](JSON.stringify({ r: 1, res: "gr" }));
-  eq(w.clips.slice(-2), [["/Game/A", { loop: true, rate: 1.4 }], ["/Game/A", { loop: true }]]);
+t("miss stops dancing; next hit starts the next move; cycle wraps", () => {
+  const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
+  hit(w, 0, "pf"); hit(w, 1, "ms"); eq(w.clips.slice(-1), [["STOP"]]);
+  hit(w, 2, "ms"); eq(w.clips.length, 2, "second miss does nothing more");
+  hit(w, 3, "gr"); eq(w.clips.slice(-1), [["/Game/B", { loop: true, rate: 1.4 }]]);
+  hit(w, 4, "ms"); hit(w, 5, "pf"); eq(w.clips.slice(-1), [["/Game/A", { loop: true }]], "wraps to first");
+  eq(moveMsgs(w).map((m) => [m.name, m.on]), [["m1", true], ["m2", false], ["m2", true], ["m1", false], ["m1", true]]);
+});
+t("miss before ever dancing keeps the first move", () => {
+  const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
+  hit(w, 0, "ms"); hit(w, 1, "pf"); eq(w.clips.slice(-1), [["/Game/A", { loop: true }]]);
 });
 t("clip refused with rate → retried without rate; refused again → logged", () => {
-  const w = world({ clipFail: (c, o) => !(o && o.rate) && c !== "/Game/B" }); w.ev["pkdance:begin"](JSON.stringify({ ...begin, rates: [1.4, 1.4] }));
-  w.web["dn:res"](JSON.stringify({ r: 0, res: "pf" })); eq(w.clips.slice(-2), [["/Game/A", { loop: true, rate: 1.4 }], ["/Game/A", { loop: true }]]);
-  eq(w.logs.some((l) => /clip not played/.test(l)), false);
-  w.web["dn:res"](JSON.stringify({ r: 1, res: "pf" })); eq(w.logs.some((l) => /clip not played \/Game\/B/.test(l)), true);
+  const w = world({ clipFail: (c, o) => !(o && o.rate) && c !== "/Game/B" }); w.ev["pkdance:begin"](JSON.stringify(begin));
+  hit(w, 0, "pf"); eq(w.logs.some((l) => /clip not played/.test(l)), false);
+  hit(w, 1, "ms"); hit(w, 2, "pf"); eq(w.clips.slice(-2), [["/Game/B", { loop: true, rate: 1.4 }], ["/Game/B", { loop: true }]]);
+  eq(w.logs.some((l) => /clip not played \/Game\/B/.test(l)), true);
 });
 t("end: plays end clip once (hold), then releases after timer", () => {
   const w = world(); w.ev["pkdance:begin"](JSON.stringify(begin));
@@ -66,9 +76,9 @@ t("view cannot be closed while dancing; can after stop", () => {
   w.ev["pkdance:stop"](JSON.stringify({ why: "x" })); eq(w.calls.includes("release"), true);
   w.web["dn:act"](JSON.stringify({ type: "close" })); eq(w.calls.includes("destroy"), true);
 });
-t("host start adds own yaw", () => {
+t("host start sends no yaw", () => {
   const w = world(); w.ev["pkdance:win"](JSON.stringify({ room: null }));
-  w.web["dn:act"](JSON.stringify({ type: "start" })); eq(w.toServer.pop(), ["pkdance:act", { type: "start", yaw: 33 }]);
+  w.web["dn:act"](JSON.stringify({ type: "start" })); eq(w.toServer.pop(), ["pkdance:act", { type: "start" }]);
 });
 t("admin ▶ try plays clip then stops", () => {
   const w = world(); w.ev["pkdance:try"](JSON.stringify({ clip: "/Game/T", rate: 1.4, sec: 4 }));

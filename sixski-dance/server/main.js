@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dance";
-const VERSION = "1.1.0";
+const VERSION = "1.2.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dance";
 
@@ -35,22 +35,18 @@ const FILES = { settings: path.join(DATA_DIR, "settings.json"), scores: path.joi
 
 const H = "/Game/Animation/Human/";
 const clipOf = (p) => { const n = p.split("/").pop(); return `${H}${p}.${n}`; };
-// v1.1.0 ท่าเต้นชุดใหม่ ดูต่างกันชัด · rate = ความเร็วท่า (1 = ปกติของเกม)
+// v1.2.0 ท่าเต้นสบาย ๆ ต่อเนื่อง 4 ท่า · กดติดเต้นท่าเดิมต่อ · พลาดหยุด แล้วกดติดครั้งถัดไปเริ่มท่าถัดไป
+// rate = ความเร็วท่า (1 = ปกติของเกม)
 const DEFAULT_MOVES = [
-  ["เต้นตามคาถา", "Hu_Rct_Spell_Dance_anm", 1.2],
-  ["ผีเต้นรำ (หญิง)", "WorldEvents/Lets_Just_Stay_Here/GhostF_WEA_Stand_Dance_anm", 1.4],
-  ["ชูมือเชียร์", "Stations/Standing/HUF_STN_STND_FS_Cheering_Medium_HandsUp_v01_anm", 1.2],
-  ["เต้นสเต็ป 1", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v01_anm", 1.4],
-  ["ปรบมือ", "Stations/Standing/HUF_STN_STND_FS_Cheering_Low_Clap_v01_anm", 1.2],
-  ["เต้นตามคาถา 2", "Hu_Rct_Spell_Dance_v01_anm", 1.2],
-  ["ผีเต้นรำ (ชาย)", "WorldEvents/Lets_Just_Stay_Here/GhostM_WEA_Stand_Dance_anm", 1.4],
-  ["เชียร์มือข้างตัว", "Stations/Standing/HUM_STN_STND_FS_Cheering_High_HandsSide_v01_anm", 1.2],
-  ["เต้นรำ", "Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm", 1.4],
-  ["ฉลองแบบพ่อมดดำ", "DarkWizard/DW_Cmbt_Celebrate_Kill_01_anm", 1.2],
-  ["เต้นสเต็ป 2", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v03_anm", 1.4],
-  ["ฉลองดอกไม้ไฟ", "WorldEvents/Fireworks/Hu_WE_Fireworks_Crowd_01_Celebrate_anm", 1.2],
+  ["เต้นรำ", "Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm", 1],
+  ["เต้นสเต็ป 2", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v02_anm", 1],
+  ["เต้นสเต็ป 4", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v04_anm", 1],
+  ["เต้นสเต็ป 6", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v06_anm", 1],
 ].map(([name, p, rate]) => ({ name, clip: clipOf(p), rate }));
-const RATE_MIN = 0.5, RATE_MAX = 2.5, RATE_DEF = 1.4;
+// ชุดท่าตั้งต้นของ v1.1.0 (ถ้าเซิร์ฟยังใช้ชุดนี้ เปลี่ยนเป็นชุดใหม่ให้เอง)
+const V11_TAILS = ["Hu_Rct_Spell_Dance_anm", "GhostF_WEA_Stand_Dance_anm", "Cheering_Medium_HandsUp_v01_anm", "DancingShoes_v01_anm", "Cheering_Low_Clap_v01_anm", "Hu_Rct_Spell_Dance_v01_anm", "GhostM_WEA_Stand_Dance_anm", "Cheering_High_HandsSide_v01_anm", "KATH_STN_STND_Dance_anm", "DW_Cmbt_Celebrate_Kill_01_anm", "DancingShoes_v03_anm", "Fireworks_Crowd_01_Celebrate_anm"];
+const isV11Default = (moves) => Array.isArray(moves) && moves.length === V11_TAILS.length && moves.every((m, i) => String(m && m.clip || "").split(".")[0].endsWith(V11_TAILS[i]));
+const RATE_MIN = 0.5, RATE_MAX = 2.5, RATE_DEF = 1;
 const cleanRate = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(RATE_MAX, Math.max(RATE_MIN, n)) * 10) / 10 : RATE_DEF; };
 // v1.0.0 ใส่ที่อยู่ "เต้นสเต็ป" ผิดโฟลเดอร์ (Stations/Standing) ท่าจึงไม่เล่น · แก้ให้เองตอนโหลด
 const fixClip = (c) => String(c || "").replace("/Stations/Standing/HU_STN_STND_FS_DancingShoes_", "/Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_");
@@ -79,7 +75,7 @@ const DEFAULT_SETTINGS = {
 const settings = { ...JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), ...readJson(FILES.settings, {}) };
 for (const k of ["pts", "win"]) settings[k] = { ...DEFAULT_SETTINGS[k], ...(settings[k] || {}) };
 let movesFixed = 0;
-if (!Array.isArray(settings.moves) || !settings.moves.length || isOldDefault(settings.moves)) settings.moves = DEFAULT_MOVES.map((m) => ({ ...m }));
+if (!Array.isArray(settings.moves) || !settings.moves.length || isOldDefault(settings.moves) || isV11Default(settings.moves)) settings.moves = DEFAULT_MOVES.map((m) => ({ ...m }));
 else settings.moves = settings.moves.filter((m) => m && m.clip).map((m) => { const clip = fixClip(m.clip); if (clip !== m.clip) movesFixed++; return { name: String(m.name || "ท่าเต้น"), clip, rate: cleanRate(m.rate) }; });
 if (!Array.isArray(settings.songs)) settings.songs = DEFAULT_SETTINGS.songs.slice();
 const scores = readJson(FILES.scores, {}); // acc -> { name, total, plays, best: { songId: n }, at }
@@ -201,8 +197,8 @@ function buildGame(room, s) {
   let mv = settings.moves.filter((m) => m && m.clip).map((m) => ({ name: String(m.name || "ท่าเต้น"), clip: String(m.clip), rate: cleanRate(m.rate) }));
   if (!mv.length) mv = DEFAULT_MOVES.slice();
   if (settings.moveOrder === "shuffle") for (let i = mv.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [mv[i], mv[j]] = [mv[j], mv[i]]; }
-  const moves = Array.from({ length: R }, (_, r) => mv[r % mv.length]);
-  return { song: s, rounds: R, seqs, moves, players: new Map(), left: new Set(), startAt: 0, timer: null };
+  // v1.2.0 ท่าไม่ผูกกับรอบแล้ว: ผู้เล่นแต่ละคนเดินลำดับท่าเองตามที่กดติด/พลาด
+  return { song: s, rounds: R, seqs, cycle: mv, players: new Map(), left: new Set(), startAt: 0, timer: null };
 }
 const blankScore = (p) => ({ id: p.id, acc: accOf(p), name: nameOf(p), score: 0, combo: 0, maxc: 0, cnt: { pf: 0, gr: 0, gd: 0, ms: 0 }, done: new Set(), missed: false });
 function board(room) {
@@ -218,7 +214,7 @@ function scoreRound(x, res) {
   const pts = Math.round(num(settings.pts[res], 0, 10000, 0) * (1 + Math.min(x.combo, cap) * step));
   x.score += pts; return pts;
 }
-function startGame(room, hostYaw) {
+function startGame(room) {
   const s = songById(room.song);
   if (!s || !playableSongs().some((x) => x.id === s.id)) return "ยังไม่มีเพลง หรือไฟล์เพลงหาย (แอดมินดูที่ ADMIN › ห้องเต้น)";
   const g = buildGame(room, s);
@@ -227,9 +223,8 @@ function startGame(room, hostYaw) {
   g.startAt = Date.now() + LEAD;
   room.game = g; room.state = "play"; room.last = null;
   const W = { pf: num(settings.win.pf, 10, 500, 80), gr: num(settings.win.gr, 10, 800, 150), gd: num(settings.win.gd, 10, 1200, 250) };
-  const yaw = Number.isFinite(Number(hostYaw)) ? Number(hostYaw) : null;
   for (const m of membersOf(room)) {
-    send(m, "pkdance:begin", { song: { ...s, src: `songs/${s.file}` }, rounds: g.rounds, seqs: g.seqs, moves: g.moves.map((x) => x.name), clips: g.moves.map((x) => x.clip), rates: g.moves.map((x) => x.rate), endClip: String(settings.endClip || ""), startIn: LEAD, win: W, yaw, volume: num(settings.volume, 0, 100, 80), board: board(room) });
+    send(m, "pkdance:begin", { song: { ...s, src: `songs/${s.file}` }, rounds: g.rounds, seqs: g.seqs, cycle: g.cycle, endClip: String(settings.endClip || ""), startIn: LEAD, win: W, volume: num(settings.volume, 0, 100, 80), board: board(room) });
   }
   g.timer = setTimeout(() => { try { endGame(room); } catch (e) { console.error(`[${RES}] end game: ${e.message}`); } }, LEAD + (s.end + 1.5) * 1000);
   dbg(`room ${room.id} start "${s.name}" ${g.rounds} rounds · ${room.members.length} dancers`);
@@ -330,7 +325,7 @@ const ACT = {
   start(p, d) {
     const room = getRoom(p); if (!room || room.host !== p.id) return "เฉพาะหัวห้องที่กดเริ่มได้";
     if (room.state !== "lobby") return "กำลังเต้นอยู่";
-    return startGame(room, d.yaw);
+    return startGame(room);
   },
 };
 Events.onClient("pkdance:hello", (p) => send(p, "pkdance:state", stateFor(p)));

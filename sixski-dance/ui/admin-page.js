@@ -46,11 +46,11 @@
   }
   function movesTab() {
     const s = X.settings;
-    return `<div class="dn-tip">ทุกคนที่กดโดนจะเต้นท่าเดียวกันในรอบนั้น · รอบ 1 ใช้ท่าแรก รอบ 2 ใช้ท่าที่สอง … ครบแล้ววนใหม่ · ▶ ลอง = เล่นท่าบนตัวคุณ 4 วินาทีตามความเร็วที่ตั้ง · กดตัวเลข ×1.4 เพื่อเปลี่ยนความเร็ว</div>
+    return `<div class="dn-tip">เริ่มเพลงด้วยท่าแรก · กดติดเต้นท่าเดิมต่อเนื่อง · กดพลาดหยุดเต้น แล้วกดติดครั้งถัดไปเริ่มท่าถัดไป · ครบแล้ววนกลับท่าแรก · ▶ ลอง = เล่นท่าบนตัวคุณ 4 วินาทีตามความเร็วที่ตั้ง · กดตัวเลข ×1 เพื่อเปลี่ยนความเร็ว</div>
       ${SX.row("", `<span class="ic">🔀</span>`, "ลำดับท่า", s.moveOrder === "shuffle" ? "สุ่มใหม่ทุกเพลง" : "เรียงตามรายการ", SX.sw(s.moveOrder === "shuffle", `data-dn="order"`), false)}
       <div class="sec h">💃 ท่าเต้น (${X.moves.length})</div>
       ${X.moves.map((m, i) => `<div class="dn-mv"><span class="dn-n">${i + 1}</span><b data-dn="mname" data-i="${i}" title="กดเพื่อเปลี่ยนชื่อ">${esc(m.name)} ✎</b><span class="dn-mu dn-clip">${esc(String(m.clip).split("/").pop().split(".")[0])}</span>
-        <button class="btn sm" data-dn="mrate" data-i="${i}" title="ความเร็วท่า (1 = ปกติของเกม)">×${esc(String(m.rate || 1.4))}</button><button class="btn sm" data-dn="try" data-clip="${esc(m.clip)}" data-rate="${esc(String(m.rate || 1.4))}">▶ ลอง</button><button class="btn sm" data-dn="moveUp" data-i="${i}"${i ? "" : " disabled"}>↑</button><button class="btn sm d" data-dn="moveDel" data-i="${i}">ลบ</button></div>`).join("")}
+        <button class="btn sm" data-dn="mrate" data-i="${i}" title="ความเร็วท่า (1 = ปกติของเกม)">×${esc(String(m.rate || 1))}</button><button class="btn sm" data-dn="try" data-clip="${esc(m.clip)}" data-rate="${esc(String(m.rate || 1))}">▶ ลอง</button><button class="btn sm" data-dn="moveUp" data-i="${i}"${i ? "" : " disabled"}>↑</button><button class="btn sm d" data-dn="moveDel" data-i="${i}">ลบ</button></div>`).join("")}
       <div style="margin:8px 4px;display:flex;gap:6px"><button class="btn" data-dn="moveAdd">+ เพิ่มท่า</button><button class="btn" data-dn="moveReset">↺ ใช้ชุดท่าตั้งต้น</button></div>
       <div class="sec h">🙌 ท่าจบเพลง</div>
       ${SX.row(`data-dn="endClip"`, `<span class="ic">🙌</span>`, "ท่าที่ทุกคนเล่นตอนจบเพลง", esc(String(s.endClip || "ไม่มี").split("/").pop().split(".")[0]), `<button class="btn sm" data-dn="try" data-clip="${esc(s.endClip || "")}">▶ ลอง</button><span class="ch">›</span>`)}
@@ -99,8 +99,8 @@
     if (a === "roomClose") { act("roomClose", { id: Number(d.id) }); return true; }
     if (a === "order") { act("settings", { moveOrder: X.settings.moveOrder === "shuffle" ? "order" : "shuffle" }); return true; }
     if (a === "try") { if (d.clip) act("tryClip", { clip: d.clip, rate: d.rate ? Number(d.rate) : 1 }); return true; }
-    if (a === "mrate") { const m = X.moves[Number(d.i)]; if (m) askNum("ความเร็วท่า", "1 = ปกติของเกม · 1.4 = เร็วขึ้น 40% · 0.5–2.5", m.rate || 1.4, 0.5, 2.5, (n) => act("moveRate", { i: Number(d.i), rate: n })); return true; }
-    if (a === "moveReset") { SX.askText("ใช้ชุดท่าตั้งต้น", "รายการท่าเต้นทั้งหมดจะถูกแทนด้วยชุดตั้งต้น 12 ท่า (ท่าจบเพลงไม่เปลี่ยน)", null, () => act("moveReset", {}), { ok: "ใช้ชุดตั้งต้น", danger: true }); return true; }
+    if (a === "mrate") { const m = X.moves[Number(d.i)]; if (m) askNum("ความเร็วท่า", "1 = ปกติของเกม · 1.4 = เร็วขึ้น 40% · 0.5–2.5", m.rate || 1, 0.5, 2.5, (n) => act("moveRate", { i: Number(d.i), rate: n })); return true; }
+    if (a === "moveReset") { SX.askText("ใช้ชุดท่าตั้งต้น", "รายการท่าเต้นทั้งหมดจะถูกแทนด้วยชุดตั้งต้น 4 ท่า (ท่าจบเพลงไม่เปลี่ยน)", null, () => act("moveReset", {}), { ok: "ใช้ชุดตั้งต้น", danger: true }); return true; }
     if (a === "moveUp" || a === "moveDel") { act(a, { i: Number(d.i) }); return true; }
     if (a === "mname") { const m = X.moves[Number(d.i)]; if (m) SX.askText("ชื่อท่า", "ชื่อที่ขึ้นบนจอตอนเต้น", m.name, (v) => { if (!v) return false; act("moveName", { i: Number(d.i), name: v }); }, { value: m.name, max: 40, ok: "บันทึก" }); return true; }
     if (a === "moveAdd") {
