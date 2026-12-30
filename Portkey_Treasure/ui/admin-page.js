@@ -11,6 +11,7 @@
   const TABS = [["spots", "📍 จุดซ่อน"], ["loot", "💰 รางวัล"], ["shop", "🛒 ราคา + ร้าน"], ["set", "⚙️ ตั้งค่า"]];
   const SET = [
     ["trailSec", "รอยเท้านำทางอยู่นาน", "วินาที", 3, 30], ["rareWaitSec", "แผนที่หายาก รอก่อนกด V ใหม่", "วินาที", 0, 300],
+    ["midEpicPct", "แผนที่ชั้นดี โอกาสได้หีบ Epic (ที่เหลือ = Rare)", "%", 0, 100],
     ["trapPct", "โอกาสเจอกับดัก", "%", 0, 100], ["biteDmgPct", "มิมิคงับ ลดเลือด", "% ของเลือดเต็ม", 0, 90], ["fightMin", "เวลาสู้มิมิค", "นาที", 1, 60],
     ["poisonPct", "พิษ ลดเลือดทุก 3 วิ", "% ของเลือดเต็ม", 0, 50], ["poisonSec", "พิษอยู่นาน", "วินาที", 3, 300], ["poisonRangeM", "ควันพิษโดนคนในระยะ", "ม.", 1, 30],
     ["openRangeM", "ยืนใกล้หีบแค่ไหนถึงร่ายเปิดได้ (แบบใช้คาถา)", "ม.", 2, 20], ["alertRangeM", "แจ้งเตือนคนรอบหีบ Epic / Legendary", "ม.", 0, 2000],
@@ -20,7 +21,7 @@
   const COLORS = [["#ffcd6e", "ทองอ่อน"], ["#7fd4ff", "ฟ้า"], ["#8df59a", "เขียว"], ["#c9a0ff", "ม่วง"], ["#ff8f7a", "แดง"], ["#ffffff", "ขาว"]];
   const dot = (c) => `<i style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${esc(c)};border:1px solid rgba(0,0,0,.45);margin-right:6px;vertical-align:-1px"></i>`;
   const btn = (a, id, label, cls, extra) => `<button class="btn sm ${cls || ""}" data-trs="${a}" data-id="${esc(id)}" ${extra || ""}>${label}</button>`;
-  const typeName = (t) => (t === "both" ? "ทั้งสองแบบ" : (X.types.find((x) => x[0] === t) || [t, t])[1]);
+  const typeName = (t) => (t === "both" ? "ทุกแบบ" : (X.types.find((x) => x[0] === t) || [t, t])[1]);
   const kindName = (k) => (k === "random" ? "สุ่มชนิดหีบ" : (X.kinds.find((x) => x[0] === k) || [k, k])[1]);
   const itemName = (id) => { const i = X.items.find((x) => x.id === id); return i ? i.label : id; };
 
@@ -110,7 +111,7 @@
       const set = (d) => act("spotEdit", { id: s.id, ...d });
       if (v === "name") { askName("ชื่อจุด", s.name, 30, (t) => set({ name: t })); return false; }
       if (v === "clue") { SX.askText("คำใบ้บนแผนที่", "ไม่เกิน 160 ตัว", s.clue, (t) => { set({ clue: t.trim() }); }, { value: s.clue, max: 160, ok: "บันทึก" }); return false; }
-      if (v === "type") { SX.pickList("ใช้กับแผนที่", [["both", "ทั้งสองแบบ"], ...X.types], s.type, (t) => set({ type: t })); return false; }
+      if (v === "type") { SX.pickList("ใช้กับแผนที่", [["both", "ทุกแบบ"], ...X.types], s.type, (t) => set({ type: t })); return false; }
       if (v === "kind") { SX.pickList("ชนิดหีบ", [["random", "สุ่มชนิดหีบ"], ...X.kinds], s.kind, (k) => set({ kind: k })); return false; }
       if (v === "test") { SX.pickList("ลองแบบไหน", [["", "สุ่มเหมือนจริง"], ["none", "ไม่มีกับดัก"], ["mimic", "เจอมิมิค"], ["curse", "เจอคำสาป"]], "", (t) => act("spotTest", { id: s.id, trap: t })); return false; }
       if (v === "on") { set({ on: !s.on }); return; }

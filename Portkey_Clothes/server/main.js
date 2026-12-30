@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.9.1";
+const VERSION = "1.10.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -194,12 +194,14 @@ const prettyGear = (id) => (isCharm(id) ? CHARMS.get(String(id)).name : String(i
 // ข้อมูล
 // ---------------------------------------------------------------------
 const KEY_RX = /^([a-z0-9]|f([1-9]|1[0-2])|num[0-9]|insert|pagedown|delete|end)$/;
-const SETTINGS_DEFAULT = { keys: { use: "f", wheel: "f4" }, rangeCm: 200, maxSets: 10, camera: true };
+const SETTINGS_DEFAULT = { keys: { use: "f", wheel: "f4" }, rangeCm: 200, maxSets: 10, camera: true, barberPrice: 200 };   // v1.10.0 barberPrice = ค่าตัดผมต่อครั้ง (0 = ฟรี)
 const settings = store("settings", JSON.parse(JSON.stringify(SETTINGS_DEFAULT)));
 if (!settings.keys || typeof settings.keys !== "object") settings.keys = { ...SETTINGS_DEFAULT.keys };
 for (const k of Object.keys(SETTINGS_DEFAULT.keys)) if (!KEY_RX.test(String(settings.keys[k] || ""))) settings.keys[k] = SETTINGS_DEFAULT.keys[k];
 settings.rangeCm = Math.max(50, Math.min(1000, Number(settings.rangeCm) || 200));
 settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(settings.maxSets) || 10)));
+const cleanBarber = (v, def) => { const n = Math.trunc(Number(v)); return v !== null && v !== "" && v !== undefined && Number.isFinite(n) && n >= 0 && n <= 1e6 ? n : def; };
+settings.barberPrice = cleanBarber(settings.barberPrice, SETTINGS_DEFAULT.barberPrice);
 if (typeof settings.camera !== "boolean") settings.camera = true;
 // v1.4.0 รูปไอคอนจากคลังรูปของ Portkey_Bag: วงล้อ F4 (ทีละช่อง) + ชุดเซตในกระเป๋า · "" = ใช้อีโมจิ
 const IMG_RX = /^img\/[A-Za-z0-9_\-\/. ]{1,160}\.(png|webp|jpe?g|gif)$/i;
@@ -700,22 +702,51 @@ function seatBusy(pt, player) {
   if (!still) { seatTaken.delete(pt.id); return false; }
   return true;
 }
+function purse(player) {
+  const b = bag();
+  try { return { money: b ? b.money(player) : 0, currency: (b && b.currency && b.currency()) || "" }; } catch { return { money: 0, currency: "" }; }
+}
 function openBarber(player, pt) {
   if (!pt.seat) return toast(player, "แอดมินยังไม่ได้ตั้งที่นั่งของจุดนี้", false);
   if (seatBusy(pt, player)) return toast(player, "มีคนนั่งเก้าอี้ตัวนี้อยู่ รอสักครู่นะ", false);
   freeSeat(player);
   seatTaken.set(pt.id, player.id);
   openUi.set(player.id, { mode: "barber", pointId: pt.id });
-  send(player, "pkclo:barber", { id: pt.id, title: pt.name, seat: pt.seat });
+  const w = purse(player);
+  send(player, "pkclo:barber", { id: pt.id, title: pt.name, seat: pt.seat, price: settings.barberPrice, money: w.money, currency: w.currency });
 }
 // กดบันทึกในร้าน: หน้าตาที่เปลี่ยนครั้งต่อไป (ภายใน 25 วิ) เก็บลงตัวละครของ Foundations (ที่เดียวกับ Portkey_creator)
-const pendingLook = new Map();   // player.id -> { until, cid }
+// v1.10.0 เก็บค่าตัดผมตอนกดบันทึก: จ่ายผ่านแล้วค่อยตอบ pkclo:barberOk ให้เครื่องผู้เล่นใช้หน้าตาใหม่ · จ่ายไม่ผ่าน = ยังนั่งอยู่ แก้ต่อหรือยกเลิกได้
+const pendingLook = new Map();   // player.id -> { until, cid, paid }
 onClient("pkclo:barberSave", (player) => {
   const o = openUi.get(player.id);
   if (!o || o.mode !== "barber") return;
-  pendingLook.set(player.id, { until: Date.now() + 25000, cid: charId(player) });
-  log("clothesBarber", player, null, { point: (pointById(o.pointId) || {}).name || "" });
+  const no = (msg) => { toast(player, msg, false); send(player, "pkclo:barberOk", { ok: false }); };
+  if (!o.paid) {
+    const price = settings.barberPrice;
+    if (price > 0) {
+      const b = bag(); if (!b) return no("ระบบเงินยังไม่พร้อม (ไม่พบ Portkey_Bag)");
+      const w = purse(player), cur = w.currency || "เงิน";
+      if (w.money < price || !b.takeMoney(player, price)) return no(`${cur}ไม่พอ ค่าตัดผม ${price} (มี ${w.money})`);
+    }
+    o.paid = { n: price };
+    pendingLook.set(player.id, { until: Date.now() + 25000, cid: charId(player), paid: price });
+    log("clothesBarber", player, null, { point: (pointById(o.pointId) || {}).name || "", price });
+  }
+  send(player, "pkclo:barberOk", { ok: true });
 });
+/** จ่ายแล้วแต่เครื่องผู้เล่นใช้หน้าตาใหม่ไม่ได้ (หน้าต่างโดนปิดไปก่อน) = คืนเงิน และไม่บันทึกหน้าตา */
+onClient("pkclo:barberCancel", (player) => {
+  const pend = pendingLook.get(player.id); if (!pend) return;
+  pendingLook.delete(player.id);
+  const t = refundBarber(player, pend.paid); if (t) toast(player, `ยังไม่ได้เปลี่ยนหน้าตา${t}`);
+});
+/** บันทึกหน้าตาไม่ได้ = คืนค่าตัดผม · คืนข้อความต่อท้าย */
+function refundBarber(player, n) {
+  if (!(n > 0)) return "";
+  try { const b = bag(); if (b) { b.addMoney(player, n, "คืนค่าตัดผม"); return ` · คืนเงิน ${n} แล้ว`; } } catch (e) { console.error(`[${RES}] barber refund failed: ${errText(e)}`); }
+  return "";
+}
 async function saveLook(player, cid, look) {
   const core = hmpCore();
   if (!cid || !core || !core.metadata || typeof core.metadata.setCharacter !== "function") return false;
@@ -737,8 +768,8 @@ Events.on("playerAppearanceChanged", (player, look) => {
   if (!look || typeof look !== "object" || !look.presets || !Object.keys(look.presets).length) return;
   pendingLook.delete(player.id);
   Promise.resolve().then(() => saveLook(player, pend.cid, look))
-    .then((ok) => toast(player, ok ? "บันทึกหน้าตาใหม่แล้ว ✂️" : "เปลี่ยนหน้าตาแล้ว (แต่ไม่พบ Foundations จึงยังไม่ได้บันทึกติดตัวละคร)", ok))
-    .catch((e) => { console.error(`[${RES}] save look for character ${pend.cid} failed: ${errText(e)}`); toast(player, "เปลี่ยนหน้าตาแล้ว แต่บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง", false); });
+    .then((ok) => toast(player, ok ? `บันทึกหน้าตาใหม่แล้ว ✂️${pend.paid > 0 ? ` (-${pend.paid})` : ""}` : `เปลี่ยนหน้าตาแล้ว (แต่ไม่พบ Foundations จึงยังไม่ได้บันทึกติดตัวละคร)${refundBarber(player, pend.paid)}`, ok))
+    .catch((e) => { console.error(`[${RES}] save look for character ${pend.cid} failed: ${errText(e)}`); toast(player, `เปลี่ยนหน้าตาแล้ว แต่บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง${refundBarber(player, pend.paid)}`, false); });
 });
 
 // ---- ร้านชุด ----
@@ -1274,7 +1305,7 @@ function adminState(player) {
     gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
     schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData, flying: flyData, flyItem: FLY_ITEM,
     points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
-    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, icons: settings.icons },
+    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, barberPrice: settings.barberPrice, icons: settings.icons },
     mods: modsView(me),
     wheelSegs: WHEEL_SEGS.map((g) => ({ id: g.id, th: g.name, icon: { Outfit: "👕", Back: "🧙", Head: "🎩", Neck: "🧣", Hand: "🧤", Face: "👓", Ears: "🐱", Wings: "🕊️" }[g.id] })),
     bagImages: bagImages(),
@@ -1622,6 +1653,7 @@ const actions = {
     settings.rangeCm = Math.max(50, Math.min(1000, Math.trunc(Number(p.rangeCm) || settings.rangeCm)));
     settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(p.maxSets) || settings.maxSets)));
     if (typeof p.camera === "boolean") settings.camera = p.camera;
+    settings.barberPrice = cleanBarber(p.barberPrice, settings.barberPrice);
     save("settings"); pushAll();
     log("settings", actor, null, { resource: RES, before, after: settings });
     return "บันทึกการตั้งค่าแล้ว";

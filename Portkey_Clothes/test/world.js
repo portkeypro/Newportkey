@@ -12,7 +12,11 @@ const slotOf = (id) => (id === "Vest1_Common" ? "Outfit" : SLOTS.find((s) => id.
 // opts: { shops: [...], clothesData: { "lines.json": ... }, perms: (player, key) => bool, noShop, noClothes, noCore, noDorm }
 function world(opts = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "clothes-"));
-  const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}"); return d; };
+  const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}");
+    // ระบบที่มี economy.js: เทสชุดนี้ใช้ค่าเดิม (ถือว่าใส่ค่าปรับสมดุลไปแล้ว)
+    const eco = path.join(REPO, name, "server", "economy.js");
+    if (fs.existsSync(eco)) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(eco, path.join(d, "server", "economy.js")); fs.mkdirSync(path.join(tmp, "data", name), { recursive: true }); fs.writeFileSync(path.join(tmp, "data", name, "before-economy.json"), JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null })); }
+    return d; };
   const bagDir = mkRes("Portkey_Bag"), shopDir = mkRes("Portkey_Shop"), cloDir = mkRes("Portkey_Clothes");
   fs.copyFileSync(path.join(REPO, "Portkey_Bag", "defaults", "items.json"), path.join(bagDir, "defaults", "items.json"));
   const put = (res, data) => { if (!data) return; const d = path.join(tmp, "data", res); fs.mkdirSync(d, { recursive: true }); for (const [f, v] of Object.entries(data)) fs.writeFileSync(path.join(d, f), JSON.stringify(v)); };

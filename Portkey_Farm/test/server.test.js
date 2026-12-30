@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.8\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.9\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -174,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.8\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.9\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
   yes(/🪣 ถังหมักปุ๋ย 0 ถัง/.test(txt), "v3.8.0 บอกถังหมัก: " + txt);
 });
@@ -457,5 +457,33 @@ t("v3.5.1 หน้าต่างปลูก: ลงได้ไม่คร�
   const p3 = w2.mkP(2, "Ron"); w2.B().give(p3, "seed_test", 9);
   call(w2, p3, "pkfarm:open", { id: "pt1" });
   eq(last(p3, "pkfarm:picker").seeds[0].lim, "", "ลงครบทุกช่อง = ไม่มีข้อความ");
+});
+// ---------------- v3.9.0 ----------------
+t("v3.9.0 จำกัดปลูกรวมทุกชนิดต่อคน: บอกสาเหตุ และปลูกเกินไม่ได้", () => {
+  const w = world({ farmData: base() });
+  items(w); noFert(w);
+  w.farm.run("settings.maxPerOwner = 1");
+  const p = w.mkP(1, "Harry"); w.B().give(p, "seed_test", 5);
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  const sd = last(p, "pkfarm:picker").seeds[0];
+  eq(sd.max, 1); yes(/ปลูกรวมทุกชนิดได้ 1 ต้นต่อคน/.test(sd.lim), sd.lim);
+  w.farm.run('plantsData.list.push({ id: "x1", owner: acctKey(PlayerManager.getAll().find((q) => q.id === 1)), typeId: "other", pointId: "far" })');
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  const s2 = last(p, "pkfarm:picker").seeds[0];
+  eq(s2.max, 0); yes(/ปลูกรวมได้สูงสุด/.test(s2.why), s2.why);
+  w.farm.run("settings.maxPerOwner = 0");
+  call(w, p, "pkfarm:open", { id: "pt1" });
+  eq(last(p, "pkfarm:picker").seeds[0].max, 2, "0 = ไม่จำกัด");
+});
+t("v3.9.0 พืชกลางคืน: ปลูกได้ 18:00-06:00 เท่านั้น", () => {
+  const w = world({ farmData: base({ "types.json": { list: [{ ...TYPE, night: true }] } }) });
+  items(w); noFert(w);
+  const p = w.mkP(1, "Harry"); w.B().give(p, "seed_test", 5);
+  for (const [m, n] of [[1079, 0], [1080, 2], [0, 2], [359, 2], [360, 0]]) {
+    w.farm.run(`gameMinutes = () => ${m}`);
+    call(w, p, "pkfarm:open", { id: "pt1" });
+    const sd = last(p, "pkfarm:picker").seeds[0];
+    eq(sd.max, n, `นาทีที่ ${m}`); if (!n) yes(/กลางคืน/.test(sd.why), sd.why);
+  }
 });
 done();

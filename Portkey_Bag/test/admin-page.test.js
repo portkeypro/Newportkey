@@ -90,6 +90,17 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate(() => window.PKAdmin.miniPlay({ label: "x", seconds: 30, onStop() { window.stopped++; } }));
   await page.keyboard.press("Escape");
   ok("try: Esc stops early", (await page.evaluate(() => window.stopped)) === 1 && !(await page.$("#pkb-shrink")));
+  // v2.21.0 ผู้เล่นใหม่ได้รับ: เพิ่ม 2 แถว ตั้งจำนวน เอาออก 1 แล้วบันทึก
+  await page.click('#content .tabs button:has-text("ตั้งค่า")');
+  ok("starter box shown, money inside", await page.evaluate(() => { const b = [...document.querySelectorAll("#pkb-page .box")].find((x) => /ผู้เล่นใหม่ได้รับ/.test(x.textContent)); return !!b && !!b.querySelector('input[type="number"]'); }));
+  await page.click("[data-bag-stadd]"); await page.click("[data-bag-stadd]");
+  const stItem = await page.$eval('[data-bag-st="1:itemId"]', (e) => e.value);
+  await page.fill('[data-bag-st="1:n"]', "5"); await page.dispatchEvent('[data-bag-st="1:n"]', "change");
+  await page.click('[data-bag-stdel="0"]');
+  ok("starter: row removed, count kept", (await page.$$("[data-bag-stdel]")).length === 1 && (await page.$eval('[data-bag-st="0:n"]', (e) => e.value)) === "5");
+  await page.evaluate(() => { window.acts.length = 0; }); await page.click('[data-bag-a="settingsSave"]');
+  const stSent = await page.evaluate(() => JSON.stringify(window.acts));
+  ok("starter: save sends item + count", stSent.includes(JSON.stringify({ itemId: stItem, n: 5 })), stSent.slice(0, 400));
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();

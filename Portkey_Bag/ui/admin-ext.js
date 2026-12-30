@@ -59,6 +59,7 @@
 
   // ---------------- สถานะของหน้า ----------------
   let imgCat = "items", picker = null, viewedBag = null, bagSel = "", bagCat = "all";
+  let starter = null;                     // v2.21.0 ร่างของที่ผู้เล่นใหม่ได้รับ (null = ใช้ค่าจากเซิร์ฟ)
   let catSel = "", catDraft = null, itemSel = "", itemDraft = null;
   let editCmd = -1;                       // คำสั่งที่กางแก้อยู่ (ลำดับในร่าง)
   let pendingOpenItem = "", pendingOpenCat = "";
@@ -1098,8 +1099,8 @@
   function settingsPage() {
     const s = B().settings;
     const f = (id, label, v, type = "text") => `<div class="col"><label>${label}</label><input id="bag-set-${id}" type="${type}" value="${esc(v)}"></div>`;
-    return `<div class="box"><h3>ตั้งค่ากระเป๋า</h3>
-      <div class="perms">${f("maxWeight", "น้ำหนักกระเป๋าสูงสุด", s.maxWeight, "number")}${f("startMoney", "เงินเริ่มต้นผู้เล่นใหม่", s.startMoney, "number")}
+    return `${starterBox(s, f("startMoney", `เงิน (${esc(s.currency)})`, s.startMoney, "number"))}<div class="box"><h3>ตั้งค่ากระเป๋า</h3>
+      <div class="perms">${f("maxWeight", "น้ำหนักกระเป๋าสูงสุด", s.maxWeight, "number")}
       ${f("currency", "ชื่อเงิน", s.currency)}
       ${f("galleonName", "ชื่อเงินสกุลที่ 2", s.galleonName ?? "เกลเลียน")}${f("moneyRangeM", "ระยะให้เงิน/ให้ของ (เมตร)", s.moneyRangeM ?? 1, "number")}
       ${f("bagScale", "ขนาดกระเป๋า (% ของจอ 30-100)", s.bagScale ?? 60, "number")}
@@ -1111,6 +1112,15 @@
       <div class="muted">ชื่อปุ่ม: a-z, 0-9, f1-f12, numpad0-numpad9 · ปุ่มคู่ ctrl+1 หรือ shift+1 ได้ (กด Ctrl ค้างอยู่ เกมจะไม่ร่ายเวทจากปุ่มนั้น) · Alt ใช้ไม่ได้ · ห้ามใช้ปุ่มเดี่ยวที่เกมใช้อยู่ เช่น F10, P, L, I, J, M, Tab, F1-F4, 1-8</div>
       <button class="btn" data-bag-a="settingsSave">บันทึก</button></div>
     ${lookBox(s.look || {})}`;
+  }
+  // v2.21.0 ผู้เล่นใหม่ได้รับ: เงิน + ของ (บันทึกพร้อมปุ่มบันทึกของตั้งค่ากระเป๋า)
+  function starterBox(s, money) {
+    const list = starter || (starter = clone((s.starter && s.starter.items) || []));
+    const rows = list.map((x, i) => `<div class="row"><select data-keep="no" data-bag-st="${i}:itemId">${itemOptions(x.itemId)}</select><input data-keep="no" data-bag-st="${i}:n" type="number" min="1" max="999" value="${esc(x.n)}" style="width:70px"><span class="muted">ชิ้น</span><button class="btn alt mini" data-bag-stdel="${i}">เอาออก</button></div>`).join("");
+    return `<div class="box"><h3>ผู้เล่นใหม่ได้รับ</h3><div class="perms">${money}</div>
+      ${rows || `<div class="muted">ยังไม่ได้เลือกไอเท็ม</div>`}
+      <div class="row">${list.length < 20 ? `<button class="btn alt" data-bag-stadd="1">＋ เพิ่มไอเท็ม</button>` : ""}<button class="btn" data-bag-a="settingsSave">บันทึก</button></div>
+      <div class="muted">ได้ครั้งเดียวตอนเข้าเซิร์ฟครั้งแรก · คนที่เคยเข้าแล้วไม่ได้ย้อนหลัง · 1 บัญชีได้ครั้งเดียว แม้สร้างตัวละครใหม่</div></div>`;
   }
   // v1.7.3: หน้าตากระเป๋า (ใช้กับผู้เล่นทุกคน)
   const LOOK_SHOW = [["pic", "รูป"], ["name", "ชื่อ"], ["desc", "คำอธิบาย"], ["cat", "หมวด"], ["count", "จำนวน"], ["weight", "น้ำหนัก"], ["cmds", "คำสั่งคลิกขวา"], ["hint", "บรรทัดคำแนะนำ"]];
@@ -1236,6 +1246,8 @@
     if (!Object.keys(d).some((k) => k.startsWith("bag"))) return false;
     if (d.confirm && !(await A.confirm(d.confirm))) return true;
 
+    if (d.bagStadd) { (starter || (starter = [])).push({ itemId: Object.keys(B().catalog).find((id) => !starter.some((x) => x.itemId === id)) || "", n: 1 }); A.render(); return true; }
+    if (d.bagStdel !== undefined) { if (starter) starter.splice(Number(d.bagStdel), 1); A.render(); return true; }
     if (d.bagPick) {
       const [obj, k] = d.bagPick.split(".");
       const target = itemDraft;
@@ -1387,7 +1399,7 @@
       case "settingsSave": {
         const s = B().settings;
         act(a, {
-          maxWeight: val("bag-set-maxWeight"), startMoney: val("bag-set-startMoney"), currency: val("bag-set-currency"),
+          maxWeight: val("bag-set-maxWeight"), startMoney: val("bag-set-startMoney"), starter: { items: starter || (s.starter && s.starter.items) || [] }, currency: val("bag-set-currency"),
           openAnim: $("bag-set-openAnim").checked, hotCd: val("bag-set-hotCd"),
           galleonName: val("bag-set-galleonName"), moneyRangeM: val("bag-set-moneyRangeM"), bagScale: val("bag-set-bagScale"), bagTone: val("bag-set-bagTone"),
           look: {
@@ -1476,6 +1488,7 @@
 
   // แก้ค่าในร่าง (ไม่วาดหน้าใหม่ระหว่างพิมพ์)
   function setDraftField(el) {
+    if (el.dataset.bagSt !== undefined) { const [i, k] = el.dataset.bagSt.split(":"); if (starter && starter[i]) starter[i][k] = k === "n" ? Math.max(1, Math.min(999, Math.round(Number(el.value)) || 1)) : el.value; return; }
     const owner = draftOwner();
     if (el.dataset.bagCd !== undefined && catDraft) { catDraft[el.dataset.bagCd] = el.value; return; }
     if (el.dataset.bagIt !== undefined && itemDraft) {

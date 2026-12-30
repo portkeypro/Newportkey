@@ -9,6 +9,11 @@
     "water": 3,
     "energy": 0
   },
+  "activity": {
+    "idle": 0.5,
+    "walk": 1,
+    "run": 1.25
+  },
   "restRegenPerMinute": 8,
   "restDecayFactor": 0.5,
   "warnAt": 30,

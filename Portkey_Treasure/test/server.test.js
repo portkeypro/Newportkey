@@ -29,6 +29,8 @@ const SPOT = { id: "t1", name: "Bridge", clue: "ใต้สะพาน", x: 10
 function makeWorld(cfg = {}, opts = {}) {
   const dir = opts.dir || fs.mkdtempSync(path.join(os.tmpdir(), "pktr-"));
   if (!opts.dir) fs.writeFileSync(path.join(dir, "config.json"), JSON.stringify({ spots: [SPOT], trapPct: 0, openWith: "spell", mapWaitMin: { normal: 0, rare: 0 }, ...cfg }));
+  // เทสทั่วไปใช้ค่าตั้งต้นเดิม · opts.eco = ให้ economy.js ใส่ค่าใหม่จริง (เทสรวมอยู่ที่ _tests/economy.test.js)
+  if (!opts.dir && !opts.eco) fs.writeFileSync(path.join(dir, "before-economy.json"), JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null }));
   const handlers = {}, client = {}, exportsReg = {}, intervals = [], timeouts = [], errors = [], logs = [], players = [], objects = {}, lights = {}, npcs = [], clock = { t: 1e6 };
   const game = { min: DAY }, rand = { v: 0 }, perms = {}, stock = { shop1: [] };
   const M = Object.create(Math); M.random = () => rand.v;
@@ -94,7 +96,7 @@ test("เปิดระบบ: ลงทะเบียนไอเท็ม �
   assert.ok(W.bag.catalog.tmap_normal && W.bag.catalog.tmap_rare && W.bag.virt.treasure);
   assert.strictEqual(W.apis["sixski-admin"].page.id, "treasure");
   W.wait(2); const c = JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8"));
-  assert.deepStrictEqual([c.prices.normal, c.prices.rare, c.trapPct, c.curfew.from, c.curfew.to], [100, 600, 12, 22, 5]);
+  assert.deepStrictEqual([c.prices.normal, c.prices.mid, c.prices.rare, c.trapPct, c.curfew.from, c.curfew.to], [50, 250, 600, 12, 22, 6]); assert.ok(W.bag.catalog.tmap_mid);
   assert.deepStrictEqual(["common", "rare", "epic", "legendary"].map((g) => [c.grades[g].weight, c.grades[g].min, c.grades[g].max]), [[75, 60, 120], [25, 200, 350], [80, 700, 1100], [20, 1800, 2500]]);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -211,6 +213,14 @@ test("ออกเกม / เปลี่ยนตัวละคร / ทิ�
     W.stop(); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(W.dir, "players.json"), "utf8"))["a|Harry"].failed, 1);
   }
 });
+test("แผนที่ชั้นดี: เปิดกลางวันได้ ใช้จุดแผนที่ธรรมดา · ได้หีบ Epic / Rare ตามโอกาสที่ตั้ง · ขายในร้านได้", () => {
+  for (const [v, lo, hi] of [[0, 700, 1100], [0.9, 200, 350]]) {
+    const W = makeWorld({ spots: [{ ...SPOT, type: "normal" }] }), p = W.player(1, "a", "Harry"); W.game.min = DAY; W.rand.v = v; W.open(p, "tmap_mid"); assert.ok(W.state(p).hunt, p.toast()); assert.strictEqual(W.bag.count(p, "tmap_mid"), 0);
+    reach(W, p); W.cast(p, "Incendio"); const m = W.bag.money(p); assert.ok(m >= lo && m <= hi, `${v}: ${m}`); assert.deepStrictEqual(W.errors, []);
+  }
+  const W = makeWorld({ spots: [{ ...SPOT, type: "rare" }] }), p = W.player(1, "a", "Harry"); W.open(p, "tmap_mid"); assert.strictEqual(W.bag.count(p, "tmap_mid"), 1, "จุดของแผนที่หายากไม่ใช้กับชั้นดี");
+  W.perms.a = true; W.admin(p, "sell", { shop: "shop1", type: "mid", on: true }); assert.strictEqual(W.stock.shop1[0].price, 250); W.admin(p, "settings", { midEpicPct: 0 }); W.stop(); assert.strictEqual(JSON.parse(fs.readFileSync(path.join(W.dir, "config.json"), "utf8")).midEpicPct, 0);
+});
 test("ใช้เข็มทิศจากกระเป๋าและ /tmap", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); assert.deepStrictEqual([...W.bag.virt.treasure.list(p)], []);
   W.chat(p, "tmap"); assert.ok(/No map/.test(p.chat[0]));
@@ -291,7 +301,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: "game" } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.8\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.9\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
