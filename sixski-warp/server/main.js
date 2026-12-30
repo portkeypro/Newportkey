@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.2.1 — เตาผงฟลู (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.3.0 — เตาผงฟลู (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
 // สถานี: วางตรงที่แอดมินยืน · หน้าตาเลือกได้ทีละสถานี (NPC · พร็อพ · ป้ายลอยอย่างเดียว) · กด F เปิดรายชื่อสถานที่
 // สถานที่: ชื่อ ไอคอน หมวด ลำดับ · ปลดล็อกตั้งแต่แรกได้ทีละที่ · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ (แอดมินไปได้ทุกบ้าน)
 // ค้นพบ: เดินไปถึงในรัศมีที่ตั้ง = ปลดล็อก · สวิตช์ปลดล็อกทุกที่ (โหมดทดสอบ) ปิดแล้วความคืบหน้าไม่หาย
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-warp";
-const VERSION = "1.2.1";
+const VERSION = "1.3.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DORM = "Portkey_Dormitory";
@@ -41,7 +41,7 @@ const DEFAULT_SETTINGS = {
   discoverM: 5,        // เดินเข้าใกล้สถานที่ในรัศมีนี้ = ค้นพบ
   hideLocked: false,   // false = ที่ยังไม่ค้นพบขึ้นเป็น ??? · true = ซ่อน
   testAll: false,      // 🧪 ปลดล็อกทุกที่ (โหมดทดสอบ)
-  useRangeM: 2.5,      // ระยะกด F ที่สถานี
+  useRangeM: 2.5,      // ระยะกด F / Alt ที่สถานี
   hereM: 20,           // อยู่ใกล้สถานที่เท่านี้ = "คุณอยู่ที่นี่" (วาร์ปไม่ได้)
   cooldownSec: 5,      // วาร์ปซ้ำได้หลังกี่วินาที
   fx: true,            // ควันวิเศษตอนหาย / โผล่ (คนรอบข้างเห็น)
@@ -209,7 +209,7 @@ function lookNow() {
 }
 function stationsData() {
   return {
-    list: st.list.filter((s) => s.on !== false).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId })),
+    list: st.list.filter((s) => s.on !== false).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId, alt: s.floo === true })),
     range: num(settings.useRangeM, 1, 20, 2.5), look: lookNow(),
   };
 }
@@ -337,6 +337,9 @@ Events.on("chatCommand", (p, message, command) => {
   sayTo(p, `sixski-warp v${VERSION} - powder item: ${B && (typeof B.item !== "function" || B.item(POWDER)) ? "OK" : "FAIL"} - you have ${B ? B.count(p, POWDER) : 0}`);
   sayTo(p, `Your house: ${h || "none"}${can(p, "warpManage") ? " (staff: all houses)" : ""} - places you can see: ${vis.length} - discovered: ${vis.filter((x) => unlocked(p, x)).length}`);
   sayTo(p, `Discover range: ${settings.discoverM} m - test mode: ${settings.testAll ? "ON" : "OFF"} - house system: ${dorm() ? "OK" : "FAIL"}`);
+  const live = st.list.filter((s) => s.on !== false), at = posOf(p);
+  const nst = at ? live.filter((s) => sameArea(at, s)).map((s) => [s, dist2(at, s)]).sort((x, y) => x[1] - y[1])[0] : null;
+  sayTo(p, `Fireplaces (Alt): ${live.filter((s) => s.floo === true).length} of ${live.length} stations - nearest: ${nst ? `${(nst[1] / 100).toFixed(1)} m, key ${nst[0].floo === true ? "Alt" : "F"}` : "none"} - use range: ${settings.useRangeM} m`);
 });
 
 // ---------------------------------------------------------------------
@@ -398,6 +401,7 @@ const ADMIN = {
     if (p.prop !== undefined) { if (!isGamePath(p.prop)) return err("path ต้องขึ้นต้นด้วย /Game/ เช่น /Game/…/SM_X.SM_X"); s.prop = String(p.prop).slice(0, 300); const pre = PROP_PRESETS.find(([k]) => k === s.prop); if (pre) s.labelCm = pre[2] + 40; respawn = true; }
     if (p.scale !== undefined) { s.scale = num(p.scale, 0.1, 10, 1); respawn = true; }
     if (p.labelCm !== undefined) s.labelCm = int(p.labelCm, 0, 2000, 150);
+    if (p.floo !== undefined) s.floo = p.floo === true; // v1.3.0 เตาผงฟลู: กด Alt ไม่มีป้ายและปุ่ม F
     if (p.on !== undefined) { s.on = !!p.on; respawn = true; }
     if (p.here) { const pose = stationPose(a, s.look); if (pose) { Object.assign(s, pose); respawn = true; } }
     if (p.turn !== undefined) { s.yaw = ((Math.round(Number(s.yaw || 0) + num(p.turn, -360, 360, 0)) % 360) + 360) % 360; respawn = true; }
