@@ -4,7 +4,8 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
-// v1.6.1: คำสั่งแชทของแอดมิน /pointtry 1|2 · /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
+// v1.6.2: /pointtry 1 [วินาที] เครื่องผู้เล่นหาวิธีให้นิ้วค้างเองแล้วรายงานในแชท
+// v1.6.1: คำสั่งแชทของแอดมิน /pointtry 1 · /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
 // v1.6.0: คำสั่งแชท /pointcheck (ระบบชี้มือ กด B ค้าง ทำงานในเครื่องผู้เล่น)
 // v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
@@ -22,7 +23,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.6.1";
+const VERSION = "1.6.2";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -376,8 +377,7 @@ function statusLines() {
 }
 // v1.6.1 คำสั่งลองระบบชี้ (เฉพาะแอดมิน) · ทำงานในเครื่องคนพิมพ์คนเดียว ไม่เปลี่ยนค่าของผู้เล่นอื่น
 const POINT_TRIES = [
-  { name: "สั่งการลูกน้อง", path: "/Game/Animation/Human/Stations/Silver/FGB/DW_STN_STND_FS_GiveOrders_anm.DW_STN_STND_FS_GiveOrders_anm" },
-  { name: "ทะเลาะกัน คนที่ 2", path: "/Game/Animation/Human/Stations/Standing/STU_STN_STND_2P_FS_Argument_A2_anm.STU_STN_STND_2P_FS_Argument_A2_anm" },
+  { name: "สั่งการลูกน้อง", path: "/Game/Animation/Human/Stations/Silver/FGB/DW_STN_STND_FS_GiveOrders_anm.DW_STN_STND_FS_GiveOrders_anm", sec: 24.56 },
 ];
 function isStaff(player) {
   if (can(player, "emotes")) return true;
@@ -385,12 +385,15 @@ function isStaff(player) {
 }
 function pointAdmin(player, cmd, message, args) {
   if (!isStaff(player)) { say(player, `/${cmd}: ใช้ได้เฉพาะแอดมินค่ะ`); return; }
-  const arg = String((Array.isArray(args) ? args[0] : String(message || "").trim().split(/\s+/)[1]) || "");
+  const words = Array.isArray(args) ? args : String(message || "").trim().split(/\s+/).slice(1);
+  const arg = String(words[0] || "");
   if (cmd === "pointtry") {
     const t = POINT_TRIES[Number(arg) - 1];
     if (!t) { say(player, "/pointtry ตามด้วยเลขท่า: " + POINT_TRIES.map((x, i) => `${i + 1} = ${x.name}`).join(" · ")); return; }
-    say(player, `กำลังเล่น "${t.name}" · พอนิ้วชี้สวยที่สุด กดปุ่มชี้ (B) ทันที`);
-    send(player, "pkemote:pointtry", t);
+    const sec = words[1] === undefined || words[1] === "" ? t.sec : Number(words[1]);
+    if (!(sec > 0 && sec <= 120)) { say(player, "/pointtry 1 ตามด้วยวินาทีที่นิ้วชี้ได้ เช่น /pointtry 1 24.56"); return; }
+    say(player, `/pointtry (Portkey_Emote v${VERSION}) "${t.name}" วินาที ${sec}: ยืนนิ่งๆ ไม่ต้องกดอะไร รอไม่เกิน 30 วินาที ผลจะขึ้นในแชท`);
+    send(player, "pkemote:pointtry", { ...t, sec });
   } else if (cmd === "pointspeed") {
     const v = Number(arg);
     if (!arg || !(v >= 0.01 && v <= 3)) { say(player, "/pointspeed ตามด้วยเลข 0.01 ถึง 3 เช่น /pointspeed 0.5 (1 = ความเร็วปกติ)"); return; }

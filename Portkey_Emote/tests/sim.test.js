@@ -1005,6 +1005,8 @@ function pointClient(opts = {}) {
     },
   };
   if (!opts.noKeybinds) extra.Keybinds = { define: (id, o) => defs.push([id, o]), getKey: () => st.key };
+  if (opts.me) Object.defineProperties(extra.LocalPlayer, Object.getOwnPropertyDescriptors(opts.me));
+  Object.assign(extra, opts.extra || {});
   const c = loadClient(extra);
   const press = () => { if (st.key) held.add(st.key); if (opts.noKeybinds) binds.b("b", "down"); else c.fire("keybindPressed", "point"); };
   const release = () => { held.delete(st.key); if (opts.noKeybinds) binds.b("b", "up"); else c.fire("keybindReleased", "point"); };
@@ -1111,27 +1113,82 @@ test("v1.6.0 /pointcheck: เซิร์ฟตอบเวอร์ชันแ
 const TRY = { name: "ทดลอง", path: "/Game/T.T" };
 const linesOf = (t) => t.c.toServer.filter((x) => x[0] === "pkemote:probe2Res").flatMap((x) => x[1].lines).join("\n");
 
-test("v1.6.1 /pointtry: เล่นท่า → กด B จดวินาทีแล้วสั่งช้าสุดที่ท่าเดิม → กดอีกครั้งเลิก · ปล่อยปุ่มไม่ทำให้เลิก", () => {
-  const t = pointClient();
-  t.c.fire("pkemote:pointtry", JSON.stringify(TRY));
-  assert.deepEqual(t.calls, [["play", TRY.path, undefined]]);
-  t.press(); t.release(); t.tick(5);
-  assert.deepEqual(t.calls.slice(1), [["play", TRY.path, 0.01]], "ไม่ยกมือท่าส่องไฟ ไม่หยุดท่า");
-  assert.match(linesOf(t), /วินาที \d+\.\d\d/);
-  t.press(); t.release();
-  assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
-  t.press();
-  assert.deepEqual(t.calls.slice(-2), [["turn", 90], ["play", POINT, 0.5]], "เลิกลองแล้ว B กลับมาชี้ตามปกติ");
-});
+// เกมจำลอง: นาฬิกาเดินเอง · ท่ามือขวาอยู่ข้างตัว แล้วเหยียดออกหลังวินาที 20
+function tryClient(game = {}) {
+  let now = 0, seq = 0, clip = null;
+  const q = [], plays = [];
+  const at = () => (clip ? Math.min(60, clip.pos + ((now - clip.t0) / 1000) * clip.rate) : 0);
+  const t = pointClient({ extra: {
+    setTimeout: (fn, ms) => { q.push({ id: ++seq, at: now + ms, fn }); return seq; },
+    clearTimeout: (id) => { const i = q.findIndex((x) => x.id === id); if (i >= 0) q.splice(i, 1); },
+  }, me: {
+    playClip(c, o) {
+      if (game.strict) for (const k of Object.keys(o)) if (!["loop", "hold", "rate", game.seekKey].includes(k)) throw new TypeError(`unknown option ${k}`);
+      plays.push({ ...o });
+      const keep = game.keepsPos && clip && clip.path === c ? at() : 0;
+      clip = { path: c, t0: now, rate: o.rate || 1, pos: game.seekKey && o[game.seekKey] ? o[game.seekKey] : keep };
+      return true;
+    },
+    stopEmote() { clip = null; t.calls.push(["stop"]); },
+    getBonePosition(n) {
+      if (game.noBones) return null;
+      if (n === "head") return { x: 0, y: 0, z: 170 };
+      if (n === "SKT_RightHandSocket") return at() > 20 && at() < 30 ? { x: 70, y: 0, z: 150 } : { x: 20, y: 0, z: 90 };
+      if (n === "SKT_LeftHandSocket") return { x: -20, y: 0, z: 90 };
+      return null;
+    },
+    ...(game.probe ? { _poseClipProbe: game.probe } : {}),
+  } });
+  const run = (ms) => { const end = now + ms; for (;;) { q.sort((a, b) => a.at - b.at); if (!q.length || q[0].at > end) break; const j = q.shift(); now = j.at; j.fn(); } now = end; };
+  const go = (sec = 24.56) => t.c.fire("pkemote:pointtry", JSON.stringify({ ...TRY, sec }));
+  return { ...t, run, go, plays, at, playing: () => !!clip, waiting: () => q.length };
+}
 
-test("v1.6.1 /pointtry เลิกเองเมื่อ: เดิน กด X ขึ้นไม้กวาด · ระบบอื่นเล่นท่าทับ = เลิกโดยไม่หยุดท่าของเขา · นั่งอยู่ = ไม่เล่น", () => {
-  const start = () => { const t = pointClient(); t.c.fire("pkemote:pointtry", JSON.stringify(TRY)); return t; };
-  let t = start(); t.st.pos.x += 20; t.tick(1); assert.equal(t.live(), 1, "ท่าขยับตัวเอง ไม่เลิก");
-  t = start(); t.held.add("w"); t.tick(1); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
-  t = start(); t.st.broom = true; t.tick(1); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
-  t = start(); t.c.fire("pkemote:me", JSON.stringify({ keys: { menu: "f3", stop: "x", place: "g" } })); t.binds.x(); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
-  t = start(); t.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" })); t.tick(2); assert.ok(!t.names().includes("stop")); assert.equal(t.live(), 0);
-  t = pointClient(); t.st.pin = { x: 1 }; t.c.fire("pkemote:pointtry", JSON.stringify(TRY)); assert.deepEqual(t.names(), []); assert.match(linesOf(t), /นั่งอยู่/);
+test("v1.6.2 /pointtry: เกมรับคำสั่งเริ่มกลางท่า = เจอเอง ค้างไว้ให้ดู · กด B เลิก แล้ว B ชี้ปกติ", () => {
+  for (const g of [{ seekKey: "startTime" }, { seekKey: "offset", strict: true }]) {
+    const t = tryClient(g); t.go(); t.run(40000);
+    assert.match(linesOf(t), /✔ สั่งเริ่มที่วินาที 24\.56 ได้เลย/); assert.match(linesOf(t), /✖ เร่ง 10 เท่าแล้วหยุด/);
+    if (g.strict) assert.match(linesOf(t), /playClip offset/);
+    assert.ok(t.playing() && t.at() > 24 && t.at() < 26); assert.equal(t.live(), 1);
+    t.press(); assert.ok(!t.playing()); assert.equal(t.live(), 0); t.release();
+    t.press(); assert.ok(t.playing(), "B กลับมาชี้ตามปกติ");
+  }
+});
+test("v1.6.2 /pointtry: เปลี่ยนความเร็วแล้วท่าไม่เริ่มใหม่ = ใช้แบบเร่งแล้วหยุด", () => {
+  const t = tryClient({ keepsPos: true }); t.go(); t.run(40000);
+  assert.match(linesOf(t), /✔ ใช้แบบเร่งไปแล้วหยุดได้ \(รอ 2\.5 วิ\)/); assert.match(linesOf(t), /มือค้าง/);
+  assert.ok(t.at() > 24 && t.at() < 26);
+});
+test("v1.6.2 /pointtry: ไม่มีวิธีไหนได้ = บอกตรงๆ แล้วปล่อยตัว · เกมไม่รับชื่อแปลก / _poseClipProbe พัง ไม่ทำให้ค้าง", () => {
+  for (const g of [{}, { strict: true }, { strict: true, probe() { throw new Error("bad args"); } }, { probe: () => ({ ok: true }) }]) {
+    const t = tryClient(g); t.go(); t.run(60000);
+    assert.match(linesOf(t), /✖ ไม่มีวิธีไหนทำให้มือค้างได้/); assert.ok(!t.playing()); assert.equal(t.live(), 0); assert.equal(t.waiting(), 0);
+    if (g.probe) assert.match(linesOf(t), /_poseClipProbe/);
+  }
+});
+test("v1.6.2 /pointtry: อ่านกระดูกไม่ได้ / วินาทีที่มือไม่ขยับ = บอกเหตุผล · เลขวินาทีแปลกไม่เล่น", () => {
+  let t = tryClient({ noBones: true }); t.go(); t.run(9000); assert.match(linesOf(t), /อ่านตำแหน่งมือ/); assert.equal(t.live(), 0);
+  t = tryClient({}); t.go(5); t.run(9000); assert.match(linesOf(t), /แยกไม่ออก/); assert.equal(t.live(), 0);
+  t = tryClient({}); t.go(0); t.go(999); t.go("x"); assert.equal(t.plays.length, 0);
+});
+test("v1.6.2 /pointtry เลิกกลางทางทุกจังหวะ: เดิน ขึ้นไม้กวาด กด B · ระบบอื่นเล่นท่าทับ = ไม่หยุดท่าของเขา · ไม่มีคำสั่งค้าง", () => {
+  for (const ms of [100, 1000, 2000, 4000, 5000, 6000]) {
+    let t = tryClient({}); t.go(); t.run(ms); t.held.add("w"); t.tick(1); assert.equal(t.live(), 0); assert.equal(t.waiting(), 0);
+    const n = t.plays.length; t.run(60000); assert.equal(t.plays.length, n, "ไม่เล่นท่าต่อเอง");
+    t = tryClient({}); t.go(); t.run(ms); t.st.broom = true; t.tick(1); assert.equal(t.live(), 0);
+    t = tryClient({}); t.go(); t.run(ms); t.press(); assert.equal(t.live(), 0); assert.match(linesOf(t), /เลิกลองท่าแล้ว/);
+    t = tryClient({}); t.go(); t.run(ms); const stops = t.names().filter((x) => x === "stop").length;
+    t.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" })); t.run(60000);
+    assert.equal(t.names().filter((x) => x === "stop").length, stops); assert.equal(t.live(), 0);
+  }
+  const t = tryClient({}); t.st.pin = { x: 1 }; t.go(); assert.equal(t.plays.length, 0); assert.match(linesOf(t), /นั่งอยู่/);
+});
+test("v1.6.2 /pointprobe ดูข้างใน wand โดยไม่เรียกใช้", () => {
+  let used = 0;
+  let t = pointClient({ me: { wand: { stow() { used++; }, style: "a" } } }); t.c.fire("pkemote:pointprobe"); assert.match(linesOf(t), /ข้างใน wand \(2\)/); assert.match(linesOf(t), /stow/);
+  t = pointClient({ me: { wand() { used++; } } }); t.c.fire("pkemote:pointprobe"); assert.match(linesOf(t), /wand\(ใส่/);
+  t = pointClient({ me: { get wand() { throw new Error("no"); } } }); t.c.fire("pkemote:pointprobe"); assert.match(linesOf(t), /อ่านไม่ได้/);
+  assert.equal(used, 0);
 });
 
 test("v1.6.1 /pointspeed เปลี่ยนความเร็วทันที · ค่าแปลกไม่รับ · /pointprobe บอกชื่อคำสั่งที่มีจริง", () => {
@@ -1153,5 +1210,7 @@ test("v1.6.1 คำสั่งลองใช้ได้เฉพาะแอ�
   }
   for (const m of ["/pointtry", "/pointtry 9", "/pointspeed abc", "/pointspeed 0", "/pointspeed"]) assert.equal(run({ id: "head" }, m).sent.length, 0, m);
   const anims = fs.readFileSync(path.join(RES_SRC, "gamedata", "anims.tsv"), "utf8");
-  for (const n of [1, 2]) assert.ok(anims.includes("\t" + run({ id: "head" }, "/pointtry " + n).sent[0].data.path));
+  assert.ok(anims.includes("\t" + run({ id: "head" }, "/pointtry 1").sent[0].data.path));
+  assert.equal(run({ id: "head" }, "/pointtry 1").sent[0].data.sec, 24.56); assert.equal(run({ id: "head" }, "/pointtry 1 8.39").sent[0].data.sec, 8.39);
+  for (const m of ["/pointtry 1 abc", "/pointtry 1 0", "/pointtry 1 999", "/pointtry 2"]) assert.equal(run({ id: "head" }, m).sent.length, 0, m);
 });
