@@ -207,6 +207,7 @@ setInterval(drawBaseTime, 500);
 const nowText = (v) => `อัปเป็น ${v} ทันที? โหลดไฟล์เสร็จแล้ว${people() ? `ผู้เล่น ${people()} คนจะเห็นนับถอยหลัง 10 วินาทีก่อนหลุดจากเกม` : "เซิร์ฟจะปิดแล้วเปิดใหม่ ตอนนี้ไม่มีผู้เล่นออนไลน์"}`;
 const linkOk = () => { const v = $("lk").value.trim(), ok = /^https:\/\/api\.mafiahub\.dev\/mods\/[0-9a-f-]{36}\/builds\/[0-9a-f-]{36}\/download$/.test(v); $("le").textContent = ok ? "" : v ? WHY.link : "วางลิงก์ก่อน"; return ok; };
 async function goBase(sec) { const r = await api("base", `go\n${$("lk").value.trim()}\n${sec}`); $("le").textContent = r.error ? WHY[r.error] || r.error : ""; if (!r.error) { $("lk").value = ""; $("msg").textContent = ""; } poll(); }
+$("fb").onclick = () => window.open("/finder.html", "_blank", "noopener");      // ใช้ login เดียวกัน
 $("bb").onclick = () => { baseKey = ""; openWin("wb"); draw(last); };
 $("wb").onclose = () => { if (last && last.base && !(last.base.step in STEP)) baseDone = last.base.job; if (last) draw(last); };
 $("lk").oninput = () => { $("le").textContent = ""; };

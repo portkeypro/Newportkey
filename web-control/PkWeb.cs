@@ -20,6 +20,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
@@ -70,6 +71,8 @@ public static class PkWeb {
         pages = new Dictionary<string, string[]> {
             { "/", new[] { Path.Combine(web, "index.html"), "text/html; charset=utf-8" } },
             { "/app.js", new[] { Path.Combine(web, "app.js"), "text/javascript; charset=utf-8" } },
+            { "/finder.html", new[] { Path.Combine(web, "finder.html"), "text/html; charset=utf-8" } },      // empty page: the lists come from /api/finder
+            { "/finder.js", new[] { Path.Combine(web, "finder.js"), "text/javascript; charset=utf-8" } },
             { "/plex.css", new[] { Path.Combine(web, "plex.css"), "text/css; charset=utf-8" } },
             { "/pridi.css", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "pridi.css"), "text/css; charset=utf-8" } },
             { "/announce.js", new[] { Path.Combine(repoDir, "sixski-admin", "ui", "announce.js"), "text/javascript; charset=utf-8" } },
@@ -935,6 +938,27 @@ public static class PkWeb {
         return b.Append('"').ToString();
     }
 
+    /// <summary>Lists for finder.html: poses and props of the game, and what the admins confirmed or named so far.</summary>
+    static void Finder(NetworkStream s, Req q) {
+        string emote = "Portkey_Emote", bag = "Portkey_Bag", type = "application/json; charset=utf-8"; string[] files;      // the first one that exists
+        switch (q.Query) {
+            case "anims": files = new[] { Path.Combine(repo, emote, "gamedata", "anims.tsv") }; type = "text/plain; charset=utf-8"; break;
+            case "props": files = new[] { Path.Combine(repo, bag, "gamedata", "props.tsv") }; type = "text/plain; charset=utf-8"; break;
+            case "library": files = new[] { Path.Combine(data, "..", bag, "library.json"), Path.Combine(repo, bag, "defaults", "library.json") }; break;
+            case "emotes": files = new[] { Path.Combine(data, "..", emote, "emotes.json"), Path.Combine(repo, emote, "defaults", "emotes.json") }; break;
+            case "posebook": case "posenotes": files = new[] { Path.Combine(data, "..", emote, q.Query + ".json") }; break;
+            case "propnotes": files = new[] { Path.Combine(data, "..", bag, "propnotes.json") }; break;
+            default: Error(s, 404, "missing"); return;
+        }
+        byte[] body = null;
+        foreach (string f in files) if (body == null) try { body = ReadAll(f); } catch { }
+        if (body == null) { if (type.StartsWith("text")) { Error(s, 404, "missing"); return; } body = Utf8.GetBytes("{}"); }      // nothing confirmed yet
+        if (q.Query.EndsWith("notes")) body = Utf8.GetBytes(Regex.Replace(Utf8.GetString(body), ",\\s*\"byId\"\\s*:\\s*\"[^\"]*\"", ""));      // account numbers stay here
+        string zip; if (!q.Head.TryGetValue("Accept-Encoding", out zip) || zip.IndexOf("gzip", StringComparison.OrdinalIgnoreCase) < 0) { Send(s, 200, type, body, ""); return; }
+        MemoryStream m = new MemoryStream(); using (GZipStream g = new GZipStream(m, CompressionMode.Compress, true)) g.Write(body, 0, body.Length);
+        Send(s, 200, type, m.ToArray(), "Content-Encoding: gzip\r\n");
+    }
+
     static void Serve(TcpClient c) {
         c.ReceiveTimeout = c.SendTimeout = 10000;
         NetworkStream s = c.GetStream();
@@ -981,6 +1005,7 @@ public static class PkWeb {
         if (me == null) { Error(s, 403, "rights"); return; }
         bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, slog = me[2].IndexOf('l') >= 0, info = me[2].IndexOf('i') >= 0;
 
+        if (q.Method == "GET" && q.Path == "/api/finder") { Finder(s, q); return; }
         if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, slog, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }

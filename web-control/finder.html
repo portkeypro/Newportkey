@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ค้นหาท่าและของ</title>
+<meta name="robots" content="noindex"><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/pridi.css"><link rel="stylesheet" href="/plex.css">
+<style>
+:root{color-scheme:dark;--bg:#0b1229;--ink:#eef2fb;--mut:#a9b7d6;--line:#243256;--soft:#16224a;--band:#101a36;--act:#e3b45a;--acti:#1d1303}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Plex,Tahoma,sans-serif;overflow-x:clip}
+header{background:var(--band);color:#f2cf85;border-bottom:1px solid #e3b45a55;padding:20px max(4vw,16px) 0}
+.in{max-width:1240px;margin:auto}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.15;margin:0 0 14px}
+button,input,select{font:inherit;color:inherit;min-height:44px;border-radius:8px}
+button{cursor:pointer;border:1px solid var(--line);background:var(--bg);padding:6px 14px}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+header :focus-visible{outline-color:#fff}
+#q{width:100%;min-height:54px;font-size:18px;padding:8px 16px;background:#142046;color:#fff;border:1px solid #33437a}
+#q::placeholder{color:#a9b7d6}
+nav{display:flex;gap:4px;margin-top:14px}
+nav button{border:0;border-radius:8px 8px 0 0;background:#0000;color:#eef2fb;font-weight:700;padding:8px 18px}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+main{padding:16px max(4vw,16px) 120px}
+.f{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.f select{border:1px solid var(--line);background:var(--bg);padding:6px 10px;max-width:100%}
+#n{color:var(--mut);margin:12px 0 4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+li b{overflow-wrap:anywhere;font-weight:700}
+li b span{font-weight:400;color:var(--mut)}
+li small{display:block;font-size:14px;color:var(--mut);overflow-wrap:anywhere}
+.b{display:flex;gap:6px}
+.b button:first-child,#ca{background:var(--act);color:var(--acti);border-color:var(--act);font-weight:700}
+button[aria-pressed=true]{background:var(--soft);border-color:var(--act);color:var(--act);font-weight:700}
+#more{display:block;margin:16px auto}
+#tray{position:fixed;inset:auto 0 0;background:var(--soft);border-top:2px solid var(--act);padding:10px max(4vw,16px)}
+#tray .f{justify-content:space-between}
+#tray ol{max-height:32vh;overflow:auto;margin:8px 0 0;padding-left:26px;font-size:14px}
+#tray li{display:list-item;padding:4px 0;border:0;overflow-wrap:anywhere}
+#tray li button{min-height:32px;padding:0 10px;margin-left:8px}
+#box{width:100%;height:110px;margin-top:8px;font-size:14px}
+[hidden]{display:none!important}
+@media(max-width:600px){li{grid-template-columns:minmax(0,1fr)}.f select{flex:1 1 45%}nav button{flex:1;padding:8px}}
+#bk{margin:-8px 0 12px;font-size:15px}a{color:#e3b45a}
+</style></head><body>
+<header><div class="in"><h1>ค้นหาท่าและของ</h1><p id="bk"><a href="/">กลับหน้าควบคุมเซิร์ฟ</a></p>
+<input id="q" type="search" placeholder="พิมพ์ไทยหรืออังกฤษ เช่น ดื่ม, แก้ว, sit" aria-label="คำค้น" autocomplete="off">
+<nav role="tablist"><button role="tab" id="t0">ท่าทาง</button><button role="tab" id="t1">ของในมือ</button></nav></div></header>
+<main><div class="in"><div class="f">
+<select id="cat" aria-label="หมวด"></select>
+<select id="grp" aria-label="กลุ่ม"></select>
+<select id="body" aria-label="ท่าตัว"><option value="">ยืน นั่ง นอน ทั้งหมด</option><option value="-">ยืน / อื่น ๆ</option><option value="sit">นั่ง</option><option value="crouch">ย่อ / คุกเข่า</option><option value="lie">นอน</option></select>
+<select id="own" aria-label="ของในมือ"><option value="">มีของหรือไม่ก็ได้</option><option value="0">น่าจะมือเปล่า</option><option value="1">น่าจะมีของ</option></select>
+<button id="clr">ล้างตัวกรอง</button></div>
+<p id="n" role="status">กำลังโหลดรายชื่อ</p><ul id="list"></ul><button id="more" hidden>แสดงเพิ่ม</button></div></main>
+<div id="tray" hidden><div class="in"><div class="f"><b id="tn"></b><span class="b"><button id="ca">ก๊อปทั้งหมด</button><button id="sh" aria-expanded="false">ดูรายการ</button><button id="ce">ล้าง</button></span></div>
+<textarea id="box" readonly hidden aria-label="พาธทั้งหมด"></textarea><ol id="tl" hidden></ol></div></div>
+<script src="/finder.js"></script></body></html>

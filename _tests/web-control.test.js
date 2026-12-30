@@ -7,7 +7,7 @@ const REPO = path.join(__dirname, ".."), PORT = 18377, dir = fs.mkdtempSync(path
 const f = (n) => path.join(dir, /^web-/.test(n) && !n.endsWith("png") ? `data/x/${n}` : n), write = (n, t) => fs.writeFileSync(f(n), t), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // repo จำลอง: หน้าเว็บจริง + update-all ปลอมที่เขียนผลตามไฟล์ update.txt
 const FAKE = f("repo"); fs.mkdirSync(FAKE); fs.mkdirSync(f("data/x"), { recursive: true });
-for (const p of ["web-control", "docs/join", "sixski-admin/ui/pridi.css", "sixski-admin/ui/announce.js", "sixski-admin/ui/announce.css", "sixski-hud/ui/note", "start-server.ps1", "base-update.ps1"]) fs.cpSync(path.join(REPO, p), path.join(FAKE, p), { recursive: true });
+for (const p of ["web-control", "docs/join", "sixski-admin/ui/pridi.css", "sixski-admin/ui/announce.js", "sixski-admin/ui/announce.css", "sixski-hud/ui/note", "start-server.ps1", "base-update.ps1", "Portkey_Emote/gamedata", "Portkey_Emote/defaults", "Portkey_Bag/gamedata", "Portkey_Bag/defaults"]) fs.cpSync(path.join(REPO, p), path.join(FAKE, p), { recursive: true });
 fs.writeFileSync(path.join(FAKE, "update-all.ps1"), `param($ResourcesDir,$ResultFile,[switch]$NoPull,[switch]$List,$Only)
 [IO.File]::WriteAllText("$PSScriptRoot/args.txt", "$ResourcesDir"); [IO.File]::AppendAllText("$PSScriptRoot/calls.txt", "list=$List nopull=$NoPull only=$Only\`n"); Start-Sleep -Milliseconds 500
 if (Test-Path "$PSScriptRoot/update.txt") { $t = [IO.File]::ReadAllText("$PSScriptRoot/update.txt"); if ($List) { $t = $t -replace '(?m)^changed', 'found' } else { $n = $Only -split ','; $t = (@($t -split "\`n" | Where-Object { $n -contains ($_ -split "\`t")[1] }) -join "\`n") + "\`n" }; [IO.File]::WriteAllText($ResultFile, $t) }
@@ -69,13 +69,28 @@ const tests = [];
 const test = (n, fn) => tests.push([n, fn]);
 test("หน้าเว็บ ฟอนต์ ไอคอน เปิดได้ · ไฟล์อื่นเปิดไม่ได้ · มีหัวความปลอดภัย", async () => {
   const r = await req("GET", "/", { pk: false }); assert.strictEqual(r.code, 200); assert.match(r.t, /ควบคุมเซิร์ฟ/); assert.match(r.h["content-security-policy"], /frame-ancestors 'none'/);
-  for (const u of ["/app.js", "/plex.css", ...["castle", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"].map((x) => `/img/${x}.webp`), "/pridi.css", "/icon.png", "/announce.js", "/announce.css", ...["core.js", "ribbon.js", "pridi-x.css", "band.png", "left.png", "right.png"].map((x) => `/sixski-hud/ui/note/${x}`)]) assert.strictEqual((await req("GET", u)).code, 200, u);
+  for (const u of ["/finder.html", "/finder.js", "/app.js", "/plex.css", ...["castle", "Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"].map((x) => `/img/${x}.webp`), "/pridi.css", "/icon.png", "/announce.js", "/announce.css", ...["core.js", "ribbon.js", "pridi-x.css", "band.png", "left.png", "right.png"].map((x) => `/sixski-hud/ui/note/${x}`)]) assert.strictEqual((await req("GET", u)).code, 200, u);
   for (const u of ["/PkWeb.cs", "/../start-server.ps1", "/web-codes.txt", "/%2e%2e/x", "/sixski-hud/ui/note/notes.js", "/base-update.ps1"]) assert.strictEqual((await req("GET", u)).code, 404, u);
 });
 test("ยังไม่เข้า = ทำอะไรไม่ได้ · เว็บอื่นสั่งแทนไม่ได้", async () => {
   for (const [m, u] of [["GET", "/api/state"], ["POST", "/api/cmd"], ["POST", "/api/power"]]) assert.strictEqual((await req(m, u, { body: "stop" })).code, 401);
   assert.strictEqual((await req("GET", "/api/state", { cookie: "a".repeat(64) })).code, 401);
   const t = await enter("full"); assert.strictEqual((await req("POST", "/api/cmd", { cookie: t, body: "x", pk: false })).code, 400);
+});
+const RD1 = "AD_STN_STND_Reading_Loop_ANM", RDP = `/Game/Animation/Human/Stations/Standing/${RD1}.${RD1}`;
+test("ค้นหาท่าและของ: รายชื่อต้องเข้าเว็บก่อน · ชื่ออื่นเปิดไม่ได้ · เลขบัญชีไม่หลุด · กฎเดาตรงกับในเกม", async () => {
+  const get = (k, o) => req("GET", `/api/finder?${k}`, o), all = ["anims", "props", "library", "emotes", "posebook", "posenotes", "propnotes"];
+  for (const k of all) { assert.strictEqual((await get(k)).code, 401, k); assert.strictEqual((await get(k, { cookie: "a".repeat(64) })).code, 401, k); }
+  assert.ok(!(await req("GET", "/finder.html", { pk: false })).t.includes("/Game/Animation"));
+  code("555501", "none"); assert.strictEqual((await login("555501", "fn")).j.error, "rights");
+  const t = await enter("view"); assert.strictEqual((await get("anims", { cookie: t, pk: false })).code, 400);
+  assert.ok((await get("anims", { cookie: t })).t.includes(RDP)); assert.ok((await get("library", { cookie: t })).j.anims.length); assert.strictEqual((await get("posenotes", { cookie: t })).t, "{}");
+  for (const k of ["", "x", "../Portkey_Status/web-logins", "anims/../x", "ANIMS"]) assert.strictEqual((await get(k, { cookie: t })).code, 404, k);
+  const z = await get("props", { cookie: t, headers: { "Accept-Encoding": "gzip, br" } }); assert.strictEqual(z.h["content-encoding"], "gzip"); assert.ok(Number(z.h["content-length"]) < 900000, z.h["content-length"]);
+  fs.mkdirSync(f("data/Portkey_Emote"), { recursive: true }); fs.writeFileSync(f("data/Portkey_Emote/posenotes.json"), JSON.stringify({ [RDP]: { own: true, name: "อ่านเล่มโปรด", by: "ก", byId: "SECRETACC", at: "x" }, b: { v: "ok", byId: "SECRETACC" } }, null, 2));
+  const n = await get("posenotes", { cookie: t }); assert.strictEqual(n.j[RDP].name, "อ่านเล่มโปรด", n.t); assert.strictEqual(n.j.b.v, "ok"); assert.ok(!n.t.includes("SECRETACC"));
+  const E = fs.readFileSync(path.join(REPO, "Portkey_Emote/server/main.js"), "utf8"), F = fs.readFileSync(path.join(REPO, "web-control/finder.js"), "utf8");
+  for (const k of ["POSE_LAYER", "POSE_LATER", "GUESS_B", "GUESS_OWN"]) { const x = (s) => new RegExp(`^const ${k}\\s*=\\s*(.*?);\\s*(//.*)?$`, "m").exec(s)[1]; assert.strictEqual(x(F), x(E), k); }
 });
 test("เลขเข้าเว็บ: ใช้ได้ครั้งเดียว หมดอายุ ไม่มีสิทธิ์ · คุกกี้ปลอดภัย", async () => {
   code("111111", "full"); const r = await login("111111", "a"); assert.strictEqual(r.code, 200); assert.match(r.set, /HttpOnly; Secure; SameSite=Strict/);
@@ -396,6 +411,22 @@ if (pw) test("หน้าเว็บ: Log 8 กลุ่ม 49 หัวข้
     await p.setViewportSize({ width: 390, height: 800 }); await btn("item").click(); await sleep(300); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 390 && document.querySelector("#gl").getBoundingClientRect().left > document.querySelector("#gc").getBoundingClientRect().right - 2 && document.querySelector("#gl").scrollWidth <= document.querySelector("#gl").clientWidth + 1), "มือถือ: หัวข้ออยู่ซ้าย ไม่ล้น"); await shot("web-log-phone.png");
     access({ full: "vp" }); await p.waitForSelector("#lo", { state: "hidden" }); assert.ok(!(await p.isVisible("#wg")), "ถอดสิทธิ์ = หน้าต่างปิด"); assert.deepStrictEqual(errs, []);
   } finally { await b.close(); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
+});
+
+if (pw) test("หน้าเว็บ: ค้นหาท่าและของ · ยังไม่เข้า = ไม่เห็นรายชื่อ · ชื่อที่ยืนยันในเกมขึ้นเลย", async () => {
+  fs.mkdirSync(f("data/Portkey_Emote"), { recursive: true }); fs.writeFileSync(f("data/Portkey_Emote/posenotes.json"), JSON.stringify({ [RDP]: { own: true, name: "อ่านเล่มโปรด", by: "ก", byId: "S", at: "x" } }, null, 2));
+  const b = await pw.chromium.launch(), c = await b.newContext({ viewport: { width: 1366, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] }), p = await c.newPage(), errs = []; p.setDefaultTimeout(9000); p.on("pageerror", (e) => errs.push(e.message));
+  const shot = async (q, n) => { if (process.argv[2]) await q.screenshot({ path: path.join(process.argv[2], n) }); };
+  try {
+    await p.goto(`http://localhost:${PORT}/finder.html`); await p.waitForSelector('#n a[href="/"]'); assert.strictEqual(await p.locator("#list li").count(), 0);
+    code("737373", "full"); await p.goto(`http://localhost:${PORT}/`); await sleep(300); if (await p.isVisible("#pf")) await p.click("#sw"); await p.fill("#code", "737373"); await p.click("#lf button"); await p.waitForSelector("#fb"); await shot(p, "web-find-menu.png");
+    const pop = c.waitForEvent("page"); await p.click("#fb"); const q = await pop; q.setDefaultTimeout(9000); q.on("pageerror", (e) => errs.push(e.message)); q.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
+    await q.waitForFunction(() => /พบ [\d,]+ ท่า/.test(document.querySelector("#n").textContent)); assert.strictEqual(await q.locator("#list li").count(), 100);
+    await q.fill("#q", "เล่มโปรด"); await q.waitForFunction(() => document.querySelectorAll("#list li").length === 1); assert.match(await q.innerText("#list li"), /อ่านเล่มโปรด[^]*มีของ/); await shot(q, "web-find.png");
+    await q.locator("#list button").first().click(); await sleep(200); assert.strictEqual(await q.evaluate(() => navigator.clipboard.readText()), RDP);
+    await q.click("#t1"); await q.fill("#q", "ตะกร้า"); await q.waitForFunction(() => /พบ [\d,]+ ชิ้น/.test(document.querySelector("#n").textContent)); assert.match(await q.innerText("#list li:first-child"), /basket/i); await shot(q, "web-find-props.png");
+    await q.setViewportSize({ width: 390, height: 800 }); await sleep(150); assert.ok(await q.evaluate(() => document.documentElement.scrollWidth <= 390)); await shot(q, "web-find-phone.png"); assert.deepStrictEqual(errs, []);
+  } finally { await b.close(); }
 });
 
 // ---- ข้อมูลผู้เล่น ----

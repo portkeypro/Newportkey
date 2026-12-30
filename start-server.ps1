@@ -13,7 +13,7 @@ param(
     [int]$WebWaitSec = 15        # how long Portkey_Status may take to answer a restart or stop from the web
 )
 $ErrorActionPreference = "Stop"
-$Version = "1.10.0"
+$Version = "1.11.0"
 $ExeName = "ArcaneMPServer.exe"
 
 Add-Type -TypeDefinition @"
