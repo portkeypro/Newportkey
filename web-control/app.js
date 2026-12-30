@@ -132,7 +132,6 @@ function draw(d) {
   drawBase(d); $("vw").hidden = d.ver === undefined; $("v").textContent = d.ver || "-"; $("ao").hidden = !d.ann; if ($("an").open) label();
   $("send").disabled = d.state !== "on" && d.state !== "pending";
   const [a] = d.audit; row("hn", a ? `${did(a[2])} · ${a[1] || "อัตโนมัติ"} ${time(a[0])}` : "ยังไม่มีประวัติ");
-  $("co").hidden = !d.chat; row("cn", (d.chat && d.chat.last) || "ดูว่าใครพิมพ์อะไรในเกม"); if (!d.chat && $("wc").open) $("wc").close();
   drawHealth(d); $("cb").hidden = !d.cmds;
   $("wv").textContent = d.web ? `เวอร์ชัน ${d.web}` : ""; if (!d.info && $("wi").open) $("wi").close();
   row("as", d.state !== "on" || !live ? "เซิร์ฟปิดอยู่" : live.players.length ? `ส่งถึงผู้เล่น ${live.players.length} คน` : "ไม่มีผู้เล่นออนไลน์");
@@ -326,39 +325,6 @@ async function loadInfo() {
 }
 function openInfo(p) { info = { k: p.k, n: p.n, h: p.h, p: null, r: null, ip: false }; $("wx").replaceChildren(...(p.h ? [crest(p.h)] : [])); openWin("wi"); drawInfo(); $("wi").scrollTop = 0; loadInfo(); }
 $("wi").onclose = () => { clearTimeout(infoTimer); info = null; for (const { dd } of INFO) dd.textContent = ""; };   // ปิดแล้วไม่ทิ้งข้อมูลส่วนตัวไว้ในหน้า
-// ---- ประวัติแชท ----
-const CHAT = { say: ["พูด", "#ffffff"], me: ["ME", "#ffdd55"], do: ["DO", "#ff8a80"], ooc: ["OOC", "#d2cdc3"] };
-let chat = [], chatMode = "", chatTimer = 0, chatStamp = "", chatMax = 300, chatMore = false, chatRun = 0;
-const chatDay = (t) => new Date(t).toLocaleDateString("th-TH", { weekday: "long", day: "numeric", month: "long" });
-function drawChat() {
-  const out = []; let day = "";
-  if (chatMore && chatMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { chatMax = Math.min(3000, chatMax * 3); freshChat(true); }; out.push(b); }
-  else if (chatMore) out.push(el("p", "มีเก่ากว่านี้อีก พิมพ์ค้นหาเพื่อให้แคบลง", "hint"));
-  for (const c of chat) {
-    const d = chatDay(c.t); if (d !== day) { day = d; out.push(el("h3", d)); }
-    const r = el("div", null, "cr"), who = el("b", c.n), text = el("p", c.x), tag = el("em", CHAT[c.m][0]);
-    who.append(el("small", c.g)); tag.style.setProperty("--c", CHAT[c.m][1]); if (c.m !== "say") text.prepend(tag);
-    r.append(el("time", clock(c.t)), who, el("i", `${c.r} ม. · ได้ยิน ${c.h} คน`), text); out.push(r);
-  }
-  $("cl").replaceChildren(...(chat.length ? out : [el("p", $("cq").value.trim() || chatMode ? "ไม่พบข้อความที่ค้นหา" : "ยังไม่มีใครพิมพ์แชท", "hint")]));
-}
-// ถามเฉพาะตอนมีข้อความใหม่ (stamp) · run กันคำตอบเก่าของคำค้นเดิมมาทับ
-async function loadChat(keep) {
-  clearTimeout(chatTimer); if (!$("wc").open) return;
-  const run = chatRun, box = $("cl"), r = await api("chat", `${chatMax}\n${chatMode}\n${chatStamp}\n${$("cq").value.trim()}`);
-  if (run !== chatRun || !$("wc").open) return;
-  if (r.error) say(WHY[r.error] || r.error);
-  else if (!r.same) {
-    const end = !chatStamp || box.scrollHeight - box.scrollTop - box.clientHeight < 40, under = box.scrollHeight - box.scrollTop;
-    chat = r.chat; chatMore = r.more; chatStamp = r.stamp; say(""); drawChat();
-    box.scrollTop = keep === true ? box.scrollHeight - under : end ? box.scrollHeight : box.scrollTop;
-  }
-  chatTimer = setTimeout(loadChat, 3000);
-}
-function freshChat(keep) { chatRun++; chatStamp = ""; loadChat(keep); }
-$("co").onclick = () => { openWin("wc"); chatMax = 300; freshChat(); };
-$("cq").oninput = () => { clearTimeout(chatTimer); chatRun++; chatTimer = setTimeout(freshChat, 300); };
-for (const b of document.querySelectorAll("#cm button")) b.onclick = () => { chatMode = b.dataset.c; for (const x of document.querySelectorAll("#cm button")) x.setAttribute("aria-pressed", x === b); freshChat(); };
 // ---- สถานะเครื่อง ----
 const GB = (mb, d = 1) => `${(mb / 1024).toFixed(d)} GB`, SVG = "http://www.w3.org/2000/svg", MIN = 60000;
 let healthTimer = 0;

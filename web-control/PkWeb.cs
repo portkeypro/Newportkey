@@ -9,7 +9,6 @@
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
 //   web-game.log      time ms, name, action            written by the resource (restarts asked in the game), taken into web-audit.log
-//   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character|house, name, player name, mode (cmd = a typed command, not shown), range, heard by, text
 //   web-errors\yyyy-MM-dd.txt   script errors taken from the server's own log, written here: time ms, script, message, how many times
 //   web-health.txt    a row a minute for the last hour: time ms, cpu %, memory MB, ping ms, slow ticks, longest ms     web-state.txt   time ms, on|restart|stop|crash|gone
 //   web-announce.request   JSON { at, acc, name, text, st }   written here, taken by the resource
@@ -669,61 +668,6 @@ public static class PkWeb {
         Audit(me[1], "announce: " + Clean(text, 120)); return null;
     }
 
-    // ---- chat history ----
-    /// <summary>One file a day, newest first. Portkey_Chat deletes the old ones.</summary>
-    static List<string> ChatFiles() {
-        List<string> list = new List<string>();
-        try { foreach (string f in Directory.GetFiles(Path.Combine(data, "..", "Portkey_Chat", "log"), "*.txt")) if (Regex.IsMatch(Path.GetFileName(f), @"^\d{4}-\d\d-\d\d\.txt$")) list.Add(f); } catch { }
-        list.Sort(StringComparer.Ordinal); list.Reverse(); return list;
-    }
-    static string ChatStamp(List<string> files) { try { return files.Count == 0 ? "none" : Path.GetFileName(files[0]) + ":" + new FileInfo(files[0]).Length; } catch { return ""; } }
-    static string[] ChatRow(string line) {
-        string[] p = line.TrimEnd('\r').Split('\t'); return p.Length == 8 && Num(p[0]) > 0 && Array.IndexOf(ChatModes, p[4]) >= 0 ? p : null;
-    }
-    static readonly string[] ChatModes = { "say", "me", "do", "ooc" };
-    static string chatStamp = "", chatLast = "";
-    /// <summary>The newest line, for the menu. Read again only when the file has grown.</summary>
-    static string ChatLast() {
-        List<string> files = ChatFiles(); string stamp = ChatStamp(files);
-        lock (gate) if (stamp == chatStamp) return chatLast;
-        string last = "";
-        try {
-            foreach (string file in files) {
-                using (FileStream s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-                    s.Seek(-Math.Min(s.Length, 65536), SeekOrigin.End); byte[] buf = new byte[65536]; int n = 0, got; while (n < buf.Length && (got = s.Read(buf, n, buf.Length - n)) > 0) n += got;
-                    string[] lines = Utf8.GetString(buf, 0, n).Split('\n');
-                    for (int i = lines.Length - 2; i >= 0 && last == ""; i--) { string[] p = ChatRow(lines[i]); if (p != null) last = p[2] + ": " + Clean(p[7], 80); }
-                }
-                if (last != "") break;
-            }
-        } catch { return last; }
-        lock (gate) { chatStamp = stamp; chatLast = last; } return last;
-    }
-    /// <summary>body: "how many\nmode or empty\nstamp of the last answer or empty\nsearch text". Newest lines that match, oldest first.</summary>
-    static string ChatJson(string body) {
-        string[] part = body.Split(new[] { '\n' }, 4); int max;
-        if (part.Length != 4 || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || (part[1] != "" && Array.IndexOf(ChatModes, part[1]) < 0)) return null;
-        List<string> files = ChatFiles(); string stamp = ChatStamp(files), find = Clean(part[3], 100);
-        if (stamp != "" && part[2] == stamp) return "{\"same\":true}";
-        List<string[]> rows = new List<string[]>(); bool more = false;
-        foreach (string file in files) {
-            string[] lines; try { lines = Utf8.GetString(ReadAll(file)).Split('\n'); } catch { continue; }
-            for (int i = lines.Length - 2; i >= 0 && !more; i--) {      // the last piece is a line that is still being written, or empty
-                string[] p = ChatRow(lines[i]);
-                if (p == null || (part[1] != "" && p[4] != part[1])) continue;
-                if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[7].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                if (rows.Count == max) more = true; else rows.Add(p);
-            }
-            if (more) break;
-        }
-        StringBuilder b = new StringBuilder("{\"stamp\":").Append(Q(stamp)).Append(",\"more\":").Append(more ? "true" : "false").Append(",\"chat\":[");
-        for (int i = rows.Count - 1; i >= 0; i--) {
-            string[] p = rows[i];
-            b.Append("{\"t\":").Append(Num(p[0])).Append(",\"n\":").Append(Q(p[2])).Append(",\"g\":").Append(Q(p[3])).Append(",\"m\":").Append(Q(p[4])).Append(",\"r\":").Append(Q(p[5])).Append(",\"h\":").Append(Num(p[6])).Append(",\"x\":").Append(Q(p[7])).Append(i > 0 ? "}," : "}");
-        }
-        return b.Append("]}").ToString();
-    }
-
     // ---- errors in scripts, for Portkey_DiscordLog ----
     const int LogDays = 30;
     static string ErrorDir { get { return Path.Combine(data, "web-errors"); } }
@@ -1020,7 +964,7 @@ public static class PkWeb {
         if (session == null) { Error(s, 401, "login"); return; }
         if (post && q.Path == "/api/logout") { lock (gate) { sessions.Remove(session); SaveSessions(); } Json(s, 200, "{}", Cookie("", 0)); return; }
         if (me == null) { Error(s, 403, "rights"); return; }
-        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, chat = me[2].IndexOf('h') >= 0, info = me[2].IndexOf('i') >= 0;
+        bool power = me[2].IndexOf('p') >= 0, cmd = me[2].IndexOf('c') >= 0, update = me[2].IndexOf('u') >= 0, bas = me[2].IndexOf('b') >= 0, news = me[2].IndexOf('a') >= 0, info = me[2].IndexOf('i') >= 0;
 
         if (q.Method == "GET" && q.Path == "/api/finder") { Finder(s, q); return; }
         if (q.Method == "GET" && q.Path == "/api/health") { Json(s, 200, HealthJson()); return; }
@@ -1028,7 +972,7 @@ public static class PkWeb {
             byte[] list; try { list = ReadAll(Path.Combine(repo, "web-control", "commands.json")); } catch { Error(s, 404, "missing"); return; }
             Send(s, 200, "application/json; charset=utf-8", list, ""); return;
         }
-        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, chat, info, q.Query)); return; }
+        if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
             string why = SetPassword(me[0], session, q.Body.Substring(0, cut).Trim(), q.Body.Substring(cut + 1));
@@ -1059,10 +1003,6 @@ public static class PkWeb {
             if (!news) { Error(s, 403, "rights"); return; }
             string why = Announce(me, q.Body); if (why != null) { Error(s, why == "off" || why == "noone" || why == "slow" ? 409 : 400, why); return; }
             Json(s, 200, "{}"); return;
-        }
-        if (post && q.Path == "/api/chat") {
-            if (!chat) { Error(s, 403, "rights"); return; }
-            string found = ChatJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
         }
         if (post && q.Path == "/api/player") {
             if (!info) { Error(s, 403, "rights"); return; }
@@ -1106,7 +1046,7 @@ public static class PkWeb {
     }
     static string Cookie(string v, int age) { return "Set-Cookie: pk=" + v + "; Path=/; Max-Age=" + age + "; HttpOnly; Secure; SameSite=Strict\r\n"; }
 
-    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool chat, bool info, string query) {
+    static string StateJson(string[] me, bool power, bool cmd, bool update, bool bas, bool news, bool info, string query) {
         string live = "null", state = State;
         try {
             string f = Path.Combine(data, "web-live.json");
@@ -1119,7 +1059,6 @@ public static class PkWeb {
         b.Append("]");
         lock (gate) b.Append(",\"ver\":").Append(Q(bCur)).Append(",\"ann\":").Append(news ? "true" : "false");
         if (bas) BaseJson(b);
-        if (chat) b.Append(",\"chat\":{\"last\":").Append(Q(ChatLast())).Append("}");
         lock (gate) b.Append(",\"cmds\":true,\"health\":{\"cpu\":").Append(N(gameCpu, 0)).Append(",\"ram\":").Append(N(gameRam, 0)).Append("}");
         if (info) b.Append(",\"info\":true");
         b.Append(",\"web\":").Append(Q(Regex.Match(Manifest("Portkey_Status"), "\"version\"\\s*:\\s*\"([\\d.]{1,20})\"").Groups[1].Value));
