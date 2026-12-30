@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.20.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.20.1";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -87,7 +87,7 @@
     // v2.20.0 ยืนยันข้อมูลตอนไล่ดู: 1 2 3 (ดูจากตำแหน่งปุ่ม แป้นไทยก็ใช้ได้)
     const mark = /^(Digit|Numpad)([123])$/.exec(e.code || "");
     e.preventDefault(); e.stopImmediatePropagation();
-    if (op) shrinkOp(op); else if (mark && !e.repeat) shrinkOp(`mark${mark[2]}`);
+    if (e.code === "Space") { if (!e.repeat) shrinkOp("auto"); } else if (op) shrinkOp(op); else if (mark && !e.repeat) shrinkOp(`mark${mark[2]}`);
   }, true);
   document.addEventListener("click", (e) => {
     const b = shrink && e.target.closest && e.target.closest("[data-pkb-shrink]");
