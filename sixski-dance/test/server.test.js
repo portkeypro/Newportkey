@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.2.0: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.2.1: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -163,7 +163,7 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.2\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.2\.1/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
 
@@ -197,5 +197,13 @@ t("admin moveRate / moveReset / tryClip rate", () => {
   w.admin(a, "moveDel", { i: 0 }); eq(w.pageState(a).moves.length, 3); w.admin(a, "moveReset", {}); eq(w.pageState(a).moves.length, 4);
   w.admin(a, "tryClip", { clip: OLD + "HU_STN_STND_FS_DancingShoes_v02_anm.HU_STN_STND_FS_DancingShoes_v02_anm", rate: 1.4 });
   const tr = w.last(a, "pkdance:try"); eq(tr.rate, 1.4); ok(tr.clip.includes("Silver/Hamlets"), "try fixes path");
+});
+t("invite: target gets invited+state with invite card and a chat line; decline/accept tell inviter in chat", () => {
+  const w = world(); const a = w.mkP(1, "A"), b = w.mkP(2, "B", 1), c = w.mkP(3, "C", 1);
+  w.act(a, { type: "create" }); w.act(a, { type: "invite", id: 2 });
+  const inv = w.last(b, "pkdance:invited"); eq(inv.from, "A"); eq(inv.state.invite.from, "A"); ok(inv.sec > 0);
+  ok(w.chat.some(([id, m]) => id === 2 && /A invited you to dance - type \/dance/.test(m)), JSON.stringify(w.chat));
+  w.act(b, { type: "decline" }); ok(w.chat.some(([id, m]) => id === 1 && /B declined your dance invite/.test(m)));
+  w.act(a, { type: "invite", id: 2 }); w.act(b, { type: "accept" }); ok(w.chat.some(([id, m]) => id === 1 && /B joined your dance room/.test(m)));
 });
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

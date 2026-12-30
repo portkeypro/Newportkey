@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น sixski-dance v1.2.0: node sixski-dance/test/client.test.js
+// เทสฝั่งผู้เล่น sixski-dance v1.2.1: node sixski-dance/test/client.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -10,7 +10,7 @@ function world(opt = {}) {
   const ctx = {
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W " + a.join(" ")), error: (...a) => logs.push("E " + a.join(" ")) },
     setTimeout: (f) => { timers.push(f); return timers.length; }, clearTimeout: () => {}, setInterval: () => 0, Date, Math, JSON, Number,
-    Events: { on: (n, f) => { ev[n] = f; }, emit: () => {}, emitServer: (n, d) => toServer.push([n, d]) },
+    Events: { on: (n, f) => { ev[n] = f; }, emit: (n, v) => { if (ev[n]) ev[n](v); }, emitServer: (n, d) => toServer.push([n, d]) },
     Web: { createView: () => { views++; return views; }, on: (id, n, f) => { web[n] = f; }, emit: (id, n, d) => toWeb.push([n, d]), destroyView: () => calls.push("destroy") },
     Key: { bind: (k) => { binds.push(k); return true; }, unbind: () => true },
     Game: { notify: () => {} },
@@ -83,5 +83,23 @@ t("host start sends no yaw", () => {
 t("admin ▶ try plays clip then stops", () => {
   const w = world(); w.ev["pkdance:try"](JSON.stringify({ clip: "/Game/T", rate: 1.4, sec: 4 }));
   eq(w.clips.pop(), ["/Game/T", { loop: true, rate: 1.4 }]); w.flush(); eq(w.clips.pop(), ["STOP"]);
+});
+const invited = { from: "A", sec: 30, state: { room: null, invite: { from: "A", sec: 30 } } };
+t("invited with window closed, no other menu → opens window with invite card", () => {
+  const w = world(); w.ev["pkdance:invited"](JSON.stringify(invited)); eq(w.views(), 1);
+  w.web["dn:ready"](); const win = w.toWeb.filter((x) => x[0] === "dn:win").map((x) => x[1]).pop(); eq(win.invite.from, "A"); eq(win.invited, true);
+});
+t("invited while another menu is open → no window, logged", () => {
+  const w = world(); w.ev["portkey:uiOpen"](true); w.ev["pkdance:invited"](JSON.stringify(invited)); eq(w.views(), 0);
+  eq(w.logs.some((l) => /another menu is open/.test(l)), true);
+  w.ev["portkey:uiOpen"](false); w.ev["pkdance:invited"](JSON.stringify(invited)); eq(w.views(), 1);
+});
+t("own window open/close does not count as another menu", () => {
+  const w = world(); w.ev["pkdance:win"](JSON.stringify({ room: null })); w.web["dn:act"](JSON.stringify({ type: "close" }));
+  w.ev["pkdance:invited"](JSON.stringify(invited)); eq(w.views(), 2);
+});
+t("invited with window open → card in window, no second window", () => {
+  const w = world(); w.ev["pkdance:win"](JSON.stringify({ room: null })); w.web["dn:ready"](); w.ev["pkdance:invited"](JSON.stringify(invited));
+  eq(w.views(), 1); eq(w.toWeb.some((x) => x[0] === "dn:state" && x[1].invite) && w.toWeb.some((x) => x[0] === "dn:invited"), true);
 });
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
