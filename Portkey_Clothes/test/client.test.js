@@ -127,4 +127,18 @@ ok("skin split at 24: base to 23, mod from 24, same index", mk && mk.sections[0]
 if (webOn[`${bid}:pk:opt`]) webOn[`${bid}:pk:opt`](JSON.stringify({ key: "skin", index: 40 }));
 ok("picking mod skin 41 patches skin", JSON.stringify(C.patches[C.patches.length - 1]) === JSON.stringify({ skin: "s40" }), JSON.stringify(C.patches[C.patches.length - 1]));
 
+// v1.10.0 ค่าตัดผม: รอเซิร์ฟเก็บเงินก่อนค่อยใช้หน้าตาใหม่
+ctx.setTimeout = () => 0;   // จากนี้เวลาไม่เดินเอง = เซิร์ฟยังไม่ตอบ
+ok("price goes to the page", bd[2].price === 0);
+const saves = () => sent.filter((x) => x[0] === "pkclo:barberSave").length, s0 = saves(); let commits = 0; C.commit = () => { commits++; C.active = false; };
+webOn[`${bid}:pk:save`]("{}"); webOn[`${bid}:pk:save`]("{}");
+ok("save asks the server once and waits", saves() === s0 + 1 && commits === 0);
+webOn[`${bid}:pk:close`]("{}"); ok("cannot close while waiting for payment", !sent.slice(-1).some((x) => x[0] === "pkclo:closed"));
+fire("pkclo:barberOk", { ok: false }); ok("refused: still open, button back", commits === 0 && webEmits.some((x) => x[0] === bid && x[1] === "pk:saveReady"));
+webOn[`${bid}:pk:save`]("{}"); fire("pkclo:barberOk", { ok: true }); ok("paid: look committed", commits === 1 && saves() === s0 + 2);
+fire("pkclo:barberOk", { ok: true }); ok("late answer after closing asks for a refund", sent[sent.length - 1][0] === "pkclo:barberCancel" && commits === 1);
+C.active = false; fire("pkclo:barber", { id: "b1", title: "x", seat: { x: 0, y: 0, z: 0, yaw: 0 }, price: 200, money: 5, currency: "S" });
+const b2 = views.length; if (webOn[`${b2}:pk:ready`]) webOn[`${b2}:pk:ready`]("{}"); webOn[`${b2}:pk:save`]("{}");
+ok("nothing changed: closes without paying", b2 > bid && saves() === s0 + 2 && commits === 1);
+
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

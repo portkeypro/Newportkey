@@ -1,6 +1,7 @@
 // จำลองเซิร์ฟ + เครื่องผู้เล่นหลายคน: สวนโนม · รัน: node Portkey_Gnome/test/garden.test.js
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const read = (f) => fs.readFileSync(path.join(__dirname, "..", f), "utf8");
+const loadEco = (memfs) => { const m = { exports: {} }; new Function("module", "require", read("server/economy.js"))(m, (n) => (n === "fs" ? memfs : require(n))); return m.exports; };
 const FEET = 95, POLE = "pkgn:post0";
 function world(o = {}) {
   const clock = { t: 1e6 }, jobs = [], objs = {}, made = [], errors = [], sv = {}, svc = {}, players = [], files = o.files || {}, pages = {}, toasts = [], given = [], items = { pie: { id: "pie", label: "พาย", category: "food" }, wand: { id: "wand", label: "ไม้", category: "other" } };
@@ -9,13 +10,14 @@ function world(o = {}) {
   M.random = () => (S.rand !== null ? S.rand : (seed = (seed * 16807) % 2147483647) / 2147483647);
   const at = (fn, ms, every) => { const j = { fn, at: clock.t + ms, every }; jobs.push(j); return j; }, off = (j) => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1); };
   const base = () => ({ JSON, Math: M, Number, String, Object, Array, Map, Set, Date: { now: () => clock.t }, console: { log() {}, warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) }, setTimeout: (f, ms) => at(f, ms), setInterval: (f, ms) => at(f, ms, ms), clearTimeout: off, clearInterval: off });
-  const memfs = { existsSync: () => true, readFileSync(f) { if (!(f in files)) throw new Error("ENOENT"); return files[f]; }, mkdirSync() {}, writeFileSync(f, d) { files[f] = d; }, renameSync(a, b) { files[b] = files[a]; delete files[a]; } };
+  const ECO = "/x/data/Portkey_Gnome/before-economy.json"; if (!o.eco && !files[ECO]) files[ECO] = JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null });   // เทสทั่วไป = ค่าเดิม · o.eco = ใส่ค่าใหม่จริง
+  const memfs = { existsSync: (f) => !String(f).endsWith("before-economy.json") || f in files, readFileSync(f) { if (!(f in files)) throw new Error("ENOENT"); return files[f]; }, mkdirSync() {}, writeFileSync(f, d) { files[f] = d; }, renameSync(a, b) { files[b] = files[a]; delete files[a]; } };
   const host = { can: (p) => S.perms.has(p.name), registerPerms() {}, registerPage: (d) => { pages[d.id] = d; }, unregisterPage: (id) => { delete pages[id]; }, refreshPage() {}, hold: (p) => S.hold.push(p.name), release: (p, id) => S.release.push(id), notify: (p, t, ok) => toasts.push([p.name, t, ok]), log() {} };
   const bag = { items: () => Object.values(items), item: (id) => items[id] || null, categories: () => [{ id: "food", label: "อาหาร" }], ensureItem: (id, q) => { items[id] = { id, ...q }; }, give: (p, id, n) => { if (S.full) return { ok: false, msg: "กระเป๋าเต็ม" }; given.push([p.name, id, n]); return { ok: true }; }, library: () => ({ props: [] }), holdOf: () => ({}) };
   const s = base(); Object.assign(s, {
     process: { cwd: () => "/x" }, PlayerManager: { getAll: () => players.map((p) => Object.create(p)) },
-    require: (n) => { if (n === "fs") return memfs; if (n !== "./garden.js") return require(n); const m = { exports: {} }; vm.runInNewContext(`(function(module){${read("server/garden.js")}\n})`, s)(m); return m.exports; },
-    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Audio: { playSoundOnPlayer: (p, e, q) => { S.heard.push([p.name, e, q.range]); return S.heard.length; }, stopSound: (i) => S.stopped.push(i), playSoundOnObject: (o, e) => { S.heard.push(["obj", e, o.id]); return 1; }, playSoundForPlayer: (p, e) => { S.heard.push([p.name, e, 0]); return S.deaf ? 0 : 1; } }, Exports: { get: (n) => (n === "Portkey_Bag" ? (S.bag ? bag : null) : host) },
+    require: (n) => { if (n === "fs") return memfs; if (n === "./economy.js") return loadEco(memfs); if (n !== "./garden.js") return require(n); const m = { exports: {} }; vm.runInNewContext(`(function(module){${read("server/garden.js")}\n})`, s)(m); return m.exports; },
+    Events: { on: (n, f) => (sv[n] = sv[n] || []).push(f), onClient: (n, f) => { svc[n] = f; } }, Audio: { playSoundOnPlayer: (p, e, q) => { S.heard.push([p.name, e, q.range]); return S.heard.length; }, stopSound: (i) => S.stopped.push(i), playSoundOnObject: (o, e) => { S.heard.push(["obj", e, o.id]); return 1; }, playSoundForPlayer: (p, e) => { S.heard.push([p.name, e, 0]); return S.deaf ? 0 : 1; } }, Exports: { register: (n, a) => { S.api = a; }, get: (n) => (n === "Portkey_Bag" ? (S.bag ? bag : null) : host) },
     WorldObject: { create(key, model, q) { const x = { key, model, ...q, born: clock.t, id: made.length + 1, setMaterialParam: () => true, setScale(v) { this.scale = v; }, set position(v) { this.x = v.x; this.y = v.y; this.z = v.z; }, set rotation(v) {}, setVirtualWorld(w, a) { this.area = a; }, attachTo(t, a, b) { this.on = { t, a }; if (t.on && t.on.t.props) { this.by = t.on.t; this.held = this.by.props.pkgn_hold = { socket: t.on.a, offset: { ...a, ...b, scale: this.scale } }; } return true; } }; objs[key] = x; made.push(x); return x; }, destroy: (k) => { const x = objs[k]; if (x && x.by && x.by.props.pkgn_hold === x.held) delete x.by.props.pkgn_hold; delete objs[k]; } } });
   function join(name, x, y) {
     const cl = {}, keys = {}, p = { id: (S.ids = (S.ids || 0) + 1), name, pos: { x, y, z: S.ground(x, y) + FEET }, body: 0, area: "Overland", props: {}, chat: [], shapes: {}, swallow: new Set(), ui: null, cl, keys, sendChat: (t) => p.chat.push(t), location: () => ({ ...p.pos, yaw: 0, areaId: p.area }), equipProp: (m, q) => { p.props[q.key] = q; }, clearProp: (k) => { delete p.props[k]; }, teleport: (a, b, c) => { p.pos = { x: a, y: b, z: c }; }, emit: (e, d) => (cl[e] || []).slice().forEach((f) => f(d)) };
@@ -43,7 +45,7 @@ function plant(w, b, pts = SQ, holes = HOLES, id = "gdaaaa1", name = "สวน�
   for (const [x, y] of holes) { b.go(x, y); b.press("g"); }
   b.press("enter"); w.wait(1500);
 }
-function ready(o = {}) { const w = world(o), b = w.join("boss", 0, 0); plant(w, b); b.go(9000, 0); return { w, b }; }
+function ready(o = {}) { const w = world(o), b = w.join("boss", 0, 0); plant(w, b); if (!o.eco && !o.plain) w.act(b, "set", { id: "gdaaaa1", k: "bag", v: true }); b.go(9000, 0); return { w, b }; }
 const T = [], test = (n, f) => T.push([n, f]);
 
 test("ปักเขตในเกม: เมนูหด เดินปักมุม บรรจบ ปักรู บันทึก แล้วเมนูกลับมา", () => {
@@ -105,6 +107,10 @@ test("กด G เก็บเข้ากระเป๋า · เต็มแ�
   const { w, b } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); catchOne(w, p); w.S.full = true; p.press("g"); assert.ok(p.props.pkgn_hold); assert.ok(w.said(/กระเป๋าเต็ม/));
   w.S.full = false; p.press("g"); assert.deepStrictEqual(w.given, [["a", "gnome", 1]]); assert.deepStrictEqual(p.props, {}); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 1);
   w.act(b, "set", { id: "gdaaaa1", k: "bag", v: false }); p.go(3500, 1000); catchOne(w, p); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 1);
+});
+test("สวนใหม่: ปิดเก็บเข้ากระเป๋าไว้ก่อน เปิดเองได้ในเมนู", () => {
+  const { w, b } = ready({ plain: true }), p = w.join("a", 3500, 1000); assert.strictEqual(w.file()[0].bag, false); w.wait(8000); catchOne(w, p); p.press("g"); w.svc["pkgn:keep"](p); assert.strictEqual(w.given.length, 0); assert.ok(p.props.pkgn_hold, "ยังถืออยู่");
+  w.act(b, "set", { id: "gdaaaa1", k: "bag", v: true }); p.go(1900, 1000); p.keys.mouse1(); w.wait(9000); p.go(3500, 1000); w.wait(3000); catchOne(w, p); p.press("g"); assert.strictEqual(w.given.length, 1);
 });
 test("เมนูอื่นเปิดอยู่: ไม่ยึดปุ่ม F", () => {
   const { w } = ready(), p = w.join("a", 3500, 1000); w.wait(8000); p.cl["portkey:uiOpen"].forEach((f) => f(true)); let g; for (let i = 0; !g && i < 200; i++) { w.wait(200); g = w.live().find((x) => !x.motion); } p.go(g.x + 50, g.y); w.wait(200); assert.ok(!p.swallow.has("f"));

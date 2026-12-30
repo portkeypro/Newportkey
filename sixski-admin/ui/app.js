@@ -487,6 +487,8 @@ const RENDER = {
       const m = mins(k);
       out.push(row(`data-nd="decay:${k}"`, `<span class="ic">${i}</span>`, `${l} หมดใน`, `ลด ${c.decayPerMinute[k]} ต่อนาที<div class="meter"><i style="width:${Math.min(100, m / 2.4)}%;background:${col}"></i></div>`, `<span class="v">${m ? hm(m) : "ไม่ลด"}</span><span class="ch">›</span>`));
     }
+    // v1.27.0 ตัวคูณตามกิจกรรม (rp-needs 1.9.0)
+    if (c.activity) out.push(`<div class="sec">ลดเร็วช้าตามกิจกรรม · คูณกับความเร็วด้านบน</div>`, ...ND_ACT.map(([k, i, l, sub]) => row(`data-nd="act:${k}"`, `<span class="ic">${i}</span>`, l, sub, `<span class="v">${c.activity[k]} เท่า</span><span class="ch">›</span>`)));
     const inf = c.faint.infirmary;
     out.push(`<div class="sec">เตือนผู้เล่น</div>`,
       row('data-nd="warn"', `<span class="ic">🟡</span>`, "เตือนสีเหลือง", "ขึ้นข้อความเตือนในแชต", `<span class="v">ต่ำกว่า ${c.warnAt}%</span><span class="ch">›</span>`),
@@ -1183,8 +1185,13 @@ function hudSpellPick(sp) {
 // ---------------------------------------------------------------------
 // อาหาร / น้ำ: หน้าต่างเลือก
 // ---------------------------------------------------------------------
+const ND_ACT = [["idle", "🧍", "ยืนเฉยๆ", "ยืนอยู่กับที่"], ["walk", "🚶", "เดิน", "รวมขี่ไม้กวาด"], ["run", "🏃", "วิ่งหรือทำงาน", "วิ่ง ปลูกพืช ตกปลา จับโนม"]];
 function needsPick(k) {
   const c = S.needsCfg && S.needsCfg.cfg; if (!c) return;
+  if (k.startsWith("act:")) {
+    const a = ND_ACT.find((x) => x[0] === k.slice(4)); if (!a || !c.activity) return;
+    return pickList(`${a[2]} ลดกี่เท่า`, [0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3].map((v) => [v, v ? `${v} เท่า` : "ไม่ลดเลย"]), c.activity[a[0]], (v) => emit("ndSet", { patch: { activity: { [a[0]]: +v } }, what: `${a[2]} ลด ${v} เท่า` }));
+  }
   if (k.startsWith("decay:")) {
     const st = k.slice(6), label = { food: "อาหาร", water: "น้ำ", energy: "พลังงาน" }[st];
     const cur = c.decayPerMinute[st] > 0 ? Math.round(100 / c.decayPerMinute[st]) : 0;

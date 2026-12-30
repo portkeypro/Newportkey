@@ -7,7 +7,7 @@ const BAG = path.join(SHOP, "..", "Portkey_Bag");
 // opts: { bagData: { "shops.json": ... }, shopData: {...}, perms: (player, key) => bool, noBag, noStart }
 function world(opts = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shop-"));
-  const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}"); return d; };
+  const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}"); if (fs.existsSync(path.join(SHOP, "..", name, "server", "economy.js"))) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(path.join(SHOP, "..", name, "server", "economy.js"), path.join(d, "server", "economy.js")); fs.mkdirSync(path.join(tmp, "data", name), { recursive: true }); fs.writeFileSync(path.join(tmp, "data", name, "before-economy.json"), JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null })); } return d; };   // economy.js: เทสชุดนี้ใช้ค่าเดิม
   const bagDir = mkRes("Portkey_Bag"), shopDir = mkRes("Portkey_Shop");
   fs.copyFileSync(path.join(BAG, "defaults", "items.json"), path.join(bagDir, "defaults", "items.json"));
   const put = (res, data) => { if (!data) return; const d = path.join(tmp, "data", res); fs.mkdirSync(d, { recursive: true }); for (const [f, v] of Object.entries(data)) fs.writeFileSync(path.join(d, f), JSON.stringify(v)); };
@@ -28,7 +28,7 @@ function world(opts = {}) {
       require, process: { cwd: () => tmp }, __dirname: path.join(dir, "server"), Buffer,
       console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W " + a.join(" ")), error: (...a) => logs.push("E " + a.join(" ")) },
       setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, Date, Math, JSON,
-      Events: { on: (n, f) => { on[n] = f; }, onClient: (n, f) => { client[n] = f; }, emit() {} },
+      Events: { on: (n, f) => { const g = on[n]; on[n] = g ? (...a) => { g(...a); return f(...a); } : f; }, onClient: (n, f) => { client[n] = f; }, emit() {} },
       Exports: { get: (r) => { if (!(r in exportsMap)) throw new Error("no " + r); return exportsMap[r]; }, register: (n, v) => { exportsMap[name] = v; } },
       PlayerManager: { getAll: () => players },
       Character: { create: (k, m) => { chars.made.push([k, m]); return { setVirtualWorld() {} }; }, destroy: (k) => chars.gone.push(k), isAllowed: () => true },

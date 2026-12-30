@@ -57,7 +57,7 @@ function sim(extra = {}) {
     bridge, cfg: { ...cfg, admins: ['admin1'], hudMode: 'hud', ...extra }, storage,
     now: () => clock, setIntervalFn: () => 0
   });
-  return { handlers, sent, chats, api, storage, advance: (min) => (clock += min * 60000), file };
+  return { bridge, handlers, sent, chats, api, storage, advance: (min) => (clock += min * 60000), file };
 }
 
 test('เซิร์ฟเวอร์จำลอง: เข้า → ลด → เตือน → กิน → ออกแล้วบันทึก', () => {
@@ -150,4 +150,31 @@ test('v1.8.0 setFrozen (อมตะของแอดมิน): ข้าว�
   s.advance(1); s.api._tickAll();
   assert.ok(s.api.get(p).water < 100 && s.api.get(p).water > 90, `ลดแค่ 1 นาที: ${s.api.get(p).water}`);
   assert.strictEqual(s.api.setFrozen({ accountId: 'nobody' }, true), false);
+});
+
+test('v1.9.0 ลดตามกิจกรรม: ยืน 0.5 · เดิน 1 · วิ่ง 1.25 · ทำงานอยู่กับที่ 1.25 · ไม้กวาด / วาร์ป / อ่านตำแหน่งไม่ได้ = 1', () => {
+  const P = (x, area = 'O') => ({ x, y: 0, z: 0, area });
+  assert.strictEqual(core.activityOf(P(0), P(10), 2, false), 'idle');
+  assert.strictEqual(core.activityOf(P(0), P(400), 2, false), 'walk');
+  assert.strictEqual(core.activityOf(P(0), P(1200), 2, false), 'run');
+  assert.strictEqual(core.activityOf(P(0), P(9000), 2, false), 'walk');
+  assert.strictEqual(core.activityOf(P(0), P(0, 'H'), 2, false), 'walk');
+  assert.strictEqual(core.activityOf(null, P(0), 2, false), 'walk');
+  assert.strictEqual(core.activityOf(P(0), P(0), 2, true), 'run');
+  const s = sim(), p = { accountId: 'acc-9', nickname: 'Neville' };
+  s.bridge.pos = () => p.at; p.at = P(0);
+  s.handlers.join(p); s.api._tickAll();
+  const food = () => s.api.get(p).food;
+  s.advance(20); s.api._tickAll(); assert.strictEqual(food(), 90, 'ยืนเฉยๆ 20 นาที');
+  s.api.work(p, 300); s.advance(4); s.api._tickAll(); assert.strictEqual(food(), 85, 'ทำงาน 4 นาที');
+  s.advance(10); s.api._tickAll(); assert.strictEqual(food(), 80, 'เลิกทำงานแล้วยืนเฉยๆ');
+});
+
+test('v1.9.0 ตั้งตัวคูณได้ · ค่าผิดใช้ค่าเดิม · config เก่าที่ไม่มีช่องนี้ได้ค่าเริ่มต้น', () => {
+  const s = sim({ activity: undefined });
+  assert.deepStrictEqual(s.api.getConfig().activity, { idle: 0.5, walk: 1, run: 1.25 });
+  s.api.setConfig({ activity: { run: 2 } });
+  assert.deepStrictEqual(s.api.getConfig().activity, { idle: 0.5, walk: 1, run: 2 });
+  s.api.setConfig({ activity: { idle: 'abc', walk: -5 } });
+  assert.deepStrictEqual(s.api.getConfig().activity, { idle: 0.5, walk: 0, run: 2 });
 });

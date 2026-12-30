@@ -249,7 +249,7 @@ test("admin-page.js: draws every tab from server state and sends the right actio
   assert.strictEqual(sheets.pop()[0], "pick");
   click({ pf: "tab", v: "price" });
   h = page.render();
-  assert.ok(h.includes("ราคาเหยื่อ") && h.includes("แช่แข็ง 12"));
+  assert.ok(h.includes("ราคาเหยื่อ") && h.includes("18:00-06:00") === h.includes("ปลาแสงจันทร์") && !h.includes("แช่แข็ง"));
   click({ pf: "need" });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "settings", { baitNeed: false }]);
   click({ pf: "tab", v: "spot" });

@@ -17,6 +17,7 @@ function makeBag(opts = {}) {
     currency: () => "Sickles",
     ensureCategory: (c) => { if (!cats.some((x) => x.id === c.id)) cats.push(c); return true; },
     registerItem: (id, def) => { catalog[id] = def; return true; },
+    retireItems: (map) => { let items = 0, moved = 0; for (const [a, b] of Object.entries(map)) { if (catalog[a]) { delete catalog[a]; items++; } for (const x of Object.values(accts)) if (x.items[a]) { x.items[b] = (x.items[b] || 0) + x.items[a]; moved += x.items[a]; delete x.items[a]; } } return { items, moved }; },
     registerItemMenu: (id, m) => { menus[id] = m; },
     unregisterItemMenu: (id) => { delete menus[id]; },
     count: (p, id) => acct(p).items[id] || 0,
@@ -138,14 +139,14 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.16.1 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.17.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
-  assert.strictEqual(Object.keys(b.catalog).length, 9 * 4 + 5, "9 fish x 4 forms + 5 baits");
+  assert.strictEqual(Object.keys(b.catalog).length, 9 + 5, "9 fish + 5 baits");
   assert.strictEqual(b.catalog.bait_murtlap.category, "fishbait");
   assert.strictEqual(b.catalog.bait_murtlap.image, "fw://resources/Portkey_Fishing/ui/img/bait_murtlap.webp");
   assert.strictEqual(b.catalog.fish_carp.category, "fishing");
-  assert.strictEqual(b.catalog.fish_carp_grilled.label, "ปลาคาร์พ (ย่าง)");
+  assert.ok(!Object.keys(b.catalog).some((id) => /_(frozen|grilled|burnt)$/.test(id)), "no old forms");
   assert.ok(b.menus.Portkey_Fishing, "menu registered");
   assert.strictEqual(w.apis["sixski-admin"].perms[0], "Portkey_Fishing");
   assert.deepStrictEqual(w.errors, []);
@@ -268,33 +269,36 @@ test("Revelio boosts rare/legend chance for 30s", () => {
   assert.ok(other.toasts().some((m) => m.includes("Harry")), "others hear about legend catch");
 });
 
-test("Glacius after catch freezes, Incendio grills then burns; prices follow", () => {
-  const w = makeWorld(withSpot(tmp()));
-  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
-  w.cast(p); w.wait(10); w.cast(p);
-  const items = () => fishOnly(w.bag().accts.acc1.items);
-  const base = Object.keys(items())[0];
-  const fishId = base.replace(/^fish_/, "");
-  const price = w.api().priceOf(base);
-  w.cast(p, "Glacius");
-  assert.deepStrictEqual(Object.keys(items()), [`fish_${fishId}_frozen`]);
-  assert.strictEqual(w.api().priceOf(`fish_${fishId}_frozen`), Math.round(price * 1.2));
-  w.cast(p, "Incendio");
-  assert.deepStrictEqual(Object.keys(items()), [`fish_${fishId}_grilled`]);
-  w.cast(p, "Incendio");
-  assert.deepStrictEqual(Object.keys(items()), [`fish_${fishId}_burnt`]);
-  assert.strictEqual(w.api().priceOf(`fish_${fishId}_burnt`), Math.round(price * 0.5));
-  assert.strictEqual(p.last("pkfish:phase").phase, "idle", "Glacius/Incendio did not start a new cast");
+test("v1.17.0 Glacius / Incendio do nothing to a caught fish: they are a normal cast", () => {
+  for (const spell of ["Glacius", "Incendio"]) {
+    const w = makeWorld(withSpot(tmp()));
+    const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
+    w.cast(p); w.wait(10); w.cast(p);
+    const before = JSON.stringify(fishOnly(w.bag().accts.acc1.items));
+    w.cast(p, spell);
+    assert.strictEqual(JSON.stringify(fishOnly(w.bag().accts.acc1.items)), before);
+    assert.strictEqual(p.last("pkfish:phase").phase, "wait");
+  }
 });
 
-test("Glacius after the 10s window starts a normal cast instead", () => {
+test("v1.17.0 frozen / grilled / burnt fish: every old item is retired to the raw fish of the same kind, pictures are gone", () => {
   const w = makeWorld(withSpot(tmp()));
-  const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
-  w.cast(p); w.wait(10); w.cast(p);
-  w.wait(11);
-  w.cast(p, "Glacius");
-  assert.strictEqual(p.last("pkfish:phase").phase, "wait");
-  assert.ok(!Object.keys(w.bag().accts.acc1.items)[0].endsWith("_frozen"));
+  const map = require("vm").runInContext('(() => { const m = {}; for (const f of config.fish) for (const s of OLD_FORMS) m[itemIdOf(f.id) + s] = itemIdOf(f.id); return JSON.stringify(m); })()', w.ctx);
+  const m = JSON.parse(map); assert.strictEqual(Object.keys(m).length, 27); assert.strictEqual(m.fish_carp_grilled, "fish_carp"); assert.strictEqual(m.fish_pike_burnt, "fish_pike");
+  assert.ok(!fs.readdirSync(path.join(__dirname, "..", "ui", "img")).some((f) => /_(frozen|grilled|burnt)\./.test(f)), "no old pictures");
+});
+
+test("v1.17.0 moonfish only bites 18:00-06:00 game time; by day the catch is a rare fish", () => {
+  let min = 720;
+  const w = makeWorld(withSpot(tmp()), { rand: () => 0 });
+  w.apis["sixski-admin"].gameMinutes = () => min;
+  const roll = () => require("vm").runInContext('rollFish("legend").id', w.ctx);
+  for (const [m, night] of [[720, false], [359, true], [360, false], [1079, false], [1080, true], [0, true]]) {
+    min = m; const id = roll();
+    assert.strictEqual(id === "moonfish", night, `${m} -> ${id}`);
+    if (!night) assert.strictEqual(require("vm").runInContext('rollFish("legend").tier', w.ctx), "rare");
+  }
+  min = null; assert.strictEqual(roll(), "moonfish", "no clock = allowed");
 });
 
 test("full bag: fish slips away, no stats", () => {
@@ -318,7 +322,7 @@ test("bag that starts later is picked up by the tick", () => {
   const w = makeWorld(withSpot(tmp()), { bag: false });
   w.apis.Portkey_Bag = makeBag();
   w.tick();
-  assert.strictEqual(Object.keys(w.bag().catalog).length, 41);
+  assert.strictEqual(Object.keys(w.bag().catalog).length, 14);
 });
 
 test("fish sell only at the shop: no right-click sell, /fishsell points to the shop", () => {
@@ -338,9 +342,9 @@ test("fish sell only at the shop: no right-click sell, /fishsell points to the s
 test("/fishbag lists fish in English (game chat has no Thai font)", () => {
   const w = makeWorld(withSpot(tmp()));
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
-  w.bag().give(p, "fish_salmon_frozen", 2);
+  w.bag().give(p, "fish_salmon", 2);
   w.command(p, "fishbag");
-  assert.ok(p.chat.some((l) => l.includes("Salmon (frozen) [Rare] x2 = 68")));
+  assert.ok(p.chat.some((l) => l.includes("Salmon [Rare] x2 = 56")));
   for (const l of p.chat) assert.ok(!/[\u0E00-\u0E7F]/.test(l), `no Thai in chat: ${l}`);
 });
 
@@ -370,7 +374,7 @@ test("/fishspot needs permission; admin adds/removes spots and clients get the l
   assert.strictEqual(w.api().spots()[0].id, "s1", "id reused after delete without clash");
 });
 
-test("fish items get their pictures (36 files) and the catch screen gets the picture", () => {
+test("fish items get their pictures and the catch screen gets the picture", () => {
   const w = makeWorld(withSpot(tmp()));
   const b = w.bag();
   for (const [id, def] of Object.entries(b.catalog)) {
@@ -396,7 +400,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.16.1"));
+  assert.ok(t.includes("Portkey_Fishing v1.17.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -445,7 +449,7 @@ test("config cleaning: bad fish/spots dropped, timing bounds fixed", () => {
   }));
   const w = makeWorld(dir);
   assert.strictEqual(w.api().spots().length, 1);
-  assert.strictEqual(Object.keys(fishOnly(w.bag().catalog)).length, 4, "only koi x 4 forms");
+  assert.strictEqual(Object.keys(fishOnly(w.bag().catalog)).length, 1, "only koi");
   assert.strictEqual(w.api().priceOf("fish_koi"), 99);
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.cast(p); w.wait(8.5);
@@ -857,20 +861,20 @@ test("fish buyer shop: sell one / all, prices follow form; price change from the
   w.admin(adm, "shopAdd", { type: "fish" });
   const p = w.addPlayer(makePlayer(2, "acc2", "Ron", { x: 100, y: 100, z: 0 }));
   const b = w.bag();
-  b.give(p, "fish_carp", 3); b.give(p, "fish_pike_grilled", 1);
+  b.give(p, "fish_carp", 3); b.give(p, "fish_pike", 1);
   w.client("pkfish:shopOpen", p, { id: "p1" });
   let v = p.last("pkfish:shop");
   assert.strictEqual(v.baits.length, 0);
-  assert.deepStrictEqual(v.fish.map((f) => [f.itemId, f.price, f.n]), [["fish_pike_grilled", 33, 1], ["fish_carp", 5, 3]]);
+  assert.deepStrictEqual(v.fish.map((f) => [f.itemId, f.price, f.n]), [["fish_pike", 22, 1], ["fish_carp", 5, 3]]);
   w.client("pkfish:shopAct", p, { id: "p1", op: "sell", itemId: "fish_carp", n: 1 });
   assert.strictEqual(b.count(p, "fish_carp"), 2); assert.strictEqual(b.accts.acc2.money, 5);
   w.admin(adm, "fishPrice", { id: "carp", price: 25 });
   assert.ok(b.catalog.fish_carp.desc.includes("25"));
   assert.strictEqual(p.last("pkfish:shop").fish.find((f) => f.itemId === "fish_carp").price, 25, "open shop refreshed");
   w.client("pkfish:shopAct", p, { id: "p1", op: "sellAll" });
-  assert.strictEqual(b.count(p, "fish_carp"), 0); assert.strictEqual(b.count(p, "fish_pike_grilled"), 0);
-  assert.strictEqual(b.accts.acc2.money, 5 + 50 + 33);
-  assert.strictEqual(w.api().statsOf(p).earned, 88);
+  assert.strictEqual(b.count(p, "fish_carp"), 0); assert.strictEqual(b.count(p, "fish_pike"), 0);
+  assert.strictEqual(b.accts.acc2.money, 5 + 50 + 22);
+  assert.strictEqual(w.api().statsOf(p).earned, 77);
   w.admin(adm, "baitPrice", { id: "lacewing", price: 4 });
   assert.strictEqual(w.page().state(adm).baits[0].price, 4);
 });

@@ -12,6 +12,9 @@ fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true });
 fs.writeFileSync(path.join(resDir, "package.json"), "{}");
 for (const f of ["items.json", "library.json"]) fs.copyFileSync(path.join(BAG, "defaults", f), path.join(resDir, "defaults", f));
 
+fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
+fs.copyFileSync(path.join(BAG, "server", "economy.js"), path.join(resDir, "server", "economy.js"));
+
 const exportsMap = {}, bagClient = new Map(), letClient = new Map(), letOn = new Map();
 const players = [];
 const mk = (id, cid, name) => ({ id, nickname: "n" + id, accountId: "acc" + id, cid, name, connected: true, sent: [], location: () => ({ x: 0, y: 0, z: 0, yaw: 0 }), emit(e, d) { this.sent.push([e, JSON.parse(d)]); } });

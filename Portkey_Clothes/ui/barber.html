@@ -98,6 +98,9 @@
     if (!D) return;
     $("title").textContent = D.title || "ร้านตัดผม";
     if (!D.tabs.some((t) => t.id === tab)) { tab = D.tabs.length ? D.tabs[0].id : ""; pushCam(); }
+    const price = Number(D.price) || 0, cur = D.currency || "";
+    $("save").textContent = price > 0 ? `บันทึก · ${price.toLocaleString("en-US")} ${cur}`.trim() : "บันทึก";
+    $("save").title = price > 0 ? `คุณมี ${(Number(D.money) || 0).toLocaleString("en-US")} ${cur}`.trim() : "";
     $("tabs").innerHTML = D.tabs.map((t) => `<button class="${t.id === tab ? "on" : ""}" data-tab="${esc(t.id)}">${esc(t.th)}</button>`).join("");
     const t = D.tabs.find((x) => x.id === tab);
     $("body").innerHTML = t ? t.sections.map(section).join("") + (tab === "makeup" ? `<div class="note">ม็อดเครื่องสำอางที่เพิ่มแบบในหมวดเหล่านี้ จะขึ้นให้เลือกที่นี่เอง</div>` : "")
@@ -147,6 +150,7 @@
   window.addEventListener("resize", pushCam);
 
   PK.on("pk:data", (d) => { if (!d) return; const first = !D; D = d; if (first) render(); else refresh(); });
+  PK.on("pk:saveReady", () => { $("save").disabled = false; });
   PK.on("pk:boot", () => {});
   PK.ready();
 })();

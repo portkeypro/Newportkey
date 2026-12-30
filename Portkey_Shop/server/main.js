@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -768,6 +768,8 @@ function registerWithAdmin() {
 // API ให้ resource อื่น (Portkey_Bag ใช้เตือนก่อนลบไอเท็ม/รูป และเอาไอเท็มที่ลบออกจากร้าน)
 // ---------------------------------------------------------------------
 const shopApi = {
+  /** v1.12.0 ผลการใส่ราคาปรับสมดุล -> { status, data } */
+  economy: () => econ.view(),
   version: VERSION,
   /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์ · "market" = ตลาดกลาง), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
   shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), npc: npcOf(x), npcNow: npcNow.get(x.id) || "", stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
@@ -815,6 +817,8 @@ const shopApi = {
   /** v1.10.0 ป้ายเหนือหัว NPC เลิกใช้แล้ว ไม่มีร้านไหนใช้รูปในคลัง (คงไว้ให้ Portkey_Bag รุ่นเดิมเรียกได้) */
   imageUses() { return []; },
   /** เอาไอเท็มที่ถูกลบออกจากทุกร้าน (ทั้งขายและรับซื้อ) */
+  /** v1.12.0 ไอเท็มเปลี่ยนรหัสถาวร { เก่า: ใหม่ }: ของที่ฝากขายในตลาดกลายเป็นรหัสใหม่ จำนวนและราคาเดิม */
+  swapItems: (map) => swapListed(map),
   dropItems(ids) {
     const gone = new Set(ids || []);
     let n = 0;
@@ -881,6 +885,96 @@ Events.on("chatCommand", (player, message, command, args) => {
 });
 
 // ---------------------------------------------------------------------
+// v1.12.0 ไอเท็มที่เลิกใช้ในตลาดกลาง (Portkey_Bag retireItems เรียก หรือร้านเปิดทีหลังแล้วถามเอง)
+function swapListed(map) {
+  let n = 0;
+  for (const l of marketData.list) if (map && Object.prototype.hasOwnProperty.call(map, l.itemId)) { l.itemId = map[l.itemId]; n++; }
+  if (n) { save("market"); refreshMarket(); }
+  return n;
+}
+// v1.12.0 ปรับสมดุลเศรษฐกิจ: ใส่ราคาให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js) · แก้ในเกมทีหลังได้
+// ราคาขาย: แก้เฉพาะร้านที่วางขายของนั้นอยู่แล้ว · ราคารับซื้อ: ร้านที่รับซื้ออยู่แล้ว ไม่มีเลย = เพิ่มในร้านสมุนไพร
+// ---------------------------------------------------------------------
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const ECO_SELL = { floo_powder: 500, potion_007: 70, potion_008: 150, potion_009: 450, potion_003: 80, potion_005: 150, potion_006: 300, potion_010: 250 };
+const ECO_MAPS = { tmap_normal: 50, tmap_mid: 250, tmap_rare: 600 }, ECO_BUY = { dun_spider_silk: 10, dun_acromantula_venom: 150 };
+const ECO_SEED = 5, ECO_FERT = 3, ECO_WAIT_MS = 120000, ecoFrom = Date.now();
+const ecoOf = (res) => { try { const a = Exports.get(res, "api"); return a && typeof a.economy === "function" ? a.economy() : null; } catch { return null; } };
+const ecoShops = () => shopsData.list.filter((s) => !kindOf(s));   // ร้านขายของธรรมดา (ไม่ใช่ร้านชุด ไม้ ตลาดกลาง)
+const ecoHas = (list, id) => (list || []).some((x) => x.itemId === id);
+/** ราคาทั้งหมดที่จะใส่: sell / buy = { ไอเท็ม: ราคา } · noSell / noBuy = เอาออกจากร้าน */
+function ecoPlan() {
+  const farm = (ecoOf("Portkey_Farm") || {}).data, gnome = (ecoOf("Portkey_Gnome") || {}).data;
+  const pouch = (gnome && gnome.pouch) || (bag().items().find((x) => String(x.label || "").includes("ถุงเงิน")) || {}).id || "";
+  const sell = { ...ECO_SELL, ...ECO_MAPS }, buy = { ...ECO_BUY }, herbs = [];
+  if (farm) {
+    for (const id of farm.seeds || []) sell[id] = ECO_SEED;
+    if (farm.fertBasic) sell[farm.fertBasic] = ECO_FERT;
+    for (const c of farm.crops || []) { buy[c.itemId] = c.price; herbs.push(c.itemId); }
+  }
+  const magic = (farm && farm.fertMagic) || "";
+  return { farm, pouch, magic, sell, buy, herbs, noSell: [magic].filter(Boolean), noBuy: [...Object.keys(ECO_SELL).filter((x) => x.startsWith("potion_")), pouch, magic].filter(Boolean) };
+}
+const ecoIds = (P) => new Set([...Object.keys(P.sell), ...Object.keys(P.buy), ...P.noSell, ...P.noBuy]);
+const ecoLines = (list, ids) => (list || []).filter((x) => ids.has(x.itemId)).map((x) => ({ ...x }));
+/** ใส่บรรทัดเดิมคืนเฉพาะไอเท็มใน ids ที่เหลือไม่แตะ */
+function ecoRestore(list, old, ids) {
+  const left = new Map(old.map((x) => [x.itemId, x])), out = [];
+  for (const x of list || []) { if (!ids.has(x.itemId)) out.push(x); else if (left.has(x.itemId)) { out.push({ ...left.get(x.itemId) }); left.delete(x.itemId); } }
+  return [...out, ...[...left.values()].map((x) => ({ ...x }))];
+}
+function ecoSave() { save("shops"); save("settings"); flushAll(); broadcast(); refreshAdmin(); refreshMarket(); for (const s of shopsData.list) refreshShopFor(s.id); }
+function ecoBefore() {
+  const P = ecoPlan(), ids = ecoIds(P);
+  return { ids: [...ids], shops: ecoShops().map((s) => ({ id: s.id, stock: ecoLines(s.stock, ids), buy: ecoLines(s.buy, ids) })), pouch: P.pouch, rule: P.pouch ? { ...(mkRule(P.pouch) || {}) } : null };
+}
+function ecoApply() {
+  const P = ecoPlan(), list = ecoShops(), notes = [], count = { sell: 0, buy: 0, out: 0 };
+  for (const s of list) {
+    const n0 = (s.stock || []).length + (s.buy || []).length;
+    s.stock = (s.stock || []).filter((x) => !P.noSell.includes(x.itemId)); s.buy = (s.buy || []).filter((x) => !P.noBuy.includes(x.itemId));
+    count.out += n0 - s.stock.length - s.buy.length;
+    if (itemOf("tmap_mid") && !ecoHas(s.stock, "tmap_mid") && (ecoHas(s.stock, "tmap_normal") || ecoHas(s.stock, "tmap_rare"))) s.stock.push({ itemId: "tmap_mid", price: 0, limited: false, qty: 0 });
+    for (const x of s.stock) if (P.sell[x.itemId] !== undefined) { x.price = P.sell[x.itemId]; count.sell++; }
+  }
+  const herbShop = list.map((s) => [s, s.buy.filter((x) => P.herbs.includes(x.itemId)).length]).sort((a, b) => b[1] - a[1]).filter((x) => x[1])[0];
+  const home = (herbShop && herbShop[0]) || (P.farm && list.find((s) => s.stock.some((x) => (P.farm.seeds || []).includes(x.itemId)))) || null, homeless = [];
+  for (const [id, price] of Object.entries(P.buy)) {
+    if (!itemOf(id)) continue;
+    const at = list.filter((s) => ecoHas(s.buy, id));
+    if (at.length) for (const s of at) { s.buy.find((x) => x.itemId === id).price = price; count.buy++; }
+    else if (home) { home.buy.push({ itemId: id, price, dayLimit: 0 }); count.buy++; } else homeless.push(id);
+  }
+  notes.push(`${count.sell} sell prices, ${count.buy} buy-back prices, ${count.out} lines removed (magic fertiliser, potions and pouch buy-back)`);
+  if (home) notes.push(`herbs are bought at shop ${home.id}`);
+  if (homeless.length) notes.push(`no shop buys herbs or sells seeds, buy-back prices not set: ${homeless.join(", ")}`);
+  const nowhere = Object.keys(P.sell).filter((id) => !list.some((s) => ecoHas(s.stock, id)));
+  if (nowhere.length) notes.push(`not on sale in any shop, skipped: ${nowhere.join(", ")}`);
+  if (!P.farm) notes.push("Portkey_Farm values not found: seed, fertiliser and herb prices skipped");
+  if (P.pouch) { mk().rules = [...mk().rules.filter((r) => r.itemId !== P.pouch), { itemId: P.pouch, lo: 0, hi: 0, ban: true }]; notes.push(`money pouch ${P.pouch} cannot be listed on the market`); }
+  ecoSave(); return { notes, data: null };
+}
+function ecoUndo(b) {
+  const ids = new Set(b.ids);
+  for (const o of b.shops) { const s = findShop(o.id); if (s) { s.stock = ecoRestore(s.stock, o.stock, ids); s.buy = ecoRestore(s.buy, o.buy, ids); } }
+  if (b.pouch) mk().rules = [...mk().rules.filter((r) => r.itemId !== b.pouch), ...(b.rule && b.rule.itemId ? [{ ...b.rule }] : [])];
+  ecoSave();
+}
+const econ = createEconomy({ res: RES, name: "shop", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
+  ready() {
+    if (!started) return "shop is starting";
+    if (!bag()) return "Portkey_Bag is not running";
+    if (!shopsData.list.length) return "no shops yet";
+    const w = Date.now() - ecoFrom < ECO_WAIT_MS ? ["Portkey_Farm", "Portkey_Gnome", "Portkey_Treasure"].filter((r) => { const x = ecoOf(r); return !x || x.status === "pending"; }) : [];
+    return w.length ? `waiting for ${w.join(", ")} (up to 2 minutes)` : "";
+  },
+  before: ecoBefore, apply: ecoApply, undo: ecoUndo });
+
+// ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 let started = false, bagHooked = null;
@@ -907,6 +1001,8 @@ function startUp() {
   shopsData.list.forEach(spawnShop);
   broadcast();
   console.log(`[${RES}] v${VERSION} ready: ${shopsData.list.length} shops (data: ${DATA_DIR})`);
+  try { const B = bag(); if (B && typeof B.retired === "function") swapListed(B.retired()); } catch { /* กระเป๋ารุ่นเก่า */ }
+  econ.start();
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
@@ -922,6 +1018,7 @@ Events.on("playerDisconnect", (player) => {
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
+  econ.stop();
   flushAll();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   started = false;

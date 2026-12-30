@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -57,6 +57,8 @@ function writeJson(name, v) {
 // ---------------------------------------------------------------------
 const TYPES = {
   normal: { item: "tmap_normal", label: "แผนที่สมบัติ", icon: "🗺️", grades: ["common", "rare"], desc: "เปิดแล้วกด V ใช้เข็มทิศหาหีบ · หีบ Common / Rare · ออกเกม = แผนที่หาย" },
+  // v1.9.0 แผนที่กลาง: หีบ Rare หรือ Epic · เปิดได้ทุกเวลา ไม่ต้องหิ้วห่อหนี · ใช้จุดเดียวกับแผนที่ธรรมดา
+  mid: { item: "tmap_mid", label: "แผนที่สมบัติชั้นดี", icon: "🧭", grades: ["rare", "epic"], desc: "เปิดแล้วกด V ใช้เข็มทิศหาหีบ · หีบ Rare / Epic · เปิดได้ทุกเวลา · ออกเกม = แผนที่หาย" },
   rare: { item: "tmap_rare", label: "แผนที่สมบัติหายาก", icon: "📜", grades: ["epic", "legendary"], desc: "หีบ Epic / Legendary · เปิดได้เฉพาะช่วงเคอร์ฟิว · ต้องหิ้วสมบัติหนีกลับเขตปลอดภัย" },
 };
 const GRADES = { common: "Common", rare: "Rare", epic: "Epic", legendary: "Legendary" };
@@ -84,16 +86,17 @@ const BOOK_KEY = "pktr_book", BOOK = SM("Gameplay/InventoryObjects/QuestItems/Me
 const MOBS = { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" };
 
 const DEFAULTS = {
-  prices: { normal: 100, rare: 600 },
+  prices: { normal: 100, mid: 250, rare: 600 },
   grades: {
     common: { weight: 75, min: 60, max: 120, items: [] }, rare: { weight: 25, min: 200, max: 350, items: [] },
     epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] },
   },
   trapPct: 12, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5,
   curfew: { from: 22, to: 5 },                    // ชั่วโมงในเกม
-  scramble: { normal: 30, rare: 80 },             // ม. ใกล้แค่นี้หีบถึงโผล่
+  scramble: { normal: 30, mid: 30, rare: 80 },             // ม. ใกล้แค่นี้หีบถึงโผล่
   trailSec: 6, rareWaitSec: 15,                   // รอยเท้าอยู่นาน · แผนที่หายากต้องรอก่อนกดใหม่ (นับจากตอนกด)
-  mapWaitMin: { normal: 10, rare: 30 },            // นาทีที่ต้องรอก่อนกดใช้แผนที่ใบต่อไป (ต่อตัวละคร · 0 = ไม่ต้องรอ)
+  mapWaitMin: { normal: 10, mid: 20, rare: 30 },   // นาทีที่ต้องรอก่อนกดใช้แผนที่ใบต่อไป (ต่อตัวละคร · 0 = ไม่ต้องรอ)
+  midEpicPct: 40,                                 // v1.9.0 แผนที่กลาง: โอกาสได้หีบ Epic (ที่เหลือ = Rare)
   openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 },
   openWith: "f",                                  // f = กด F เปิดหีบ · spell = ร่ายคาถาให้ตรงชนิดหีบ
@@ -127,14 +130,15 @@ function cleanConfig(c) {
   const uniq = (l) => { const seen = new Set(); return l.filter((x) => x && !seen.has(x.id) && seen.add(x.id)); };
   return {
     spots: uniq((Array.isArray(c.spots) ? c.spots : []).map(cleanSpot)), zones: uniq((Array.isArray(c.zones) ? c.zones : []).map(cleanZone)),
-    prices: { normal: int(pr.normal, 0, 1e7, D.prices.normal), rare: int(pr.rare, 0, 1e7, D.prices.rare) },
+    prices: { normal: int(pr.normal, 0, 1e7, D.prices.normal), mid: int(pr.mid, 0, 1e7, D.prices.mid), rare: int(pr.rare, 0, 1e7, D.prices.rare) },
     grades: Object.fromEntries(Object.keys(GRADES).map((g) => [g, cleanGrade(gr[g], D.grades[g])])),
     trapPct: num(c.trapPct, 0, 100, D.trapPct), biteDmgPct: num(c.biteDmgPct, 0, 90, D.biteDmgPct), poisonPct: num(c.poisonPct, 0, 50, D.poisonPct),
     poisonSec: int(c.poisonSec, 3, 300, D.poisonSec), poisonRangeM: num(c.poisonRangeM, 1, 30, D.poisonRangeM),
     curfew: { from: int(cu.from, 0, 23, D.curfew.from), to: int(cu.to, 0, 23, D.curfew.to) },
-    scramble: { normal: int(sc.normal, 5, 300, D.scramble.normal), rare: int(sc.rare, 5, 300, D.scramble.rare) },
+    scramble: { normal: int(sc.normal, 5, 300, D.scramble.normal), mid: int(sc.mid, 5, 300, D.scramble.mid), rare: int(sc.rare, 5, 300, D.scramble.rare) },
+    midEpicPct: num(c.midEpicPct, 0, 100, D.midEpicPct),
     trailSec: int(c.trailSec, 3, 30, D.trailSec), rareWaitSec: int(c.rareWaitSec, 0, 300, D.rareWaitSec),
-    mapWaitMin: { normal: int(mw.normal, 0, 10080, D.mapWaitMin.normal), rare: int(mw.rare, 0, 10080, D.mapWaitMin.rare) },
+    mapWaitMin: { normal: int(mw.normal, 0, 10080, D.mapWaitMin.normal), mid: int(mw.mid, 0, 10080, D.mapWaitMin.mid), rare: int(mw.rare, 0, 10080, D.mapWaitMin.rare) },
     openRangeM: num(c.openRangeM, 2, 20, D.openRangeM), alertRangeM: int(c.alertRangeM, 0, 2000, D.alertRangeM), minRunM: int(c.minRunM, 0, 2000, D.minRunM),
     bundleMin: num(c.bundleMin, 1, 120, D.bundleMin), fightMin: num(c.fightMin, 1, 60, D.fightMin),
     lid: { on: li.on !== false, z: num(li.z, -200, 200, D.lid.z), fwd: num(li.fwd, -200, 200, D.lid.fwd), open: num(li.open, -180, 180, D.lid.open) },
@@ -291,6 +295,7 @@ function hasSpell(p, kind) {
 }
 const pickOne = (list) => list[Math.min(list.length - 1, Math.floor(Math.random() * list.length))];
 function rollGrade(type) {
+  if (type === "mid") return Math.random() * 100 < config.midEpicPct ? "epic" : "rare";
   const list = TYPES[type].grades, sum = list.reduce((s, g) => s + config.grades[g].weight, 0);
   let r = Math.random() * sum;
   for (const g of list) { r -= config.grades[g].weight; if (r < 0) return g; }
@@ -299,7 +304,7 @@ function rollGrade(type) {
 /** จุดที่เล่นได้ตอนนี้ของแผนที่แบบนี้: เปิดอยู่ · ไม่มีใครล่าอยู่ · มีคาถาที่เปิดหีบได้ */
 function freeSpots(p, type) {
   const busy = new Set([...hunts.values()].map((h) => h.spot.id));
-  const on = config.spots.filter((s) => s.on && (s.type === "both" || s.type === type));
+  const on = config.spots.filter((s) => s.on && (s.type === "both" || s.type === type || (type === "mid" && s.type === "normal")));
   const free = on.filter((s) => !busy.has(s.id));
   return { on, free, able: config.openWith === "f" ? free : free.filter((s) => (s.kind === "random" ? Object.keys(KINDS).some((k) => hasSpell(p, k)) : hasSpell(p, s.kind))) };
 }
@@ -729,7 +734,7 @@ function checkLines(p) {
   return [
     `Portkey_Treasure v${VERSION} - character: ${nameOf(p)}`,
     `Bag: ${bag() ? (bagSeen ? "OK" : "found, not registered") : "FAIL"} - Shop: ${shopApi() ? "OK" : "FAIL"} - Admin: ${host() ? "OK" : "FAIL"} - Skills: ${apiOf("Portkey_Skills", "has") ? "OK" : "not running (all chests allowed)"}`,
-    `Spots: ${config.spots.length} (normal ${config.spots.filter((s) => s.on && s.type !== "rare").length}, rare ${config.spots.filter((s) => s.on && s.type !== "normal").length})${can(p, "treasureAdmin") && near !== undefined ? ` - nearest ${Math.round(near)}m` : ""}`,
+    `Spots: ${config.spots.length} (${Object.keys(TYPES).map((k) => `${k} ${freeSpots(p, k).on.length}`).join(", ")})${can(p, "treasureAdmin") && near !== undefined ? ` - nearest ${Math.round(near)}m` : ""}`,
     `Game time: ${m === null ? "FAIL - cannot read" : `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`} - curfew ${curfewText()}: ${left ? `NOW, ${Math.ceil(left / 60)} min left` : "no"}`,
     `You: ${h ? `hunting (${h.type}, ${h.phase})` : "no map open"}${carries.has(p.id) ? " - CARRYING a bundle" : ""} - safe zone here: ${at && inSafe(at) ? "YES" : "NO"} (region ${(at && at.regionId) || "?"}, area ${(at && at.areaId) || "?"}) - HP ${hp ? `${Math.round(hp.cur)}/${Math.round(hp.max)}` : "FAIL"}`,
     `World: model ${apiStat.obj} - light ${apiStat.light} - mimic monster ${apiStat.mob}`,
@@ -775,7 +780,7 @@ function pageState(p) {
   };
 }
 const SETTINGS = {
-  trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60], trailSec: [3, 30], rareWaitSec: [0, 300], clockRangeM: [20, 1000], clockVol: [0, 100],
+  midEpicPct: [0, 100], trapPct: [0, 100], biteDmgPct: [0, 90], poisonPct: [0, 50], poisonSec: [3, 300], poisonRangeM: [1, 30], openRangeM: [2, 20], alertRangeM: [0, 2000], minRunM: [0, 2000], bundleMin: [1, 120], fightMin: [1, 60], trailSec: [3, 30], rareWaitSec: [0, 300], clockRangeM: [20, 1000], clockVol: [0, 100],
 };
 function here(p) { const at = posOf(p); return at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), yaw: Math.round(at.yaw), areaId: at.areaId } : null; }
 const go = (p, o) => { if (carries.has(p.id)) return err("หิ้วห่อสมบัติอยู่ วาร์ปแล้วห่อจะตก"); try { p.teleport(o.x, o.y, o.z, { snapToGround: true }); return "วาร์ปแล้ว"; } catch (e) { return err(`วาร์ปไม่ได้: ${e && e.message}`); } };
@@ -828,7 +833,7 @@ const ADMIN = {
   spotTest(p, d) {
     const s = config.spots.find((x) => x.id === d.id); if (!s) return err("ไม่พบจุดนี้");
     if (hunts.has(p.id) || carries.has(p.id)) return err("คุณกำลังล่าหรือหิ้วห่ออยู่ ทิ้งแผนที่ในกระเป๋าก่อน");
-    const type = TYPES[d.type] ? d.type : s.type === "rare" ? "rare" : "normal", h = startHunt(p, type, s, ["none", "mimic", "curse"].includes(d.trap) ? d.trap : "");
+    const type = TYPES[d.type] ? d.type : s.type === "rare" || s.type === "mid" ? s.type : "normal", h = startHunt(p, type, s, ["none", "mimic", "curse"].includes(d.trap) ? d.trap : "");
     h.test = true; return `เริ่มลอง "${s.name}" แล้ว ปิดเมนูแล้วกด V ดูรอยเท้า`;
   },
   zoneAdd(p, d) { const at = here(p); if (!at) return err("อ่านตำแหน่งคุณไม่ได้"); if (config.zones.length >= 50) return err("เขตเต็ม 50 เขตแล้ว"); const z = cleanZone({ ...at, id: newId(config.zones, "z"), name: d.name, r: d.r }, config.zones.length); config.zones.push(z); return `เพิ่ม "${z.name}" แล้ว`; },
@@ -931,8 +936,22 @@ function registerHost() {
 // ---------------------------------------------------------------------
 // API + เริ่ม / หยุด
 // ---------------------------------------------------------------------
+// v1.9.0 ปรับสมดุลเศรษฐกิจ: ใส่ค่าให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js)
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(findResDir(), "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const saveStrict = () => { clearTimeout(timers.config); timers.config = null; writeJson("config", config); };
+const econ = createEconomy({ res: RES, name: "treasure", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
+  ready: () => (unreadable.has("config") ? "config.json cannot be read" : !registerBag() ? "Portkey_Bag is not running" : ""),
+  before: () => JSON.parse(JSON.stringify({ prices: config.prices, curfew: config.curfew })),
+  apply() { Object.assign(config.prices, { normal: 50, mid: 250, rare: 600 }); Object.assign(config.curfew, { from: 22, to: 6 }); saveStrict(); refreshPage(); return { notes: ["map prices 50 / 250 / 600", "curfew 22:00-06:00"], data: { maps: Object.values(TYPES).map((T) => T.item) } }; },
+  undo(b) { Object.assign(config.prices, b.prices); Object.assign(config.curfew, b.curfew); saveStrict(); refreshPage(); } });
 Exports.register("api", {
   version: VERSION,
+  /** v1.9.0 ค่าเศรษฐกิจที่ใส่ให้แล้ว -> { status, data } */
+  economy: () => econ.view(),
   /** ยาแก้พิษ (Portkey_Potion เรียกตอนดื่ม) · คืน true ถ้าติดพิษอยู่ */
   cure: (p) => cure(p),
   isPoisoned: (p) => poisons.has(p.id),
@@ -946,7 +965,7 @@ Events.on("resourceStop", (name) => {
   if (name === BAG) bagSeen = null;
   if (name === HOST) hostSeen = null;
   if (name !== RES) return;
-  clearInterval(tickTimer); clearInterval(linkTimer);
+  econ.stop(); clearInterval(tickTimer); clearInterval(linkTimer);
   for (const h of hunts.values()) if (h.mob) mobGone(h);
   for (const c of [...chests]) chestDel(c);
   for (const b of [...bundles.values()]) bundleDel(b);
@@ -956,5 +975,5 @@ Events.on("resourceStop", (name) => {
   try { const h = host(); if (h) h.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }
   saveNow("config"); saveNow("players");
 });
-linkUp();
+linkUp(); econ.start();
 console.log(`[${RES}] v${VERSION} ready - ${config.spots.length} spots, bag ${bag() ? "OK" : "waiting"}, shop ${shopApi() ? "OK" : "waiting"}, admin ${host() ? "OK" : "waiting"}`);

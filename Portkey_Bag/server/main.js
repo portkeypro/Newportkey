@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.20.2";
+const VERSION = "2.21.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -174,6 +174,8 @@ const SETTINGS_DEFAULT = {
   openAnim: true,
   // v2.6.0 กดช่องลัดแล้วรอกี่วินาทีก่อนกดช่องลัดได้อีก (ทุกช่องรวมกัน · 0 = ไม่รอ) · HUD ของ sixski-hud แสดงวงนับถอยหลัง
   hotCd: 3,
+  // v2.21.0 ของที่ผู้เล่นใหม่ได้รับพร้อมเงินเริ่มต้น (ครั้งเดียวตอนกระเป๋าถูกสร้าง · ไม่ย้อนหลังให้คนเก่า)
+  starter: { items: [] },
   // v1.7.3: หน้าตากระเป๋า (ADMIN › 🎒 กระเป๋า › ⚙️ ตั้งค่า › หน้าตากระเป๋า)
   look: {},
   categories: [
@@ -322,7 +324,7 @@ function acctKey(player) {
 function acct(player) {
   const k = acctKey(player);
   let a = accounts[k];
-  if (!a) { a = accounts[k] = { name: String(player.nickname || ""), money: settings.startMoney, items: {} }; save("players"); }
+  if (!a) { a = accounts[k] = { name: String(player.nickname || ""), money: settings.startMoney, items: {} }; giveStarter(a); save("players"); }
   if (!Array.isArray(a.fav)) a.fav = [];
   if (!Array.isArray(a.hot) || a.hot.length !== HOT_SLOTS) a.hot = Array(HOT_SLOTS).fill(null);
   if (typeof a.galleon !== "number") a.galleon = 0;   // v1.7.0 เงินสกุลที่ 2
@@ -331,6 +333,21 @@ function acct(player) {
 }
 const itemWeight = (id) => intWeight(catalog[id]?.weight);
 function weightOf(a) { return Object.entries(a.items).reduce((t, [id, n]) => t + n * itemWeight(id), 0); }
+const MAX_STARTER = 20;
+/** v2.21.0 รายการของผู้เล่นใหม่ [{ itemId, n }] : ไอเท็มที่มีจริง ไม่ซ้ำ */
+function cleanStarter(v) {
+  const seen = new Set();
+  return { items: (v && Array.isArray(v.items) ? v.items : []).filter((x) => x && okItemId(x.itemId) && ownKey(catalog, x.itemId) && !seen.has(x.itemId) && seen.add(x.itemId))
+    .slice(0, MAX_STARTER).map((x) => ({ itemId: String(x.itemId), n: clampInt(x.n, 1, 999, 1) })) };
+}
+/** ใส่ของเริ่มต้นลงกระเป๋าใหม่ · เกินสแตคหรือน้ำหนัก = ให้เท่าที่ใส่ได้ */
+function giveStarter(a) {
+  for (const x of cleanStarter(settings.starter).items) {
+    const r = canAdd(a, x.itemId, x.n), n = r.ok ? x.n : Math.max(0, Math.min(x.n, Number(r.room) || 0));
+    if (n > 0) a.items[x.itemId] = (a.items[x.itemId] || 0) + n;
+    if (n < x.n) console.warn(`[${RES}] starter item ${x.itemId}: gave ${n} of ${x.n} (${r.msg})`);
+  }
+}
 // เช็กว่าใส่ไอเท็มเพิ่มได้ไหม (ทั้งหมดหรือไม่ได้เลย)
 function canAdd(a, id, n) {
   const def = okItemId(id) && ownKey(catalog, id) ? catalog[id] : null; // v2.6.2
@@ -563,6 +580,7 @@ function refreshBag(player) {
   for (const fn of changeHooks) { try { fn(player); } catch (e) { console.warn(`[${RES}] onChange failed: ${e.message}`); } }
 }
 // v2.1.0 ร้านค้าอยู่ที่ Portkey_Shop
+const retired = {};
 function shopApi() { try { const a = Exports.get("Portkey_Shop", "api"); return a && typeof a.dropItems === "function" ? a : null; } catch { return null; } }
 
 
@@ -979,7 +997,7 @@ function extState(player) {
     gameTotals: { anims: game.anims.length, props: game.props.length },
     gameCats: { anims: gameCats("anims"), props: gameCats("props") },
     imgFolder: `resources\\${RES}\\ui\\img`, base: `/${RES}/ui/`,
-    settings: { maxWeight: settings.maxWeight, startMoney: settings.startMoney, currency: settings.currency,
+    settings: { maxWeight: settings.maxWeight, startMoney: settings.startMoney, starter: cleanStarter(settings.starter), currency: settings.currency,
       giveRangeM: settings.giveRangeM, keys: settings.keys, openAnim: settings.openAnim !== false,
       galleonName: settings.galleonName, moneyRangeM: settings.moneyRangeM, bagScale: settings.bagScale, bagTone: settings.bagTone || "dark",
       look: lookOf() },
@@ -1520,6 +1538,7 @@ const extActions = {
     const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
     settings.maxWeight = Math.trunc(num(p.maxWeight, 1, 100000, settings.maxWeight));
     settings.startMoney = Math.trunc(num(p.startMoney, 0, 1e9, settings.startMoney));
+    if (p.starter !== undefined) settings.starter = cleanStarter(p.starter);
     settings.currency = String(p.currency || settings.currency).slice(0, 20);
     settings.giveRangeM = num(p.giveRangeM, 1, 100, settings.giveRangeM);
     if (p.galleonName !== undefined) settings.galleonName = String(p.galleonName || settings.galleonName).slice(0, 20);
@@ -1835,6 +1854,31 @@ const bagApi = {
     save("items");
     return true;
   },
+  /** v2.21.0 เลิกใช้ไอเท็มถาวร { รหัสเก่า: รหัสใหม่ }: ลบออกจากคลังและร้าน · ของที่ผู้เล่นทุกคนมี (รวมคนออฟไลน์) กลายเป็นรหัสใหม่จำนวนเท่าเดิม แม้เกินสแตค · คืน { items, moved } */
+  retireItems(map) {
+    const pairs = Object.entries(map || {}).filter(([a, b]) => okItemId(a) && okItemId(b) && a !== b && catalog[b]), gone = pairs.map((x) => x[0]).filter((id) => catalog[id]);
+    let moved = 0;
+    for (const a of Object.values(accounts)) {
+      if (!a || !a.items) continue;
+      for (const [old, next] of pairs) {
+        if (!ownKey(a.items, old)) continue;
+        const n = Math.max(0, Math.trunc(Number(a.items[old]) || 0)); delete a.items[old];
+        if (n) { a.items[next] = (a.items[next] || 0) + n; moved += n; }
+        if (Array.isArray(a.fav)) a.fav = a.fav.filter((x) => x !== old);
+        if (Array.isArray(a.hot)) a.hot = a.hot.map((x) => (x === old ? null : x));
+      }
+    }
+    Object.assign(retired, Object.fromEntries(pairs));
+    try { const sh = shopApi(); if (sh && typeof sh.swapItems === "function") sh.swapItems(Object.fromEntries(pairs)); } catch (e) { console.error(`[${RES}] market items not converted: ${e && e.message}`); }
+    if (moved) { save("players"); for (const p of PlayerManager.getAll()) refreshBag(p); }
+    if (gone.length) {
+      for (const id of gone) delete catalog[id];
+      try { const sh = shopApi(); if (sh) sh.dropItems(gone); } catch { /* ไม่เป็นไร */ }
+      rememberGone(gone); save("settings"); save("items");
+    }
+    if (gone.length || moved) log("catalog", null, null, { deleteMany: gone, moved });
+    return { items: gone.length, moved };
+  },
   /** สร้างหมวดถ้ายังไม่มี (ใส่ก่อน "อื่น ๆ"): ensureCategory({ id, label, icon }) */
   ensureCategory(c) {
     if (!c || !/^[a-z0-9_]{2,30}$/.test(String(c.id || ""))) return false;
@@ -1865,6 +1909,10 @@ const bagApi = {
     log("itemCmds", null, null, { itemId: String(id), by: String(by || "api"), cmds: d.cmds.map((c) => c.name) });
     return true;
   },
+  /** v2.21.0 รหัสที่เลิกใช้ { เก่า: ใหม่ } · Portkey_Shop ที่เปิดทีหลังใช้แปลงของในตลาด */
+  retired: () => ({ ...retired }),
+  /** v2.21.0 ค่าเศรษฐกิจที่ใส่ให้แล้ว -> { status, data: { pouch } } */
+  economy: () => econ.view(),
   /** v2.7.0 ไอเท็มเฉพาะชิ้น (ช่องละชิ้น ชื่อของตัวเอง): registerVirtualItems("letter", { list(player) -> [{ key, label, icon, image, desc, category, cmds }], run(player, key, cmdKey) }) */
   registerVirtualItems(id, p) { if (/^[a-z0-9_]{2,40}$/.test(String(id || "")) && p && typeof p.list === "function" && typeof p.run === "function") { virtualItems.set(id, p); return true; } return false; },
   unregisterVirtualItems(id) { virtualItems.delete(id); },
@@ -1957,6 +2005,40 @@ function registerWithAdmin() {
 }
 
 // ---------------------------------------------------------------------
+// v2.21.0 ปรับสมดุลเศรษฐกิจ: ใส่ค่าให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js) · ไม่แตะเงินและของของผู้เล่น
+// ---------------------------------------------------------------------
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const POUCH_WORD = "ถุงเงิน", ECO_START_MONEY = 3000, ECO_WAIT_MS = 120000, ecoFrom = Date.now();
+const POUCH_POOL = [[10, 15, 55], [16, 30, 30], [31, 50, 12], [100, 150, 3]].map(([min, max, w]) => ({ kind: "money", min, max, w }));
+const gnomeEcon = () => { try { const g = Exports.get("Portkey_Gnome", "api"); return g && typeof g.economy === "function" ? g.economy() : null; } catch { return null; } };
+/** ถุงเงิน = ตัวที่สวนโนมใช้ · ไม่มีข้อมูลจากโนม = ไอเท็มที่ชื่อมีคำว่า ถุงเงิน */
+function pouchId() {
+  const g = gnomeEcon(), id = g && g.data && g.data.pouch;
+  if (id && ownKey(catalog, id)) return id;
+  return Object.keys(catalog).find((k) => String(catalog[k].label || "").includes(POUCH_WORD)) || "";
+}
+const econ = createEconomy({ res: RES, name: "bag", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
+  ready: () => { const g = gnomeEcon(); return !started ? "bag is starting" : (!g || g.status === "pending") && Date.now() - ecoFrom < ECO_WAIT_MS ? "waiting for Portkey_Gnome (up to 2 minutes)" : ""; },
+  before: () => { const id = pouchId(); return { startMoney: settings.startMoney, pouch: id, cmds: id ? JSON.parse(JSON.stringify(catalog[id].cmds || [])) : [] }; },
+  apply(b) {
+    const notes = [`new players start with ${ECO_START_MONEY}`, "starter food and drinks: choose them in Items > Settings"], it = b.pouch && catalog[b.pouch];
+    settings.startMoney = ECO_START_MONEY;
+    if (it) {
+      const list = JSON.parse(JSON.stringify(it.cmds || [])), prize = { type: "random", rounds: 1, pool: POUCH_POOL };
+      const c = list.find((x) => (x.effects || []).some((e) => e.type === "random")) || list.find((x) => (x.effects || []).some((e) => e.type === "money"));
+      if (c) { const i = c.effects.findIndex((e) => e.type === "random" || e.type === "money"); c.effects = c.effects.filter((e, k) => k === i || (e.type !== "random" && e.type !== "money")).map((e) => (e.type === "random" || e.type === "money" ? prize : e)); }
+      else list.push({ id: "pouch", name: "เปิดถุงเงิน", effects: [prize], consume: 1, cooldown: 0, closeBag: false });
+      it.cmds = cleanCmds(list); notes.push(`money pouch ${b.pouch}: random 10-150`);
+    } else notes.push("no item named money pouch, its prize was not set");
+    save("settings"); save("items"); flushAll(); broadcastMe(); return { notes, data: { pouch: b.pouch } };
+  },
+  undo(b) { settings.startMoney = b.startMoney; if (b.pouch && catalog[b.pouch]) catalog[b.pouch].cmds = cleanCmds(b.cmds); save("settings"); save("items"); flushAll(); broadcastMe(); } });
+
+// ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 if (migratedCmds) { save("items"); console.log(`[${RES}] converted ${migratedCmds} items to right-click commands`); }
@@ -1972,6 +2054,7 @@ function startUp() {
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
   for (const p of onlinePlayers()) pushBag(p);
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);
+  econ.start();
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
@@ -1985,7 +2068,7 @@ Events.on("playerDisconnect", (player) => {
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  flushAll(); for (const id of [...kits.keys()]) kitDrop(id);
+  econ.stop(); flushAll(); for (const id of [...kits.keys()]) kitDrop(id);
   try { admin() && admin().unregisterExtension("bag"); } catch { /* ไม่เป็นไร */ }
   started = false;
 });

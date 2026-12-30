@@ -40,6 +40,14 @@ const bridge = {
     return String(player.accountId ?? player.id ?? player.nickname);
   },
 
+  /** v1.9.0 ตำแหน่งตอนนี้ (ซม.) · อ่านไม่ได้ = null */
+  pos(player) {
+    try {
+      const l = typeof player.location === 'function' ? player.location() : null;
+      return l && [l.x, l.y, l.z].every(Number.isFinite) ? { x: l.x, y: l.y, z: l.z, area: String(l.areaId || '') } : null;
+    } catch (e) { return null; }
+  },
+
   /** [ต้องตรวจ] ผู้เล่นทั้งหมดที่ออนไลน์ */
   all() {
     if (g.PlayerManager && typeof g.PlayerManager.getAll === 'function') return g.PlayerManager.getAll();
