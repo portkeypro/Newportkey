@@ -4,6 +4,7 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
+// v1.6.0: คำสั่งแชท /pointcheck (ระบบชี้มือ กด B ค้าง ทำงานในเครื่องผู้เล่น)
 // v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
 // v1.3.5: คำสั่งแชท /emoteprobe3 ลองตัวโคลนเรา (ย่อ 50% / เล่นท่า) และเปิด emotePreview หลายแบบ ในเครื่องผู้เล่น
@@ -20,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.5.3";
+const VERSION = "1.6.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -375,6 +376,7 @@ function statusLines() {
 Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").toLowerCase();
   if (c === "emote") { for (const line of statusLines()) say(player, line); send(player, "pkemote:status", {}); return; }
+  if (c === "pointcheck") { say(player, `/pointcheck: Portkey_Emote v${VERSION}`); send(player, "pkemote:pointcheck", {}); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);

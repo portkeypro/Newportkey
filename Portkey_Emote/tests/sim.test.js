@@ -985,3 +985,125 @@ test("v1.5.3 บอกเซิร์ฟว่ากำลังเล่นท�
   assert.equal(api.playing(p), null); say(dance); assert.equal(api.playing(p).cat, "dance"); say("nope"); assert.equal(api.playing(p), null);
   say(dance); (sv.handlers.on || sv.handlers).playerDisconnect.forEach((f) => f(p)); assert.equal(api.playing(p), null);
 });
+
+// ---------------------------------------------------------------------
+// v1.6.0 ชี้มือ (กด B ค้าง)
+// ---------------------------------------------------------------------
+const POINT = "/Game/Animation/Human/Stations/Silver/Hamlets/HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm.HUM_STN_STND_FS_PatrolLumos_Casual_v01_anm";
+function pointClient(opts = {}) {
+  const calls = [], held = new Set(), st = { pos: { x: 0, y: 0, z: 0 }, cam: 90, pin: null, broom: false, key: opts.key === undefined ? "b" : opts.key, play: true };
+  const defs = [], binds = {}, stopped = new Set();
+  const extra = {
+    clearInterval: (id) => stopped.add(id),
+    Key: { bind: (k, a, b) => { binds[k] = b || a; }, unbind() {}, isDown: (k) => held.has(k) },
+    Broom: { isMounted: () => st.broom },
+    Camera: { capture: () => ({ rotation: { yaw: st.cam } }) },
+    LocalPlayer: {
+      playClip(c, o) { if (opts.noRate && o.rate) throw new RangeError("rate"); if (!st.play) return false; calls.push(["play", c, o.rate]); return true; },
+      stopEmote() { calls.push(["stop"]); }, setRotation(y) { calls.push(["turn", y]); return true; },
+      getPosition: () => ({ ...st.pos }), getAnchor: () => st.pin, stopPlayerInput() {}, restorePlayerInput() {},
+    },
+  };
+  if (!opts.noKeybinds) extra.Keybinds = { define: (id, o) => defs.push([id, o]), getKey: () => st.key };
+  const c = loadClient(extra);
+  const press = () => { if (st.key) held.add(st.key); if (opts.noKeybinds) binds.b("b", "down"); else c.fire("keybindPressed", "point"); };
+  const release = () => { held.delete(st.key); if (opts.noKeybinds) binds.b("b", "up"); else c.fire("keybindReleased", "point"); };
+  const tick = (n = 1) => { for (let i = 0; i < n; i++) c.intervals.forEach((t, j) => { if (t.ms === 100 && !stopped.has(j + 1)) t.fn(); }); };
+  const live = () => c.intervals.filter((t, j) => t.ms === 100 && !stopped.has(j + 1)).length;
+  const names = () => calls.map((x) => x[0]);
+  const check = () => { c.toServer.length = 0; c.fire("pkemote:pointcheck"); return c.toServer.pop()[1].lines.join("\n"); };
+  return { c, st, held, defs, calls, names, press, release, tick, live, check };
+}
+
+test("v1.6.0 ท่าชี้มีจริงในรายชื่อท่าของเกม · ปุ่มเริ่มต้น B เปลี่ยนได้ในหน้า Controls · ข้อความไม่เกิน 64 ไบต์", () => {
+  assert.ok(fs.readFileSync(path.join(RES_SRC, "gamedata", "anims.tsv"), "utf8").includes("\t" + POINT));
+  const [id, o] = pointClient().defs[0];
+  assert.equal(id, "point"); assert.equal(o.key, "b");
+  assert.ok(Buffer.byteLength(o.label) <= 64 && Buffer.byteLength(o.category) <= 64);
+});
+
+test("v1.6.0 กดค้าง = หันตามกล้องแล้วยกมือช้าๆ · ปล่อย = เอามือลง ไม่มีตัวจับเวลาค้าง", () => {
+  const t = pointClient();
+  t.press();
+  assert.deepEqual(t.calls, [["turn", 90], ["play", POINT, 0.1]]);
+  t.tick(20);
+  assert.equal(t.calls.length, 2, "ยืนนิ่ง กล้องไม่หัน = ไม่เล่นซ้ำ");
+  t.release();
+  assert.deepEqual(t.names(), ["turn", "play", "stop"]);
+  assert.equal(t.live(), 0);
+});
+
+test("v1.6.0 เดิน = มือลงครั้งเดียว · หยุดเดินแล้วยังกดค้าง = ยกใหม่ · เดินด้วยจอย (ดูจากตำแหน่ง) ก็ลง", () => {
+  const t = pointClient();
+  t.press(); t.held.add("w"); t.tick(5);
+  assert.deepEqual(t.names(), ["turn", "play", "stop"]);
+  t.held.delete("w"); t.tick(2);
+  assert.equal(t.names().filter((x) => x === "play").length, 1, "ยังไม่ยกทันที");
+  t.tick(1);
+  assert.equal(t.names().filter((x) => x === "play").length, 2);
+  t.st.pos.x += 15; t.tick(1);
+  assert.equal(t.names().pop(), "stop");
+});
+
+test("v1.6.0 กดตอนเดินอยู่ = รอหยุดก่อนค่อยยก", () => {
+  const t = pointClient();
+  t.held.add("w"); t.press(); t.tick(3);
+  assert.deepEqual(t.names(), []);
+  t.held.delete("w"); t.tick(3);
+  assert.deepEqual(t.names(), ["turn", "play"]);
+});
+
+test("v1.6.0 หมุนกล้องระหว่างชี้: เกิน 15° หันตาม · น้อยกว่านั้นไม่ขยับ · ข้าม 180/-180 ไม่เพี้ยน", () => {
+  const t = pointClient();
+  t.st.cam = 175; t.press();
+  t.st.cam = -175; t.tick(1);
+  assert.equal(t.calls.length, 2, "ห่างกันแค่ 10°");
+  t.st.cam = -150; t.tick(1);
+  assert.deepEqual(t.calls.slice(2), [["turn", -150], ["play", POINT, 0.1]]);
+});
+
+test("v1.6.0 ชี้ไม่ได้ตอน: ขี่ไม้กวาด นั่ง เปิดเมนูแอดมิน เล่นท่า F3 · /pointcheck บอกเหตุผล", () => {
+  const t = pointClient();
+  const no = (re) => { t.calls.length = 0; t.press(); assert.deepEqual(t.names(), []); assert.match(t.check(), re); t.release(); assert.deepEqual(t.names(), []); };
+  t.st.broom = true; no(/ขี่พาหนะ/); t.st.broom = false;
+  t.st.pin = { x: 1 }; no(/นั่งอยู่/); t.st.pin = null;
+  t.c.fire("portkey:adminOpen", true); no(/เมนูแอดมิน/); t.c.fire("portkey:adminOpen", false);
+  t.c.fire("pkemote:ui", JSON.stringify({ cats: [], favs: [], list: [{ id: "d1", name: "เต้น", cat: "dance", path: "/Game/D.D" }] }));
+  t.c.web["pk:ready"](); no(/เมนูท่าทาง/);
+  t.c.web["pk:play"](JSON.stringify({ id: "d1" })); t.c.web["pk:close"](); no(/F3/);
+  t.c.web["pk:stop"]();
+  assert.match(t.check(), /✔ ชี้ได้/);
+});
+
+test("v1.6.0 ขึ้นไม้กวาดระหว่างชี้ = เลิก · ปุ่มปล่อยไม่ถูกแจ้ง (เปิดแชททับ) = เลิกเอง", () => {
+  const a = pointClient(); a.press(); a.st.broom = true; a.tick(1);
+  assert.equal(a.names().pop(), "stop"); assert.equal(a.live(), 0);
+  const b = pointClient(); b.press(); b.held.delete("b"); b.tick(1);
+  assert.equal(b.names().pop(), "stop"); assert.equal(b.live(), 0);
+});
+
+test("v1.6.0 ระบบอื่นเล่นท่าทับ / ตาย = เลิกชี้ แต่ไม่ไปหยุดท่าของเขา แม้ปล่อยปุ่มทีหลัง", () => {
+  for (const go of [(t) => t.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" })), (t) => t.c.fire("pkemote:died")]) {
+    const t = pointClient(); t.press(); go(t); t.tick(5); t.release();
+    assert.ok(!t.names().includes("stop")); assert.equal(t.live(), 0);
+  }
+});
+
+test("v1.6.0 เกมไม่ยอมเล่นท่า = ไม่ค้าง · ไม่รับ rate = เล่นความเร็วปกติ · ไม่มี Keybinds = ใช้ปุ่ม B ตรงๆ · ผู้เล่นลบปุ่มออกไม่พัง", () => {
+  const a = pointClient(); a.st.play = false; a.press();
+  assert.equal(a.live(), 0); assert.match(a.check(), /ไม่ยอมเล่นท่าชี้/);
+  const m = pointClient(); m.press(); m.st.play = false; m.st.cam = 0; m.tick(1);
+  assert.equal(m.names().pop(), "stop", "หันใหม่แล้วเล่นไม่ได้ ท่าเดิมต้องไม่ค้าง");
+  const b = pointClient({ noRate: true }); b.press();
+  assert.deepEqual(b.calls.pop(), ["play", POINT, undefined]);
+  const c = pointClient({ noKeybinds: true }); c.press(); c.tick(2); c.release();
+  assert.deepEqual(c.names(), ["turn", "play", "stop"]);
+  const d = pointClient({ key: null }); assert.match(d.check(), /ยังไม่ได้ตั้งปุ่ม/);
+});
+
+test("v1.6.0 /pointcheck: เซิร์ฟตอบเวอร์ชันและถามเครื่องผู้เล่น", () => {
+  const sv = loadServer(null), p = fakePlayer(1);
+  sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/pointcheck", "pointcheck"));
+  assert.match(sv.chats[0].text, new RegExp("Portkey_Emote v" + JSON.parse(fs.readFileSync(path.join(RES_SRC, "package.json"), "utf8")).version.replace(/\./g, "\\.")));
+  assert.ok(p.sent.some((m) => m.event === "pkemote:pointcheck"));
+});
