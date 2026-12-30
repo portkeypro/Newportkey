@@ -107,7 +107,7 @@ let hpPrev = null;
 Events.on("pkfarm:hpPreview", (raw) => { const d = parse(raw) || {}; const was = !!hpPrev; hpPrev = d.on ? d : null; if (was !== !!hpPrev || hpPrev) sendDefs(); });
 function sendDefs() {
   if (view === null || !viewReady || !st) return;
-  const plants = st.plants.map((p) => ({ id: p.id, type: p.type, name: p.name, fert: p.fert, total: p.total, done: p.done, cur: p.cur, from: p.from, ripe: p.ripe, stage: p.stage, stages: p.stages }));
+  const plants = st.plants.map((p) => ({ id: p.id, type: p.type, name: p.name, fert: p.fert, total: p.total, done: p.done, cur: p.cur, from: p.from, ripe: p.ripe, stage: p.stage, stages: p.stages, bin: !!p.bin }));
   if (hpPrev) plants.push({ id: "__hp", type: hpPrev.type, name: hpPrev.name, fert: "", total: 1, done: 1, cur: 0, from: 0, ripe: true, stage: 1, stages: 2 });
   Web.emit(view, "labels:defs", { offset: timeOffset, styles: st.styles, imageBase: st.imageBase, hv: st.hv || {}, promptScale: st.promptScale || 1, plants });
 }
@@ -177,11 +177,20 @@ function frame() {
       const n = list.length;
       const c = list.reduce((a, p) => ({ x: a.x + p.x / n, y: a.y + p.y / n, z: Math.max(a.z, p.z + p.h) }), { x: 0, y: 0, z: -Infinity });
       const toMe = Math.hypot(c.x - me.x, c.y - me.y, c.z - 40 - feet);
-      if (toMe > st.labelRangeCm) continue;
+      // v3.10.0 ถังหมัก: ป้ายอยู่ที่ความสูงที่ตั้งไว้ (ทับป้ายของเกม) · ระยะที่ขึ้น / ขนาดตอนใกล้-ไกล ตั้งแยก · ไม่เช็กของบัง (ตัวถังเองบัง)
+      const bin = list[0].bin && list[0].lz != null ? (st.binLabel || {}) : null;
+      const range = bin && bin.rangeCm ? bin.rangeCm : st.labelRangeCm;
+      if (toMe > range) continue;
       // v2.3.4 วัดจากผิวดิน (ฐานต้นที่ต่ำสุด) ทุกกระถางระดับเดียวกัน · เซิร์ฟรุ่นเก่าวัดจากยอดต้น
       const soil = list.reduce((a, p) => Math.min(a, p.z), Infinity);
-      const top = proj({ x: c.x, y: c.y, z: st.labelSoil ? soil + lz : c.z + 25 + lz });
+      const top = proj({ x: c.x, y: c.y, z: bin ? list[0].lz : st.labelSoil ? soil + lz : c.z + 25 + lz });
       if (!top) continue;
+      const fade = toMe > range * 0.8 ? Math.max(0, (range - toMe) / (range * 0.2)) : 1;
+      if (bin) {
+        const t = Math.max(0, Math.min(1, (top.dist - 150) / Math.max(1, range - 150)));
+        out.push({ id: list[0].id, x: top.x, y: top.y, s: (Number(bin.near) || 1) + ((Number(bin.far) || 1) - (Number(bin.near) || 1)) * t, a: fade, c: 1 });
+        continue;
+      }
       const sv = seen[k] || (seen[k] = { ok: true, t: 0 });
       if (toMe < 400) { sv.ok = true; sv.t = 0; }   // v2.7.4 ยืนใกล้ (ไม่เกิน 4 ม.) ไม่เช็กของบัง · เดิมใบไม้/ขอบกระถางบังเส้นเช็ก ป้ายเลยหาย
       else if (now - sv.t > 300) {
@@ -190,7 +199,7 @@ function frame() {
       }
       if (!sv.ok) continue;
       const rep = list.reduce((a, p) => (!a || (!p.ripe && (a.ripe || (p.total - p.done) > (a.total - a.done))) ? p : a), null);
-      out.push({ id: rep.id, x: top.x, y: top.y, s: ls * Math.max(0.5, Math.min(1.1, 1.3 - top.dist / 1500)), a: toMe > st.labelRangeCm * 0.8 ? Math.max(0, (st.labelRangeCm - toMe) / (st.labelRangeCm * 0.2)) : 1 });
+      out.push({ id: rep.id, x: top.x, y: top.y, s: ls * Math.max(0.5, Math.min(1.1, 1.3 - top.dist / 1500)), a: fade });
     }
     if (goal) {
       const g = goal, pts = g.kind === "harvest" ? st.plants.filter((p) => p.pot === g.id) : g.pot.slots;
@@ -384,6 +393,59 @@ const helloTimer = setInterval(() => { if (st || helloTries++ > 20) return clear
 Events.emitServer("pkfarm:hello", {});
 
 // v2.6.10 /farmcheck: ส่งสถานะฝั่งเครื่องผู้เล่นให้เซิร์ฟ (หาสาเหตุป้าย/ปุ่ม F ไม่ขึ้น)
+// ---------------------------------------------------------------------
+// v3.10.0 /binprobe: วางโมเดลทดลองบนเครื่องนี้เครื่องเดียว แล้วลองอ่าน/เปลี่ยนค่าข้างใน เพื่อหาทางปิดป้ายของเกม
+// ---------------------------------------------------------------------
+const PROBE_VARS = ["bHidden", "bShowWidget", "bShowProgress", "bShowProgressWidget", "bHideWidget", "bWidgetVisible", "bShowUI", "bShowHUD", "bDisplayWidget", "bShowTimer", "bShowIcon",
+  "ShowWidget", "WidgetVisible", "WidgetClass", "Widget", "ProgressWidget", "HUDWidget", "InteractWidget", "WidgetComponent", "WidgetDistance", "WidgetDrawDistance", "VisibleDistance", "DisplayDistance",
+  "bIsActive", "bActive", "IsActive", "bEnabled", "Enabled", "bInteractable", "bCanInteract", "CanInteract", "bIsInteractable",
+  "bIsProducing", "bProducing", "IsProducing", "bIsCrafting", "bCrafting", "bReady", "IsReady", "bIsReady", "bComplete", "bIsComplete", "bHasOutput", "bFull", "bIsFull", "bEmpty",
+  "ProgressTime", "CraftTime", "CompostTime", "ProductionTime", "Duration", "TotalTime", "TimeRemaining", "RemainingTime", "ElapsedTime", "CurrentTime", "Timer", "Progress", "CurrentProgress",
+  "Count", "ItemCount", "Quantity", "OutputCount", "Amount", "ItemName", "ItemID", "ItemId", "OutputItem", "OutputItemID", "ProductID", "ProductName", "LootID",
+  "State", "CurrentState", "ComposterState", "Stage", "bIsConjured", "bPlaced", "IsPlaced", "bPreview", "IsPreview", "bIsPreview", "bGhost", "bIsGhost",
+  "SanctuaryID", "PlacedObjectID", "ObjectID", "ConjurationID", "UniqueID", "RecipeID", "SpellcraftID"];
+let probeH = 0, probePath = "", probeAt = null, probeProps = {};
+const probeVal = (v) => (v && typeof v === "object" ? JSON.stringify(v) : String(v));
+function probeSay(lines, ok) { try { Events.emitServer("pkfarm:probeRes", JSON.stringify({ lines, ok })); } catch { /* ไม่เป็นไร */ } }
+function probeSpawn(props) {
+  if (probeH) { try { Blueprints.destroy(probeH); } catch { /* ไม่เป็นไร */ } probeH = 0; }
+  try { probeH = Blueprints.spawn(probePath, probeAt.x, probeAt.y, probeAt.z, { yaw: probeAt.yaw || 0, props: props || {} }) || 0; } catch (e) { probeH = 0; return String((e && e.message) || e); }
+  return probeH ? "" : "เกมไม่ยอมวาง (โหลดไม่ได้ หรือชื่อ/ค่าที่ตั้งก่อนวางไม่ถูก)";
+}
+function probeParse(v) { const t = String(v ?? "").trim(); if (/^(true|false)$/i.test(t)) return /^true$/i.test(t); if (t !== "" && Number.isFinite(Number(t))) return Number(t); return t; }
+Events.on("pkfarm:probe", (raw) => {
+  const d = parse(raw) || {};
+  if (typeof Blueprints === "undefined") return probeSay(["เครื่องนี้ไม่มีคำสั่ง Blueprints (ArcaneMP รุ่นเก่า)"], false);
+  try {
+    if (d.op === "off") { try { Blueprints.destroyAll(); } catch { /* ไม่เป็นไร */ } probeH = 0; return probeSay(["เอาถังทดลองออกแล้ว"], true); }
+    if (d.op === "scan") {
+      probePath = String(d.path || ""); probeAt = { x: d.x, y: d.y, z: d.z, yaw: d.yaw }; probeProps = {};
+      const e = probeSpawn({}); if (e) return probeSay([`วางไม่ได้: ${e}`], false);
+      const found = [];
+      for (const n of PROBE_VARS) { let v; try { v = Blueprints.get(probeH, n); } catch { v = undefined; } if (v !== undefined) found.push(`${n}=${probeVal(v)}`); }
+      const lines = [`วางถังทดลองแล้ว ลองอ่าน ${PROBE_VARS.length} ชื่อ เจอ ${found.length} ชื่อ`];
+      for (let i = 0; i < found.length; i += 6) lines.push(found.slice(i, i + 6).join(" · "));
+      if (!found.length) lines.push("ไม่เจอชื่อที่เดาไว้เลย ลองพิมพ์ /binprobe get ชื่ออื่น หรือ /binprobe call ชื่อคำสั่ง");
+      lines.push("ลองเปลี่ยน: /binprobe set ชื่อ ค่า · ดูว่าป้ายเกมหายไหม · เอาออก: /binprobe off");
+      return probeSay(lines, true);
+    }
+    if (!probeH || !probeAt) return probeSay(["ยังไม่มีถังทดลอง พิมพ์ /binprobe ใกล้ถังก่อน"], false);
+    const n = String(d.name || "");
+    if (!n) return probeSay(["ต้องใส่ชื่อด้วย เช่น /binprobe get bShowWidget"], false);
+    if (d.op === "get") { let v; try { v = Blueprints.get(probeH, n); } catch (e) { v = undefined; } return probeSay([v === undefined ? `${n}: ไม่มีชื่อนี้ (หรืออ่านชนิดนี้ไม่ได้)` : `${n} = ${probeVal(v)}`], v !== undefined); }
+    if (d.op === "call") {
+      let r; try { r = Blueprints.call(probeH, n, {}); } catch (e) { r = null; }
+      return probeSay([r === null || r === undefined ? `${n}: เกมไม่รับคำสั่งนี้` : `สั่ง ${n} แล้ว ได้ ${probeVal(r)} · ดูว่าป้ายเปลี่ยนไหม`], r !== null && r !== undefined);
+    }
+    if (d.op === "set") {
+      const v = probeParse(d.value);
+      let now = false; try { now = Blueprints.set(probeH, n, v); } catch { now = false; }
+      probeProps = { ...probeProps, [n]: v };
+      const e = probeSpawn(probeProps);
+      return probeSay([`ตั้ง ${n} = ${probeVal(v)} · ตอนนี้: ${now ? "ได้" : "ไม่ได้"} · วางใหม่โดยตั้งค่าก่อนถังเริ่มทำงาน: ${e ? `ไม่ได้ (${e})` : "ได้"}`, "ดูว่าป้ายของเกมหายไหม (ถังทดลองที่วางใหม่อยู่ตรงเดิม)"], now || !e);
+    }
+  } catch (e) { probeSay([`ผิดพลาด: ${(e && e.message) || e}`], false); }
+});
 Events.on("pkfarm:diag", () => {
   let me = null; try { me = LocalPlayer.getPosition(); } catch { me = null; }
   const dist = (q) => (me && q ? Math.round(Math.hypot(q.x - me.x, q.y - me.y, q.z - (me.z - 95))) : -1);

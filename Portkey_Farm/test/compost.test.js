@@ -54,7 +54,7 @@ t("เริ่มหมัก: หักของ · ถังไม่ว่�
   eq(st.pots.find((x) => x.id === bin.id).state, "grow");
   const lab = st.plants.find((x) => x.pot === bin.id);
   yes(lab && lab.total === 30 * 60000 && !lab.ripe, JSON.stringify(lab));
-  yes(st.styles[lab.type] && st.styles[lab.type].frame === "game", "ป้ายแบบเดียวกับต้นไม้");
+  yes(st.styles[lab.type] && st.styles[lab.type].frame === "magic", "ป้ายแบบถังหมัก (v3.10.0)");
   harvest(w, p, bin.id);
   eq(B.count(p, "fert_gold"), 0, "ยังไม่เสร็จ");
   ready(w);
@@ -143,5 +143,37 @@ t("ของในถังอยู่ต่อหลังรีสตาร�
   const fs = require("fs"), path = require("path");
   const saved = JSON.parse(fs.readFileSync(path.join(w.dataDir("Portkey_Farm"), "compost.json"), "utf8"));
   eq(saved.list[0].job.owner, "acc1|Harry");
+});
+t("v3.10.0 ถังแบบเก่า (ถังไม้) ย้ายไปถังหมักของเกม + ตั้งโมเดลรายถัง + ป้ายถัง (ความสูง · ใกล้/ไกล · ระยะ)", () => {
+  const { w, admin, bin } = setup();
+  const OLD = w.farm.run("BIN_OLD"), NEW = w.farm.run("BIN_MODEL");
+  yes(/BP_Sanc_DungComposter_01_Hbgst/.test(NEW), NEW);
+  w.farm.run(`binData.list[0].model = ${JSON.stringify(OLD)}`);
+  eq(w.farm.run("binModel(binData.list[0])"), NEW);
+  page(w).act(admin, "binSave", { id: bin.id, model: "/Game/X/BP_Other.BP_Other_C" });
+  eq(w.farm.run("binModel(binData.list[0])"), "/Game/X/BP_Other.BP_Other_C");
+  page(w).act(admin, "settingsSave", { compost: { model: OLD, label: { zCm: 5000, promptZ: 80, near: 0.1, far: 2, rangeM: 99 } } });
+  const cp = w.farm.run("settings.compost");
+  eq(cp.model, NEW); eq(cp.label.zCm, 1000); eq(cp.label.promptZ, 80); eq(cp.label.near, 0.2); eq(cp.label.far, 2); eq(cp.label.rangeM, 50);
+  const st = w.farm.run("clientState()");
+  eq(st.binLabel.near, 0.2); eq(st.binLabel.far, 2); eq(st.binLabel.rangeCm, 5000);
+  const pot = st.pots.find((x) => x.id === bin.id);
+  eq(Math.round(pot.z - bin.z), 80);
+});
+t("v3.10.0 /binprobe: แอดมินเท่านั้น · ส่งคำสั่งไปเครื่องคนพิมพ์ · ผลขึ้นแชต", () => {
+  const { w, admin } = setup();
+  const p = w.mkP(1, "Harry");
+  w.farm.fire("chatCommand", p, "/binprobe", "binprobe", []);
+  yes(!last(p, "pkfarm:probe"), "คนทั่วไปใช้ไม่ได้");
+  w.farm.fire("chatCommand", admin, "/binprobe", "binprobe", []);
+  const d = last(admin, "pkfarm:probe");
+  eq(d.op, "scan"); yes(/DungComposter/.test(d.path), d.path);
+  w.farm.fire("chatCommand", admin, "/binprobe set bShowWidget false", "binprobe", ["set", "bShowWidget", "false"]);
+  const s = last(admin, "pkfarm:probe"); eq(s.op, "set"); eq(s.name, "bShowWidget"); eq(s.value, "false");
+  w.farm.fire("chatCommand", admin, "/binprobe /Game/A/BP_Pot.BP_Pot_C", "binprobe", ["/Game/A/BP_Pot.BP_Pot_C"]);
+  eq(last(admin, "pkfarm:probe").path, "/Game/A/BP_Pot.BP_Pot_C");
+  w.notes.length = 0;
+  call(w, admin, "pkfarm:probeRes", JSON.stringify({ lines: ["เจอ 2 ชื่อ", "bShowWidget=true"], ok: true }));
+  yes(w.notes.some((n) => /bShowWidget=true/.test(n[1])), JSON.stringify(w.notes));
 });
 done();

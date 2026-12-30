@@ -151,3 +151,19 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .fprompt.harvest.hb-game { --hc: #2fa856; }
 .fprompt.hb-game .kr .bg { stroke: rgba(58,36,18,.25); }
 .fprompt.hb-game .hold { background: rgba(58,36,18,.2); }
+
+/* v3.10.0 ป้ายแบบถังหมักของเกม (magic): ข้าวหลามตัดม่วง แถบชมพูไหล · พร้อมเก็บ = กรอบดำขอบทอง + ไฟชมพู */
+.pl.magic { width: 170px; display: flex; flex-direction: column; align-items: center; }
+.pl.magic .mg { position: relative; width: 124px; height: 126px; margin-bottom: 2px; }
+.pl.magic .mgs { position: absolute; left: 2px; top: 0; width: 120px; height: 124px; overflow: visible; }
+.pl.magic .mgf { position: absolute; left: 0; top: 1px; width: 124px; height: 124px; overflow: visible; z-index: 0; }
+.pl.magic .mgr { position: absolute; left: 0; top: 1px; width: 124px; height: 124px; z-index: 1; }
+.pl.magic .mgp { position: absolute; left: 50%; top: 50%; width: 56%; height: 56%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: center; justify-content: center; }
+.pl.magic .mgp img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
+.pl.magic .mgp b { color: #f3d58e; font: 600 30px PKFPridi, Taviraj, serif; }
+.pl.magic .mgt, .pl.magic .nm { font-family: PKFPridi, "Leelawadee UI", Tahoma, serif; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1.25;
+  text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }
+.pl.magic .mgt { font-size: 19px; }
+.pl.magic .nm { font-size: 15px; opacity: 1; }
+.pl.magic.ripe .mgt { color: #ffd6ff; font-size: 15px; }
+.pl.magic.dead { filter: grayscale(1) brightness(.7); }
