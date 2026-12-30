@@ -54,7 +54,7 @@ function drawPlayers(live) {
     const n = online.filter((p) => p.h === h).length; if (!h && !n) continue;   // 4 บ้านขึ้นเสมอ กลุ่มไม่มีบ้านขึ้นเฉพาะตอนมีคน
     const btn = el("button", null, "ho"); btn.dataset.h = h; if (h) btn.append(crest(h));
     btn.append(el("span", houseName(h)), el("b", `${n} คน`)); btn.setAttribute("aria-haspopup", "dialog");
-    btn.onclick = () => { houseTab = h || "none"; $("wq").value = ""; openWin("wp"); drawPeople(); $("wl").scrollTop = 0; }; out.push(btn);
+    btn.onclick = () => { houseTab = h || "none"; $("wq").value = ""; openWin("wp"); pings = null; loadPings(); drawPeople(); $("wl").scrollTop = 0; }; out.push(btn);
   }
   $("ps").replaceChildren(...(out.length ? out : [el("span", "ยังไม่มีข้อมูลผู้เล่น", "hint")]));
   if (focus != null) { const b = out.find((x) => x.dataset.h === focus); if (b) b.focus(); }
@@ -66,9 +66,22 @@ function drawPeople() {
     const b = el("button"); if (HOUSES[t] && t) b.append(crest(t)); b.append(el("span", t === "all" ? "ทุกบ้าน" : houseName(t === "none" ? "" : t)), el("b", all.filter((p) => inTab(p, t) && hit(p)).length));
     b.setAttribute("aria-pressed", houseTab === t); b.onclick = () => { houseTab = t; drawPeople(); $("wl").scrollTop = 0; [...$("wt").children].find((x) => x.getAttribute("aria-pressed") === "true").focus(); }; return b; }));
   const rows = all.filter((p) => inTab(p, houseTab) && hit(p));
-  $("wl").replaceChildren(...(rows.length ? rows.map((p) => { const open = p.k && last && last.info, r = el(open ? "button" : "div"); if (open) { r.setAttribute("aria-haspopup", "dialog"); r.onclick = () => openInfo(p); } if (houseTab === "all" && p.h) r.append(crest(p.h)); r.append(el("span", p.n)); return r; }) : [el("p", q ? "ไม่เจอชื่อนี้" : "ยังไม่มีคนออนไลน์", "hint")]));
+  $("wl").replaceChildren(...(rows.length ? rows.map((p) => { const open = p.k && last && last.info, r = el(open ? "button" : "div"); if (open) { r.setAttribute("aria-haspopup", "dialog"); r.onclick = () => openInfo(p); } if (houseTab === "all" && p.h) r.append(crest(p.h)); r.append(el("span", p.n)); const ms = pings && pings.of(p); if (ms) r.append(el("em", `${ms} ms`, ms < 100 ? "pg" : ms < 200 ? "py" : "px")); return r; }) : [el("p", q ? "ไม่เจอชื่อนี้" : "ยังไม่มีคนออนไลน์", "hint")]));
 }
 $("wq").oninput = drawPeople;
+// ปิงหลังชื่อ: ขอเฉพาะตอนเปิดหน้านี้ เปิดค้างไว้ขอใหม่ทุก 5 นาที · เซิร์ฟเกมตอบใน 1-3 วินาที
+let pings = null, pingTimer = 0, pingRun = 0;
+async function loadPings() {
+  clearTimeout(pingTimer); const run = ++pingRun, here = () => run === pingRun && $("wp").open, note = (t) => { $("wg").textContent = t; };
+  if (!pings) note("กำลังโหลดปิง...");
+  let d; for (let i = 0; i < 12; i++) { d = await api("pings"); if (!here()) return; if (!d.wait) break; await new Promise((ok) => setTimeout(ok, 700)); if (!here()) return; }
+  if (Array.isArray(d.list)) {
+    const byKey = new Map(), byName = new Map(); for (const [k, n, ms] of d.list) { if (k) byKey.set(k, ms); byName.set(n, ms); }
+    pings = { of: (p) => (p.k ? byKey.get(p.k) : byName.get(p.n)) }; note(`เลขหลังชื่อคือปิง · โหลดเมื่อ ${clock(d.at)} น.`); drawPeople();
+  } else { pings = null; note(d.error === "state" ? "" : "โหลดปิงไม่ได้ ปิดหน้านี้แล้วเปิดใหม่อีกครั้ง"); drawPeople(); }
+  pingTimer = setTimeout(loadPings, 5 * 60000);
+}
+$("wp").addEventListener("close", () => { pingRun++; clearTimeout(pingTimer); });
 
 const ver = ([, from, to, kind]) => (kind === "dep" ? "หยุดตามตัวที่โหลดใหม่ กำลังเปิดคืน" : kind === "disk" ? `${to} (ลงไฟล์ไว้ก่อนหน้า ยังไม่ได้โหลด)` : kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
 const ICON = { find: "ยังไม่อัป", wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };

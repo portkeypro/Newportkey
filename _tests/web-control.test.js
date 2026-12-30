@@ -458,6 +458,30 @@ if (pw) test("หน้าเว็บ: กดชื่อ → ข้อมู�
   } finally { await b.close(); live(); fs.rmSync(path.join(RES, "Portkey_Status"), { recursive: true, force: true }); access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); }
 });
 
+// ---- ปิงรายคน ----
+test("ปิงรายคน: ต้องเข้าเว็บ · ขอจากเซิร์ฟเฉพาะตอนมีคนเปิด · หลายคนใช้ชุดเดียวกัน · เซิร์ฟปิด = ไม่ขอ", async () => {
+  const t = await enter("full"), ask = async () => (await req("GET", "/api/pings", { cookie: t })), REQ = f("web-ping.request"), J = f("web-ping.json"); for (const x of [REQ, J]) fs.rmSync(x, { force: true });
+  assert.strictEqual((await req("GET", "/api/pings")).code, 401); await state(t); assert.ok(!fs.existsSync(REQ), "แค่เปิดเว็บไม่ขอปิง");
+  assert.deepStrictEqual((await ask()).j, { wait: true }); assert.ok(fs.existsSync(REQ)); fs.rmSync(REQ);
+  const list = { at: Date.now(), list: [["", "ก", 40]] }; write("web-ping.json", JSON.stringify(list)); assert.deepStrictEqual([(await ask()).j, (await ask()).j], [list, list]); assert.ok(!fs.existsSync(REQ), "ของเพิ่งได้ ไม่ขอซ้ำ");
+  const old = new Date(Date.now() - 9000); fs.utimesSync(J, old, old); assert.deepStrictEqual((await ask()).j, { wait: true }); assert.ok(fs.existsSync(REQ)); fs.rmSync(REQ);
+  write("set-state", "off"); await sleep(250); assert.strictEqual((await ask()).code, 409); assert.ok(!fs.existsSync(REQ)); write("set-state", "on"); await sleep(250); fs.rmSync(J, { force: true });
+});
+if (pw) test("หน้าเว็บ: ปิงหลังชื่อ โหลดตอนเปิดหน้า · ปิดแล้วหยุดขอ · สี · ไม่ตกบรรทัด · มือถือ", async () => {
+  const b = await pw.chromium.launch(), REQ = f("web-ping.request"); let ms = 42, game = null;
+  try {
+    const K = (i) => String(i).padStart(12, "0"), P = Array.from({ length: 24 }, (_, i) => ({ n: `ผู้เล่น ${i + 1}`, h: ["Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"][i % 4], k: K(i) })); P[1].n = "ชื่อยาวมากจริงๆ ของผู้เล่นคนหนึ่ง"; delete P[2].k;
+    const put = () => write("web-live.json", JSON.stringify({ max: 32, next: "18:00", players: P })); put(); for (const x of [REQ, f("web-ping.json")]) fs.rmSync(x, { force: true });
+    const p = await openPage(b, { viewport: { width: 1366, height: 900 } }, "vpcubai", "717171"); let asks = 0; p.on("request", (r) => { if (/api\/pings/.test(r.url())) asks++; }); await sleep(1700); assert.ok(!asks && !fs.existsSync(REQ), "ยังไม่เปิดหน้า = ไม่ขอ");
+    game = setInterval(() => { put(); if (!fs.existsSync(REQ)) return; fs.rmSync(REQ, { force: true }); write("web-ping.json", JSON.stringify({ at: Date.now(), list: P.slice(0, 23).map((x, i) => [x.k || "", x.n, [ms, 99, 100, 199, 200][i % 5]]) })); }, 400);
+    await p.click("#ps .ho"); assert.match(await p.innerText("#wg"), /กำลังโหลด/); await p.click("#wt button:first-child"); await p.waitForFunction(() => document.querySelectorAll("#wl em").length === 23); assert.match(await p.innerText("#wg"), /โหลดเมื่อ \d\d:\d\d น\./);
+    const got = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#wl em")].map((e) => [e.parentNode.querySelector("span").textContent, [e.textContent, e.className]]))); assert.deepStrictEqual([got["ผู้เล่น 1"], got["ผู้เล่น 3"], got["ผู้เล่น 4"], got["ผู้เล่น 5"]], [["42 ms", "pg"], ["100 ms", "py"], ["199 ms", "py"], ["200 ms", "px"]]); assert.ok(!got["ผู้เล่น 24"], "ไม่รู้ปิง = ไม่ใส่เลข");
+    for (const [w, h] of [[1366, 900], [900, 800], [390, 844], [360, 640]]) { await p.setViewportSize({ width: w, height: h }); await sleep(120); const m = await p.evaluate(() => ({ side: document.querySelector("#wl").scrollWidth - document.querySelector("#wl").clientWidth, page: document.documentElement.scrollWidth - innerWidth, tall: Math.max(...[...document.querySelectorAll("#wl em")].map((e) => e.offsetHeight)) })); assert.ok(m.side <= 0 && m.page <= 0 && m.tall < 30, JSON.stringify([w, m])); if (process.argv[2] && (w === 1366 || w === 390)) await p.screenshot({ path: path.join(process.argv[2], `web-ping-${w}.png`) }); }
+    await p.click("#wp [data-close]"); const was = asks; await sleep(1700); assert.strictEqual(asks, was, "ปิดหน้าแล้วไม่ขอต่อ");
+    ms = 77; const old = new Date(Date.now() - 9000); fs.utimesSync(f("web-ping.json"), old, old); await p.click("#ps .ho"); await p.waitForFunction(() => /77 ms/.test(document.querySelector("#wl").textContent));
+  } finally { clearInterval(game); await b.close(); for (const x of [REQ, f("web-ping.json")]) fs.rmSync(x, { force: true }); live(); }
+});
+
 (async () => {
   let n = 0;
   access({ view: "v", pow: "vp", cmd: "vc", full: "vpcu" }); write("web-codes.txt", ""); write("server.log", "");
