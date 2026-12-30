@@ -4,6 +4,7 @@
 // แอดมินเพิ่ม-แก้-ลบท่าได้ในเมนู F6 (แท็บ 💃 ท่าทาง) ผ่าน Portkey_Admin
 // ท่าทางเล่นที่ฝั่งผู้เล่น (LocalPlayer.playClip คนอื่นเห็นด้วย)
 // v1.4.0: เมนู F3 ชี้ชื่อท่า = ตัวโคลนเราเล่นท่าให้ดู (ฝั่งผู้เล่น) · เซิร์ฟเปลี่ยนแค่เลขเวอร์ชัน
+// v1.6.1: คำสั่งแชทของแอดมิน /pointtry 1|2 · /pointspeed 0.5 · /pointprobe (เฉพาะคนมียศใน sixski-admin)
 // v1.6.0: คำสั่งแชท /pointcheck (ระบบชี้มือ กด B ค้าง ทำงานในเครื่องผู้เล่น)
 // v1.5.1: ตายแล้วบอกเครื่องผู้เล่นให้เลิกท่า (เล่นท่าอยู่เดินไม่ได้) · /emote ถามเครื่องว่าปิดการเดินอยู่ไหม
 // v1.4.2: คำสั่งแชท /emotepvoff (ปิดตัวโคลนที่ค้าง) · /emoteprobe4 (ลองวิธีปิดตัวโคลนทีละแบบ แบบละ 4 วิ)
@@ -21,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Emote";
-const VERSION = "1.6.0";
+const VERSION = "1.6.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ Portkey_Admin
@@ -373,10 +374,39 @@ function statusLines() {
     admin() ? "แท็บจัดการท่าใน F6: เปิด" : "แท็บจัดการท่าใน F6: ปิด (ไม่มี Portkey_Admin)",
   ];
 }
-Events.on("chatCommand", (player, message, command) => {
+// v1.6.1 คำสั่งลองระบบชี้ (เฉพาะแอดมิน) · ทำงานในเครื่องคนพิมพ์คนเดียว ไม่เปลี่ยนค่าของผู้เล่นอื่น
+const POINT_TRIES = [
+  { name: "สั่งการลูกน้อง", path: "/Game/Animation/Human/Stations/Silver/FGB/DW_STN_STND_FS_GiveOrders_anm.DW_STN_STND_FS_GiveOrders_anm" },
+  { name: "ทะเลาะกัน คนที่ 2", path: "/Game/Animation/Human/Stations/Standing/STU_STN_STND_2P_FS_Argument_A2_anm.STU_STN_STND_2P_FS_Argument_A2_anm" },
+];
+function isStaff(player) {
+  if (can(player, "emotes")) return true;
+  try { const h = Exports.get("sixski-admin", "api"); return !!(h && h.rankOf(player)); } catch { return false; }
+}
+function pointAdmin(player, cmd, message, args) {
+  if (!isStaff(player)) { say(player, `/${cmd}: ใช้ได้เฉพาะแอดมินค่ะ`); return; }
+  const arg = String((Array.isArray(args) ? args[0] : String(message || "").trim().split(/\s+/)[1]) || "");
+  if (cmd === "pointtry") {
+    const t = POINT_TRIES[Number(arg) - 1];
+    if (!t) { say(player, "/pointtry ตามด้วยเลขท่า: " + POINT_TRIES.map((x, i) => `${i + 1} = ${x.name}`).join(" · ")); return; }
+    say(player, `กำลังเล่น "${t.name}" · พอนิ้วชี้สวยที่สุด กดปุ่มชี้ (B) ทันที`);
+    send(player, "pkemote:pointtry", t);
+  } else if (cmd === "pointspeed") {
+    const v = Number(arg);
+    if (!arg || !(v >= 0.01 && v <= 3)) { say(player, "/pointspeed ตามด้วยเลข 0.01 ถึง 3 เช่น /pointspeed 0.5 (1 = ความเร็วปกติ)"); return; }
+    send(player, "pkemote:pointspeed", { rate: v });
+    say(player, `ความเร็วท่าชี้ในเครื่องเรา = ${v} · กด B ค้างดูได้เลย (ออกเกมแล้วกลับเป็นค่าเดิม)`);
+  } else {
+    say(player, `/pointprobe: Portkey_Emote v${VERSION}`);
+    for (const l of chunkList("ฝั่งเซิร์ฟ: คำสั่งเกี่ยวกับไม้ / หยุดท่า", methodsOf(player).filter((n) => /wand|weapon|holster|stow|sheath|clip|montage|pause|freeze/i.test(n)))) say(player, l);
+    send(player, "pkemote:pointprobe", {});
+  }
+}
+Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").toLowerCase();
   if (c === "emote") { for (const line of statusLines()) say(player, line); send(player, "pkemote:status", {}); return; }
   if (c === "pointcheck") { say(player, `/pointcheck: Portkey_Emote v${VERSION}`); send(player, "pkemote:pointcheck", {}); return; }
+  if (c === "pointtry" || c === "pointspeed" || c === "pointprobe") { pointAdmin(player, c, message, args); return; }
   if (c === "emoteprobe") startProbe(player);
   if (c === "emoteprobe2") startProbe2(player);
   if (c === "emoteprobe3") startProbe3(player);

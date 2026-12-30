@@ -1012,7 +1012,7 @@ function pointClient(opts = {}) {
   const live = () => c.intervals.filter((t, j) => t.ms === 100 && !stopped.has(j + 1)).length;
   const names = () => calls.map((x) => x[0]);
   const check = () => { c.toServer.length = 0; c.fire("pkemote:pointcheck"); return c.toServer.pop()[1].lines.join("\n"); };
-  return { c, st, held, defs, calls, names, press, release, tick, live, check };
+  return { c, st, held, defs, binds, calls, names, press, release, tick, live, check };
 }
 
 test("v1.6.0 ท่าชี้มีจริงในรายชื่อท่าของเกม · ปุ่มเริ่มต้น B เปลี่ยนได้ในหน้า Controls · ข้อความไม่เกิน 64 ไบต์", () => {
@@ -1025,7 +1025,7 @@ test("v1.6.0 ท่าชี้มีจริงในรายชื่อท�
 test("v1.6.0 กดค้าง = หันตามกล้องแล้วยกมือช้าๆ · ปล่อย = เอามือลง ไม่มีตัวจับเวลาค้าง", () => {
   const t = pointClient();
   t.press();
-  assert.deepEqual(t.calls, [["turn", 90], ["play", POINT, 0.1]]);
+  assert.deepEqual(t.calls, [["turn", 90], ["play", POINT, 0.5]]);
   t.tick(20);
   assert.equal(t.calls.length, 2, "ยืนนิ่ง กล้องไม่หัน = ไม่เล่นซ้ำ");
   t.release();
@@ -1053,13 +1053,12 @@ test("v1.6.0 กดตอนเดินอยู่ = รอหยุดก่�
   assert.deepEqual(t.names(), ["turn", "play"]);
 });
 
-test("v1.6.0 หมุนกล้องระหว่างชี้: เกิน 15° หันตาม · น้อยกว่านั้นไม่ขยับ · ข้าม 180/-180 ไม่เพี้ยน", () => {
+test("v1.6.1 หมุนกล้องระหว่างชี้ = ตัวไม่หันตาม ท่าไม่เริ่มใหม่ · ปล่อยแล้วกดใหม่ = ชี้ทางใหม่", () => {
   const t = pointClient();
-  t.st.cam = 175; t.press();
-  t.st.cam = -175; t.tick(1);
-  assert.equal(t.calls.length, 2, "ห่างกันแค่ 10°");
-  t.st.cam = -150; t.tick(1);
-  assert.deepEqual(t.calls.slice(2), [["turn", -150], ["play", POINT, 0.1]]);
+  t.press(); t.st.cam = -100; t.tick(10);
+  assert.equal(t.calls.length, 2);
+  t.release(); t.press();
+  assert.deepEqual(t.calls.slice(3), [["turn", -100], ["play", POINT, 0.5]]);
 });
 
 test("v1.6.0 ชี้ไม่ได้ตอน: ขี่ไม้กวาด นั่ง เปิดเมนูแอดมิน เล่นท่า F3 · /pointcheck บอกเหตุผล", () => {
@@ -1092,8 +1091,6 @@ test("v1.6.0 ระบบอื่นเล่นท่าทับ / ตาย 
 test("v1.6.0 เกมไม่ยอมเล่นท่า = ไม่ค้าง · ไม่รับ rate = เล่นความเร็วปกติ · ไม่มี Keybinds = ใช้ปุ่ม B ตรงๆ · ผู้เล่นลบปุ่มออกไม่พัง", () => {
   const a = pointClient(); a.st.play = false; a.press();
   assert.equal(a.live(), 0); assert.match(a.check(), /ไม่ยอมเล่นท่าชี้/);
-  const m = pointClient(); m.press(); m.st.play = false; m.st.cam = 0; m.tick(1);
-  assert.equal(m.names().pop(), "stop", "หันใหม่แล้วเล่นไม่ได้ ท่าเดิมต้องไม่ค้าง");
   const b = pointClient({ noRate: true }); b.press();
   assert.deepEqual(b.calls.pop(), ["play", POINT, undefined]);
   const c = pointClient({ noKeybinds: true }); c.press(); c.tick(2); c.release();
@@ -1106,4 +1103,55 @@ test("v1.6.0 /pointcheck: เซิร์ฟตอบเวอร์ชันแ
   sv.handlers.on["chatCommand"].forEach((fn) => fn(p, "/pointcheck", "pointcheck"));
   assert.match(sv.chats[0].text, new RegExp("Portkey_Emote v" + JSON.parse(fs.readFileSync(path.join(RES_SRC, "package.json"), "utf8")).version.replace(/\./g, "\\.")));
   assert.ok(p.sent.some((m) => m.event === "pkemote:pointcheck"));
+});
+
+// ---------------------------------------------------------------------
+// v1.6.1 /pointtry · /pointspeed · /pointprobe
+// ---------------------------------------------------------------------
+const TRY = { name: "ทดลอง", path: "/Game/T.T" };
+const linesOf = (t) => t.c.toServer.filter((x) => x[0] === "pkemote:probe2Res").flatMap((x) => x[1].lines).join("\n");
+
+test("v1.6.1 /pointtry: เล่นท่า → กด B จดวินาทีแล้วสั่งช้าสุดที่ท่าเดิม → กดอีกครั้งเลิก · ปล่อยปุ่มไม่ทำให้เลิก", () => {
+  const t = pointClient();
+  t.c.fire("pkemote:pointtry", JSON.stringify(TRY));
+  assert.deepEqual(t.calls, [["play", TRY.path, undefined]]);
+  t.press(); t.release(); t.tick(5);
+  assert.deepEqual(t.calls.slice(1), [["play", TRY.path, 0.01]], "ไม่ยกมือท่าส่องไฟ ไม่หยุดท่า");
+  assert.match(linesOf(t), /วินาที \d+\.\d\d/);
+  t.press(); t.release();
+  assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
+  t.press();
+  assert.deepEqual(t.calls.slice(-2), [["turn", 90], ["play", POINT, 0.5]], "เลิกลองแล้ว B กลับมาชี้ตามปกติ");
+});
+
+test("v1.6.1 /pointtry เลิกเองเมื่อ: เดิน กด X ขึ้นไม้กวาด · ระบบอื่นเล่นท่าทับ = เลิกโดยไม่หยุดท่าของเขา · นั่งอยู่ = ไม่เล่น", () => {
+  const start = () => { const t = pointClient(); t.c.fire("pkemote:pointtry", JSON.stringify(TRY)); return t; };
+  let t = start(); t.st.pos.x += 20; t.tick(1); assert.equal(t.live(), 1, "ท่าขยับตัวเอง ไม่เลิก");
+  t = start(); t.held.add("w"); t.tick(1); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
+  t = start(); t.st.broom = true; t.tick(1); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
+  t = start(); t.c.fire("pkemote:me", JSON.stringify({ keys: { menu: "f3", stop: "x", place: "g" } })); t.binds.x(); assert.equal(t.names().pop(), "stop"); assert.equal(t.live(), 0);
+  t = start(); t.c.fire("portkey:clipStart", JSON.stringify({ by: "Portkey_Props" })); t.tick(2); assert.ok(!t.names().includes("stop")); assert.equal(t.live(), 0);
+  t = pointClient(); t.st.pin = { x: 1 }; t.c.fire("pkemote:pointtry", JSON.stringify(TRY)); assert.deepEqual(t.names(), []); assert.match(linesOf(t), /นั่งอยู่/);
+});
+
+test("v1.6.1 /pointspeed เปลี่ยนความเร็วทันที · ค่าแปลกไม่รับ · /pointprobe บอกชื่อคำสั่งที่มีจริง", () => {
+  const t = pointClient();
+  t.c.fire("pkemote:pointspeed", JSON.stringify({ rate: 0.8 })); t.c.fire("pkemote:pointspeed", JSON.stringify({ rate: 99 }));
+  t.press(); assert.equal(t.calls.pop()[2], 0.8);
+  t.c.fire("pkemote:pointprobe"); assert.match(linesOf(t), /playClip/);
+});
+
+test("v1.6.1 คำสั่งลองใช้ได้เฉพาะแอดมิน · เลขผิดบอกวิธีใช้ · ท่าที่ให้ลองมีจริงในเกม", () => {
+  const run = (rank, msg) => {
+    const sv = loadServer(null, { Exports: { register() {}, get: (r) => (r === "sixski-admin" ? { rankOf: () => rank } : null) } }), p = fakePlayer(1);
+    sv.handlers.on["chatCommand"].forEach((fn) => fn(p, msg, msg.slice(1).split(" ")[0], msg.split(" ").slice(1)));
+    return { sent: p.sent, text: sv.chats.map((x) => x.text).join("\n") };
+  };
+  for (const m of ["/pointtry 1", "/pointspeed 0.5", "/pointprobe"]) {
+    const no = run(null, m); assert.equal(no.sent.length, 0); assert.match(no.text, /เฉพาะแอดมิน/);
+    assert.equal(run({ id: "head" }, m).sent.length, 1);
+  }
+  for (const m of ["/pointtry", "/pointtry 9", "/pointspeed abc", "/pointspeed 0", "/pointspeed"]) assert.equal(run({ id: "head" }, m).sent.length, 0, m);
+  const anims = fs.readFileSync(path.join(RES_SRC, "gamedata", "anims.tsv"), "utf8");
+  for (const n of [1, 2]) assert.ok(anims.includes("\t" + run({ id: "head" }, "/pointtry " + n).sent[0].data.path));
 });
