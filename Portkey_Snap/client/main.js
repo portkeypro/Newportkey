@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap (ฝั่งผู้เล่น)  v1.2.0
+// Portkey_Snap (ฝั่งผู้เล่น)  v1.3.0
 // - ใช้สำรับไพ่: เช็กพื้นตรงที่ยืนว่าราบและกว้างพอไหม แล้วบอกเซิร์ฟ
 // - กด Alt ค้างใกล้กองไพ่ = เพชรขึ้น ปล่อย = ร่วมวง (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งวง รอเพื่อน เล่น จบเกม (ui/snap.html รับเมาส์และปุ่ม F / Space)
@@ -28,7 +28,7 @@
   let page = null;      // { id, ready, queue }
   let chair = null;     // ที่นั่ง: { x, y, z, yaw, pose, exit, at, lost }
   let game = false;     // อยู่ในวงแล้ว (ปิดหน้าต่างเองไม่ได้ ต้องกดลุก)
-  let lastScan = "", fps = 0;
+  let lastScan = "", fps = 0, lastKey = "";
   on("portkey:uiOpen", (v) => { if (!page) otherUi = v === true || v === "true" || !!(v && v.open === true); });
   on("portkey:adminOpen", (v) => { otherUi = v === true || v === "true"; });
 
@@ -79,6 +79,7 @@
     hear("ready", () => { page.ready = true; for (const [e, x] of page.queue.splice(0)) quiet(() => Web.emit(id, e, x)); });
     hear("close", () => { if (!game) { tell("cancel"); closePage(); } });
     for (const n of ["open", "accept", "start", "leave", "top", "flip", "slap", "pose"]) hear(n, (x) => tell(n, x));
+    hear("key", (x) => { lastKey = `${String(x.k || "").slice(0, 20)} ${String(x.r || "").slice(0, 30)}`; });
     hear("fps", (x) => { fps = Math.round(Number(x.v) || 0); });
   }
   function closePage() {
@@ -178,7 +179,7 @@
   on("pksnap:card", (raw) => { const d = parse(raw); tell("ack", { n: d.n }); toPage("s:card", d); });
   for (const n of ["won", "wrong", "burn", "out", "turn", "top"]) on(`pksnap:${n}`, (raw) => toPage(`s:${n}`, parse(raw)));
   on("pksnap:end", () => { game = false; closePage(); stand(); });
-  on("pksnap:check", () => { scan(); tell("check", { list: list.length, near: near.length, view: ovReady, alt: altOk, scan: lastScan, fps, feet: feetLog }); });
+  on("pksnap:check", () => { scan(); tell("check", { list: list.length, near: near.length, view: ovReady, alt: altOk, scan: lastScan, fps, key: lastKey, feet: feetLog }); });
   on("portkey:hudHide", (raw) => { hudHid = raw === true || raw === "true"; draw(); });
 
   // ---------------- เริ่ม / หยุด ----------------

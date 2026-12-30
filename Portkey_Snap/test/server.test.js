@@ -66,13 +66,18 @@ ok("ร่วมวงแล้วเริ่ม: คนไม่ใช่เ�
   for (const k of s.cards) assert(fs.existsSync(path.join(__dirname, `../ui/img/${k.img}.webp`))); pressTurn(c); assert.equal(c.seq, 0);
   rig(c, [far(0), far(1), far(0)]); go(M.T.deal); from("flip", b); assert.equal(c.seq, 0); from("flip", a); assert.equal(c.seq, 1); assert.equal(last(d, "card").turn, 1); assert.equal(last(d, "card").pile, 1);
 });
-ok("ไม่กดใน 3 วินาที ไพ่เปิดเอง", () => { go(2700); assert.equal(c.seq, 1); go(600); assert.equal(c.seq, 2); });
+ok("ไม่กดใน 4 วินาทีหลังเปิดได้ ไพ่เปิดเอง", () => { go(4400); assert.equal(c.seq, 1); go(1200); assert.equal(c.seq, 2); });
 ok("ตบผิดเสีย 2 ใบ กดซ้ำใบเดิมไม่โดนซ้ำ", () => { const h = c.g.hands[2].length; go(500); from("slap", d, { n: c.seq, ms: 300 }); from("slap", d, { n: c.seq, ms: 300 }); assert.equal(c.g.hands[2].length, h - 2); assert.deepEqual([last(a, "wrong").p, last(a, "wrong").n, c.g.pile.length], [2, 2, 4]); });
 ok("รูปซ้ำ: คนเร็วกว่าได้ แม้เน็ตช้ากว่าและคำตอบมาถึงทีหลัง", () => {
   b.lag = 120; for (let i = 0; i < 6; i++) { go(1000); pressTurn(c); } go(1200);
   const g = c.g; g.pile = [4, 5]; g.hands = [[5, 1, 2], [6, 7, 1], [2, 3, 4]]; g.turn = 0; c.canAt = now; c.burnAt = 0; from("flip", a); assert(R.matched(g)); const k = c.seq;
   go(790); from("slap", a, { n: k, ms: 600 }); go(60); from("slap", b, { n: k, ms: 450 }); assert(!last(a, "won")); go(600);
   const w = last(a, "won"); assert.deepEqual([w.p, w.ms, w.n, w.turn], [1, 450, 3, 1]); assert.equal(g.hands[1].length, 6); assert.equal(g.pile.length, 0);
+});
+ok("รูปซ้ำโดนใบใหม่ทับไม่ถึง 0.7 วิ: ตบแล้วนับใบที่ซ้ำ ไม่ปรับ · เกินนั้นโดนปรับ · เว้นจังหวะ 2.2 วิ", () => {
+  const g = c.g, set = () => { go(5000); g.pile = [4, 5]; g.hands = [[5, 1, 2, 3], [6, 7, 1, 2], [2, 3, 4, 6]]; g.turn = 0; c.canAt = now; c.burnAt = 0; c.open = c.prev = null; from("flip", a); assert.equal(last(a, "card").canIn, 2200); from("flip", b); assert.equal(g.pile.length, 3); go(2250); from("flip", b); assert.equal(g.pile.length, 4); assert.equal(last(a, "card").canIn, 1000); };
+  set(); const f = all(a, "wrong").length, k = c.seq; go(700); from("slap", d, { n: k, ms: 480 }); go(700); assert.equal(all(a, "wrong").length, f); const w = last(a, "won"); assert.deepEqual([w.p, w.on, w.n, w.ms], [2, k - 1, 4, 480 + 2250]);
+  set(); go(1100); from("slap", d, { n: c.seq, ms: 950 }); go(700); assert.equal(all(a, "wrong").length, f + 1); go(5000);
 });
 ok("โกงเวลาไม่ได้: บอกว่าเร็วเกินจริง ถูกปรับตามเน็ตที่วัดไว้", () => {
   const g = c.g; go(2500); g.pile = [6]; g.hands = [[1, 2, 3], [6, 1, 2], [3, 4, 5]]; g.turn = 1; c.canAt = now; from("flip", b); const k = c.seq; go(1200); from("slap", d, { n: k, ms: 1 }); go(600); assert(last(a, "won").ms > 700, String(last(a, "won").ms)); assert.equal(last(a, "won").p, 2);
@@ -81,7 +86,7 @@ ok("คนตบออกไปก่อนตัดสิน คนอื่น
   const e = join("4", 110, 100); go(5000); const g = c.g; go(2500); g.pile = [6]; g.hands = [[1, 2, 3], [6, 1, 2], [3, 4, 5]]; g.turn = 1; c.canAt = now; c.burnAt = 0; from("flip", b); const k = c.seq; go(500); from("slap", b, { n: k, ms: 200 }); quit(b); go(500); from("slap", d, { n: k, ms: 700 }); go(600); assert.equal(last(a, "won").p, 2); assert.deepEqual(last(a, "out"), { who: [1], left: true }); quit(e);
 });
 ok("ไพ่หมดตกรอบ เหลือคนเดียวชนะ · สถิตินับทุกคน ไม่มีเงินเข้า", () => {
-  const g = c.g; go(2500); g.pile = [1]; g.hands = [[2], [], [3, 4, 5]]; g.turn = 0; c.canAt = now; c.burnAt = 0; from("flip", a); go(4500); assert.equal(c.phase, "lobby"); const s = last(a, "state"); assert.deepEqual([s.result.names, s.result.why, s.result.you, s.result.pot], [["คน3"], "last", "lose", 0]);
+  const g = c.g; go(2500); g.pile = [1]; g.hands = [[2], [], [3, 4, 5]]; g.turn = 0; c.canAt = now; c.burnAt = 0; from("flip", a); go(6500); assert.equal(c.phase, "lobby"); const s = last(a, "state"); assert.deepEqual([s.result.names, s.result.why, s.result.you, s.result.pot], [["คน3"], "last", "lose", 0]);
   assert.equal(last(d, "state").result.you, "win"); assert.deepEqual([M.stats.c3.w, M.stats.c1.l, M.stats.c2.l], [1, 1, 1]); assert(M.stats.c2.fast === 450); assert.deepEqual([cash(a), cash(d)], [1000, 1000]); assert(M.adminState(adm).log[0].win === "คน3");
 });
 ok("เล่นอีกตาได้ · เจ้าของลุก = เก็บไพ่ ของหายหมด", () => { from("start", a); assert.equal(c.phase, "play"); from("leave", d); assert.equal(c.phase, "lobby"); assert.equal(last(a, "state").result.why, "left"); shut(c, a); assert.equal(wos.size, 0); assert.equal(last(b, "list") && last(a, "list").list.length, 0); });
@@ -131,7 +136,7 @@ ok("เปลี่ยนท่าเอง จำไว้กับตัวล
   c = lay(adm); act(adm, "set", { k: "turn", v: 30 }); assert.equal(last(adm, "sit").yaw, 30); act(adm, "set", { k: "turn", v: 45 }); assert(act(adm, "set", { k: "ring", v: 20 }).error); assert(act(adm, "set", { k: "floor", v: "cross" }).error); act(adm, "set", { k: "botPose", v: "relaxf" }); assert.equal(M.S.botPose, "relaxf"); act(adm, "set", { k: "botPose", v: "relax" }); shut(c, adm);
 });
 ok("สองคนกางที่เดียวกันพร้อมกัน ได้คนเดียว", () => { go(11000); const p = use(a), q = use(b); for (const [w, t] of [[a, p], [b, q]]) from("scan", w, { tok: t.tok, x: 110, y: 0, z: 0, seats: ring(110, 0) }); from("open", a, {}); from("open", b, {}); go(1500); assert.equal(M.circles.size, 1); assert.match(last(b, "msg").msg, /ใกล้วงไพ่อื่น/); shut(C(), a); });
-ok("อันดับ และ /snapcheck", () => { from("top", a); const t = last(a, "top"); assert(t.list.length >= 3 && t.list[0].w >= t.list[1].w); chat.length = 0; fire("chatCommand", a, "/snapcheck", "snapcheck"); from("check", a, { list: 0, near: 0, view: true, alt: true }); assert.match(chat[0], /v1\.2\.0/); assert.match(chat[2], /ได้ ✅/); assert.equal(chat.length, 4); go(3000); assert.equal(chat.length, 4); });
+ok("อันดับ และ /snapcheck", () => { from("top", a); const t = last(a, "top"); assert(t.list.length >= 3 && t.list[0].w >= t.list[1].w); chat.length = 0; fire("chatCommand", a, "/snapcheck", "snapcheck"); from("check", a, { list: 0, near: 0, view: true, alt: true }); assert.match(chat[0], /v1\.3\.0/); assert.match(chat[2], /ได้ ✅/); assert.equal(chat.length, 4); go(3000); assert.equal(chat.length, 4); });
 ok("เซิร์ฟดับกลางเกม: เปิดใหม่คืนเงินครั้งเดียว", () => {
   c = lay(a, { bet: 100 }); enter(c, b); const m = [cash(a), cash(b)]; begin(c, a); assert.equal(cash(a), m[0] - 100); M.flushAll(); jobs.clear(); on.clear(); client.clear(); wos.clear(); delete require.cache[require.resolve("../server/main.js")]; M = require("../server/main.js"); quit(b); fire("resourceStart", "Portkey_Snap"); fire("hmp:character:loaded", { player: a, character: { id: "1", firstName: "คน1" } }); go(20000); assert.equal(cash(a), m[0]); assert.equal(cash(b), m[1] - 100); b = join("2"); go(6000); assert.equal(cash(b), m[1]); go(60000); assert.deepEqual([cash(a), cash(b)], m);
 });

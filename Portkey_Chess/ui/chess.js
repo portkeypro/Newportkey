@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.5.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
+// Portkey_Chess v1.5.1: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
 // แสดงผลและส่งปุ่มอย่างเดียว
 // =====================================================================
 (() => {
@@ -58,14 +58,17 @@
   // ---------------- ตอนเล่น ----------------
   const clock = (c) => Math.max(0, G.clock[c] - (G.run && G.turn === c ? Date.now() - at : 0));
   const myTurn = () => G.side && G.phase === "play" && !G.away && G.turn === G.side;
+  const asking = () => ask && G.phase === "play" && !G.away;
+  /** หน้า Esc: ซ่อนจอเล่นทั้งหมด เหลือกล่องเดียว เกมยังเดินต่อ */
+  const askNote = () => `<div class="panel note mid-n"><b>ยอมแพ้จริงไหม</b><span class="mu">${G.bet ? `อีกฝั่งได้ ${num(G.bet * 2)} ${esc(G.coin)}` : "นับว่าแพ้เกมนี้"}<br>เกมยังเดินอยู่ เวลาคิดของคุณยังนับต่อ</span><div class="row" style="margin-top:12px">${btn("noask", "เล่นต่อ")}${btn("resign", "ยอมแพ้", "bad")}</div></div>`;
   function hud() {
+    if (asking()) return askNote();
     const near = G.side || (flip ? "b" : "w"), far = near === "w" ? "b" : "w", on = G.phase === "play";
     const tag = (c) => `<div class="panel hs ${on && G.turn === c ? "turn" : ""}"><span class="pc ${c}">♚</span><b>${esc(G.names[c])}</b><span class="time" data-c="${c}">${mmss(clock(c))}</span></div>`;
     const strip = `<div class="panel hs auto"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : G.bot ? "เล่นกับบอท" : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
     const btns = !G.side ? btn("flip", "สลับฝั่งดู") + btn("leave", "เลิกดู") : on ? btn("help", "วิธีเดิน", "", `data-v="p"`) + (G.floor ? btn("pose", "เปลี่ยนท่า") : "") + btn("draw", G.offer === "me" ? "ขอเสมอแล้ว" : "ขอเสมอ", "", G.offer ? "disabled" : "") + btn("ask", "ยอมแพ้", "bad") : "";
     let n = "";
     if (on && G.away) n = `<div class="panel note"><div class="who"><div><b>${G.away.me ? "กำลังกลับไปนั่ง" : `รอ ${esc(G.away.name)} กลับเข้ามา`}</b><span class="mu">ถ้าไม่กลับ จบเกม${G.bet ? "และคืนเงินทั้งคู่" : " ไม่นับผล"}</span></div><span class="time" data-away>${mmss(G.away.left - (Date.now() - at))}</span></div></div>`;
-    else if (ask) n = `<div class="panel note"><div class="row"><div style="flex:2"><b>ยอมแพ้จริงไหม</b><br><span class="mu">${G.bet ? `อีกฝั่งได้ ${num(G.bet * 2)} ${esc(G.coin)}` : "นับว่าแพ้เกมนี้"}</span></div>${btn("noask", "เล่นต่อ")}${btn("resign", "ยอมแพ้", "bad")}</div></div>`;
     else if (promo) n = `<div class="panel note"><b style="margin-bottom:8px">เลื่อนขั้นเบี้ยเป็นตัวไหน</b><div class="row">${[["q", "ควีน"], ["r", "เรือ"], ["b", "บิชอป"], ["n", "ม้า"]].map(([k, t]) => btn("promo", `<span class="sym">${SYM[k]}</span>${t}`, k === "q" ? "gold" : "", `data-v="${k}"`)).join("")}</div></div>`;
     else if (G.offer === "them") n = `<div class="panel note"><div class="row"><div style="flex:2"><b>${esc(G.names[far])} ขอเสมอ</b><br><span class="mu">${G.bet ? "ถ้ารับ คืนเงินทั้งคู่" : "ถ้ารับ จบเกมเสมอกัน"}</span></div>${btn("no", "เล่นต่อ")}${btn("yes", "รับเสมอ", "gold")}</div></div>`;
     const check = on && G.check >= 0 ? `<div class="panel note up"><b class="bad-t">${G.side && G.turn === G.side ? "รุก! คิงของคุณโดนโจมตี" : "รุก!"}</b></div>` : "";
@@ -127,7 +130,7 @@
   };
   addEventListener("click", (e) => {
     const b = e.target.closest("[data-a]"); if (b) { if (!b.disabled && Object.hasOwn(DO, b.dataset.a)) { DO[b.dataset.a](b.dataset.v); render(); } return; }
-    if (!G || !myTurn() || promo || help || top || e.target.closest(".panel")) return;
+    if (!G || !myTurn() || promo || help || top || asking() || e.target.closest(".panel")) return;
     if (flat) { const q = e.target.closest("[data-sq]"); if (q) send("pick", { sq: Number(q.dataset.sq) }); return; }
     send("click", { x: e.clientX / innerWidth, y: e.clientY / innerHeight });
   });
