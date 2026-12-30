@@ -753,6 +753,16 @@ public static class PkWeb {
             foreach (string f in Directory.GetFiles(ErrorDir, "*.txt")) if (string.CompareOrdinal(Path.GetFileNameWithoutExtension(f), old) < 0) File.Delete(f);
         }
     }
+    // ---- ping of every player, only while somebody looks at the list ----
+    /// <summary>The list written by Portkey_Status in the last seconds. Too old = ask for a new one, the page comes back for it.</summary>
+    static string PingsJson() {
+        string file = Path.Combine(data, "web-ping.json"), ask = Path.Combine(data, "web-ping.request");
+        try {
+            if (Math.Abs((DateTime.UtcNow - File.GetLastWriteTimeUtc(file)).TotalSeconds) < 5) { string t = Utf8.GetString(ReadAll(file)).Trim(); if (t.StartsWith("{") && t.EndsWith("}")) return t; }
+        } catch { }
+        try { if (!File.Exists(ask)) File.WriteAllText(ask, "1"); } catch { }
+        return "{\"wait\":true}";
+    }
     // ---- details of one player ----
     public static string SteamHost = "https://steamcommunity.com";                       // public profile pages, no key needed
     static readonly Dictionary<string, string[]> steamNames = new Dictionary<string, string[]>();      // steam id -> name or "", when to ask again. null = being asked
@@ -1000,6 +1010,7 @@ public static class PkWeb {
             Send(s, 200, "application/json; charset=utf-8", list, ""); return;
         }
         if (q.Method == "GET" && q.Path == "/api/notes") { if (update) Json(s, 200, NotesJson()); else Error(s, 403, "rights"); return; }
+        if (q.Method == "GET" && q.Path == "/api/pings") { if (State == "on") Json(s, 200, PingsJson()); else Error(s, 409, "state"); return; }
         if (q.Method == "GET" && q.Path == "/api/state") { Json(s, 200, StateJson(me, power, cmd, update, bas, news, info, q.Query)); return; }
         if (post && q.Path == "/api/password") {
             int cut = q.Body.IndexOf('\n'); if (cut < 0) { Error(s, 400, "empty"); return; }
