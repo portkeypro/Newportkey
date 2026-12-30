@@ -408,6 +408,13 @@ test("v1.10.0 ข้อมูลผู้เล่น: ไฟล์แยกจ�
   assert.match(see("1.9.0"), /ข้อมูลผู้เล่น: ❌ ปิดหน้าต่าง/); assert.match(see("1.10.0"), /ข้อมูลผู้เล่น: ✅/); players = [ann]; webTick(); await stop(); assert.strictEqual(webFile("web-people.txt"), null); global.Exports.get = get; delete host.playerInfo;
 });
 
+test("v1.15.0 ปิงรายคน: เขียนเฉพาะตอนเว็บขอ ครั้งเดียวต่อการขอ", async () => {
+  await freshWeb(); players = [{ ...bob, ping: 40.4 }, { ...ann, ping: 151 }, { id: 9, ping: 0 }, { id: 8, get ping() { throw new Error("gone"); } }]; webTick(); assert.strictEqual(webFile("web-ping.json"), null, "ไม่มีใครเปิดหน้า = ไม่เขียน");
+  fs.writeFileSync(dataFile("web-ping.request"), "1"); webTick(); assert.strictEqual(webFile("web-ping.request"), null); const j = JSON.parse(webFile("web-ping.json")); assert.deepStrictEqual(j, { at: clock, list: [["", "บ๊อบ", 40], ["", "Ann B", 151]] });
+  fs.unlinkSync(dataFile("web-ping.json")); webTick(); assert.strictEqual(webFile("web-ping.json"), null);
+  host.playerInfo = (p) => ({ acc: `acc-${p.id}`, char: null, steam: "", ip: "" }); fs.writeFileSync(dataFile("web-ping.request"), "1"); webTick(); assert.deepStrictEqual(JSON.parse(webFile("web-ping.json")).list.map((r) => r[0]), JSON.parse(webFile("web-live.json")).players.filter((x) => /บ๊อบ|Ann/.test(x.n)).sort((a, b) => b.n.localeCompare(a.n, "en")).map((x) => x.k)); delete host.playerInfo; players = [];
+});
+
 test("v1.12.0 สถานะเครื่อง: ปิงเฉลี่ยในไฟล์ที่เว็บอ่าน · /statuscheck · ไม่มีสิทธิ์ webLog แล้ว", async () => {
   await freshWeb(); assert.ok(![...perms].some((k) => /webLog|webChat/.test(k))); players = [{ ...bob, ping: 40 }, { ...ann, ping: 51 }, { id: 9, ping: 0 }, { id: 8, get ping() { throw new Error("gone"); } }]; webTick(); assert.strictEqual(JSON.parse(webFile("web-live.json")).ping, 46); players = []; webTick(); assert.ok(!("ping" in JSON.parse(webFile("web-live.json"))));
   const see = (l) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: l })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return (/สถานะเครื่อง: (.*?) · /.exec(chat.join("\n")) || [])[1]; };

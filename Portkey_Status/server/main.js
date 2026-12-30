@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.14.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.15.0
 // v1.13.0 เว็บ: เอาประวัติแชทกับสิทธิ์ webChat ออก (แชทส่งเข้า Discord: Portkey_DiscordLog)
 // v1.11.0 เว็บ: แชทและคำสั่งที่พิมพ์อยู่ในหน้า Log (Portkey_Chat 1.6.0) · /statuscheck บอกสถานะ
 // v1.12.0 ปิงเฉลี่ยใน web-live.json (หน้าต่างสถานะเครื่อง) · เอาหน้า Log กับสิทธิ์ webLog ออก (ไปอยู่ใน Discord: Portkey_DiscordLog)
@@ -29,7 +29,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -524,6 +524,12 @@ function webPeople(list) {
   return keys;
 }
 function dropPeople() { try { fs.unlinkSync(path.join(DATA_DIR, "web-people.txt")); } catch { /* ไม่มีอยู่แล้ว */ } }
+/** ปิงรายคน: เขียนเฉพาะตอนเว็บขอ (มีแอดมินเปิดหน้าผู้เล่นออนไลน์) · [คีย์, ชื่อ, ปิง] */
+function webPings(list, keys) {
+  try { fs.unlinkSync(path.join(DATA_DIR, "web-ping.request")); } catch { return; }   // ไม่มีใครขอ
+  const rows = []; for (const p of list) { let n = 0; try { n = Math.round(Number(p.ping)); } catch { /* ออกไปแล้ว */ } if (n > 0 && n < 1e5) rows.push([keys.get(p) || "", nickOf(p), n]); }
+  writeText("web-ping.json", JSON.stringify({ at: Date.now(), list: rows }));
+}
 /** ปิงเฉลี่ยของคนที่ออนไลน์ (มิลลิวินาที) สำหรับหน้าต่างสถานะเครื่อง */
 function pingOf(list) {
   const all = list.map((p) => { try { return Number(p.ping); } catch { return NaN; } }).filter((n) => n > 0 && n < 1e5);
@@ -540,6 +546,7 @@ function webTick() {
   const list = onlinePlayers(), keys = webPeople(list);
   const players = list.map((p) => { let h = ""; try { h = (d && d.houseOf(p)) || ""; } catch { /* ไม่มีบ้าน */ } return { n: nickOf(p), h, ...(keys.has(p) ? { k: keys.get(p) } : {}) }; }).sort((a, b) => a.n.localeCompare(b.n, "th"));
   writeText("web-live.json", JSON.stringify({ max: MAX, next: config.times.length ? clockTH(nextSlot()) : "", players, plan: planView(), ...pingOf(list) }));
+  webPings(list, keys);
   saveAccess();
   if (webCodes.size && [...webCodes.values()].some((c) => c.exp < Date.now())) saveCodes();
 }
