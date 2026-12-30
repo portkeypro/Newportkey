@@ -116,7 +116,18 @@ test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอ�
 });
 test("/checkfloo ตอบในแชท", () => {
   const w = boot(), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.2\.1 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - places you can see: 2/); assert.match(a.chat[2], /5 m .*house system: OK/);
+  assert.match(a.chat[0], /v1\.3\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - places you can see: 2/); assert.match(a.chat[2], /5 m .*house system: OK/);
   w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 3);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);
+});
+
+test("เตาผงฟลู (Alt): ตั้งต้นปิด เปิดทีละสถานี เฉพาะแอดมิน และ /checkfloo", () => {
+  const w = boot(), a = w.join("a"), b = w.join("boss"); w.admins.add("boss");
+  w.act(b, "stAdd", { look: "label", name: "เสา" }); const L = () => w.last(a, "pkwarp:stations").list;
+  assert.deepEqual(L().map((s) => s.alt), [false, false]);
+  w.act(a, "stSet", { id: "s1", floo: true }); assert.equal(L()[0].alt, false);
+  w.act(b, "stSet", { id: "s1", floo: true }); assert.deepEqual(L().map((s) => s.alt), [true, false]);
+  w.act(b, "stSet", { id: "s1", name: "เตาใหม่" }); assert.equal(L()[0].alt, true);
+  assert.ok(w.open(a)); a.chat.length = 0; w.fire("chatCommand", a, "", "checkfloo"); assert.match(a.chat.join("|"), /v1\.3\.0.*Fireplaces \(Alt\): 1 of 2 stations - nearest: 0\.0 m, key Alt/);
+  w.act(b, "stSet", { id: "s1", floo: false }); assert.equal(L()[0].alt, false);
 });

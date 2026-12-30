@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp v1.2.1: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
+// sixski-warp v1.3.0: หน้า 🌀 สถานีวาร์ป ในเมนู ADMIN (sixski-admin v1.9.1+)
 // แท็บ: 🔥 สถานี · 📍 สถานที่ · 👤 ผู้เล่น (ค้นพบ) · ⚙️ ตั้งค่า (🧪 โหมดทดสอบ อยู่บนสุด)
 // =====================================================================
 (() => {
@@ -33,11 +33,11 @@
   // ---------------- 🔥 สถานี ----------------
   function stTab() {
     const rows = X.stations.map((s) => SX.row(`data-wp="stedit" data-id="${esc(s.id)}"`, `<span class="ic">${LOOK[s.look] ? LOOK[s.look][0] : "🔥"}</span>`,
-      `${esc(s.name)} ${s.on === false ? `<span class="wp-bp off">ปิด</span>` : ""}`,
+      `${esc(s.name)} ${s.on === false ? `<span class="wp-bp off">ปิด</span>` : ""}${s.floo ? ` <span class="wp-bp">เตา · Alt</span>` : ""}`,
       `${LOOK[s.look] ? LOOK[s.look][1] : s.look}${s.lookName ? ` · ${esc(s.lookName)}` : ""} · ${dm(s.d)}`,
       `<button class="btn sm" data-wp="stgoto" data-id="${esc(s.id)}" ${s.d == null ? "disabled" : ""}>📍</button><span class="ch">›</span>`)).join("");
     const warn = [!X.charApi ? "เซิร์ฟไม่มี Character API · สถานีแบบ NPC จะเห็นแค่ป้าย" : "", !X.objApi ? "เซิร์ฟไม่มี WorldObject API · สถานีแบบพร็อพจะเห็นแค่ป้าย" : ""].filter(Boolean).map((t) => `<div class="wp-warn">⚠️ ${esc(t)}</div>`).join("");
-    return `${warn}<div class="wp-tip">ไปยืนตรงจุดที่จะตั้งสถานี แล้วเลือกหน้าตา · ผู้เล่นเดินมาใกล้แล้วกด <b>F</b> = เปิดรายชื่อสถานที่ · ทุกสถานีเห็นสถานที่ชุดเดียวกัน</div>
+    return `${warn}<div class="wp-tip">ไปยืนตรงจุดที่จะตั้งสถานี แล้วเลือกหน้าตา · ผู้เล่นเดินมาใกล้แล้วกด <b>F</b> = เปิดรายชื่อสถานที่ · ถ้าเป็นเตาผงฟลู กดที่สถานีแล้วเปิด "เตาผงฟลู" ผู้เล่นจะใช้ปุ่ม <b>Alt</b> แทนและไม่มีป้าย · ทุกสถานีเห็นสถานที่ชุดเดียวกัน</div>
       <div class="wp-chips"><span class="wp-chip on" data-wp="stadd" data-v="npc">🧍 ＋ NPC</span><span class="wp-chip on" data-wp="stadd" data-v="prop">🪑 ＋ พร็อพ</span><span class="wp-chip on" data-wp="stadd" data-v="label">🪧 ＋ ป้ายลอย</span></div>
       ${rows || `<div class="empty">ยังไม่มีสถานี</div>`}`;
   }
@@ -49,7 +49,8 @@
       ${s.look === "npc" ? op("npc", "หน้าตา NPC", esc(s.lookName || s.npc)) : ""}
       ${s.look === "prop" ? op("prop", "โมเดลพร็อพ", esc(s.lookName || s.prop)) + op("propPath", "✏️ ใส่ path โมเดลเอง", "/Game/…/SM_X.SM_X") + op("scale", "ขนาด", `×${s.scale}`) : ""}
       ${s.look !== "label" ? op("turn", "↻ หมุน 45°", `ตอนนี้ ${Math.round(s.yaw || 0)}°`) : ""}
-      ${op("labelCm", "ความสูงป้ายจากพื้น", `${s.labelCm} ซม.`)}
+      ${op("floo", "เตาผงฟลู (กด Alt ไม่มีป้าย)", "ปิด = มีป้ายและกด F", SX.sw(!!s.floo, ""))}
+      ${s.floo ? "" : op("labelCm", "ความสูงป้ายจากพื้น", `${s.labelCm} ซม.`)}
       ${op("on", "เปิดใช้งาน", "ปิด = ซ่อนทั้งตัวและป้าย", SX.sw(s.on !== false, ""))}
       ${op("here", "📍 ย้ายมาตรงที่ฉันยืน", s.look === "label" ? "" : "วางข้างหน้า 1.5 ม. หันหน้าเข้าหาคุณ")}
       ${op("del", "🗑 ลบสถานีนี้", "")}
@@ -64,6 +65,7 @@
       if (v === "scale") { askNum("ขนาดพร็อพ", s.scale, "เท่า", 0.1, 10, (n) => set({ scale: n })); return false; }
       if (v === "turn") { set({ turn: 45 }); return false; }
       if (v === "labelCm") { askNum("ความสูงป้ายจากพื้น", s.labelCm, "ซม.", 0, 2000, (n) => set({ labelCm: n })); return false; }
+      if (v === "floo") { set({ floo: !s.floo }); return; }
       if (v === "on") { set({ on: s.on === false }); return; }
       if (v === "here") { set({ here: true }); return; }
       if (v === "del") { SX.askText("ลบสถานี", `ลบ "${s.name}"? (สถานที่ไม่หาย)`, null, () => act("stDel", { id: s.id }), { ok: "ลบ", danger: true }); return false; }
@@ -156,7 +158,7 @@
       ${sw("hideLocked", "🙈", "ซ่อนที่ยังไม่ค้นพบ", "ปิด = ขึ้นเป็น ??? ให้รู้ว่ายังมีที่ให้หา", !!s.hideLocked)}
       ${sw("notifyFound", "🔔", "แจ้งเตือนตอนค้นพบ", "แถบกลางจอ", s.notifyFound !== false)}
       <div class="sec h">🌀 การวาร์ป</div>
-      ${r("useRangeM", "🔥", "ระยะกด F ที่สถานี", "", `${s.useRangeM} ม.`)}
+      ${r("useRangeM", "🔥", "ระยะกด F / Alt ที่สถานี", "", `${s.useRangeM} ม.`)}
       ${r("hereM", "📍", "ระยะ \"คุณอยู่ที่นี่\"", "อยู่ใกล้สถานที่เท่านี้ = วาร์ปไปที่นั่นไม่ได้", `${s.hereM} ม.`)}
       ${r("cooldownSec", "⏱", "คูลดาวน์วาร์ป", "", `${s.cooldownSec} วิ`)}
       ${sw("fx", "✨", "ควันวิเศษตอนวาร์ป", "คนรอบข้างเห็นตอนหาย / โผล่", s.fx !== false)}
@@ -200,7 +202,7 @@
     if (a === "sw") { const k = d.v, s = X.settings; act("settings", { [k]: k === "testAll" || k === "hideLocked" ? !s[k] : s[k] === false }); return true; }
     if (a === "set") {
       const s = X.settings, k = d.v;
-      const map = { discoverM: ["รัศมีค้นพบ", 1, 500, "เมตร"], useRangeM: ["ระยะกด F ที่สถานี", 1, 20, "เมตร"], hereM: ["ระยะ \"คุณอยู่ที่นี่\"", 0, 500, "เมตร"], cooldownSec: ["คูลดาวน์วาร์ป", 0, 3600, "วินาที"], labelM: ["ระยะมองเห็นป้ายสถานี", 1, 200, "เมตร"], streamRangeM: ["ระยะโหลดพร็อพ", 10, 2000, "เมตร"] };
+      const map = { discoverM: ["รัศมีค้นพบ", 1, 500, "เมตร"], useRangeM: ["ระยะกด F / Alt ที่สถานี", 1, 20, "เมตร"], hereM: ["ระยะ \"คุณอยู่ที่นี่\"", 0, 500, "เมตร"], cooldownSec: ["คูลดาวน์วาร์ป", 0, 3600, "วินาที"], labelM: ["ระยะมองเห็นป้ายสถานี", 1, 200, "เมตร"], streamRangeM: ["ระยะโหลดพร็อพ", 10, 2000, "เมตร"] };
       if (map[k]) { const [t, lo, hi, u] = map[k]; askNum(t, s[k], u, lo, hi, (n) => act("settings", { [k]: n })); }
       return true;
     }
