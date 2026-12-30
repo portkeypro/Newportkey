@@ -39,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.5.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.6.0" });
 });
 const LOG = path.join(DATA, "log"), logs = () => { try { return fs.readdirSync(LOG).sort(); } catch { return []; } }, rows = (d) => fs.readFileSync(path.join(LOG, `${d}.txt`), "utf8").split("\n").slice(0, -1).map((l) => l.split("\t"));
 test("ประวัติแชท: เก็บทุกแบบพร้อมชื่อ ระยะ คนได้ยิน · รวมเขียนทีเดียว · วันตามเวลาไทย · เก็บ 7 วัน", () => {
@@ -50,6 +50,13 @@ test("ประวัติแชท: เก็บทุกแบบพร้อ
   assert.deepStrictEqual(a[0], [String(now - 10500), "c42", a[0][2], "Ada", "say", "10", "2", "สวัสดี ทุกคน"]); assert.deepStrictEqual(a[1].slice(3), ["Ada", "me", "1.5", "1", "โบกมือ"]); assert.deepStrictEqual(rows("2026-12-29").map((r) => r.slice(3)), [["Bob", "ooc", "20", "3", "ข้ามวัน"]]);
   fs.writeFileSync(path.join(LOG, "2026-12-01.txt"), "x"); fs.writeFileSync(path.join(LOG, "note.txt"), "x"); now += 6 * 86400e3; say(A, { mode: "say", text: "ใหม่", range: 1 }); run(); assert.deepStrictEqual(logs(), ["2026-12-29.txt", "2027-01-04.txt", "note.txt"], "ลบเฉพาะไฟล์แชทที่เกิน 7 วัน");
   now += 86400e3; say(A, { mode: "say", text: "อีกวัน", range: 1 }); run(); assert.deepStrictEqual(logs(), ["2027-01-04.txt", "2027-01-05.txt", "note.txt"]); active.delete(1);
+});
+test("คำสั่งที่พิมพ์: จดพร้อมบ้าน · /me ไม่จดซ้ำเป็นคำสั่ง · ไม่มีตัวละครผูกบัญชี · พิมพ์รัวไม่ทำให้ไฟล์โต", () => {
+  run(); fs.rmSync(LOG, { recursive: true, force: true }); active.set(1, { id: 42 }); const get = global.Exports.get; global.Exports.get = (n) => (n === "Portkey_Dormitory" ? { houseOf: (p) => (p === A ? "Ravenclaw" : "") } : get(n));
+  fire("chatCommand", A, "/PotionCheck a\tb", "PotionCheck", ["a"]); fire("chatCommand", A, "/me โบกมือ", "me"); now += 5000; fire("chatCommand", A, "/me", "me"); B.accountId = "acc-b"; fire("chatCommand", B, "/farmcheck", "farmcheck"); run();
+  const r = rows(logs()[0].slice(0, 10)); assert.deepStrictEqual(r.map((x) => [x[1], ...x.slice(3)]), [["c42|Ravenclaw", "Ada", "cmd", "", "", "/potioncheck a b"], ["c42|Ravenclaw", "Ada", "me", "20", "3", "โบกมือ"], ["acc-b", "Bob", "cmd", "", "", "/farmcheck"]]);
+  now += 20000; for (let i = 0; i < 50; i++) fire("chatCommand", B, "/x", "x"); run(); assert.strictEqual(rows(logs()[0].slice(0, 10)).length, 23); now += 10001; fire("chatCommand", B, "/x", "x"); run(); assert.strictEqual(rows(logs()[0].slice(0, 10)).length, 24);
+  global.Exports.get = get; delete B.accountId; active.delete(1); fs.rmSync(LOG, { recursive: true, force: true });
 });
 test("เขียนประวัติไม่ได้: แชทยังใช้ได้ และลองเขียนใหม่ครั้งถัดไป", () => {
   fs.rmSync(LOG, { recursive: true, force: true }); fs.writeFileSync(LOG, "ขวาง"); say(A, { mode: "say", text: "หนึ่ง", range: 1 }); run(); assert.strictEqual(lines(B).length, 1);

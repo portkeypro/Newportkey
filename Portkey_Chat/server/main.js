@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.5.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.6.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
@@ -7,6 +7,7 @@
 // - v1.1.0 กำลังพิมพ์ = จุดขาว 3 จุดบนหัว สว่างไล่กัน คนในระยะที่เลือกเห็น
 // - โหมด/ระยะที่เลือกล่าสุดจำไว้กับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
 // - คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นส่งเข้าเกมตามปกติ ไม่ผ่านไฟล์นี้
+// - v1.6.0 จดคำสั่งที่พิมพ์ (แบบ cmd) และบ้าน ให้หน้า Log ในเว็บ
 // - v1.5.0 ประวัติแชท: เก็บลง data/Portkey_Chat/log วันละไฟล์ 7 วัน ให้แอดมินที่มีสิทธิ์ดูในเว็บควบคุมเซิร์ฟ
 // - /chatcheck เช็กแชท · console: pkchat
 // =====================================================================
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.5.0";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
@@ -281,15 +282,23 @@ function tooFast(player) {
 }
 // ---------------------------------------------------------------------
 // ประวัติแชท: log/YYYY-MM-DD.txt (วันตามเวลาไทย) บรรทัดละข้อความ คั่นด้วย tab
-// เวลา ms · ตัวละคร · ชื่อตัวละคร · ชื่อในเกม · แบบ · ระยะ ม. · กี่คนได้ยิน · ข้อความ (PkWeb.cs อ่านลำดับเดียวกัน)
+// เวลา ms · ตัวละคร|บ้าน · ชื่อตัวละคร · ชื่อในเกม · แบบ (say me do ooc cmd) · ระยะ ม. · กี่คนได้ยิน · ข้อความ (PkWeb.cs อ่านลำดับเดียวกัน)
 // ---------------------------------------------------------------------
 const LOG_DIR = path.join(DATA_DIR, "log"), LOG_DAYS = 7, LOG_WAIT_MAX = 5000;
 let logWait = [], logTimer = null, logDay = "", logError = "";
 const dayOf = (t) => new Date(t + 7 * 3600e3).toISOString().slice(0, 10);
 const cell = (v) => String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").trim();
+const houseOf = (player) => { try { return String(Exports.get("Portkey_Dormitory", "api").houseOf(player) || ""); } catch { return ""; } };
+const whoOf = (player) => { const h = houseOf(player); return `${keyOf(player) || player.accountId || ""}${/^[A-Z][a-z]+$/.test(h) ? `|${h}` : ""}`; };
+const CMD_MAX = 20, CMD_MS = 10000, cmdAt = new Map();   // player.id -> เวลาที่พิมพ์คำสั่ง กันพิมพ์รัวจนไฟล์โต
+function recordCommand(player, text) {
+  const now = Date.now(), list = (cmdAt.get(player.id) || []).filter((t) => now - t < CMD_MS);
+  if (list.length < CMD_MAX) { list.push(now); record(player, "cmd", text, "", ""); }
+  cmdAt.set(player.id, list);
+}
 function record(player, mode, text, meters, heard) {
   const t = Date.now();
-  logWait.push([dayOf(t), `${[t, keyOf(player), roleName(player), nameOf(player), mode, meters, heard, text].map(cell).join("\t")}\n`]);
+  logWait.push([dayOf(t), `${[t, whoOf(player), roleName(player), nameOf(player), mode, meters, heard, text].map(cell).join("\t")}\n`]);
   if (!logTimer) logTimer = setTimeout(flushLog, 1000);
 }
 function flushLog() {
@@ -355,7 +364,7 @@ Events.on("hmp:character:loaded", (payload) => {
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
   dropLabel(player.id);
-  for (const m of [charId, charName, picked, recent, warnedAt, pendingCheck, typedAt]) m.delete(player.id);
+  for (const m of [charId, charName, picked, recent, warnedAt, pendingCheck, typedAt, cmdAt]) m.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -409,7 +418,9 @@ const pendingCheck = new Map();
 const yn = (v) => (v ? "✅" : "❌");
 function onCommand(player, message, command) {
   const cmd = String(command || "").replace(/^\//, "").toLowerCase();
-  if (cmd !== "say" && okMode(cmd)) { speak(player, cmd, String(message || "").replace(/^\s*\/?\S+\s*/, "")); return; }
+  const rest = String(message || "").replace(/^\s*\/?\S+\s*/, "");
+  if (cmd !== "say" && okMode(cmd)) { speak(player, cmd, rest); return; }
+  if (player && cmd) try { recordCommand(player, cleanText(`/${cmd} ${rest}`)); } catch (e) { console.warn(`[${RES}] command history failed: ${e && e.message}`); }
   if (cmd !== "chatcheck") return;
   const c = choiceOf(player), k = keyOf(player);
   tell(player, `Portkey_Chat v${VERSION} · เมนู Home ${yn(adminOk)} · ตัวละคร ${k ? `เลข ${k.slice(1)}` : "ยังโหลดไม่เสร็จ"}`);

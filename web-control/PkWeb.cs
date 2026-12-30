@@ -9,7 +9,7 @@
 //   web-logins.txt    account, user name, salt, PBKDF2 hash, rounds   written here (own passwords)
 //   web-audit.log     time ms, name, action            written here
 //   web-game.log      time ms, name, action            written by the resource (restarts asked in the game), taken into web-audit.log
-//   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character, name, player name, mode, range, heard by, text
+//   ..\Portkey_Chat\log\yyyy-MM-dd.txt   chat history, written by Portkey_Chat: time ms, character|house, name, player name, mode (cmd = a typed command, only in the server log), range, heard by, text
 //   ..\sixski-admin\log\yyyy-MM-dd.txt and house.txt   server log, written by sixski-admin: time ms, topic, name, text, small text, house, who, to whom
 //   web-errors\yyyy-MM-dd.txt   script errors taken from the server's own log, written here: time ms, script, message, how many times
 //   web-announce.request   JSON { at, acc, name, text, st }   written here, taken by the resource
@@ -687,7 +687,7 @@ public static class PkWeb {
         try {
             foreach (string file in files) {
                 using (FileStream s = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
-                    s.Seek(-Math.Min(s.Length, 8000), SeekOrigin.End); byte[] buf = new byte[8000]; int n = 0, got; while (n < buf.Length && (got = s.Read(buf, n, buf.Length - n)) > 0) n += got;
+                    s.Seek(-Math.Min(s.Length, 65536), SeekOrigin.End); byte[] buf = new byte[65536]; int n = 0, got; while (n < buf.Length && (got = s.Read(buf, n, buf.Length - n)) > 0) n += got;
                     string[] lines = Utf8.GetString(buf, 0, n).Split('\n');
                     for (int i = lines.Length - 2; i >= 0 && last == ""; i--) { string[] p = ChatRow(lines[i]); if (p != null) last = p[2] + ": " + Clean(p[7], 80); }
                 }
@@ -819,6 +819,12 @@ public static class PkWeb {
 
     // { time, topic, name, text, small text, house, who, to whom, picture or nothing }
     static string[] GameRow(string line) { string[] p = line.Split('\t'); return (p.Length == 8 || p.Length == 9) && Num(p[0]) > 0 && Regex.IsMatch(p[1], @"^[a-z]+\.[a-z]+$") ? p : null; }
+    /// <summary>One line of the chat history. [6] who, [7] house, [8] player name.</summary>
+    static string[] ChatLogRow(string line) {
+        string[] p = line.Split('\t'); if (p.Length != 8 || Num(p[0]) <= 0 || (p[4] != "cmd" && Array.IndexOf(ChatModes, p[4]) < 0)) return null;
+        int cut = p[1].IndexOf('|');
+        return new[] { p[0], "chat." + p[4], p[2], p[7], p[4] == "cmd" ? "" : p[5] + " ม. · ได้ยิน " + Num(p[6]) + " คน", cut < 0 ? "" : p[1].Substring(cut + 1), cut < 0 ? p[1] : p[1].Substring(0, cut), p[3] };
+    }
     static string[] ErrorRow(string line) {
         string[] p = line.Split('\t'); if (p.Length != 4 || Num(p[0]) <= 0) return null;
         return new[] { p[0], "server.error", p[1], "ข้อผิดพลาดในสคริปต์", p[2] + (Num(p[3]) > 1 ? " · เกิด " + p[3] + " ครั้ง" : ""), "" };
@@ -846,26 +852,26 @@ public static class PkWeb {
         FileInfo i = new FileInfo(file); long len = i.Length ^ i.LastWriteTimeUtc.Ticks; LogPart part; string id = file + "|" + string.Join(",", who) + "|" + find;
         if (logParts.TryGetValue(id, out part) && part.Len == len) { part.Seen = Now(); return part.Rows; }
         string text; try { text = Utf8.GetString(ReadAll(file)); } catch { return part == null ? new List<string[]>() : part.Rows; }
-        bool audits = Path.GetFileName(file).StartsWith("web-audit"), errors = Path.GetDirectoryName(file) == Path.GetFullPath(ErrorDir) || file.StartsWith(ErrorDir);
+        bool audits = Path.GetFileName(file).StartsWith("web-audit"), chats = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(file))) == "Portkey_Chat", errors = Path.GetDirectoryName(file) == Path.GetFullPath(ErrorDir) || file.StartsWith(ErrorDir);
         part = new LogPart(); part.Len = len; part.Seen = Now(); part.Find = find + string.Join(",", who); part.Rows = new List<string[]>();
         string[] lines = text.Split('\n');
         for (int n = 0; n < lines.Length - 1; n++) {      // the last piece is a line that is still being written, or empty
-            string line = lines[n].TrimEnd('\r'); string[] p = audits ? AuditRow(line) : errors ? ErrorRow(line) : GameRow(line);
+            string line = lines[n].TrimEnd('\r'); string[] p = audits ? AuditRow(line) : errors ? ErrorRow(line) : chats ? ChatLogRow(line) : GameRow(line);
             if (p == null) continue;
-            if (who.Length > 0 && (audits || errors || (Array.IndexOf(who, p[6]) < 0 && Array.IndexOf(who, p[7]) < 0))) continue;
-            if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[4].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && (!audits || p[6].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0)) continue;
+            if (who.Length > 0 && (audits || errors || (Array.IndexOf(who, p[6]) < 0 && (chats || Array.IndexOf(who, p[7]) < 0)))) continue;
+            if (find != "" && p[2].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[3].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && p[4].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0 && (!audits || p[6].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0) && (!chats || p[7].IndexOf(find, StringComparison.OrdinalIgnoreCase) < 0)) continue;
             part.Rows.Add(p);
         }
         logParts[id] = part; return part.Rows;
     }
     /// <summary>body: "how many\ntopic (admin.give), group (admin) or empty\nstamp of the last answer or empty\ndays, 0 = all\nsearch text\nonly these people (c12,account) or nothing". Newest first, with how many each topic has.</summary>
-    static string ServerLogJson(string body) {
+    static string ServerLogJson(string body, bool chat) {
         string[] part = body.Split(new[] { '\n' }, 6); int max, days; string only = part.Length == 6 ? part[5] : "";
         if (part.Length < 5 || !Regex.IsMatch(only, @"\A([\w:-]{1,60}(,[\w:-]{1,60})?)?\z") || !int.TryParse(part[0], out max) || max < 1 || max > 3000 || !Regex.IsMatch(part[1], @"^([a-z]+(\.[a-z]+)?)?$") || !int.TryParse(part[3], out days) || days < 0 || days > 400) return null;
         string[] who = only == "" ? new string[0] : only.Split(',');
         string find = Clean(part[4], 100), today = ThaiDay(Now()); long since = 0;
         if (days > 0) since = (long)(DateTime.ParseExact(today, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal).AddDays(1 - days) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc)).TotalMilliseconds - 7 * 3600000L;
-        List<string> files = LogFiles(); StringBuilder mark = new StringBuilder(today);
+        List<string> files = LogFiles(); if (chat) files.AddRange(ChatFiles()); StringBuilder mark = new StringBuilder(today);
         foreach (string f in files) try { FileInfo i = new FileInfo(f); mark.Append('|').Append(Path.GetFileName(f)).Append(i.Length).Append(':').Append(i.LastWriteTimeUtc.Ticks); } catch { }
         string stamp = Hash(mark.ToString()).Substring(0, 16); if (part[2] == stamp) return "{\"same\":true}";
         SortedDictionary<string, int> counts = new SortedDictionary<string, int>(StringComparer.Ordinal); List<string[]> rows = new List<string[]>(); int all = 0;
@@ -1044,7 +1050,7 @@ public static class PkWeb {
         }
         if (post && q.Path == "/api/log") {
             if (!slog) { Error(s, 403, "rights"); return; }
-            string found = ServerLogJson(q.Body); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
+            string found = ServerLogJson(q.Body, chat); if (found == null) Error(s, 400, "what"); else Json(s, 200, found); return;
         }
         if (post && q.Path == "/api/player") {
             if (!info) { Error(s, 403, "rights"); return; }
@@ -1109,6 +1115,7 @@ public static class PkWeb {
         if (bas) BaseJson(b);
         if (chat) b.Append(",\"chat\":{\"last\":").Append(Q(ChatLast())).Append("}");
         if (slog) b.Append(",\"slog\":true");
+        if (slog && chat) b.Append(",\"clog\":true");
         if (info) b.Append(",\"info\":true");
         b.Append(",\"web\":").Append(Q(Regex.Match(Manifest("Portkey_Status"), "\"version\"\\s*:\\s*\"([\\d.]{1,20})\"").Groups[1].Value));
         lock (gate) { string[] l; b.Append(",\"login\":").Append(Q(logins.TryGetValue(me[0], out l) ? l[1] : "")); }
