@@ -51,8 +51,8 @@ function world(o = {}) {
   const never = SL.TOPICS.filter((k) => !used.has(k) && !["safe.cheat", "item.cash"].includes(k));
   ok("ทุกหัวข้อมีระบบจดเข้ามาจริง", !never.length, never);
   const app = fs.readFileSync(path.join(REPO, "web-control", "app.js"), "utf8"), block = app.slice(app.indexOf("const LOGS = ["), app.indexOf("const TOPIC = {}"));
-  const LOGS = vm.runInNewContext(`${block}; LOGS`), page = LOGS.flatMap(([g, , l]) => l.map(([k]) => `${g}.${k}`)).filter((k) => !k.startsWith("server."));
-  ok("หัวข้อในหน้าเว็บตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 8 && LOGS.reduce((n, g) => n + g[2].length, 0) === 49, page);
+  const LOGS = vm.runInNewContext(`${block}; LOGS`), page = LOGS.flatMap(([g, , l]) => l.map(([k]) => `${g}.${k}`)).filter((k) => !/^(server|chat)\./.test(k));
+  ok("หัวข้อในหน้าเว็บตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 9 && LOGS.reduce((n, g) => n + g[2].length, 0) === 54, page);
 }
 
 {

@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.10.0
+// Portkey_Status (ฝั่งเซิร์ฟเวอร์)  v1.11.0
+// v1.11.0 เว็บ: แชทและคำสั่งที่พิมพ์อยู่ในหน้า Log (Portkey_Chat 1.6.0) · /statuscheck บอกสถานะ
 // v1.10.0 หน้าต่างข้อมูลผู้เล่นในเว็บ (สิทธิ์ webInfo) · ข้อมูลส่วนตัวอยู่ใน web-people.txt แยกจาก web-live.json ที่ทุกคนในเว็บเห็น
 // v1.9.0 หน้า Log ในเว็บ (สิทธิ์ webLog) · /statuscheck บอกสถานะ Log
 // v1.8.0 รี / ปิดเซิร์ฟต้องใส่เหตุผล · รีจากในเกมขึ้นในประวัติของเว็บพร้อมชื่อ · สิทธิ์ดูประวัติแชทในเว็บ (Portkey_Chat 1.5.0 · start-server 1.7.0)
@@ -27,7 +28,7 @@ const path = require("path");
 const crypto = require("crypto");
 
 const RES = "Portkey_Status";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dcstatus";
 const PERM = "manage";
@@ -697,6 +698,11 @@ function infoCheck() {
   if (!a || typeof a.playerInfo !== "function") return "❌ ต้องมี sixski-admin 1.25.0 ขึ้นไป";
   return newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.10.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน";
 }
+function chatLogCheck() {
+  let v = ""; try { v = Exports.get("Portkey_Chat", "api").version; } catch { /* ไม่ได้เปิด */ }
+  if (!v || !newerThan(v, "1.6.0")) return "❌ ต้องมี Portkey_Chat 1.6.0 ขึ้นไป";
+  return newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.12.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน";
+}
 function logCheck() {
   const a = admin(), s = a && typeof a.serverLog === "function" ? a.serverLog() : null;
   if (!s) return "❌ ต้องมี sixski-admin 1.23.0 ขึ้นไป";
@@ -714,7 +720,7 @@ Events.on("chatCommand", (player, message, command) => {
   say(player, `นักเรียนแต่ละบ้าน: ${!config.houses ? "ปิด" : houseText() ? "✅" : "❌ ไม่พบ Portkey_Dormitory"} · รีเซิร์ฟ: ${config.times.length ? `${config.times.join(", ")} น. รอบถัดไป ${clockTH(nextSlot())} น. · เตือน ${config.warn ? "✅" : "ปิด"} · รีอัตโนมัติ ${!config.auto ? "ปิด" : launcherAlive() ? "✅" : "❌ เซิร์ฟไม่ได้เปิดด้วย start-server.bat"}` : "ไม่ได้ตั้งเวลา"}`);
   say(player, `นับถอยหลังบนจอ: ${hud() ? "✅" : `❌ ต้องมี sixski-hud ${HUD_NEED.join(".")}.0 ขึ้นไป ตอนนี้เตือนในแชทอย่างเดียว`} · ริบบิ้นและธงแดง: ${hud() && hud().restart ? "✅" : "❌ ต้องมี sixski-hud 3.6.0 ขึ้นไป"}`);
   if (state.plan) say(player, `มีคนสั่ง${state.plan.kind === "stop" ? "ปิด" : "รี"}เซิร์ฟไว้ เวลา ${clockTH(state.plan.at)} น. ยกเลิกได้ในเมนู Home › สถานะ Discord หรือในเว็บ`);
-  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"} · ประกาศจากเว็บ: ${admin() && typeof admin().announce === "function" ? "✅" : "❌ ต้องมี sixski-admin 1.22.0 ขึ้นไป"} · Update Database: ${newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.6.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน"} · ประวัติแชท: ${chatCheck()} · Log ในเซิร์ฟ: ${logCheck()} · ข้อมูลผู้เล่น: ${infoCheck()}`);
+  say(player, `เว็บควบคุมเซิร์ฟ: ${!webUrl() ? "ยังไม่ได้ติดตั้ง (setup-web.bat)" : webOn() ? `✅ ${webUrl()}` : "❌ ต้องเปิดเซิร์ฟด้วย start-server.bat"} · ประกาศจากเว็บ: ${admin() && typeof admin().announce === "function" ? "✅" : "❌ ต้องมี sixski-admin 1.22.0 ขึ้นไป"} · Update Database: ${newerThan(readJson(path.join(DATA_DIR, "launcher.json")).version, "1.6.0") ? "✅" : "❌ ปิดหน้าต่างเซิร์ฟแล้วเปิด start-server.bat ใหม่ก่อน"} · ประวัติแชท: ${chatCheck()} · Log ในเซิร์ฟ: ${logCheck()} · แชทใน Log: ${chatLogCheck()} · ข้อมูลผู้เล่น: ${infoCheck()}`);
   say(player, stat.lastErr ? `❌ ส่งไม่ได้: ${stat.lastErr} (${ago(stat.lastErrAt)})` : stat.lastOk ? `✅ ส่งล่าสุด ${ago(stat.lastOk)}` : "ยังไม่เคยส่ง");
 });
 Events.on("consoleCommand", (cmd) => {
