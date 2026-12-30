@@ -1,12 +1,13 @@
 // =====================================================================
-// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.6.0
+// Portkey_Chat (ฝั่งเซิร์ฟเวอร์)  v1.7.0
 // 💬 แชทของ Portkey (แทน Portkey_THChat)
 // - ข้อความมี 4 แบบ: พูด (say) · /me · /do · /ooc
 // - คนที่อยู่ในระยะที่คนพิมพ์เลือกเท่านั้นที่เห็น ทั้งในกล่องแชทและบนหัว (ใช้รายชื่อคนชุดเดียวกัน)
 // - บนหัว = TextLabel ติดกับผู้เล่น ฟอนต์ไทยของเราเอง (ฝั่งผู้เล่นลงทะเบียนไว้)
 // - v1.1.0 กำลังพิมพ์ = จุดขาว 3 จุดบนหัว สว่างไล่กัน คนในระยะที่เลือกเห็น
 // - โหมด/ระยะที่เลือกล่าสุดจำไว้กับตัวละคร (เลขตัวละครของ Foundations) ไม่ใช้ player id
-// - คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นส่งเข้าเกมตามปกติ ไม่ผ่านไฟล์นี้
+// - v1.7.0 คำสั่งอื่น (/checkhud ฯลฯ) ฝั่งผู้เล่นมาถามที่นี่ก่อน (pkchat:cmd) · ไม่มียศ = ใช้ได้แค่ OPEN_COMMANDS · ผ่านแล้วเครื่องผู้เล่นส่งเข้าเกมเอง
+//   เป็นด่านที่ช่องแชทเท่านั้น คำสั่งที่มีผลกับเซิร์ฟต้องเช็กสิทธิ์ในสคริปต์ของตัวเองเหมือนเดิม
 // - v1.6.0 จดคำสั่งที่พิมพ์ (แบบ cmd) และบ้าน ให้หน้า Log ในเว็บ
 // - v1.5.0 ประวัติแชท: เก็บลง data/Portkey_Chat/log วันละไฟล์ 7 วัน ให้แอดมินที่มีสิทธิ์ดูในเว็บควบคุมเซิร์ฟ
 // - /chatcheck เช็กแชท · console: pkchat
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chat";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const HOST = "sixski-admin";
 const OLD_CHAT = "Portkey_THChat";
 const PAGE_ID = "chat";
@@ -41,6 +42,9 @@ const GAP_MS = 700, BURST = 6, BURST_MS = 10000;   // กันส่งรั�
 const getApi = (res, name = "api") => { try { return Exports.get(res, name) || null; } catch { return null; } };
 function admin() { const a = getApi(HOST); return a && typeof a.registerPage === "function" ? a : null; }
 const can = (player) => { try { const a = admin(); return !!(a && a.can(player, `${RES}.${PERM}`)); } catch { return false; } };
+/** มียศในเมนูแอดมินไหม · null = sixski-admin ยังไม่เปิด */
+const staffOf = (player) => { try { const a = getApi(HOST); return a && typeof a.rankOf === "function" ? !!a.rankOf(player) : null; } catch { return null; } };
+const OPEN_COMMANDS = new Set(["ondark", "offdark"]);   // คำสั่งที่ทุกคนใช้ได้
 const refreshPage = () => { try { admin() && admin().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function send(player, event, payload) { try { player.emit(event, JSON.stringify(payload)); } catch { /* ออกไปแล้ว */ } }
 function tell(p, text) {
@@ -145,7 +149,8 @@ function setChoice(player, mode, range) {
   if (k && (!players[k] || players[k].mode !== next.mode || players[k].range !== next.range)) { players[k] = next; save("players"); }
   return next;
 }
-function pushConfig(player) { send(player, "pkchat:config", { ...choiceOf(player), ranges: ranges(), pos: { x: config.x, y: config.y }, version: VERSION }); }
+const staffSent = new Map();   // player.id -> ยศที่บอกเครื่องผู้เล่นไปแล้ว (มีปุ่มก๊อบไหม)
+function pushConfig(player) { const staff = staffOf(player) === true; staffSent.set(player.id, staff); send(player, "pkchat:config", { ...choiceOf(player), staff, ranges: ranges(), pos: { x: config.x, y: config.y }, version: VERSION }); }
 
 // ---------------------------------------------------------------------
 // ใครอยู่ในระยะ (ซม.) · คนละโลก / คนละแผนที่ = ไม่เห็น
@@ -344,6 +349,17 @@ function parse(raw) { if (raw && typeof raw === "object") return raw; try { cons
 Events.onClient("pkchat:say", (player, raw) => { const d = parse(raw); speak(player, d.mode, d.text, d.range); });
 Events.onClient("pkchat:typing", (player, raw) => setTyping(player, parse(raw).on === true));
 Events.onClient("pkchat:pick", (player, raw) => { if (!player) return; const d = parse(raw); setChoice(player, d.mode, d.range); });
+// v1.7.0 ผู้เล่นพิมพ์คำสั่ง: ให้ผ่านหรือไม่
+Events.onClient("pkchat:cmd", (player, raw) => {
+  if (!player) return;
+  const text = cleanText(parse(raw).text), cmd = (/^\/(\S+)/.exec(text) || [])[1];
+  if (!cmd) return;
+  const staff = staffOf(player);
+  if (staff || OPEN_COMMANDS.has(cmd.toLowerCase())) return send(player, "pkchat:run", { text });
+  tell(player, staff === null ? "ระบบยศยังไม่พร้อม รอสักครู่แล้วลองใหม่" : "คำสั่งนี้สำหรับแอดมิน");
+});
+// เพิ่งได้ / เสียยศ = ปุ่มก๊อบขึ้น / หายเอง
+const staffTimer = setInterval(() => { for (const p of onlinePlayers()) if (staffSent.has(p.id) && staffSent.get(p.id) !== (staffOf(p) === true)) pushConfig(p); }, 5000);
 Events.onClient("pkchat:hello", (player) => { if (player) pushConfig(player); });
 // ทางสำรอง: ผู้เล่นที่กล่องใหม่เปิดไม่ขึ้น พิมพ์จากแชทของเกม · มีตัวรับ chatMessage = เซิร์ฟเลิกกระจายข้อความให้ทุกคนเอง
 Events.on("chatMessage", (player, message) => { speak(player, "say", message); });
@@ -364,7 +380,7 @@ Events.on("hmp:character:loaded", (payload) => {
 Events.on("playerDisconnect", (player) => {
   if (!player) return;
   dropLabel(player.id);
-  for (const m of [charId, charName, picked, recent, warnedAt, pendingCheck, typedAt, cmdAt]) m.delete(player.id);
+  for (const m of [charId, charName, picked, recent, warnedAt, pendingCheck, typedAt, cmdAt, staffSent]) m.delete(player.id);
 });
 
 // ---------------------------------------------------------------------
@@ -427,6 +443,7 @@ function onCommand(player, message, command) {
   tell(player, `ชื่อที่ขึ้นตอนพูด ${roleName(player)} · โหมด ${c.mode === "say" ? "พูด" : c.mode.toUpperCase()} · ระยะ ${ranges()[c.range]} ม. · ตอนนี้มีคนในระยะ ${hearers(player, ranges()[c.range]).length - 1} คน`);
   tell(player, labelError ? `ข้อความบนหัว ❌ ${labelError.slice(0, 120)}` : "ข้อความบนหัว ✅");
   if (oldChatThere()) tell(player, `⚠ ยังมีแชทเดิม ${OLD_CHAT} อยู่ในเซิร์ฟ ให้แอดมินปิดและย้ายโฟลเดอร์ออก`);
+  { const s = staffOf(player); tell(player, `คำสั่ง: ${s ? "มียศ ใช้ได้ทุกคำสั่ง ✅" : s === null ? "sixski-admin ยังไม่เปิด ❌" : `ไม่มียศ ใช้ได้แค่ ${[...OPEN_COMMANDS].map((c) => `/${c}`).join(" ")}`}`); }
   pendingCheck.set(player.id, true);
   send(player, "pkchat:check", {});
 }
@@ -434,7 +451,7 @@ Events.on("chatCommand", onCommand);
 Events.onClient("pkchat:report", (player, raw) => {
   if (!player || !pendingCheck.delete(player.id)) return;
   const d = parse(raw);
-  tell(player, `เครื่องคุณ: กล่องแชท ${yn(d.view)} · ปุ่มเปิด ${String(d.key || "-").slice(0, 12).toUpperCase()} · ฟอนต์บนหัว ${yn(d.font)} · แชทเดิมของเกม ${d.native ? "❌ ยังโชว์อยู่" : "✅ ซ่อนแล้ว"}`);
+  tell(player, `เครื่องคุณ: กล่องแชท ${yn(d.view)} · ปุ่มเปิด ${String(d.key || "-").slice(0, 12).toUpperCase()} · ฟอนต์บนหัว ${yn(d.font)} · แชทเดิมของเกม ${d.native ? "❌ ยังโชว์อยู่" : "✅ ซ่อนแล้ว"} · ก๊อบข้อความ ${d.copy ? "✅" : "❌ เกมรุ่นนี้ก๊อบไม่ได้"}`);
 });
 Events.on("consoleCommand", (cmd) => {
   if (String(cmd).toLowerCase() !== "pkchat") return;
@@ -468,7 +485,7 @@ setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name !== RES) return;
-  stopRetry();
+  stopRetry(); clearInterval(staffTimer);
   for (const id of [...labels.keys()]) dropLabel(id);
   if (dotTimer) { clearInterval(dotTimer); dotTimer = null; }
   for (const n of Object.keys(files)) if (timers[n]) writeNow(n);

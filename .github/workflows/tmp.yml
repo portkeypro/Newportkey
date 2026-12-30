@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   t:
     runs-on: windows-latest
-    timeout-minutes: 12
+    timeout-minutes: 14
     strategy: { fail-fast: false, matrix: { cmd: ["powershell -NoProfile -ExecutionPolicy Bypass -File _tests\\start-server.test.ps1", "node _tests\\web-control.test.js", "set PART=power&& node _tests\\web-power.test.js", "set PART=base&& node _tests\\web-power.test.js"] } }
     steps:
       - uses: actions/checkout@v4

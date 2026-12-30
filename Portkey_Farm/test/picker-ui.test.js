@@ -46,6 +46,25 @@ const UI = path.join(__dirname, "..", "ui"), IMG = "file://" + path.join(UI, "im
   await fire("pick:data", { ...base, id: "ptTH" });
   await page.evaluate(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "/", code: "Digit2", bubbles: true })));
   ok("v3.7.1 แป้นไทย กดปุ่มเลข 2 = เลือกเมล็ดช่อง 2", await page.$eval('[data-seed="s2"]', (e) => e.classList.contains("on")));
+  // v3.8.0 ถังหมักปุ๋ย: หน้าต่างเดียวกัน โหมด compost
+  const ing = (id, c, n) => ({ itemId: id, label: `ของ ${id}`, icon: "🍂", image: IMG, count: c, need: n });
+  const cpd = { mode: "compost", id: "bin_1", name: "ถังหมัก 1", busy: "", ui: { scale: 100, side: "right" }, recipes: [
+    { id: "r1", label: "ปุ๋ยทอง", min: 90, out: { itemId: "fg", label: "ปุ๋ยทอง", image: IMG, icon: "🧪", n: 2 }, ings: [ing("a", 5, 3), ing("b", 1, 1)], ok: true },
+    { id: "r2", label: "ปุ๋ยเงิน", min: 30, out: { itemId: "fs", label: "ปุ๋ยเงิน", image: IMG, icon: "🧪", n: 1 }, ings: [ing("a", 5, 3), ing("c", 0, 2)], ok: false }] };
+  const sent0 = (await sent("pick:ok")).length;
+  await fire("pick:data", cpd);
+  ok("ถังหมัก: หัวข้อ เลือกสูตร · ปุ่ม เริ่มหมัก · ไม่มีแผงปุ๋ย", (await page.textContent(".tag.s")) === "เลือกสูตร" && (await page.textContent("#go")) === "เริ่มหมัก" && !(await page.isVisible("#fertPg")) && (await page.textContent("#ttl")) === "ถังหมัก 1");
+  await page.click('[data-seed="r2"]');
+  ok("ถังหมัก: สูตรที่ของไม่พอ กดดูได้ว่าขาดอะไร", /ขาด 2/.test(await page.textContent("#det")) && (await page.$$eval(".yp.lack", (l) => l.map((e) => e.textContent).join())) === "0/2");
+  await page.click("#go"); ok("ถังหมัก: ของไม่พอ = เตือน ไม่ส่ง", (await sent("pick:ok")).length === sent0 && /ของไม่พอ/.test((await sent("pick:say")).pop().text));
+  await page.click('[data-seed="r1"]');
+  ok("ถังหมัก: รายละเอียด เวลา + ได้ปุ๋ย + ของที่ต้องใส่ (มี/ใช้)", /1 ชั่วโมง 30 นาที/.test(await page.textContent("#det")) && /ปุ๋ยทอง 2 ถุง/.test(await page.textContent("#det")) && (await page.$$eval(".yp", (l) => l.map((e) => e.textContent).join())) === "5/3,1/1");
+  ok("ถังหมัก: รายละเอียดไม่ล้นกรอบ", await page.$eval("#det", (e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1));
+  await shot("compost");
+  const prevN = (await sent("pick:prev")).length;
+  await page.click("#go"); ok("ถังหมัก: เริ่มหมัก = ส่งสูตร · ไม่ส่งต้นโปร่ง", JSON.stringify((await sent("pick:ok")).pop()) === JSON.stringify({ type: "r1" }) && (await sent("pick:prev")).length === prevN);
+  await fire("pick:data", { ...cpd, id: "bin_2", busy: "คุณหมักปุ๋ยอยู่แล้ว 1 ถัง" }); ok("ถังหมัก: หมักครบแล้ว = บอกในรายละเอียด", /หมักปุ๋ยอยู่แล้ว/.test(await page.textContent("#det")));
+  await fire("pick:data", base); ok("กลับมาหน้าปลูก = หัวข้อเดิม", (await page.textContent("#go")) === "เริ่มปลูก" && (await page.isVisible("#fertPg")));
   ok("ไม่มี error ในหน้า", !errs.length, errs);
   await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })();

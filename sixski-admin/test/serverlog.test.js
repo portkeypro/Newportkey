@@ -50,9 +50,8 @@ function world(o = {}) {
   ok(`ทุก type ที่ระบบต่างๆ จด มีหัวข้อและข้อความครบ (${seen.size} แบบ)`, seen.size > 90 && !bad.length, bad.slice(0, 12));
   const never = SL.TOPICS.filter((k) => !used.has(k) && !["safe.cheat", "item.cash"].includes(k));
   ok("ทุกหัวข้อมีระบบจดเข้ามาจริง", !never.length, never);
-  const app = fs.readFileSync(path.join(REPO, "web-control", "app.js"), "utf8"), block = app.slice(app.indexOf("const LOGS = ["), app.indexOf("const TOPIC = {}"));
-  const LOGS = vm.runInNewContext(`${block}; LOGS`), page = LOGS.flatMap(([g, , l]) => l.map(([k]) => `${g}.${k}`)).filter((k) => !/^(server|chat)\./.test(k));
-  ok("หัวข้อในหน้าเว็บตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 9 && LOGS.reduce((n, g) => n + g[2].length, 0) === 54, page);
+  const LOGS = require("../../Portkey_DiscordLog/server/topics.js"), page = LOGS.flatMap(([g, , l]) => l.map(([k]) => `${g}.${k}`)).filter((k) => !/^(server|chat)\./.test(k));
+  ok("หัวข้อที่ส่งเข้า Discord ตรงกับที่เซิร์ฟเขียน", JSON.stringify(page) === JSON.stringify(SL.TOPICS) && LOGS.length === 9 && LOGS.reduce((n, g) => n + g[2].length, 0) === 54, page);
 }
 
 {

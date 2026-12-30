@@ -160,6 +160,9 @@ class T { static int Main(string[] a) {
     $left = @(Get-ChildItem $root -File | Where-Object { $_.Name -match '\.(new|before)$' }).Count
     Check "nothing is left behind" ($left -eq 0 -and -not (Test-Path (Join-Path $root "base-update")))
     Check "back to the oldest version from the web" ((Web "POST" "/api/base" "back") -eq "{}" -and (Wait-Until { Live; (Web "GET" "/api/state") -match '"ver":"1\.20\.0".*"step":"ok"' } 60) -and (Web "GET" "/api/state") -match '"state":"on"')
+    $kinds = (@((Read-Shared (Join-Path $data "web-state.txt")) -split "`n" | Where-Object { $_ } | ForEach-Object { ($_.Trim() -split "`t")[1] }) -join " ")
+    Check "starts and stops are remembered with their reason: $kinds" ($kinds -match "^on restart on stop on stop on restart on" -and $kinds -match " crash on")
+    Check "cpu and memory of the game are known" (Wait-Until { (Web "GET" "/api/state") -match '"health":\{"cpu":\d+,"ram":[1-9]\d*\}' } 15)
 } finally {
     if ($files) { Stop-Process -Id $files.Id -Force -ErrorAction SilentlyContinue }
     & taskkill.exe /PID $win.Id /T /F 2>&1 | Out-Null

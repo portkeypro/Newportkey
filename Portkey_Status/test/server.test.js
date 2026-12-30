@@ -392,12 +392,6 @@ test("สิทธิ์ดูประวัติแชท: ตัวอัก
   await freshWeb(); rights["acc-ann"] = ["webChat"]; ask(ann); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvh\n");
   chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); assert.ok(chat.some((t) => /ประวัติแชท: ❌ ต้องมี Portkey_Chat 1\.5\.0/.test(t)), chat.join("|"));
 });
-test("v1.9.0 สิทธิ์ดู Log: ตัวอักษร l · /statuscheck บอกว่าพร้อมไหม", async () => {
-  await freshWeb(); rights["acc-ann"] = ["webLog"]; ask(ann); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvl\n");
-  const see = (v) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: v })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return chat.find((t) => /Log ในเซิร์ฟ:/.test(t)) || ""; };
-  delete host.serverLog; assert.match(see("1.8.0"), /❌ ต้องมี sixski-admin 1\.23\.0/); host.serverLog = () => ({ ok: true, error: "", days: 4 });
-  assert.match(see("1.7.0"), /❌ ปิดหน้าต่างเซิร์ฟ/); assert.match(see("1.8.0"), /✅ 4 วัน/); host.serverLog = () => ({ ok: false, error: "disk full", days: 4 }); assert.match(see("1.8.0"), /❌ เขียนไฟล์ไม่ได้: disk full/); delete host.serverLog;
-});
 test("ประกาศจากเว็บ: ใช้สิทธิ์ประกาศเดิม · ของค้างเก่าไม่ส่ง · sixski-admin รุ่นเก่าไม่มีปุ่ม", async () => {
   await freshWeb(); const got = [], old = host.can; host.can = (p, k) => (k === "announce" ? p === "acc-ann" : old(p, k)); rights["acc-ann"] = ["webBase"]; rights["acc-bob"] = ["webCmd"]; ask(ann); ask(bob); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvb\nacc-bob\tบ๊อบ\tvc\n");
   host.announce = (by, d) => { got.push([by, d]); return true; }; webTick(); assert.strictEqual(webFile("web-access.txt"), "acc-ann\tAnn B\tvba\nacc-bob\tบ๊อบ\tvc\n"); rights["acc-ann"] = []; webTick(); assert.ok(!/acc-ann/.test(webFile("web-access.txt")), "มีแค่สิทธิ์ประกาศ เข้าเว็บไม่ได้");
@@ -418,10 +412,10 @@ test("v1.10.0 ข้อมูลผู้เล่น: ไฟล์แยกจ�
   assert.match(see("1.9.0"), /ข้อมูลผู้เล่น: ❌ ปิดหน้าต่าง/); assert.match(see("1.10.0"), /ข้อมูลผู้เล่น: ✅/); players = [ann]; webTick(); await stop(); assert.strictEqual(webFile("web-people.txt"), null); global.Exports.get = get; delete host.playerInfo;
 });
 
-test("v1.11.0 /statuscheck: แชทใน Log ต้องมี Portkey_Chat 1.6.0 และ start-server 1.12.0", async () => {
-  await freshWeb(); const get = global.Exports.get; let v = "1.5.0"; global.Exports.get = (n) => (n === "Portkey_Chat" ? { version: v } : get(n));
-  const see = (l) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: l })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return (/แชทใน Log: (.*?) · /.exec(chat.find((t) => /แชทใน Log/.test(t))) || [])[1]; };
-  assert.match(see("1.12.0"), /ต้องมี Portkey_Chat 1\.6\.0/); v = "1.6.0"; assert.match(see("1.11.0"), /ปิดหน้าต่าง/); assert.strictEqual(see("1.12.0"), "✅"); global.Exports.get = get;
+test("v1.12.0 สถานะเครื่อง: ปิงเฉลี่ยในไฟล์ที่เว็บอ่าน · /statuscheck · ไม่มีสิทธิ์ webLog แล้ว", async () => {
+  await freshWeb(); assert.ok(![...perms].some((k) => /webLog/.test(k))); players = [{ ...bob, ping: 40 }, { ...ann, ping: 51 }, { id: 9, ping: 0 }, { id: 8, get ping() { throw new Error("gone"); } }]; webTick(); assert.strictEqual(JSON.parse(webFile("web-live.json")).ping, 46); players = []; webTick(); assert.ok(!("ping" in JSON.parse(webFile("web-live.json"))));
+  const see = (l) => { fs.writeFileSync(dataFile("launcher.json"), JSON.stringify({ at: clock, web: true, version: l })); chat.length = 0; fire("chatCommand", boss, "/statuscheck", "statuscheck"); return (/สถานะเครื่อง: (.*?) · /.exec(chat.join("\n")) || [])[1]; };
+  assert.match(see("1.12.0"), /ปิดหน้าต่าง/); assert.strictEqual(see("1.13.0"), "✅"); assert.ok(!/Log ในเซิร์ฟ|แชทใน Log/.test(chat.join()));
 });
 
 (async () => {
