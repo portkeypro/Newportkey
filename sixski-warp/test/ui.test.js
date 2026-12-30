@@ -1,4 +1,4 @@
-// เทส v1.2.1 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
+// เทส v1.3.0 หน้าจอจริงในเบราว์เซอร์: หน้าต่างเตา ป้าย F หน้าแอดมิน และ client · node sixski-warp/test/ui.test.js [โฟลเดอร์ภาพ]
 const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const REPO = path.join(__dirname, "..", ".."), SHOT = process.argv[2];
@@ -12,7 +12,7 @@ function client() {
   const Events = { on: (n, f) => { (h[n] ||= []).push(f); }, emitServer: (n, d) => t.srv.push([n, d]), emit: (n, d) => t.bus.push([n, d]), listenerCount: () => (t.hud ? 1 : 0) };
   const Web = { createView: (u) => { t.views[++id] = { u, on: {} }; return id; }, destroyView: (i) => { delete t.views[i]; }, on: (i, n, f) => { t.views[i].on[n] = f; }, emit: (i, n, d) => t.webs.push([i, n, d]), hideView: (i) => t.hide.push(["h", i]), showView: (i) => t.hide.push(["s", i]), getScreenSize: () => ({ width: 1920, height: 1080 }) };
   const D = class extends Date { static now() { return t.now; } };
-  const ctx = { Events, Web, Date: D, Game: { notify: (x) => t.game.push(x) }, Key: { bind: (k, _, f) => { t.keys[k] = f; } }, LocalPlayer: { getPosition: () => t.pos }, Camera: { capture: () => ({ position: { x: -400, y: 0, z: 150 }, rotation: { yaw: 0, pitch: 0 }, lens: { fov: 90 } }) },
+  const ctx = { Events, Web, Date: D, Game: { notify: (x) => t.game.push(x), setKeySwallowed: (k, v) => { t.sw = v; }, swallowedKeys: () => t.taken || [] }, Key: { isDown: () => !!t.down, bind: (k, _, f) => { t.keys[k] = f; } }, LocalPlayer: { getPosition: () => t.pos }, Camera: { capture: () => ({ position: { x: -400, y: 0, z: 150 }, rotation: { yaw: 0, pitch: 0 }, lens: { fov: 90 } }) },
     console: { log() {}, warn: (...a) => t.game.push(a.join(" ")), error: (...a) => t.game.push(a.join(" ")) }, setInterval: (f, ms) => { t.timers[ms] = f; }, setTimeout: (f) => f(), clearTimeout() {} };
   vm.runInNewContext(fs.readFileSync(path.join(REPO, "sixski-warp/client/main.js"), "utf8"), ctx);
   t.fire = (n, d) => (h[n] || []).forEach((f) => f(d)); t.view = (n) => Object.entries(t.views).find(([, v]) => v.u.endsWith(n + ".html"));
@@ -43,6 +43,28 @@ function client() {
   t.hud = false; t.fire("pkwarp:found", JSON.stringify({ name: "A" })); ok("client: ไม่มี sixski-hud = แจ้งเตือนของเกม", t.game.length === 1);
   t.fire("portkey:hudHide", true); t.fire("portkey:hudHide", false); ok("client: กด H ซ่อนและคืนป้าย", t.hide.map((x) => x[0]).join("") === "hs");
   t.fire("pkwarp:list", JSON.stringify(DATA)); t.pos = { x: 9000, y: 0, z: 95 }; t.timers[250](); ok("client: เดินออกจากเตา = ปิดหน้าต่าง", !t.view("warp") && t.srv.at(-1)[0] === "pkwarp:close");
+
+  // ---------------- เตาผงฟลู (Alt) ----------------
+  {
+    const c = client(), opens = () => c.srv.filter((x) => x[0] === "pkwarp:open").length, B = { x: 0, y: 0, z: 0, lz: 130 };
+    const set = (list) => c.fire("pkwarp:stations", JSON.stringify({ list, range: 2.5, look: { rangeM: 30, fade: 50 } }));
+    const AD = JSON.stringify({ ...DATA, station: { id: "s1", name: "เตา" } });
+    c.keys.alt(); ok("Alt: สถานีธรรมดากด Alt ไม่เกิดอะไร ไม่แย่งปุ่ม", opens() === 0 && !c.sw);
+    set([{ id: "s1", name: "เตา", ...B, alt: true }]); c.bus.length = 0;
+    ok("Alt: เตาไม่มีป้าย ไม่จองปุ่ม F", c.label() === undefined && !c.bus.some((x) => x[0] === "portkey:fClaim") && c.sw === true);
+    c.now += 1000; c.keys.f(); ok("Alt: กด F ที่เตาไม่เกิดอะไร", opens() === 0);
+    c.taken = [{ key: "alt", holders: ["sixski-warp", "Portkey_Chess"] }]; c.keys.alt(); ok("Alt: เล็งโต๊ะหมากรุกอยู่ = ไม่เปิดผงฟลู", opens() === 0);
+    c.taken = [{ key: "alt", holders: ["sixski-warp"] }]; c.keys.alt(); c.keys.alt(); ok("Alt: กดแล้วเปิดครั้งเดียว", opens() === 1);
+    c.fire("pkwarp:list", AD); c.now += 1000; c.keys.f(); ok("Alt: F ไม่ปิดหน้าต่างเตา", !!c.view("warp"));
+    const h = c.view("warp")[1].on["warp:act"]; h(JSON.stringify({ type: "alt" })); c.keys.alt(); ok("Alt: กดอีกครั้ง = ปิด ไม่เปิดกลับ", !c.view("warp") && opens() === 1);
+    c.now += 1000; c.keys.alt(); ok("Alt: เปิดใหม่ได้", opens() === 2);
+    c.fire("pkwarp:list", AD); c.pos = { x: 900, y: 0, z: 95 }; c.timers[250](); ok("Alt: เดินออก = ปิดและคืนปุ่ม Alt ให้เกม", !c.view("warp") && c.sw === false);
+    c.now += 1000; c.keys.alt(); ok("Alt: อยู่ไกลเตากดไม่ติด", opens() === 2);
+    c.pos = { x: 10, y: 0, z: 95 }; c.fire("portkey:uiOpen", true); c.keys.alt(); ok("Alt: มีหน้าต่างอื่นเปิดอยู่กดไม่ติด", opens() === 2);
+    c.fire("portkey:uiOpen", false); set([{ id: "s1", name: "เตา", ...B, alt: true }, { id: "s2", name: "เสา", ...B, x: 200 }]); c.pos = { x: 180, y: 0, z: 95 }; c.timers[250]();
+    c.now += 1000; c.keys.f(); ok("Alt: เสาข้างเตายังมีป้ายและกด F", c.label().id === "s2" && c.srv.at(-1)[1].id === "s2");
+    c.pos = { x: 10, y: 0, z: 95 }; c.timers[250](); c.fire("resourceStop", "sixski-warp"); ok("Alt: ปิด resource คืนปุ่ม", c.sw === false);
+  }
 
   // ---------------- หน้าต่าง ----------------
   const b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1400, height: 860 }, deviceScaleFactor: SHOT ? 2 : 1 });
@@ -77,6 +99,8 @@ function client() {
   await p.click("[data-r]"); ok("กลับกลางจอ", (await last())[1].x === null);
   await ev(p, "warp:data", { ...DATA, places: Array.from({ length: 40 }, (_, i) => PL("ที่ " + i, "ok")), cats: ["ปราสาท"] });
   ok("สถานที่เยอะ = เลื่อนในรายชื่อ ไม่ล้นจอ", await p.evaluate(() => win.offsetHeight <= innerHeight * .87 && list.scrollHeight > list.clientHeight && document.querySelector(".r").offsetHeight === 58));
+  await p.waitForTimeout(550); await p.evaluate(() => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Alt", repeat: true }))); const l0 = (await last())[1].type;
+  await p.keyboard.press("Alt"); ok("กด Alt ในหน้าต่างส่งคำขอปิด (กดค้างไม่นับ)", l0 !== "alt" && (await last())[1].type === "alt");
   await p.keyboard.press("Escape"); ok("Esc ปิด", (await last())[1].type === "close");
 
   // ---------------- ป้าย ----------------
@@ -86,7 +110,7 @@ function client() {
   await ev(q, "hud:labels", []); ok("ออกห่างแล้วป้ายหาย", (await q.$$(".lb")).length === 0);
 
   // ---------------- หน้าแอดมิน ----------------
-  const S = { version: "1.2.1", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true }, stations: [], places: [{ id: "p1", name: "หอเรเวนคลอ", icon: "📍", cat: "ปราสาท", house: "Ravenclaw", found: 2, d: 5 }, { id: "p2", name: "ฮอกส์มี้ด", icon: "📍", cat: "ปราสาท", price: 50, found: 1, d: 9 }],
+  const S = { version: "1.3.0", bag: true, dorm: true, houses: [["Gryffindor", "กริฟฟินดอร์"], ["Slytherin", "สลิธีริน"], ["Ravenclaw", "เรเวนคลอ"], ["Hufflepuff", "ฮัฟเฟิลพัฟ"]], charApi: true, objApi: true, perms: { warpManage: true, warpPlayers: true, warpSettings: true }, stations: [], places: [{ id: "p1", name: "หอเรเวนคลอ", icon: "📍", cat: "ปราสาท", house: "Ravenclaw", found: 2, d: 5 }, { id: "p2", name: "ฮอกส์มี้ด", icon: "📍", cat: "ปราสาท", price: 50, found: 1, d: 9 }],
     cats: ["ปราสาท"], looks: [], presets: [], settings: { discoverM: 5, testAll: false }, look: { rangeM: 30, fromProps: true }, players: [], total: 2, pdetail: null };
   const a = await open("/ui/index.html"), push = (s) => a.evaluate((s) => window.dispatchEvent(new CustomEvent("ui:data", { detail: { kind: "ext", data: { id: "warp", data: s } } })), s);
   await ev(a, "ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [{ id: "1", nickname: "Boss", lv: 0 }], exts: [{ id: "warp", name: "สถานีวาร์ป", script: "/sixski-warp/ui/admin-page.js", style: "/sixski-warp/ui/admin-page.css" }] });
@@ -100,6 +124,14 @@ function client() {
   ok("แอดมิน: ตั้งเฉพาะบ้าน", (await lastA()).id === "p2" && (await lastA()).house === "Slytherin");
   await a.click('[data-wp="pledit"][data-id="p1"]'); await a.waitForTimeout(80); await a.click('[data-pick="house"]'); await a.waitForTimeout(80); await a.click('[data-pick="all"]'); await a.waitForTimeout(60);
   ok("แอดมิน: กลับเป็นทุกบ้าน", (await lastA()).id === "p1" && (await lastA()).house === "");
+  {
+    const ST = { id: "s9", name: "เตาโถง", look: "label", labelCm: 130, on: true, d: 1, lookName: "" };
+    await push({ ...S, stations: [ST] }); await a.click('[data-wp="tab"][data-v="st"]'); await a.click('[data-wp="stedit"]'); await a.waitForTimeout(80);
+    await a.click('[data-pick="floo"]'); await a.waitForTimeout(60); ok("แอดมิน: เปิดสวิตช์เตาผงฟลู", (await lastA()).id === "s9" && (await lastA()).floo === true);
+    await push({ ...S, stations: [{ ...ST, floo: true }] }); await a.waitForTimeout(60); ok("แอดมิน: รายการบอกว่าเป็นเตา Alt", /เตา · Alt/.test(await at()));
+    await a.click('[data-wp="stedit"]'); await a.waitForTimeout(80); if (SHOT) await a.screenshot({ path: path.join(SHOT, "floo-admin-alt.png") }); await a.click('[data-pick="floo"]'); await a.waitForTimeout(60); ok("แอดมิน: ปิดสวิตช์กลับเป็น F", (await lastA()).floo === false);
+    await push(S);
+  }
   for (const v of ["st", "pp", "set"]) { await a.click(`[data-wp="tab"][data-v="${v}"]`); await a.waitForTimeout(40); }
   await push({ ...S, bag: false, dorm: false }); await a.waitForTimeout(60); ok("แอดมิน: เตือนเมื่อระบบกระเป๋าหรือบ้านหาย", /Portkey_Bag/.test(await at()) && /Portkey_Dormitory/.test(await at()));
   ok("ไม่มี error ในหน้า ไฟล์ครบ", !errs.length && !miss.filter((m) => m.includes("sixski-warp")).length, errs.concat(miss).join());

@@ -101,7 +101,9 @@
     if (e.target.closest("[data-r]")) { setPos(null); send("pos", { x: null }); return; }
     if (e.target.closest("[data-a=close]")) send("close");
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("close"); } });
+  let shownAt = 0; // กด Alt ค้างตอนเปิด ไม่ปิดเอง
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); send("close"); }
+    if (e.key === "Alt") { e.preventDefault(); if (!e.repeat && Date.now() - shownAt > 500) send("alt"); } });
   // ---------- ลากย้ายหน้าต่าง ----------
   const W = () => $("win");
   let pos = null, drag = null, posLoaded = false;
@@ -130,7 +132,7 @@
   addEventListener("resize", () => { if (pos) setPos(pos); });
   const onEv = (n, f) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* */ } } f(d || {}); });
   onEv("warp:dark", (d) => document.body.classList.toggle("dark", !!d.on));
-  onEv("warp:data", (d) => { D = d; busy = ""; render(); if (!posLoaded) { posLoaded = true; setPos(d.pos || null); } else if (pos) setPos(pos); });
+  onEv("warp:data", (d) => { if (!shownAt) shownAt = Date.now(); D = d; busy = ""; render(); if (!posLoaded) { posLoaded = true; setPos(d.pos || null); } else if (pos) setPos(pos); });
   if (typeof callEvent === "function") callEvent("warp:ready", null);
 </script>
 </body>

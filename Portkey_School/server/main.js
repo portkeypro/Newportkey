@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.8.0";
+const VERSION = "1.8.1";
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -1579,9 +1579,40 @@ function linkMissing() {
   if (!skillsOk) hookSkills();
   return adminOk && bagOk && dormOk && skillsOk;
 }
+// v1.8.1 ตั้งสกุลเงินและราคาร้านไม้ให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js) · /economycheck · /economyundo wand
+const FIRST_WAND = 1500;
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): wand prices are not applied`); return () => ({ start() {}, stop() {} }); }
+})();
+const priceSets = () => [[cfg.wandStyles, STYLE_PRICE, "styles", 7], [cfg.wandHandles, HANDLE_PRICE, "handles", 0]];
+function saveCfgNow() { const s = stores.config; if (s.timer) { clearTimeout(s.timer); s.timer = null; } writeJson(s.file, s.data); broadcastSpots(); refreshPages(); }
+const econ = createEconomy({ res: RES, name: "wand", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host: admin,
+  ready: () => { try { JSON.parse(fs.readFileSync(stores.config.file, "utf8").replace(/^\uFEFF/, "")); return ""; } catch { return "config.json cannot be read"; } },
+  before: () => ({ cur: cfg.wandRule.cur, price: cfg.wandRule.price, ...Object.fromEntries(priceSets().map(([list, , k]) => [k, Object.fromEntries(list.map((x) => [x.key, x.price]))])) }),
+  apply(b) {
+    // เป็นซิกเกิ้ลอยู่แล้ว = แอดมินตั้งเองไปแล้ว ใส่ให้เฉพาะช่องที่ยังเป็นราคาตั้งต้นเก่า
+    const mine = b.cur === "s"; let n = 0, kept = 0;
+    cfg.wandRule.cur = "s";
+    if (!mine || b.price === 7) cfg.wandRule.price = FIRST_WAND;
+    for (const [list, map, k, old] of priceSets()) for (const x of list) {
+      if (!Object.hasOwn(map, x.key) || (mine && b[k][x.key] !== old && b[k][x.key] !== map[x.key])) { kept++; continue; }
+      x.price = map[x.key]; n++;
+    }
+    saveCfgNow();
+    return { notes: ["currency: sickles", cfg.wandRule.payBy === "item" ? "first wand is paid with an item, not changed" : `first wand ${cfg.wandRule.price}`, `${n} style and handle prices set (500-2500), ${kept} kept`] };
+  },
+  undo(b) {
+    cfg.wandRule.cur = b.cur; cfg.wandRule.price = b.price;
+    for (const [list, , k] of priceSets()) for (const x of list) if (Object.hasOwn(b[k], x.key)) x.price = b[k][x.key];
+    saveCfgNow();
+  } });
+
 function startUp() {
   if (started) return;
   started = true; stopped = false;
+  econ.start();
   linkMissing();
   spawnAll();
   broadcastSpots();
@@ -1612,6 +1643,7 @@ Events.on("resourceStop", (name) => {
   if (name !== RES) return;
   stopped = true;
   for (const w of wear.values()) { if (w.timer) clearTimeout(w.timer); if (w.trialTimer) clearTimeout(w.trialTimer); }
+  econ.stop();
   if (retryTimer) clearInterval(retryTimer);
   if (roundTimer) clearInterval(roundTimer);
   flushAll();
