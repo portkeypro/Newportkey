@@ -11,7 +11,7 @@
 // - v1.4.0 เหยื่อ 5 แบบ (ส่วนผสมยาในเกม) เหวี่ยงเบ็ด 1 ครั้งใช้ 1 ชิ้น ไม่มีเหยื่อ = เหวี่ยงไม่ได้ · ร้านขายเหยื่อ / ร้านรับซื้อปลา (NPC + แผงร้านของเกม กด E)
 //   ขายปลาได้เฉพาะที่ร้าน · หน้า 🎣 ตกปลา ในเมนูแอดมิน (sixski-admin) จัดการจุดตกปลา ร้าน ราคา
 // - คาถาโบนัส (ใครมีก็ใช้ได้): Revelio = ปลาหายากโผล่บ่อยขึ้น 30 วิ · Levioso = ตกเร็วแต่ได้ปลาธรรมดา
-//   ได้ปลาแล้วภายใน 10 วิ: Glacius = แช่แข็ง (ขาย +20%) · Incendio = ย่าง (ขาย +50%) ย่างซ้ำ = ไหม้ (ขายได้ครึ่งเดียว)
+// - v1.17.0 ร่ายคาถาใส่ปลาที่ตกได้แล้วไม่มีผล (ไม่มีปลาแช่แข็ง ย่าง ไหม้แล้ว) · ปลาแสงจันทร์ตกได้เฉพาะกลางคืน 18:00-06:00 เวลาในเกม
 // - ปลาเข้ากระเป๋า Portkey_Bag (หมวด 🎣 ปลา) · ขาย: คลิกขวาที่ปลาในกระเป๋า หรือ /fishsell
 // - สถิติตกปลาผูกกับตัวละคร (บัญชี + ชื่อตัวละคร) ไม่ใช่เลข id ที่เซิร์ฟแจก
 // - คำสั่งแชทเป็นภาษาอังกฤษ (แชทเกมไม่มีฟอนต์ไทย): /fishcheck /fishbag /fishsell /fishspot /fishspotdel /fishspots
@@ -21,8 +21,10 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.16.1";
+const VERSION = "1.17.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+/** บอก rp-needs 1.9.0 ว่ากำลังทำงาน (หิวเร็วขึ้นตามกิจกรรม) */
+function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็ตกปลาได้ */ } }
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v1.7.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfish:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
@@ -82,12 +84,8 @@ function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true
 // ---------------------------------------------------------------------
 const TIERS = ["common", "rare", "legend"];
 const TIER_EN = { common: "Common", rare: "Rare", legend: "LEGENDARY" };
-const FORMS = {
-  raw: { suffix: "", label: "", icon: "", mult: 1 },
-  frozen: { suffix: "_frozen", label: " (แช่แข็ง)", icon: "🧊", mult: 1.2 },
-  grilled: { suffix: "_grilled", label: " (ย่าง)", icon: "🍢", mult: 1.5 },
-  burnt: { suffix: "_burnt", label: " (ไหม้)", icon: "⚫", mult: 0.5 },
-};
+// v1.17.0 ไม่มีปลาแช่แข็ง ย่าง ไหม้แล้ว: ลบไอเท็มออกจากคลัง ของที่ผู้เล่นมีอยู่กลายเป็นปลาสดจำนวนเท่าเดิม
+const OLD_FORMS = ["_frozen", "_grilled", "_burnt"];
 // v1.6.0 โมเดลปลาในเกม 3 แบบ (ปลาจากค่ายโทรลล์) · ปลาแต่ละชนิดใช้คนละแบบ (ตั้งในหน้าแอดมิน › 💰 ราคา)
 const TROLL_FISH = "/Game/Environment/Troll_Camps/Static_Meshes/SM_Troll_Camp_Fish_";
 const FISH_MODELS = ["A", "B", "C"];
@@ -103,6 +101,8 @@ const DEFAULT_FISH = [
   { id: "moonfish", label: "ปลาแสงจันทร์", en: "Moonfish", tier: "legend", price: 150, icon: "🐡" },
   { id: "squidling", label: "ลูกหมึกยักษ์ทะเลสาบดำ", en: "Black Lake Squidling", tier: "legend", price: 225, icon: "🦑" },
 ];
+// v1.17.0 ปลากลางคืน: ตกได้เฉพาะ 18:00-06:00 ตามเวลาในเกม · อ่านเวลาไม่ได้ = ตกได้ตามปกติ
+const NIGHT_FISH = ["moonfish"], NIGHT_FROM = 18 * 60, NIGHT_TO = 6 * 60;
 // เหยื่อ (ส่วนผสมยาของเกม) · wait = ตัวคูณเวลารอปลา · rare / legend = ตัวคูณโอกาส · easy = มินิเกมง่ายขึ้น
 const BAITS = [
   { id: "lacewing", label: "แมลงปีกลูกไม้", en: "Lacewing Flies", icon: "🪰", price: 3, note: "เหยื่อพื้นฐาน" },
@@ -214,7 +214,7 @@ const DEFAULT_CONFIG = {
   // รายชื่อให้ /fishfx วนลอง (2 ตัวแรกมีในเกมแน่นอน ตัวอื่นฉันเดาชื่อไว้ ไม่มีก็จะไม่ขึ้น) · เพิ่มเองด้วย /fishfx add <path>
   fxList: FX_LIST,
   // ชื่อคาถาที่เกมส่งมา (เทียบแบบมีคำนี้อยู่ในชื่อ ไม่สนตัวพิมพ์เล็กใหญ่)
-  spells: { revelio: ["revelio"], levioso: ["levioso"], glacius: ["glacius"], incendio: ["incendio"] },
+  spells: { revelio: ["revelio"], levioso: ["levioso"] },
   fish: DEFAULT_FISH,
 };
 const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -399,7 +399,7 @@ function cleanConfig(c) {
     sounds: cleanSounds(c.sounds),
     fx: cleanFx(c.fx),
     fxList: cleanFxList(c.fxList),
-    spells: { revelio: words(sp.revelio, D.spells.revelio), levioso: words(sp.levioso, D.spells.levioso), glacius: words(sp.glacius, D.spells.glacius), incendio: words(sp.incendio, D.spells.incendio) },
+    spells: { revelio: words(sp.revelio, D.spells.revelio), levioso: words(sp.levioso, D.spells.levioso) },
     fish: fish.length ? fish : cleanFish(D.fish),
   };
 }
@@ -476,11 +476,11 @@ const currency = () => { try { const B = bag(); return (B && typeof B.currency =
 // ---------------------------------------------------------------------
 // ไอเท็มปลาในกระเป๋า
 // ---------------------------------------------------------------------
-const itemIdOf = (fishId, form = "raw") => `fish_${fishId}${FORMS[form].suffix}`;
+const itemIdOf = (fishId) => `fish_${fishId}`;
 const itemIndex = new Map(); // itemId -> { fish, form }
 function rebuildIndex() {
   itemIndex.clear();
-  for (const f of config.fish) for (const form of Object.keys(FORMS)) itemIndex.set(itemIdOf(f.id, form), { fish: f, form });
+  for (const f of config.fish) itemIndex.set(itemIdOf(f.id), { fish: f });
 }
 rebuildIndex();
 // รูปไอเท็ม: ui/img/<itemId>.webp หรือ .png (ไม่มีไฟล์ = ใช้อีโมจิแทน)
@@ -494,7 +494,7 @@ function imageOf(itemId) {
   imageCache.set(itemId, url);
   return url;
 }
-const priceOf = (itemId) => { const x = itemIndex.get(itemId); return x ? Math.round(x.fish.price * FORMS[x.form].mult) : 0; };
+const priceOf = (itemId) => { const x = itemIndex.get(itemId); return x ? x.fish.price : 0; };
 let itemsReady = false, menuReady = false;
 function registerItems() {
   const B = bag();
@@ -503,9 +503,8 @@ function registerItems() {
     if (!itemsReady && typeof B.registerItem === "function") {
       if (typeof B.ensureCategory === "function") B.ensureCategory(CATEGORY);
       for (const [itemId, x] of itemIndex) {
-        const F = FORMS[x.form];
         B.registerItem(itemId, {
-          label: `${x.fish.label}${F.label}`.slice(0, 40), icon: F.icon || x.fish.icon, image: imageOf(itemId), category: CATEGORY.id, weight: config.weight, maxStack: config.maxStack,
+          label: x.fish.label.slice(0, 40), icon: x.fish.icon, image: imageOf(itemId), category: CATEGORY.id, weight: config.weight, maxStack: config.maxStack,
           desc: `${{ common: "ปลาธรรมดา", rare: "ปลาหายาก", legend: "ปลาตำนาน" }[x.fish.tier]} · ขายได้ ${priceOf(itemId)} ${currency()} ที่ร้านรับซื้อปลา`, managedBy: RES,
         });
       }
@@ -516,6 +515,10 @@ function registerItems() {
           label: b.label, icon: b.icon, image: imageOf(id), category: BAIT_CATEGORY.id, weight: 0.1, maxStack: 99,
           desc: `เหยื่อตกปลา · ${b.note} · เหวี่ยงเบ็ด 1 ครั้งใช้ 1 ชิ้น (คลิกขวา › ใช้เหยื่อนี้)`, managedBy: RES,
         });
+      }
+      if (typeof B.retireItems === "function") {
+        const map = {}; for (const f of config.fish) for (const s of OLD_FORMS) map[itemIdOf(f.id) + s] = itemIdOf(f.id);
+        const r = B.retireItems(map); if (r && (r.items || r.moved)) console.log(`[${RES}] old fish items removed: ${r.items}, turned into raw fish: ${r.moved}`);
       }
       itemsReady = true;
     }
@@ -606,8 +609,8 @@ function sell(p, list) {
 // ---------------------------------------------------------------------
 // การตกปลา (สถานะชั่วคราวระหว่างออนไลน์ ล้างเมื่อออกเกม)
 // ---------------------------------------------------------------------
-const states = new Map(); // player.id -> { phase: idle|wait|bite, quick, biteAt, biteUntil, spotId, revelioUntil, last: { itemId, until }, lastCastAt }
-function st(p) { let s = states.get(p.id); if (!s) { s = { phase: "idle", revelioUntil: 0, last: null, lastCastAt: 0 }; states.set(p.id, s); } return s; }
+const states = new Map(); // player.id -> { phase: idle|wait|bite, quick, biteAt, biteUntil, spotId, revelioUntil, lastCastAt }
+function st(p) { let s = states.get(p.id); if (!s) { s = { phase: "idle", revelioUntil: 0, lastCastAt: 0 }; states.set(p.id, s); } return s; }
 const seenSpells = [];
 function rememberSpell(spell) {
   if (!spell || seenSpells.includes(spell)) return;
@@ -616,7 +619,7 @@ function rememberSpell(spell) {
 }
 function classify(spell) {
   const s = String(spell || "").toLowerCase();
-  for (const k of ["revelio", "levioso", "glacius", "incendio"]) if (config.spells[k].some((w) => s.includes(w))) return k;
+  for (const k of ["revelio", "levioso"]) if (config.spells[k].some((w) => s.includes(w))) return k;
   return "cast";
 }
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -632,8 +635,19 @@ function rollTier(quick, revelio, bait) {
   for (const t of tiers) { r -= c[t]; if (r < 0) return t; }
   return tiers[tiers.length - 1];
 }
+function gameMinutes() {
+  try { const h = host(), m = h && typeof h.gameMinutes === "function" ? h.gameMinutes() : null; if (m !== null && m !== undefined && Number.isFinite(Number(m))) return Math.floor(Number(m)) % 1440; } catch { /* ใช้เวลาของเกมแทน */ }
+  try { if (typeof World !== "undefined" && World && Number.isFinite(World.hour)) return (World.hour * 60 + (Number(World.minute) || 0)) % 1440; } catch { /* อ่านไม่ได้ */ }
+  return null;
+}
+function isNight() { const m = gameMinutes(); return m === null || m >= NIGHT_FROM || m < NIGHT_TO; }
 function rollFish(tier) {
-  const list = config.fish.filter((f) => f.tier === tier);
+  let list = config.fish.filter((f) => f.tier === tier);
+  let pick = null;
+  if (list.length) pick = list[Math.floor(Math.random() * list.length)];
+  // กลางวันปลากลางคืนไม่กินเหยื่อ: ได้ปลาหายากแทน (ไม่ใช่ปลาตำนานตัวอื่น ไม่งั้นกลางวันจะได้เงินดีกว่ากลางคืน)
+  if (pick && NIGHT_FISH.includes(pick.id) && !isNight()) { list = config.fish.filter((f) => f.tier === "rare" && !NIGHT_FISH.includes(f.id)); if (!list.length) list = config.fish.filter((f) => !NIGHT_FISH.includes(f.id)); pick = null; }
+  if (pick) return pick;
   const pool = list.length ? list : config.fish;
   return pool[Math.floor(Math.random() * pool.length)];
 }
@@ -649,6 +663,7 @@ function startCast(p, s, spot, quick) {
     s.bait = ok ? b.id : null;
   } else s.bait = null;
   const B = baitById(s.bait);
+  workFor(p, 60);
   s.phase = "wait"; s.quick = quick; s.spotId = spot.id;
   s.biteAt = now() + rand(quick ? T.quickWaitMin : T.waitMin, quick ? T.quickWaitMax : T.waitMax) * 1000 * ((B && B.wait) || 1);
   // v1.5.0 หันหน้าเข้าน้ำ: จุดที่ตั้งทิศน้ำไว้ใช้ทิศนั้น · ไม่ได้ตั้ง = ทิศที่ผู้เล่นหันอยู่
@@ -664,8 +679,8 @@ function bite(p, s) {
 }
 function hook(p, s) {
   const bait = baitById(s.bait);
-  const tier = rollTier(s.quick, now() < s.revelioUntil, bait);
-  const fish = rollFish(tier);
+  const fish = rollFish(rollTier(s.quick, now() < s.revelioUntil, bait));
+  const tier = fish.tier;
   if (!config.minigame.on) return landFish(p, s, fish, tier);
   const M = config.minigame, T = { ...M[tier] };
   if (bait && bait.easy) { T.speed *= 0.75; T.zone = Math.min(0.9, T.zone + 0.05); T.loss *= 0.8; T.dart *= 0.5; }
@@ -806,31 +821,12 @@ function landFish(p, s, fish, tier) {
   const first = R.byFish[fish.id] === 1;
   save("players");
   questEvent(p, "fish", { id: itemId, name: fish.label, n: 1 });   // v1.10.0 ภารกิจ: ตกปลา (+ เก็บไอเทมได้เอง)
-  s.last = { itemId, until: now() + config.timing.afterCatch * 1000 };
   log("fishCatch", p, null, { fish: fish.id, tier });
   const leap = worldLeap(p, tier, lockYaw, modelFor(fish));
   if (leap !== "ok" && leap !== "off") warnOnce(`leap:${leap}`, `fish leap in world: ${leap}`);
   send(p, "pkfish:caught", { label: fish.label, icon: fish.icon, image: imageOf(itemId), tier, price: priceOf(itemId), first, anim: config.catchAnim, animMs: (config.leap.fly && config.leap.world ? config.leap.ms : 300) + (config.hand.on ? 1000 : 3000), leap: config.leap.screen, sound: config.leap.sound ? config.leap.volume : 0 });
   if (tier !== "common") for (const o of all()) if (o !== p) notify(o, `${tier === "legend" ? "🌟" : "✨"} ${nameOf(p)} ตกได้ ${fish.label}!`, "good");
   return { fish, tier, itemId };
-}
-// Glacius / Incendio หลังได้ปลา: แปลงตัวล่าสุดในกระเป๋า
-function processLast(p, s, kind) {
-  const B = bag();
-  if (!s.last || now() > s.last.until || !B) return false;
-  const x = itemIndex.get(s.last.itemId);
-  if (!x) return false;
-  const to = kind === "glacius" ? (x.form === "raw" ? "frozen" : null) : (x.form === "raw" || x.form === "frozen" ? "grilled" : x.form === "grilled" ? "burnt" : null);
-  if (!to) return false;
-  const next = itemIdOf(x.fish.id, to);
-  if (!(B.count(p, s.last.itemId) > 0) || !B.take(p, s.last.itemId, 1)) { s.last = null; return false; }
-  let r;
-  try { r = B.give(p, next, 1); } catch (e) { r = { ok: false, msg: e && e.message }; }
-  if (!r || r.ok === false) { try { B.give(p, s.last.itemId, 1); } catch { /* คืนไม่ได้ */ } notify(p, `แปลงปลาไม่ได้: ${(r && r.msg) || "กระเป๋าเต็ม"}`, "bad"); return false; }
-  s.last = { itemId: next, until: now() + config.timing.afterCatch * 1000 };
-  const txt = { frozen: "🧊 แช่แข็งปลาแล้ว", grilled: "🍢 ย่างปลาหอม ๆ แล้ว", burnt: "⚫ ย่างนานไป ปลาไหม้!" }[to];
-  notify(p, `${txt} ขายได้ ${priceOf(next)} ${currency()}`, to === "burnt" ? "bad" : "good");
-  return true;
 }
 function onCast(p, spell) {
   spell = String(spell || "").slice(0, 160);
@@ -840,7 +836,6 @@ function onCast(p, spell) {
   s.lastCastAt = t;
   if (s.phase === "fight") return; // กำลังเล่นมินิเกม: ร่ายเวทไม่มีผล
   const kind = classify(spell);
-  if ((kind === "glacius" || kind === "incendio") && s.phase === "idle" && processLast(p, s, kind)) return;
   const spot = spotNear(p);
   if (!spot) { if (s.phase !== "idle") { reset(s); send(p, "pkfish:phase", { phase: "idle" }); notify(p, "เดินออกจากจุดตกปลา เลิกตกแล้ว", "bad"); } return; }
   if (kind === "revelio") {
@@ -949,7 +944,7 @@ function shopWin(p, sh, v) {
   return {
     id: sh.id, name: sh.name, currency: v.currency, money: v.money, weight: (w && w.weight) || 0, maxWeight: (w && w.max) || 0,
     stock: v.baits.map((b) => ({ itemId: b.id, ...card(shopItemOf(baitById(b.id)), b), desc: b.note, owned: b.owned, limited: false, qty: 0, maxQty: 99 })),
-    buy: v.fish.map((f) => ({ itemId: f.itemId, ...card(f.itemId, f), desc: `ปลา${TIER_TH[f.tier] || ""} · แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5`, owned: f.n, dayLimit: 0, left: null })),
+    buy: v.fish.map((f) => ({ itemId: f.itemId, ...card(f.itemId, f), desc: `ปลา${TIER_TH[f.tier] || ""}`, owned: f.n, dayLimit: 0, left: null })),
     ...(sh.type !== "bait" ? { sellAll: true, sellEmpty: "ไม่มีปลาในกระเป๋า ไปตกปลามาขายได้เลย" } : {}),
   };
 }
@@ -960,7 +955,7 @@ function shopView(p, sh) {
     for (const b of BAITS.filter(baitOn)) out.baits.push({ id: b.id, ...baitLook(b, L), note: b.note, price: config.bait.prices[b.id], owned: baitCount(p, b.id), picked: R.bait === b.id });
   }
   if (sh.type !== "bait") {
-    for (const { itemId, n, x } of fishItems(p)) out.fish.push({ itemId, label: `${x.fish.label}${FORMS[x.form].label}`, icon: FORMS[x.form].icon || x.fish.icon, image: imageOf(itemId), tier: x.fish.tier, price: priceOf(itemId), n });
+    for (const { itemId, n, x } of fishItems(p)) out.fish.push({ itemId, label: x.fish.label, icon: x.fish.icon, image: imageOf(itemId), tier: x.fish.tier, price: priceOf(itemId), n });
     out.fish.sort((a, b) => b.price - a.price);
   }
   out.win = B ? shopWin(p, sh, out) : null;
@@ -1072,7 +1067,7 @@ function fishItems(p) {
   for (const [itemId, x] of itemIndex) { const n = B.count(p, itemId) || 0; if (n > 0) out.push({ itemId, n, x }); }
   return out;
 }
-const enName = (x) => `${x.fish.en}${x.form === "raw" ? "" : ` (${x.form})`}`;
+const enName = (x) => x.fish.en;
 function checkLines(p) {
   const B = bag(), s = st(p), R = rec(p), at = posOf(p), spot = spotNear(p);
   let nearest = null;
@@ -1428,7 +1423,7 @@ const ADMIN = {
     if (!f) return err("ไม่พบปลานี้");
     f.price = Math.round(num(d.price, 0, 1e7, f.price));
     afterConfig("prices");
-    return `${f.label} รับซื้อ ${f.price} ${currency()} (แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5)`;
+    return `${f.label} รับซื้อ ${f.price} ${currency()}`;
   },
   timing(p, d) { return setTiming(p, d); },
   fishModel(p, d) {

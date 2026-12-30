@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 // ช่องที่ตั้งได้จากเมนูแอดมิน (ตรงกับ setConfig ใน needs-server.js)
-const KEYS = ['decayPerMinute', 'warnAt', 'critAt', 'faint', 'pauseWhileOffline', 'freeConsume', 'items'];
+const KEYS = ['decayPerMinute', 'activity', 'warnAt', 'critAt', 'faint', 'pauseWhileOffline', 'freeConsume', 'items'];
 
 function pick(cfg) {
   const out = {};
@@ -22,7 +22,7 @@ function apply(cfg, saved) {
   for (const k of KEYS) {
     const v = saved[k];
     if (v === undefined) continue;
-    if (k === 'decayPerMinute' || k === 'faint') {
+    if (k === 'decayPerMinute' || k === 'activity' || k === 'faint') {
       if (!v || typeof v !== 'object') continue;
       cfg[k] = { ...(cfg[k] || {}), ...v };
     } else if (k === 'items') {

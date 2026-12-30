@@ -12,6 +12,7 @@ function server() {
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   for (const f of ["items.json", "library.json"]) fs.copyFileSync(path.join(ROOT, "defaults", f), path.join(resDir, "defaults", f));
   for (const f of ["anims.tsv", "props.tsv"]) fs.copyFileSync(path.join(ROOT, "gamedata", f), path.join(resDir, "gamedata", f));
+  fs.cpSync(path.join(ROOT, "ui", "img", "items"), path.join(resDir, "ui", "img", "items"), { recursive: true });
   const pages = [], events = [];
   const host = { registerPage: (d) => { pages.push(d); return true; }, can: () => true, log() {}, notify() {}, sidOf: (p) => p.id, findPlayer: () => null, outranks: () => true,
     pageEvent: (p, id, ev, d) => events.push([ev, d]), release() {}, hold() {}, refreshPage() {}, registerPerms() {}, menuKey: () => "home" };
@@ -71,7 +72,8 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   const prop0 = S.run("game.props[0].path");
 
   // ---- server: ส่งค่าหมุน/เลื่อนแบบตกปลา (offset) ----
-  ok("version 2.20.1", S.run("VERSION") === "2.20.1" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.20.1");
+  ok("รูปที่มากับกระเป๋า 3 รูป อยู่ในคลังพร้อมชื่อ", ["กล่องไพ่ไฟ (ดำ)", "กล่องไพ่ไฟ (ขาว)", "ชุดหมากรุกพกพา"].every((n) => JSON.parse(S.run("JSON.stringify(scanImages())")).some((x) => x.name === n && x.cat === "items" && !x.isNew)));
+  ok("version 2.21.0", S.run("VERSION") === "2.21.0" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.21.0");
   S.run(`PlayerManager.getAll()[0].equips = []`);
   S.run(`extActions.preview(PlayerManager.getAll()[0], { prop: ${JSON.stringify(prop0)}, seconds: 5, hold: { hand: "r", scale: 1.5, ox: 2, oy: -3, oz: 4, rp: 10, ry: 20, rr: 30 } })`);
   const eq0 = S.run(`JSON.stringify(PlayerManager.getAll()[0].equips[0][1])`);

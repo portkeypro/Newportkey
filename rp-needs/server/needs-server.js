@@ -15,6 +15,7 @@ const MSG = {
 function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), setIntervalFn = setInterval }) {
   const online = new Map(); // key -> { player, needs, resting, slow, last }
   storage.load();
+  cfg.activity = core.cleanActivity(cfg.activity);   // v1.9.0 เซิร์ฟที่มี config.json เดิมอยู่ = ใช้ค่าเริ่มต้น 0.5 / 1 / 1.25
 
   const isAdmin = (p) => cfg.admins.includes(bridge.key(p)) || cfg.admins.includes(bridge.name(p));
   // hudMode: "hud" = ส่งค่าไป HUD บนจอ (ต้องมี API ฝั่ง client) / "chat" = แสดงผ่านแชทอย่างเดียว
@@ -76,13 +77,19 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   });
 
   // ---------- วนลดค่าตามเวลา ----------
+  /** v1.9.0 ตั้งแต่รอบที่แล้วทำอะไรอยู่: ยืน เดิน วิ่ง หรือทำงาน */
+  function activityNow(st, t, seconds) {
+    const was = st.at; st.at = typeof bridge.pos === 'function' ? bridge.pos(st.player) : null;
+    return core.activityOf(was, st.at, seconds, t < (st.workUntil || 0));
+  }
   function tickAll() {
     const t = now();
     for (const st of online.values()) {
       const minutes = (t - st.last) / 60000;
       st.last = t;
+      const act = activityNow(st, t, minutes * 60);
       if (st.frozen) continue;   // v1.8.0 แอดมินเปิดอมตะ = ข้าวน้ำไม่ลด
-      update(st, core.tick(st.needs, minutes, cfg, { resting: st.resting }));
+      update(st, core.tick(st.needs, minutes, cfg, { resting: st.resting, factor: cfg.activity[act] }));
       if (st.resting && st.needs.energy >= 100) {
         st.resting = false;
         bridge.chat(st.player, 'คุณพักผ่อนเต็มที่แล้ว');
@@ -156,6 +163,8 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     // v1.8.0 หยุดลดค่า (ใช้กับโหมดอมตะของ sixski-admin) · หายเองตอนออกเกม
     setFrozen(player, on) { const st = online.get(bridge.key(player)); if (!st) return false; st.frozen = !!on; return true; },
     isFrozen(player) { const st = online.get(bridge.key(player)); return !!(st && st.frozen); },
+    // v1.9.0 resource อื่นบอกว่าคนนี้กำลังทำงานอยู่อีก sec วินาที (ปลูก ตกปลา จับโนม) = หิวเท่าวิ่งแม้ยืนอยู่กับที่
+    work(player, sec) { const st = online.get(bridge.key(player)); if (!st) return false; const s = Math.max(1, Math.min(300, Number(sec) || 30)); st.workUntil = Math.max(st.workUntil || 0, now() + s * 1000); return true; },
     _tickAll: tickAll,
     _statusAll: statusAll,
     _saveAll: saveAll,
@@ -165,7 +174,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   const num = (v, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : null; };
   function getConfig() {
     return {
-      decayPerMinute: { ...cfg.decayPerMinute }, warnAt: cfg.warnAt, critAt: cfg.critAt,
+      decayPerMinute: { ...cfg.decayPerMinute }, activity: { ...cfg.activity }, warnAt: cfg.warnAt, critAt: cfg.critAt,
       faint: { resetTo: cfg.faint.resetTo, infirmary: cfg.faint.infirmary || null, suppressedBy: faintBy || null },
       pauseWhileOffline: !!cfg.pauseWhileOffline, freeConsume: !!cfg.freeConsume,
       items: Object.entries(cfg.items || {}).map(([id, it]) => ({ id, label: it.label || id, icon: it.icon || '', food: +it.food || 0, water: +it.water || 0, energy: +it.energy || 0 })),
@@ -175,6 +184,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   function setConfig(patch) {
     patch = patch || {};
     if (patch.decayPerMinute) for (const s of core.STATS) { const v = num(patch.decayPerMinute[s], 0, 100); if (v != null && patch.decayPerMinute[s] !== undefined) cfg.decayPerMinute[s] = Math.round(v * 1000) / 1000; }
+    if (patch.activity && typeof patch.activity === 'object') cfg.activity = core.cleanActivity({ ...cfg.activity, ...patch.activity });
     if (patch.warnAt !== undefined) { const v = num(patch.warnAt, 1, 99); if (v != null) cfg.warnAt = v; }
     if (patch.critAt !== undefined) { const v = num(patch.critAt, 0, 98); if (v != null) cfg.critAt = v; }
     if (cfg.critAt >= cfg.warnAt) cfg.critAt = Math.max(0, cfg.warnAt - 1);
@@ -222,6 +232,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
         setResting: (player, on) => api.setResting(player, on),
         setFrozen: (player, on) => api.setFrozen(player, on),
         isFrozen: (player) => api.isFrozen(player),
+        work: (player, sec) => api.work(player, sec),
         // เติมค่าหลายอย่างพร้อมกัน เช่น refill(player, ["food", "water"]) = เต็ม 100
         getConfig: () => getConfig(),
         setHudSuppressed: (on) => api.setHudSuppressed(on),

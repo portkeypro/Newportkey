@@ -400,6 +400,7 @@
             
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
+            <div class="row"><span class="muted">เวลาที่ปลูกได้</span><button class="pill ${!d.night ? "on" : ""}" data-fp-night="0">ทั้งวัน</button><button class="pill ${d.night ? "on" : ""}" data-fp-night="1">🌙 กลางคืน 18:00-06:00</button></div>
           </div>
           <div class="col"><b>🧺 ผลผลิตตอนเก็บ</b><span class="muted">แถวแรก = ผลผลิตหลัก</span>${catPills("yields")}
           ${yields || `<span class="muted">ยังไม่มีผลผลิต</span>`}
@@ -931,6 +932,7 @@
           ${kv("วางไว้", `<div class="orow" style="margin:0">${pill((s.pickSide || "right") === "left", 'data-fp-pkside="left"', "⬅ ซ้ายจอ")}${pill((s.pickSide || "right") !== "left", 'data-fp-pkside="right"', "ขวาจอ ➡")}</div>`)}
           <div class="omut" style="margin:0">ปรับได้ 60–120% · 100% = สูงพอดีจอ · ผู้เล่นปรับเองไม่ได้</div></div>
         <div class="mcard dim" style="min-width:300px"><div class="st">🌱 จำนวนต้น</div>
+          ${kv("ปลูกรวมทุกชนิดต่อคน", `<span class="olab"><button class="pill ${Number(s.maxPerOwner) > 0 ? "" : "on"}" data-fp-mounl="1">♾️ ไม่จำกัด</button>${Number(s.maxPerOwner) > 0 ? `<input type="number" min="1" class="oin" data-fp-s="maxPerOwner" value="${esc(s.maxPerOwner)}"> ต้น` : ""}</span>`, 1)}
           ${kv("ต้นทั้งเซิร์ฟสูงสุด", `<span class="olab"><button class="pill ${Number(s.maxTotal) > 0 ? "" : "on"}" data-fp-mtunl="1">♾️ ไม่จำกัด</button>${Number(s.maxTotal) > 0 ? `<input type="number" min="1" class="oin" data-fp-s="maxTotal" value="${esc(s.maxTotal)}"> ต้น` : ""}</span>`, 1)}
           ${kv("โตเต็มแล้วไม่มีคนเก็บ หายใน", `<span class="olab"><input type="number" class="oin" data-fp-s="ripeGoneMin" value="${esc(s.ripeGoneMin)}"> นาที</span>`, 1)}
           <div style="color:var(--m-mut);font-size:12px">ปลูกสูงสุดต่อคน ตั้งแยกทีละพืชใน 🌿 ตั้งค่าพืช</div></div>
@@ -983,6 +985,7 @@
     if (d.fpTrow) { openTypeRow(d.fpTrow); A.render(); return true; }
     if (d.fpTlbl) { if (openRow !== d.fpTlbl) openTypeRow(d.fpTlbl); A.render(); setTimeout(() => { const b = document.getElementById("fp-lblbox"); if (b) b.scrollIntoView({ block: "center", behavior: "smooth" }); }, 60); return true; }
     if (d.fpPkside) { if (!setDraft) setDraft = clone(F().settings); setDraft.pickSide = d.fpPkside === "left" ? "left" : "right"; A.render(); return true; }
+    if (d.fpMounl) { if (!setDraft) setDraft = clone(F().settings); setDraft.maxPerOwner = Number(setDraft.maxPerOwner) > 0 ? 0 : 20; A.render(); return true; }
     if (d.fpMtunl) { if (!setDraft) setDraft = clone(F().settings); setDraft.maxTotal = Number(setDraft.maxTotal) > 0 ? 0 : 300; A.render(); return true; }
     if (d.fpTrsel) { if (tSel.has(d.fpTrsel)) tSel.delete(d.fpTrsel); else tSel.add(d.fpTrsel); A.render(); return true; }
     if (d.fpTrselall) {
@@ -1066,7 +1069,7 @@
     if (d.fpCopyfrom && typeDraft && copySrc) {
       const src = (F().types || []).find((t) => t.id === copySrc); if (!src) return true;
       const cp = JSON.parse(JSON.stringify(src));
-      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
+      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "night", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
       typeUnits.splice(0, typeUnits.length, ...typeDraft.stages.map((s) => unitOf(s.sec))); A.toast(`คัดลอกจาก ${src.name} แล้ว · กด 💾 บันทึกเพื่อใช้`); rerender(); return true;
     }
     if (d.fpSeeddef && typeDraft) { typeDraft.seed = defSeed(typeDraft); rerender(); return true; }
@@ -1258,6 +1261,7 @@
       else { fxMine.add(typeDraft.id); typeDraft.fxDef = false; }
       rerender(); return true;
     }
+    if (d.fpNight !== undefined && typeDraft) { typeDraft.night = d.fpNight === "1"; rerender(); return true; }
     if (d.fpNosteal !== undefined && typeDraft) { typeDraft.noSteal = d.fpNosteal === "1"; A.render(); return true; }
     if (d.fpSteal && setDraft) { const [k, v] = d.fpSteal.split(":"); setDraft.harvest.steal = { ...(setDraft.harvest.steal || {}), [k]: k === "name" ? v : v === "1" }; A.render(); return true; }
     if (d.fpGot && setDraft) { const [k, v] = d.fpGot.split(":"); setDraft.harvest.got = { ...(setDraft.harvest.got || {}), [k]: v === "1" }; A.render(); return true; }

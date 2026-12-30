@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.8.0";   // v3.8.0 ถังหมักปุ๋ย
+const VERSION = "3.9.0";   // v3.8.0 ถังหมักปุ๋ย
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -20,6 +20,8 @@ const VERSION = "3.8.0";   // v3.8.0 ถังหมักปุ๋ย
 // v3.2.1 หน้าแอดมิน: คลิกการ์ด/แถว (ไม่ใช่ปุ่ม) ติดแล้ว · ช่องติ๊กทั้งหมดบนหัวรายการ · โหลดหน้าแอดมินด้วยเลขเวอร์ชันจริง
 // v3.2.0 กด G แล้วเข้าขั้นลากปรับ (ลูกศร + วงหมุน) ทุกแบบ · วงหมุนตอนเล็ง · ป้าย F แบบจุดลงทะเบียนเรียน (ปุ่ม F สีเขียว)
 // v3.1.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
+/** บอก rp-needs 1.9.0 ว่ากำลังทำงาน (หิวเร็วขึ้นตามกิจกรรม) */
+function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็เล่นได้ */ } }
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
 // v3.0.2 กันโกง: คำสั่งจากเครื่องผู้เล่น (pkfarm:*) ผ่านด่านนี้ก่อน · จำกัดความถี่ต่อคำสั่ง
@@ -303,7 +305,7 @@ function abText(ab) {
 const HV_WHO = ["all", "owner", "grace"], HV_MODES = ["hold", "tap"];
 const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "white"], HOLD_BGS = ["game", "gold", "image"];
 const SETTINGS_DEFAULT = {
-  keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, pickScale: 100, pickSide: "right", maxTotal: 300, ripeGoneMin: 60, frame: "game",
+  keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, pickScale: 100, pickSide: "right", maxTotal: 300, maxPerOwner: 20, ripeGoneMin: 60, frame: "game",
   manaBySize: { s: 5, m: 10, l: 20 },
   ferts: FERT_DEFAULT,
   can: { model: CAN_MODEL, scale: 1, fx: "", fxScale: 1, zCm: 60, tilt: 35, sec: 4, clip: CAST_CLIP, clipSec: 3, off: { f: 45, r: 0, u: 60, rot: 0 }, noWater: false, per: 0, sets: { anim: "", snd: "", done: "" } },
@@ -344,6 +346,7 @@ function cleanSettings(p, prev) {
   s.pickScale = int(p.pickScale ?? s.pickScale, 60, 120, 100);   // v3.4.0 ขนาดหน้าต่างปลูก (%) แอดมินตั้ง
   s.pickSide = (p.pickSide ?? s.pickSide) === "left" ? "left" : "right";
   s.maxTotal = int(p.maxTotal ?? s.maxTotal, 0, 10000, 300);   // 0 = ไม่จำกัด
+  s.maxPerOwner = int(p.maxPerOwner ?? s.maxPerOwner, 0, 10000, 20);   // v3.9.0 ปลูกรวมทุกชนิดต่อคน · 0 = ไม่จำกัด
   s.ripeGoneMin = num(p.ripeGoneMin ?? s.ripeGoneMin, 1, 525600, 60);
   s.frame = FRAMES.includes(p.frame ?? s.frame) ? (p.frame ?? s.frame) : "game";
   const mb = { ...SETTINGS_DEFAULT.manaBySize, ...(s.manaBySize || {}), ...(p.manaBySize || {}) };
@@ -443,8 +446,9 @@ function cleanType(p, prev) {
   if (p.evOff !== undefined) t.evOff = !!p.evOff;                                   // v2.8.0 ไม่มีเหตุการณ์พิเศษ (จำข้อความ/ท่าไว้)
   if (p.fxDef !== undefined) t.fxDef = !!p.fxDef;                                   // v2.8.0 ใช้ค่ากลาง (เก็บค่าเฉพาะไว้)
   if (p.hvAnim !== undefined) t.hvAnim = setRef(p.hvAnim, false);                 // v2.8.0 ท่าตอนเกิดเหตุการณ์พิเศษ (ชุดท่าทางจากคลังเอฟเฟกต์)
+  if (p.night !== undefined) t.night = !!p.night;                                   // v3.9.0 ปลูกได้เฉพาะกลางคืน 18:00-06:00 (เวลาในเกม)
   if (p.noSteal !== undefined) t.noSteal = !!p.noSteal;                            // v2.3.4 ไม่แจ้งถูกขโมยสำหรับพืชนี้
-  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
+  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, night: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
   return t;
 }
 const typeById = (id) => typesData.list.find((t) => t.id === id) || null;
@@ -849,6 +853,15 @@ function takeMana(player, n) {
   try { return st.take(player, "mana", n) !== false; } catch { return false; }
 }
 const ownedOf = (player, t) => { const acc = acctKey(player); return plantsData.list.filter((p) => p.owner === acc && p.type === t.id).length; };
+const ownedAll = (player) => { const acc = acctKey(player); return plantsData.list.filter((p) => p.owner === acc).length; };
+// v3.9.0 กลางคืนตามเวลาในเกม (นาฬิกาเดียวกับเคอร์ฟิว) · อ่านเวลาไม่ได้ = ปลูกได้ตามปกติ
+const NIGHT_FROM = 18 * 60, NIGHT_TO = 6 * 60;
+function gameMinutes() {
+  try { const h = host(), m = h && typeof h.gameMinutes === "function" ? h.gameMinutes() : null; if (m !== null && m !== undefined && Number.isFinite(Number(m))) return Math.floor(Number(m)) % 1440; } catch { /* ใช้เวลาของเกมแทน */ }
+  try { if (typeof World !== "undefined" && World && Number.isFinite(World.hour)) return (World.hour * 60 + (Number(World.minute) || 0)) % 1440; } catch { /* อ่านไม่ได้ */ }
+  return null;
+}
+function isNight() { const m = gameMinutes(); return m === null || m >= NIGHT_FROM || m < NIGHT_TO; }
 // จำนวนที่ปลูกได้จริง + เหตุผลถ้าปลูกไม่ได้
 function plantPlan(player, pt, t, fert, mana) {
   const free = freeSlots(pt, t).length;
@@ -856,14 +869,18 @@ function plantPlan(player, pt, t, fert, mana) {
   const cost = manaCost(t.size);
   const byMana = mana === null || cost <= 0 ? Infinity : Math.floor(mana / cost);
   const byOwn = t.maxPerPlayer > 0 ? Math.max(0, t.maxPerPlayer - ownedOf(player, t)) : Infinity;
+  const byAll = settings.maxPerOwner > 0 ? Math.max(0, settings.maxPerOwner - ownedAll(player)) : Infinity;   // v3.9.0
+  const dark = !t.night || isNight();
   const byTotal = settings.maxTotal > 0 ? Math.max(0, settings.maxTotal - plantsData.list.length) : Infinity;
   const ferts = fert ? bag().count(player, fert.itemId) : Infinity;
-  const n = Math.min(free, seeds, byMana, byOwn, byTotal, ferts);
+  const n = dark ? Math.min(free, seeds, byMana, byOwn, byAll, byTotal, ferts) : 0;
   let why = "";
   if (!free) why = "ไม่\u2060สามารถปลูก\nในกระถางนี้";
+  else if (!dark) why = "ปลูกได้เฉพาะ\nกลางคืน 18:00-06:00";
   else if (byMana < 1) why = "มานาไม่พอ";
   else if (seeds < 1) why = "ไม่มีเมล็ด";
   else if (byOwn < 1) why = `ปลูกได้สูงสุด\n${t.maxPerPlayer} ต้นต่อคน`;
+  else if (byAll < 1) why = `ปลูกรวมได้สูงสุด\n${settings.maxPerOwner} ต้นต่อคน`;
   else if (byTotal < 1) why = "ต้นไม้ใน\nเซิร์ฟเต็มแล้ว";
   else if (fert && ferts < 1) why = "ไม่มีปุ๋ยนี้";
   // v3.5.1 ลงได้ไม่ครบทุกช่อง: บอกสาเหตุจริง (ตัวที่น้อยที่สุด)
@@ -871,6 +888,7 @@ function plantPlan(player, pt, t, fert, mana) {
   if (n >= 1 && n < free) {
     if (seeds === n) lim = `มีเมล็ด ${seeds} เมล็ด`;
     else if (byOwn === n) lim = `ปลูกได้สูงสุด ${t.maxPerPlayer} ต้นต่อคน ปลูกอยู่ ${ownedOf(player, t)}`;
+    else if (byAll === n) lim = `ปลูกรวมทุกชนิดได้ ${settings.maxPerOwner} ต้นต่อคน ปลูกอยู่ ${ownedAll(player)}`;
     else if (byMana === n) lim = `มานาพอปลูก ${byMana} ต้น`;
     else if (byTotal === n) lim = `ต้นไม้ในเซิร์ฟใกล้เต็ม (สูงสุด ${settings.maxTotal} ต้น)`;
     else if (ferts === n) lim = `มีปุ๋ย ${ferts} ถุง`;
@@ -959,6 +977,7 @@ onClient("pkfarm:plant", (player, d) => {
   if (cs.clip && (useCan || useWater) && !fx.anim) send(player, "pkfarm:clip", { clip: cs.clip, seconds: Math.max(cs.clipSec, Math.min(total, 15)) });
   const fl = fert ? fert.label || bag().itemLabel(fert.itemId) : "";
   toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` · ${fl} ${n}` : ""}${mana !== null && manaUse ? ` · มานา ${manaUse}` : ""}${n < plan.free ? ` · ปลูกได้ ${n} จาก ${plan.free} ช่อง` : ""}`);
+  workFor(player, 60);
   log("farmPlant", player, null, { plant: t.name, type: t.id, point: r.pt.name, n, fert: fert ? fert.itemId : "", mana: mana !== null ? manaUse : 0 });
   pushAll();
 });
@@ -1288,6 +1307,7 @@ onClient("pkfarm:harvest", (player, d) => {
     .map((g) => ({ label: bag().itemLabel(g.itemId), qty: g.qty, img: imgOf(g.itemId), note: seedIds.has(g.itemId) ? "เมล็ดคืน" : "" }));
   const gc = settings.harvest.got || {};
   send(player, "pkfarm:got", { items: gc.on === false ? [] : cards, bad: cards.length ? "" : "รอบนี้ไม่ได้ผลผลิต", sec: gc.sec || 4, pos: gotPos(gc) });
+  workFor(player, 60);
   log("farmHarvest", player, null, { plant: [...names].join(", "), n: r.inside.length, got: gets, point: r.pt.name });
   // v2.4.1 🩸 ชุดสถานะ (ตั้งแยกต่อพืช) เริ่มหลังเก็บเสร็จเท่านั้น
   if (effOk()) {
@@ -3123,12 +3143,102 @@ function startUp() {
   tickTimer = setInterval(tick, 5000);
   for (const pl of onlinePlayers()) send(pl, "pkfarm:state", clientState());
   console.log(`[${RES}] v${VERSION} ready: ${typesData.list.length} plant types, ${pointsData.list.length} planting points, ${tplData.list.length} templates, ${plantsData.list.length} plants (${gone} gone while offline)${migrated ? `, updated ${migrated} old records` : ""}${status() ? "" : ", no sixski-hud mana (planting uses no mana)"} (data: ${DATA_DIR})`);
+  econ.start();
 }
+// ---------------------------------------------------------------------
+// v3.9.0 ปรับสมดุลเศรษฐกิจ: ใส่ค่าให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js) · แก้ในเกมทีหลังได้
+// ---------------------------------------------------------------------
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const LEAF_ID = "herb_withered_leaf", LEAF_WORD = "ใบเหี่ยว";
+// min = นาทีต่อขั้น (4 ขั้น) · y = [คำในชื่อไอเท็ม, ต่ำสุด, สูงสุด, โอกาส %, ราคารับซื้อ (0 = ร้านไม่รับ)] แถวแรก = ผลผลิตหลัก
+const ECO_PLANTS = [
+  { key: "ChompingCabbage", en: "Cabbage", names: ["กะหล่ำ"], min: 8, y: [["ผล", 1, 3, 100, 16]] },
+  { key: "Mandrake", en: "Mandrake", names: ["แมนเดรก"], min: 8, y: [["ผล", 1, 2, 100, 21]] },
+  { key: "Roses", en: "Rose", names: ["กุหลาบ"], min: 10, leaf: false, y: [["ราก", 1, 1, 100, 24], ["ดอก", 1, 1, 5, 120]] },
+  { key: "Mallowsweet", en: "Mallowsweet", names: ["มัลโลว์"], min: 10, night: true, y: [["พุ่ม", 1, 3, 100, 24], ["ใบ", 1, 1, 100, 10]] },
+  { key: "DittanyPlant", en: "Dittany", names: ["ดิตตานี"], min: 12, y: [["ช่อ", 1, 2, 100, 30]] },
+  { key: "Fluxweed", en: "Fluxweed", names: ["น้ำประสาน", "ฟลักซ์วีด"], min: 15, y: [["ต้น|น้ำประสาน", 1, 2, 100, 37]] },
+  { key: "Knotgrass", en: "Knotgrass", names: ["หญ้าเงื่อน", "น็อตกราส"], min: 15, y: [["ช่อ", 1, 3, 100, 13], ["กิ่ง", 1, 2, 40, 0]] },
+  { key: "Shrivelfig", en: "Shrivelfig", names: ["ชริเวลฟิก"], min: 22, night: true, y: [["ราก", 1, 2, 100, 25], ["ผล", 1, 1, 35, 0]] },
+];
+const ECO_KEYS = ["maxPerOwner", "ripeGoneMin", "compost"];
+const ecoType = (x) => typesData.list.find((t) => t.gameKey === x.key || t.id === gameKeyId(x.key)) || null;
+function ecoBefore() {
+  return { types: typesData.list.map((t) => clone({ id: t.id, stages: t.stages, yields: t.yields, night: !!t.night })), settings: clone(Object.fromEntries(ECO_KEYS.map((k) => [k, settings[k]]))), who: settings.harvest.who, whoMin: settings.harvest.whoMin };
+}
+// หาไอเท็มของแต่ละผลผลิตจากชื่อ: ในพืชนี้ก่อน → ในคลังกระเป๋า (ชื่อมีทั้งคำและชื่อพืช) → ผลผลิตหลักใช้แถวแรกที่เหลือ
+function ecoYields(x, t, leafId, notes) {
+  const all = bag().items(), lb = (id) => String((all.find((i) => i.id === id) || {}).label || "");
+  const old = (t.yields || []).filter((y) => y.itemId && y.itemId !== leafId), used = new Set(), rows = [];
+  const hit = (label, words) => !label.includes(LEAF_WORD) && words.split("|").some((w) => label.includes(w));
+  const got = x.y.map(([words]) => { const y = old.find((o) => !used.has(o.itemId) && hit(lb(o.itemId), words)); if (y) used.add(y.itemId); return y ? y.itemId : ""; });
+  x.y.forEach(([words, min, max, pct, price], i) => {
+    let id = got[i];
+    if (!id) { const it = all.find((k) => !used.has(k.id) && !/^seed_/.test(k.id) && !k.label.startsWith("เมล็ด") && !/ยา|potion/i.test(k.label) && hit(k.label, words) && x.names.some((n) => k.label.includes(n))); if (it) id = it.id; }
+    if (!id && i === 0) { const y = old.find((o) => !used.has(o.itemId)); if (y) id = y.itemId; }
+    if (!id) { notes.push(`${x.en}: item for yield #${i + 1} not found, skipped`); return; }
+    used.add(id); rows.push({ itemId: id, min, max, pct, price });
+  });
+  const extra = [...new Set(old.map((o) => o.itemId))].filter((id) => !used.has(id));
+  if (extra.length) notes.push(`${x.en}: kept ${extra.length} other yield(s) as they were`);
+  return { rows, rest: old.filter((o) => extra.includes(o.itemId)) };
+}
+function ecoApply() {
+  const notes = [], b = bag(), crops = [], seeds = [];
+  const items = b.items(), had = items.find((i) => String(i.label).includes(LEAF_WORD));
+  const leaf = had ? had.id : LEAF_ID;
+  if (!had) b.ensureItem(LEAF_ID, { label: LEAF_WORD, icon: "🍂", category: "farm", maxStack: 99, desc: "ได้ตอนเก็บพืช · ใช้หมักปุ๋ยวิเศษที่ถังหมักปุ๋ย" });
+  let plants = 0;
+  for (const x of ECO_PLANTS) {
+    const t = ecoType(x);
+    if (!t) { notes.push(`${x.en}: not on this server, skipped`); continue; }
+    const g = growStages(t), sec = Math.round((x.min * 4 * 60) / g);
+    const { rows, rest } = ecoYields(x, t, leaf, notes);
+    const next = cleanType({ stages: t.stages.map((s, i) => ({ ...s, sec: i < g ? sec : 0 })), night: !!x.night,
+      yields: [...rows.map(({ itemId, min, max, pct }) => ({ itemId, min, max, pct })), ...(x.leaf === false ? [] : [{ itemId: leaf, min: 1, max: 2, pct: 60 }]), ...rest] }, t);
+    t.stages = next.stages; t.yields = next.yields; t.night = next.night;
+    if (t.seed) seeds.push(t.seed);
+    for (const r of rows) if (r.price) crops.push({ key: x.key, itemId: r.itemId, price: r.price });
+    plants++;
+  }
+  Object.assign(settings.harvest, { who: "grace", whoMin: 20 });
+  settings.maxPerOwner = 20; settings.ripeGoneMin = 180;
+  const F = settings.ferts || [], fl = (f) => f.label || b.itemLabel(f.itemId) || "";
+  const magic = F.find((f) => f.itemId && fl(f).includes("วิเศษ")) || F.find((f) => f.itemId && f.ab && f.ab.yield > 1), basic = F.find((f) => f.itemId && f !== magic && fl(f).includes("ธรรมดา")) || F.find((f) => f.itemId && f !== magic);
+  const rose = ecoType(ECO_PLANTS[2]), root = crops.find((c) => rose && c.key === "Roses" && c.price === 24);
+  if (!magic) notes.push("magic fertiliser not found, recipe skipped");
+  else if (!root) notes.push("rose root not found, magic fertiliser recipe skipped");
+  else {
+    if (!(magic.ab && magic.ab.yield > 1)) notes.push("magic fertiliser has no yield bonus, please check it on the farm page");
+    const list = settings.compost.recipes, i = list.findIndex((r) => r.out === magic.itemId);
+    const r = cleanRecipe({ id: i >= 0 ? list[i].id : undefined, label: (i >= 0 && list[i].label) || "ปุ๋ยวิเศษ", ings: [{ itemId: leaf, n: 10 }, { itemId: root.itemId, n: 2 }], min: 60, out: magic.itemId, n: 5 });
+    if (i >= 0) list[i] = r; else if (list.length < RECIPE_MAX) list.push(r); else notes.push("compost recipe list is full, magic fertiliser recipe skipped");
+  }
+  notes.unshift(`${plants} of ${ECO_PLANTS.length} plants set, limit 20 plants per player`);
+  save("types"); save("settings"); flushAll(); pushAll();
+  return { notes, data: { seeds, crops, leaf, fertBasic: basic ? basic.itemId : "", fertMagic: magic ? magic.itemId : "" } };
+}
+function ecoUndo(b) {
+  for (const o of b.types) { const t = typeById(o.id); if (t) { t.stages = clone(o.stages); t.yields = clone(o.yields); t.night = !!o.night; } }
+  for (const k of ECO_KEYS) if (b.settings[k] !== undefined) settings[k] = clone(b.settings[k]);
+  Object.assign(settings.harvest, { who: b.who, whoMin: b.whoMin });
+  save("types"); save("settings"); flushAll(); pushAll();
+}
+const econ = createEconomy({ res: RES, name: "farm", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
+  ready: () => (!started ? "farm is starting" : !bagOk() ? "Portkey_Bag is not running" : stores.types.broken || stores.settings.broken ? "a farm data file cannot be read" : !typesData.list.length ? "no plants on the farm page yet" : ""),
+  before: ecoBefore, apply: ecoApply, undo: ecoUndo });
+
 // ---------------------------------------------------------------------
 // v2.1.1 API ให้ resource อื่นใช้ (Portkey_Delete): Exports.get("Portkey_Farm", "api")
 // ---------------------------------------------------------------------
 const farmApi = {
   version: VERSION,
+  /** v3.9.0 ค่าเศรษฐกิจที่ใส่ให้แล้ว (Portkey_Shop / Portkey_Potion ใช้หาไอเท็ม) -> { status, data } */
+  economy: () => econ.view(),
   /** v2.7.6 ไอเท็มนี้เป็นเมล็ด/ผลผลิตของพืชไหน (Portkey_Bag ใช้เตือนก่อนลบไอเท็ม) -> ["เมล็ดของ ดอกเดซี่", ...] */
   itemUses(itemId) {
     const out = [];
@@ -3188,6 +3298,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
+  econ.stop();
   try { effects() && effects().unregisterUsage(RES); } catch { /* ไม่เป็นไร */ }
   clearInterval(tickTimer);
   for (const id of [...cans.keys()]) stopCan(id);

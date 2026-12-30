@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Chess v1.3.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
-//   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน รางวัล) · เสียง · ประวัติ
+// Portkey_Chess v1.4.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+//   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน บอท) · เสียง · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 (() => {
@@ -17,6 +17,7 @@
     <div class="ch-mu" style="text-align:center">ทิศตามที่เห็นบนจอ</div>
     <div class="ch-row ch-mid"><span class="ch-mu">เลื่อนทีละ</span>${[0.5, 1, 5, 20].map((n) => b("cm", `${n} ซม.`, n === cm ? "sm p" : "sm", `data-v="${n}"`)).join("")}</div>`;
   const tune = (k, label, step, unit = "") => `<div class="ch-row"><span class="ch-lb">${label}</span>${b("tune", "−", "sm", `data-k="${k}" data-by="${-step}"`)}<b class="ch-v">${X.set[k]}${unit}</b>${b("tune", "+", "sm", `data-k="${k}" data-by="${step}"`)}</div>`;
+  const kt = (k, label, step, unit = "") => `<div class="ch-row"><span class="ch-lb">${label}</span>${b("kitTune", "−", "sm", `data-k="${k}" data-by="${-step}"`)}<b class="ch-v">${X.set[k]}${unit}</b>${b("kitTune", "+", "sm", `data-k="${k}" data-by="${step}"`)}</div>`;
   function editCard() {
     const e = X.edit, tabs = [["board", "กระดาน"], ["seat", "เก้าอี้"], ["size", "ขนาดหมาก"]];
     const body = part === "board" ? `<div class="ch-mu">${e.native ? `เจอกระดานเดิม ซ่อนไว้ ${e.native} ชิ้น จบเกมแล้วคืนให้` : "โต๊ะเปล่า กระดานขึ้นตอนมีคนเปิดโต๊ะ"}</div>${pad("nudge")}
@@ -37,17 +38,25 @@
       ${part === "size" ? `<div class="ch-mu">ย้อนค่าในแท็บนี้ โต๊ะอื่นเปลี่ยนตามด้วย</div>` : ""}
       <div class="ch-row">${b("undo", `ย้อน 1 ขั้น${e.undo ? ` (${e.undo})` : ""}`, "sm", e.undo ? "" : "disabled")}${b("reset", "กลับไปตอนเริ่ม", "sm", e.moved ? "" : "disabled")}<span style="flex:1"></span>${b("done", "บันทึก", "p")}</div></div>`;
   }
+  const kitOnOff = () => b("kitOn", X.set.kitOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.kitOn ? "sm p" : "sm");
+  function kitTab() {
+    const k = X.kit, pose = `<div class="ch-row"><span class="ch-lb">ท่านั่งพื้น</span><select id="ch-floorPose">${X.floorPoses.map(([i, n]) => `<option value="${esc(i)}" ${i === X.set.floorPose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+    const cam = `${kt("camPitchF", "กล้องก้ม", 2, "°")}${kt("camDistF", "กล้องใกล้ไกล", 0.1)}${kt("floorZ", "ความสูงคนนั่ง", 1, " ซม.")}${kt("botFloorZ", "ความสูงบอท", 1, " ซม.")}${pose}<div class="ch-mu">ลอย = กดลบ จม = กดบวก · ปรับครั้งเดียวใช้กับทุกคน</div>`;
+    if (k.trying) return `<div class="ch-card"><div class="ch-row"><div class="ch-h" style="flex:1">ลองกางบนพื้น</div>${b("kitPeek", "ดูมุมกล้อง", k.peek ? "sm p" : "sm")}</div>${cam}<div class="ch-row" style="justify-content:flex-end">${b("kitTry", "เสร็จแล้ว เก็บกระดาน", "p")}</div></div>`;
+    return `<div class="ch-card"><div class="ch-h">ชุดหมากรุกพกพา</div><div class="ch-mu">${k.bag ? "ไอเท็มอยู่ในคลังแล้ว เอาไปวางขายได้ที่หน้าร้านค้า" : "ยังต่อกับระบบกระเป๋าไม่ได้"} · ใช้แล้วไม่หาย กางเล่นตรงที่ยืน</div>
+      <div class="ch-row"><span class="ch-lb">ให้ใช้ชุดพกพา</span>${kitOnOff()}</div><div class="ch-row">${b("kitGive", "ใส่กระเป๋าฉัน", "sm")}</div><div class="ch-mu">เขตห้ามเล่นใช้ร่วมกับไพ่ ตั้งที่ Home › ไพ่ไฟตำนาน › เขตห้ามเล่น</div></div>
+      <div class="ch-card"><div class="ch-h">มุมกล้องและความสูงตอนนั่งพื้น</div><div class="ch-row">${b("kitTry", "ลองกางตรงหน้าฉัน", "p")}</div>${cam}</div>`;
+  }
   function tablesTab() {
-    const rows = X.tables.map((t) => `<div class="ch-card"><div class="ch-row"><b style="flex:1">${esc(t.name)}</b><span class="ch-tag">${t.native ? "มีกระดานเดิม" : "โต๊ะเปล่า"}</span><span class="ch-tag">${PHASE[t.phase] || ""}</span><span class="ch-tag">${t.away === null ? "อยู่คนละที่กับคุณ" : `ห่าง ${t.away} ม.`}</span></div>
+    const rows = X.tables.map((t) => `<div class="ch-card"><div class="ch-row"><b style="flex:1">${esc(t.name)}</b><span class="ch-tag">${t.floor ? "บนพื้น" : t.native ? "มีกระดานเดิม" : "โต๊ะเปล่า"}</span><span class="ch-tag">${PHASE[t.phase] || ""}</span><span class="ch-tag">${t.away === null ? "อยู่คนละที่กับคุณ" : `ห่าง ${t.away} ม.`}</span></div>
       ${t.names.length ? `<div class="ch-mu">${t.names.map(esc).join(" กับ ")}${t.bet ? ` · เดิมพันคนละ ${num(t.bet)} ${esc(X.coin)}` : ""}</div>` : ""}
-      <div class="ch-row" style="justify-content:flex-end">${t.names.length ? b("stop", "หยุดเกม คืนเงิน", "sm d", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`) : ""}${b("del", "ลบ", "sm d", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`)}${b("rename", "เปลี่ยนชื่อ", "sm", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`)}${b("goto", "วาร์ปไป", "sm", `data-id="${esc(t.id)}"`)}${b("edit", "จัดโต๊ะ", "sm", `data-id="${esc(t.id)}"`)}</div></div>`).join("");
+      <div class="ch-row" style="justify-content:flex-end">${t.names.length ? b("stop", "หยุดเกม คืนเงิน", "sm d", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`) : ""}${t.floor ? "" : b("del", "ลบ", "sm d", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`) + b("rename", "เปลี่ยนชื่อ", "sm", `data-id="${esc(t.id)}" data-name="${esc(t.name)}"`)}${b("goto", "วาร์ปไป", "sm", `data-id="${esc(t.id)}"`)}${t.floor ? "" : b("edit", "จัดโต๊ะ", "sm", `data-id="${esc(t.id)}"`)}</div></div>`).join("");
     return `<div class="ch-card"><div class="ch-h">เพิ่มโต๊ะ</div><div class="ch-mu">ยืนชิดโต๊ะ หันหน้าเข้าโต๊ะ แล้วกดเพิ่ม · ใช้ได้ทั้งโต๊ะที่มีกระดานอยู่แล้วและโต๊ะเปล่า ต้องมีเก้าอี้อย่างน้อย 2 ตัว</div>
       <div class="ch-row">${b("add", "เพิ่มโต๊ะนี้", "p")}</div></div>${rows || `<div class="empty">ยังไม่มีโต๊ะ</div>`}`;
   }
   const field = (k, label, unit) => `<div class="ch-row"><span class="ch-lb">${label}</span><input class="in" type="number" id="ch-${k}" data-keep="no" value="${X.set[k]}" style="width:100px"> ${unit} ${b("set", "ตั้ง", "sm", `data-k="${k}"`)}</div>`;
   const setTab = () => `<div class="ch-card"><div class="ch-h">เดิมพัน</div><div class="ch-row"><span class="ch-lb">เล่นแบบเดิมพัน</span>${b("betOn", X.set.betOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.betOn ? "sm p" : "sm")}</div>${field("betMax", "วางได้สูงสุด", `${esc(X.coin)}ต่อคน`)}
       <div class="ch-mu">หลุดกลางเกมเดิมพันครบ 2 ครั้งในวันเดียว วันนั้นเดิมพันไม่ได้</div></div>
-    <div class="ch-card"><div class="ch-h">รางวัลเล่นเฉยๆ</div>${field("reward", "ชนะได้", esc(X.coin))}${field("rewardMax", "วันละไม่เกิน", "ครั้ง")}<div class="ch-mu">คู่เดิมนับวันละครั้ง · ใส่ 0 = ไม่มีรางวัล</div></div>
     <div class="ch-card"><div class="ch-h">เล่นกับบอท</div><div class="ch-row"><span class="ch-lb">ให้เล่นกับบอท</span>${b("botOn", X.set.botOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.botOn ? "sm p" : "sm")}</div><div class="ch-row"><span class="ch-lb">ตัวละครบอท</span><select id="ch-bot">${X.bodies.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.bot ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div><div class="ch-mu">ไม่มีเงิน ไม่นับสถิติและอันดับ · ปรับความสูงบอทที่ จัดโต๊ะ › เก้าอี้</div></div>
     <div class="ch-card"><div class="ch-h">ที่โต๊ะ</div>${field("near", "เห็นเพชรในระยะ", "ซม.")}<div class="ch-row"><span class="ch-lb">ท่านั่งปกติ</span><select id="ch-pose">${X.poses.map(([k, n]) => `<option value="${esc(k)}" ${k === X.set.pose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div></div>`;
   function sndTab() {
@@ -59,10 +68,11 @@
   }
   const logTab = () => `<div class="ch-card">${X.log.length ? `<table class="ch-t"><tr><th>เวลา</th><th>คู่</th><th>ผล</th><th>เงิน</th></tr>${X.log.map((l) => `<tr><td>${at(l.t)}</td><td>${(l.names || []).map(esc).join(" กับ ")}</td><td>${l.win ? `<b>${esc(l.win)}</b> ชนะ` : "ไม่มีผู้ชนะ"}<div class="ch-mu">${esc(WHY[l.why] || l.why)}</div></td><td>${l.bet ? `คนละ ${num(l.bet)}` : "เล่นเฉยๆ"}</td></tr>`).join("")}</table>` : `<div class="ch-mu">ยังไม่มีเกมที่จบ</div>`}</div>`;
   function render() {
-    document.body.classList.toggle("ch-dock", !!(X && X.edit));
+    document.body.classList.toggle("ch-dock", !!(X && (X.edit || X.kit.trying)));
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     if (X.edit) return editCard();
-    return `<div class="tabs">${[["tables", `โต๊ะ (${X.tables.length})`], ["set", "ตั้งค่า"], ["snd", "เสียง"], ["log", "ประวัติ"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-ch="tab" data-v="${k}">${l}</button>`).join("")}</div>${tab === "set" ? setTab() : tab === "snd" ? sndTab() : tab === "log" ? logTab() : tablesTab()}`;
+    if (X.kit.trying) return kitTab();
+    return `<div class="tabs">${[["tables", `โต๊ะ (${X.tables.length})`], ["kit", "ชุดพกพา"], ["set", "ตั้งค่า"], ["snd", "เสียง"], ["log", "ประวัติ"]].map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-ch="tab" data-v="${k}">${l}</button>`).join("")}</div>${tab === "kit" ? kitTab() : tab === "set" ? setTab() : tab === "snd" ? sndTab() : tab === "log" ? logTab() : tablesTab()}`;
   }
   function click(e) {
     const el = e.target.closest("[data-ch]"); if (!el || el.disabled) return !!el;
@@ -73,18 +83,19 @@
     else if (a === "seatTurn") act("seat", { deg: Number(d.v) });
     else if (a === "scale") act("scale", { by: Number(d.v) });
     else if (a === "trySit") act("trySit", { side: Number(d.v) });
+    else if (a === "kitTune") act("kitTune", { k: d.k, by: Number(d.by) });
     else if (a === "tune") act("tune", { k: d.k, by: Number(d.by) });
     else if (a === "set") act("set", { k: d.k, v: $(`ch-${d.k}`).value });
-    else if (a === "betOn" || a === "botOn") act("set", { k: a, v: !X.set[a] });
+    else if (a === "betOn" || a === "botOn" || a === "kitOn") act("set", { k: a, v: !X.set[a] });
     else if (a === "rename") SX.askText("เปลี่ยนชื่อโต๊ะ", "ชื่อนี้เห็นเฉพาะแอดมิน", "ชื่อโต๊ะ", (v) => act("rename", { id: d.id, name: v }), { ok: "บันทึก", value: d.name });
     else if (a === "del") SX.askText("ลบโต๊ะ", `ลบ${d.name}? ถ้ามีคนเล่นอยู่ เกมจะหยุดและคืนเงิน (โต๊ะจริงในฉากไม่หาย)`, null, () => act("del", { id: d.id }), { ok: "ลบ", danger: true });
     else if (a === "stop") SX.askText("หยุดเกม", `หยุดเกมที่${d.name}? ไม่นับผล และคืนเงินให้ทั้งคู่`, null, () => act("stop", { id: d.id }), { ok: "หยุดเกม", danger: true });
     else act(a, { id: d.id });
     return true;
   }
-  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id === "ch-bot") { act("set", { k: "bot", v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
+  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id === "ch-bot") { act("set", { k: "bot", v: e.target.value }); return true; } if (e.target.id === "ch-floorPose") { act("set", { k: "floorPose", v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
   // จัดโต๊ะอยู่: คลิกขวาค้าง = ปล่อยเมาส์ให้เกมหมุนกล้อง (ปล่อยแล้วเมนูรับเมาส์คืน · sixski-admin 1.26.0 ขึ้นไป)
-  addEventListener("mousedown", (e) => { if (e.button === 2 && SX.S.page === ID && X && X.edit && !X.edit.peek) { e.preventDefault(); SX.emit("look", { on: true }); } });
+  addEventListener("mousedown", (e) => { if (e.button === 2 && SX.S.page === ID && X && ((X.edit && !X.edit.peek) || (X.kit.trying && !X.kit.peek))) { e.preventDefault(); SX.emit("look", { on: true }); } });
   // ไปหน้าอื่นทั้งที่ยังจัดโต๊ะอยู่ = เมนูกลับขนาดเดิม
   setInterval(() => { if (SX.S.page !== ID) document.body.classList.remove("ch-dock"); }, 300);
   SX.registerPage(ID, { render, click, change, data(d) { X = d; return true; } });

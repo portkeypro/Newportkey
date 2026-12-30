@@ -79,12 +79,12 @@ function clean(g) {
   return {
     id: String(g.id), name: String(g.name || "สวนโนม").trim().slice(0, 30) || "สวนโนม", on: g.on !== false, area: String(g.area || "Overland"),
     pts: (Array.isArray(g.pts) ? g.pts : []).filter(ok).map(pt).slice(0, MAX_CORNERS), holes: (Array.isArray(g.holes) ? g.holes : []).filter(ok).map(pt).slice(0, MAX_HOLES),
-    ...n, items: [...new Set((Array.isArray(g.items) ? g.items : []).map(String))].slice(0, MAX_ITEMS), cry: CRIES.some((c) => c[0] === g.cry) ? g.cry : CRIES[0][0], bag: g.bag !== false, mound: g.mound !== false, map,
+    ...n, items: [...new Set((Array.isArray(g.items) ? g.items : []).map(String))].slice(0, MAX_ITEMS), cry: CRIES.some((c) => c[0] === g.cry) ? g.cry : CRIES[0][0], bag: g.bag === true, mound: g.mound !== false, map,
   };
 }
 
 module.exports = function createGarden(o) {
-  const { RES, VERSION, store, save, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy, stow, sizeOf, ANIM, lastErr } = o;
+  const { RES, VERSION, store, save, flush, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy, stow, sizeOf, ANIM, lastErr, work = () => {} } = o;
   const data = store("gardens", { list: [] });
   data.list = (Array.isArray(data.list) ? data.list : []).filter((g) => g && g.id).map(clean).filter((g) => g.pts.length >= 3 && g.holes.length);
   const byId = (id) => data.list.find((g) => g.id === String(id || ""));
@@ -215,7 +215,7 @@ module.exports = function createGarden(o) {
       settle(g, n, Date.now());
       if (at.areaId !== g.area || dist(at, n) > GRAB_MAX_CM || Math.abs(at.z - FEET - n.z) > 300) return;
       if (!carry(p, { garden: g.id, bag: g.bag })) return;
-      wail(p, g.cry);
+      wail(p, g.cry); work(p, 60);
       remove(g, n); if (!n.gone) r.next.push(respawn(g, Date.now()));
       return tell(p, 0);
     }
@@ -415,6 +415,22 @@ module.exports = function createGarden(o) {
     if (lastErr()) out.push(`Last error: ${lastErr()}`);
     return out;
   }
+  // v0.3.0 ปรับสมดุลเศรษฐกิจ (ดู server/economy.js): ทุกสวนเหลือถุงเงินอย่างเดียว โอกาส 40% · ปิดเก็บเข้ากระเป๋า
+  const ECO = { word: "ถุงเงิน", chance: 40 };
+  const economy = {
+    ready: () => (!bag() ? "Portkey_Bag is not running" : !data.list.length ? "no gnome garden yet" : ""),
+    before: () => ({ list: data.list.map((g) => ({ id: g.id, items: [...g.items], chance: g.chance, bag: g.bag })) }),
+    apply() {
+      const b = bag(), notes = [], label = (id) => String((b.item(id) || {}).label || ""), hit = (id) => label(id).includes(ECO.word);
+      const inUse = [...new Set(data.list.flatMap((g) => g.items))].filter(hit);
+      const pouch = inUse[0] || (b.items().find((x) => String(x.label || "").includes(ECO.word)) || {}).id || "";
+      if (inUse.length > 1) notes.push(`${inUse.length} money pouch items found, using ${pouch}`);
+      for (const g of data.list) { g.bag = false; if (pouch) { g.items = [pouch]; g.chance = ECO.chance; } }
+      notes.unshift(pouch ? `${data.list.length} garden(s): money pouch only (${pouch}), chance ${ECO.chance}%, keep-in-bag off` : "no item named money pouch, garden prizes were not changed (keep-in-bag off)");
+      saved(); flush("gardens"); return { notes, data: { pouch } };
+    },
+    undo(b) { for (const o of b.list) { const g = byId(o.id); if (g) Object.assign(g, { items: [...o.items], chance: o.chance, bag: o.bag }); } saved(); flush("gardens"); },
+  };
   function stop() {
     for (const p of online()) if (pins.has(p.id)) pinEnd(p, false);
     for (const id of [...runs.keys()]) clear(id); for (const id of [...mounds.keys()]) unmound(id);
@@ -422,6 +438,6 @@ module.exports = function createGarden(o) {
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, economy, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

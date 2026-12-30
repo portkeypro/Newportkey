@@ -308,6 +308,29 @@ t("barber: sit, save → look saved on the character (keeps the pronoun from Por
   eq([m[0], m[1], m[2].pronoun, m[2].presets.hairStyle], [1002, "look", "wizard", "x"]);
   yes(/บันทึกหน้าตาใหม่แล้ว/.test(last(p, "pkclo:toast").msg));
 });
+t("barber v1.10.0: price is charged once on save, refused when poor, refunded when the look is not saved", async () => {
+  const look = { version: 5, presets: { hairStyle: "x" } };
+  const { w, p, cli, money, act, admin } = setup({ data: BARBER });
+  const has = () => w.bag.run("acct")(p).money;
+  cli("pkclo:open", p, { id: "b1" });
+  eq([last(p, "pkclo:barber").price, last(p, "pkclo:barber").money], [200, 1000]);
+  cli("pkclo:barberSave", p); cli("pkclo:barberSave", p);
+  eq(has(), 800, "charged once"); eq(last(p, "pkclo:barberOk"), { ok: true });
+  w.fire("Portkey_Clothes", "playerAppearanceChanged", p, look); await flush();
+  yes(/-200/.test(last(p, "pkclo:toast").msg)); eq(has(), 800); eq(w.meta.length, 1);
+  cli("pkclo:barberCancel", p); eq(has(), 800, "no refund after it was saved");
+  cli("pkclo:closed", p); cli("pkclo:barberSave", p); eq(has(), 800, "not in the chair");
+  // เงินไม่พอ
+  money(p, 199); cli("pkclo:open", p, { id: "b1" }); cli("pkclo:barberSave", p);
+  eq(last(p, "pkclo:barberOk"), { ok: false }); eq(has(), 199); yes(/ไม่พอ/.test(last(p, "pkclo:toast").msg));
+  w.fire("Portkey_Clothes", "playerAppearanceChanged", p, look); await flush(); eq(w.meta.length, 1, "unpaid look not saved");
+  // หน้าต่างโดนปิดก่อนได้คำตอบ = คืนเงิน
+  money(p, 500); cli("pkclo:barberSave", p); eq(has(), 300); cli("pkclo:barberCancel", p); eq(has(), 500); cli("pkclo:barberCancel", p); eq(has(), 500); cli("pkclo:closed", p);
+  // แอดมินตั้งฟรี
+  act("settingsSave", { keys: { use: "f", wheel: "f4" }, barberPrice: 0 }); eq(w.clo.run("settings.barberPrice"), 0);
+  act("settingsSave", { keys: { use: "f", wheel: "f4" }, barberPrice: "abc" }); eq(w.clo.run("settings.barberPrice"), 0);
+  cli("pkclo:open", p, { id: "b1" }); cli("pkclo:barberSave", p); eq(has(), 500); eq(last(p, "pkclo:barberOk"), { ok: true });
+});
 t("barber: seat in use by someone else", async () => {
   const { w, p, cli } = setup({ data: BARBER });
   const q = w.mkP(3, { at: { x: 50, y: 0, z: 95 } });

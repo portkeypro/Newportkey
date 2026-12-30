@@ -100,42 +100,47 @@ test("หน้าแอดมินร้านไม้: ทุกแท็บ
   click({ wd: "del", v: "avian" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "delPart", { kind: "handles", key: "avian" }]);
 });
 
-test("หน้าร้านแบบใหม่ของผู้เล่น: เลือกทรง สี ด้าม ชนิดไม้ แล้วซื้อ ส่งค่าครบ", () => {
+test("หน้าแอดมินร้านไม้: ปุ่มใช้ราคาที่แนะนำ ถามก่อนแล้วค่อยส่ง", () => {
+  const A = loadAdmin("admin-wand.js");
+  A.def.data({ shops: [], shopOk: true, ...PARTS, rule: { cur: "s" }, quiz: { questions: [] }, items: [], ids: [], owners: [], online: [], sName: "ซิกเกิ้ล", gName: "เกลเลียน" });
+  A.def.click(btn("wd", { wd: "tab", v: "styles" })); assert.match(A.def.render(), /ใช้ราคาที่แนะนำ/);
+  A.def.click(btn("wd", { wd: "prices" })); assert.strictEqual(A.acts.length, 0);
+  A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "suggestPrices", {}]);
+});
+
+test("หน้าร้านทรงไม้และด้าม: ซื้อแยกแท็บ ลองถือพร้อมกัน เงินไม่พอ/มีแล้วกดไม่ได้", () => {
   const html = fs.readFileSync(path.join(UI, "wand-shop.html"), "utf8");
-  for (const [, f] of [...html.matchAll(/url\("([^"]+)"\)/g), ...html.matchAll(/src="(img\/[^"$]+)"/g)]) assert.ok(fs.existsSync(path.join(UI, f)), f);
-  const L = {}, sent = [], app = { innerHTML: "", querySelector: () => null, querySelectorAll: () => [] };
-  const ctx = { callEvent: (n, p) => sent.push([n, JSON.parse(p)]), setTimeout: () => 0, window: { addEventListener: (n, f) => { L[n] = f; } },
-    document: { body: { classList: { toggle() {} } }, getElementById: (id) => (id === "app" ? app : null), addEventListener: (n, f) => { L["doc:" + n] = f; } } };
+  for (const [, f] of html.matchAll(/url\("?((?:img|fonts)\/[^")]+)"?\)/g)) assert.ok(fs.existsSync(path.join(UI, f)), f);
+  const L = {}, sent = [], els = {}, cls = {};
+  const mk = () => ({ innerHTML: "", textContent: "", className: "", hidden: false, classList: { add() {}, toggle: (c, v) => { cls[c] = v; } } });
+  const ctx = { callEvent: (n, p) => sent.push([n, JSON.parse(p)]), setTimeout: () => 0, clearTimeout() {}, window: { addEventListener: (n, f) => { L[n] = f; } },
+    document: { body: mk(), documentElement: mk(), getElementById: (id) => els[id] || (els[id] = mk()), querySelector: mk, querySelectorAll: () => [], addEventListener: (n, f) => { L["doc:" + n] = f; } } };
   vm.createContext(ctx); vm.runInContext(html.split("<script>")[1].split("</script>")[0], ctx);
   assert.deepStrictEqual(sent.shift(), ["sc:ready", {}]);
-  const fire = (n, d) => L[n]({ detail: JSON.stringify(d) }), click = (op, d) => L["doc:click"]({ target: { closest: () => ({ disabled: false, dataset: { op, ...d } }) } });
-  const V = { mode: "wand", shop: "Ollivanders", have: "", current: "", rule: "buy", ...PARTS, woods: [["Holly", "ฮอลลี"], ["Yew", "ยู"]], cores: ["ก", "ข"], flexes: ["แข็ง", "งอ"], len: [9.5, 14.5, 0.25], cur: "เกลเลียน", balance: 20 };
+  const fire = (n, d) => L[n]({ detail: JSON.stringify(d) }), click = (op, v) => L["doc:click"]({ target: { closest: () => ({ disabled: false, dataset: { op, v } }) } });
+  const V = { mode: "wand", shop: "Ollivanders", ...PARTS, owned: [], worn: { t: "T001_M01", h: "" }, wornStyle: { key: "notched", name: "Notched – Warm", hex: "#7a4a2c" }, wornHandle: null, cur: "ซิกเกิ้ล", balance: 5 };
   fire("sc:data", V);
-  assert.ok(app.innerHTML.includes("&#60;Brown&#62;") && !app.innerHTML.includes("<Brown>"));
-  click("color", { v: "T001_M02" });
-  assert.match(app.innerHTML, /Wand Style/); assert.match(app.innerHTML, /PURCHASE/); assert.match(app.innerHTML, /wand-notched-2\.webp/);
-  L["doc:keydown"]({ code: "KeyQ" }); click("hpick", { k: "avian", v: "H014_M01" });
-  assert.match(app.innerHTML, /EQUIPPED ITEM/); assert.match(app.innerHTML, /Eleven inches/); assert.match(app.innerHTML, /Avian – Brown/);
-  assert.match(app.innerHTML, /10 เกลเลียน/);
-  L["doc:keydown"]({ code: "KeyE" }); L["doc:keydown"]({ code: "KeyE" }); click("set", { k: "wood", v: "Yew" }); click("set", { k: "flex", v: "งอ" });
-  for (let i = 0; i < 50; i++) click("len", { v: "1" });
-  L["doc:keydown"]({ code: "KeyE" }); click("set", { k: "core", v: "ข" });
-  const look = { style: "notched", styleColor: "T001_M02", handle: "avian", handleColor: "H014_M01" };
-  click("buy"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "buy", ...look, wood: "Yew", core: "ข", flex: "งอ", len: 14.5, price: 10 }]);
-  click("try"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "try", ...look }]);
-  fire("sc:tried", { ok: true }); assert.match(app.innerHTML, /กดเพื่อกลับไปดูภาพ/);
-  for (const k of ["handle", "style", "wood", "core"]) assert.ok(fs.existsSync(path.join(UI, "img", `tab-${k}.webp`)));
-  for (let i = 1; i <= 8; i++) assert.ok(fs.existsSync(path.join(UI, "img", i < 2 ? "wand-notched-1.webp" : `wand-tile-${i}.webp`)));
-  for (const [, k, n] of html.split("const HPIC")[1].split(";")[0].matchAll(/(\w+): (\d)/g)) for (let i = 1; i <= n; i++) assert.ok(fs.existsSync(path.join(UI, "img", `handle-${k}-${i}.webp`)), k);
-  // มีไม้แล้ว = ปุ่มซื้อสกิน เหลือ 2 แท็บ · เงินไม่พอ = กดไม่ได้
-  fire("sc:data", { ...V, have: "ไม้ยู", wand: { wood: "ยู", core: "ก", len: 12.5, flex: "งอ" }, current: "Notched", balance: 1 });
-  assert.strictEqual((app.innerHTML.match(/data-op="tab"/g) || []).length, 2);
-  assert.match(app.innerHTML, /คุณมี 1/);
-  const n = sent.length; click("buy"); assert.strictEqual(sent.length, n, "เงินไม่พอ ไม่ส่งไปเซิร์ฟ"); assert.match(app.innerHTML, /เงินไม่พอ มี 1 ต้องใช้ 10 เกลเลียน/);
-  assert.ok(!/<i>[AB]<\/i>/.test(app.innerHTML));
-  L["doc:keydown"]({ code: "KeyQ" }); assert.match(app.innerHTML, /Yew/); assert.match(app.innerHTML, /Twelve and a half inches/);
-  fire("sc:data", { ...V, styles: [] }); assert.match(app.innerHTML, /ร้านยังไม่มีไม้ขาย/);
+  assert.match(els.grid.innerHTML, /Notched/); assert.match(els.bar.innerHTML, /เลือกทรงไม้ที่ชอบ/); assert.match(els.cap.textContent, /ใส่อยู่.*ด้าม: แบบเดิม/);
+  click("pick", "notched");
+  assert.ok(els.bar.innerHTML.includes("&#60;Brown&#62;") && !els.bar.innerHTML.includes("<Brown>"));
+  assert.match(els.bar.innerHTML, /data-op="buy" disabled>เงินไม่พอ/);
+  fire("sc:data", { ...V, balance: 2000 }); click("color", "T001_M02");
+  assert.match(els.bar.innerHTML, /ซื้อ · 7 ซิกเกิ้ล/); assert.match(els.money.textContent, /2,000/);
+  // แท็บด้าม: ซื้อแค่ด้าม ราคาไม่รวมทรงที่เลือกค้างไว้
+  click("tab", "handle"); click("pick", "avian");
+  click("try"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "try", style: "notched", styleColor: "T001_M02", handle: "avian", handleColor: "H014_M01" }]);
+  fire("sc:tried", { ok: true }); assert.strictEqual(cls.hand, true); assert.match(els.bar.innerHTML, /กลับไปร้าน/); assert.strictEqual(els.tabs.hidden, false);
+  click("buy"); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "buy", kind: "handle", key: "avian", code: "H014_M01", price: 3 }]);
+  const n = sent.length; click("buy"); assert.strictEqual(sent.length, n, "กดซ้ำระหว่างรอ ไม่ส่งซ้ำ");
+  fire("sc:msg", { ok: true, msg: "ได้แล้ว" }); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "untry" }]); assert.strictEqual(cls.hand, false);
+  fire("sc:data", { ...V, balance: 2000, owned: ["H014_M01"] });
+  assert.match(els.grid.innerHTML, /มีแล้ว 1\/1 สี/); assert.match(els.bar.innerHTML, /disabled>มีแล้ว/);
+  // Esc: ตอนลองถือ = กลับร้าน · ในร้าน = ปิด
+  click("try"); fire("sc:tried", { ok: true }); L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:act", { op: "untry" }]);
   L["doc:keydown"]({ key: "Escape" }); assert.deepStrictEqual(sent.pop(), ["sc:close", {}]);
+  // แอดมินปิดขายชิ้นที่เลือกอยู่ / ไม่มีของขาย
+  fire("sc:data", { ...V, handles: [] }); assert.match(els.grid.innerHTML, /ยังไม่มีด้ามไม้ขาย/); assert.match(els.bar.innerHTML, /เลือกด้ามไม้/);
+  fire("sc:dark", { on: true }); assert.strictEqual(cls.dark, true);
 });
 
 test("หน้าไม้เลือกเจ้าของ: แนะนำ › คำถาม › ไม้กำลังเลือก › เฉลย › รับไม้ · มักเกิ้ล · มีไม้แล้ว · ไฟล์รูปและเสียงครบ", () => {
@@ -243,8 +248,8 @@ test("ฝั่งผู้เล่น (client): ร้านไม้เปิ
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8"), ctx);
   ev["pkschool:open"](JSON.stringify({ mode: "wand" }));
   assert.match(views.pop(), /ui\/wand-shop\.html/);
-  web["sc:act"](JSON.stringify({ op: "buy", style: "a", price: 7, len: 11, wood: "Yew" }));
-  assert.strictEqual(srv.at(-1)[0], "pkschool:buy"); assert.strictEqual(srv.at(-1)[1].price, 7);
+  web["sc:act"](JSON.stringify({ op: "buy", kind: "handle", key: "regal", code: "H006_M01", price: 7 }));
+  assert.deepStrictEqual(srv.at(-1), ["pkschool:buy", { kind: "handle", key: "regal", code: "H006_M01", price: 7 }]);
   ev["pkschool:tried"](JSON.stringify({ ok: true }));
   assert.ok(cam[0].position.x > 30 && Math.abs(cam[0].rotation.yaw) === 180, "กล้องอยู่ด้านนอกมือ หันเข้าหาตัว");
   web["sc:close"]();

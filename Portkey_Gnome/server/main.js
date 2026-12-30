@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.2.4 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.3.0 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.2.4";
+const VERSION = "0.3.0";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -259,12 +259,16 @@ function findResDir() {
 }
 const DATA_DIR = path.join(path.resolve(findResDir(), "..", ".."), "data", RES), stores = {};
 function store(name, fallback) { const file = path.join(DATA_DIR, `${name}.json`); let data = fallback; try { data = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); } catch { /* ยังไม่มีไฟล์ */ } stores[name] = { file, data, timer: null }; return data; }
-function flush(s) { clearTimeout(s.timer); s.timer = null; try { fs.mkdirSync(DATA_DIR, { recursive: true }); const t = `${s.file}.tmp`; fs.writeFileSync(t, JSON.stringify(s.data)); fs.renameSync(t, s.file); } catch (e) { console.error(`[${RES}] save failed: ${e && e.message}`); } }
+function flush(s, strict) { clearTimeout(s.timer); s.timer = null; try { fs.mkdirSync(DATA_DIR, { recursive: true }); const t = `${s.file}.tmp`; fs.writeFileSync(t, JSON.stringify(s.data)); fs.renameSync(t, s.file); } catch (e) { if (strict) throw e; console.error(`[${RES}] save failed: ${e && e.message}`); } }
 function save(name) { const s = stores[name]; if (s && !s.timer) s.timer = setTimeout(() => flush(s), 500); }
 
 const bag = () => { try { const b = Exports.get("Portkey_Bag", "api"); return b && typeof b.give === "function" && typeof b.item === "function" ? b : null; } catch { return null; } };
 const online = () => { try { return PlayerManager.getAll(); } catch { return []; } };
-const garden = createGarden({ RES, VERSION, store, save, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy: (p) => demos.has(p.id), stow: stop, sizeOf: () => size, ANIM, lastErr: () => lastErr });
+/** เขียนไฟล์ทันที · เขียนไม่ได้ = โยน error (ใช้ตอนปรับค่าเศรษฐกิจ) */
+function flushNow(name) { const s = stores[name]; if (s) flush(s, true); }
+/** บอก rp-needs 1.9.0 ว่ากำลังทำงาน (หิวเร็วขึ้นตามกิจกรรม) */
+function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็เล่นได้ */ } }
+const garden = createGarden({ work: workFor, RES, VERSION, store, save, flush: flushNow, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy: (p) => demos.has(p.id), stow: stop, sizeOf: () => size, ANIM, lastErr: () => lastErr });
 const guard = (name, fn) => (p, raw) => { try { fn(p, raw); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.message}`); } };
 Events.onClient("pkgn:grab", guard("grab", garden.grab));
 Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
@@ -319,9 +323,18 @@ for (const ev of ["playerDisconnect", "playerDisconnected"]) Events.on(ev, (p) =
 
 let hostSeen = null;
 function link() { const h = host(); if (!h) { hostSeen = null; return; } if (hostSeen === h) return; try { h.registerPerms(RES, [["gnomeAdmin", "ลองโมเดลโนม /gnome"], ["gnomeGarden", "จัดสวนโนม"]], "โนม"); garden.register(h); hostSeen = h; } catch (e) { console.error(`[${RES}] registerPerms failed: ${e && e.message}`); } }
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(findResDir(), "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const econ = createEconomy({ res: RES, name: "gnome", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host, ...garden.economy });
+/** ให้ Portkey_Bag / Portkey_Shop รู้ว่าถุงเงินคือไอเท็มไหน */
+Exports.register("api", { version: VERSION, economy: () => econ.view() });
+
 let bagSeen = null;
 function linkBag() { const b = bag(); if (b && b !== bagSeen) { try { garden.ensureItem(b); } catch (e) { console.error(`[${RES}] item failed: ${e && e.message}`); } } bagSeen = b; }
 const linkTimer = setInterval(() => { link(); linkBag(); }, 5000);
-Events.on("resourceStop", (name) => { if (name !== RES) return; clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
-link(); linkBag();
+Events.on("resourceStop", (name) => { if (name !== RES) return; econ.stop(); clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
+link(); linkBag(); econ.start();
 console.log(`[${RES}] v${VERSION} ready`);

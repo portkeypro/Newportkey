@@ -88,6 +88,16 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await shot(rb, "book-ron.png");
   await rb.close();
 
+  // v2.0.0 ชุดภารกิจ 63 ข้อ: แบ่งกลุ่ม เลื่อนอ่านได้ เลือกของที่จะส่ง อันดับแต้มขยัน
+  const pk = await openBook(X.pack.book); ok("หน้าข้อมูล: แต้มขยันเดือนนี้", /แต้มขยันเดือนนี้/.test(await txt(pk)));
+  await goTab(pk, "ภารกิจ"); t = await txt(pk);
+  ok("ภารกิจแบ่งกลุ่ม + รางวัล + อันดับแต้มขยัน", /วันนี้/.test(t) && /สัปดาห์นี้/.test(t) && /ของหายาก/.test(t) && /แต้มขยัน มกราคม 2027/.test(t) && /รางวัล .*แต้มขยัน/.test(t), t.slice(0, 500));
+  const scr = await pk.evaluate(() => { const e = document.querySelector("#pl .txt"), r = document.querySelector("#pr .txt"); e.scrollTop = 1e5; return { on: e.classList.contains("scr"), end: Math.abs(e.scrollTop + e.clientHeight - e.scrollHeight) < 2, top: e.scrollTop, r: r.scrollHeight - r.clientHeight }; });
+  ok("ภารกิจเยอะ: เลื่อนอ่านจนสุดได้ · หน้าขวาไม่ล้น", scr.on && scr.end && scr.top > 50 && scr.r <= 1, JSON.stringify(scr)); await shot(pk, "pack-hq-end.png");
+  await pk.evaluate(() => { document.querySelector("#pl .txt").scrollTop = 0; }); await pk.waitForTimeout(100); await pk.click("#pl [data-opts]"); await pk.waitForTimeout(200); await shot(pk, "pack-hq.png");
+  const its = await pk.$$eval("#pl [data-item]", (x) => x.map((e) => e.dataset.item)); ok("ส่งอาหาร: มีปุ่มให้เลือกชิ้น", its.includes("rice") && its.includes("water"), JSON.stringify(its));
+  await pk.click('#pl [data-item="water"]'); const gv = await sent(pk, "give"); ok("กดแล้วส่งรหัสของที่เลือก", gv.length === 1 && gv[0].item === "water", JSON.stringify(gv)); await pk.close();
+
   // v1.0.1 จอใหญ่: สมุดขยายตามความสูงจอ (เดิมหยุดที่ 1030px)
   const big = await b.newPage({ viewport: { width: 2560, height: 1440 } });
   big.on("pageerror", (e) => errs.push(`book-big: ${e.message}`));
@@ -166,6 +176,17 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
     await shot(page, `admin-quest-${v}.png`);
   }
   c = await content();
+
+  // v2.0.0 ชุดภารกิจในเมนูแอดมิน
+  const click = async (sel) => { await page.click(`#content ${sel}`); await page.waitForTimeout(80); };
+  await page.evaluate((d) => window.show("bookQuest", d), X.pack.quest); await click('[data-bk="qp"][data-v="lib"]'); c = await content();
+  ok("คลังภารกิจ: บอกข้อที่รอตั้งจุด และชุดของสัปดาห์", /รอตั้งจุด/.test(c) && /ชุด 1/.test(c) && /ชุด 2/.test(c));
+  const qid = (n) => X.pack.quest.quests.find((q) => q.name === n).id;
+  await click(`[data-bk="qpick"][data-v="${qid("ตามรอยแซลมอน")}"]`); await click('[data-bk="qwk"][data-v="1"]'); await shot(page, "admin-pack-week.png"); await click('[data-bk="qsave"]');
+  let sv = await page.evaluate(() => window.acts.at(-1)); ok("สลับสัปดาห์: เลือกชุดแล้วบันทึก", sv[1] === "save" && sv[2].wk === 1 && sv[2].rw.some((r) => r.t === "dp" && r.n === 30), JSON.stringify(sv).slice(0, 300));
+  await click(`[data-bk="qpick"][data-v="${qid("แบ่งข้าวให้เพื่อน")}"]`); ok("เงื่อนไขส่งของ: เลือกทั้งหมวดอาหารและเครื่องดื่ม", (await page.$eval('#content [data-bk="cv"]', (e) => e.selectedOptions[0].textContent)) === "ทั้งหมวดอาหารและเครื่องดื่ม"); await shot(page, "admin-pack-food.png");
+  await page.evaluate((d) => window.show("bookSet", d), X.pack.set); await page.fill("#bk-dcap", "150"); await click('[data-bk="rsave"]');
+  sv = await page.evaluate(() => window.acts.at(-1)); ok("ตั้งค่าแต้มขยัน / เพดาน", sv[1] === "rules" && JSON.stringify(sv[2].dil) === JSON.stringify({ cap: 150, cls: 40, clsMax: 3, min: 600 }), JSON.stringify(sv)); await shot(page, "admin-pack-set.png");
 
   await page.evaluate((d) => window.show("bookTeach", d), X.teach);
   c = await content();

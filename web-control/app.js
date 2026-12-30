@@ -72,7 +72,13 @@ $("wq").oninput = drawPeople;
 
 const ver = ([, from, to, kind]) => (kind === "dep" ? "หยุดตามตัวที่โหลดใหม่ กำลังเปิดคืน" : kind === "disk" ? `${to} (ลงไฟล์ไว้ก่อนหน้า ยังไม่ได้โหลด)` : kind === "new" ? `${to} (ใหม่)` : from === to ? `${to} (เลขเดิม ไฟล์เปลี่ยน)` : `${from} → ${to}`);
 const ICON = { find: "ยังไม่อัป", wait: "⚪ รอ", load: "🟡 กำลังโหลด", ok: "✅ ใช้งานได้แล้ว", bad: "❌ เปิดไม่ขึ้น" };
-let upKey = "";
+let upKey = "", notes = {}, notesKey = "";
+// รายละเอียดเต็มขอครั้งเดียวต่อการเช็ก ไม่ปนกับข้อมูลที่ขอทุก 1.5 วินาที · ตัวเปิดเซิร์ฟรุ่นเก่าไม่มี = ใช้บรรทัดสั้นในรายการ
+async function getNotes(key) {
+  notesKey = key; const d = await api("notes");
+  if (key !== notesKey) return;
+  notes = d.error ? {} : d; upKey = ""; if (last) drawUpdate(last);
+}
 // pick = ตัวเปิดเซิร์ฟ 1.4.0+ (เช็กก่อนแล้วเลือกอัป) · รุ่นเก่ากว่ากดแล้วลงให้ทุกตัวเลย
 function drawUpdate(d) {
   const u = d.update;
@@ -80,7 +86,6 @@ function drawUpdate(d) {
   if (!u) return;
   const is = (...s) => u.pending.filter((p) => s.includes(p[4])).length, find = is("find"), bad = is("bad"), run = is("wait", "load"), on = d.state === "on";
   const can = !u.busy && (on || d.state === "off"), ready = (p) => can && (p[4] === "find" || (on && p[4] !== "ok"));
-  $("ub").querySelector("b").textContent = $("wut").textContent = u.pick ? "เช็กอัปเดต" : "อัปเดตสคริปต์";
   $("us").hidden = !u.stale || u.busy;
   $("ut").className = u.error && !u.busy ? "bad" : "";
   $("ut").textContent = u.busy ? (u.checking || !run ? "กำลังเช็กของใหม่จาก GitHub" : is("load") ? `กำลังอัป เหลือ ${run} ตัว` : "กำลังลงไฟล์") : u.error ? `ไม่สำเร็จ เซิร์ฟยังใช้ของเดิม: ${u.error}`
@@ -92,11 +97,13 @@ function drawUpdate(d) {
   row("un", u.busy ? $("ut").textContent : u.stale ? "ต้องปิดแล้วเปิด start-server.bat ใหม่" : u.error || u.failed.length ? "ครั้งล่าสุดไม่สำเร็จ" : bad ? `เปิดไม่ขึ้น ${bad} ตัว` : find ? `มีของใหม่ ${find} ตัว` : run ? `รอโหลด ${run} ตัว` : u.at ? "เป็นรุ่นล่าสุดแล้ว" : "ดูว่ามีสคริปต์ใหม่ไหม",
     !u.busy && (u.error || u.failed.length || bad) ? "bad" : u.busy || u.stale || find || run ? "new" : "");
   $("ua").hidden = u.pending.filter(ready).length < 2;
+  const nk = JSON.stringify([u.at, u.pending.map((p) => p.slice(0, 3))]); if (u.pending.length && !u.checking && nk !== notesKey) getNotes(nk);
   const key = JSON.stringify([u.pending, can, on]);
   if (key === upKey) return;   // ไม่วาดปุ่มใหม่ทุก 1.5 วินาที (กดไม่ติด)
   upKey = key;
-  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), name = el("span", `${p[0]}  ${ver(p)}`), st = p[4];
-    if (p[6]) name.append(el("small", p[6]));
+  $("ul").replaceChildren(...u.pending.map((p) => { const r = el("div", null, "r"), name = el("span"), st = p[4], more = Array.isArray(notes[p[0]]) && notes[p[0]].length ? notes[p[0]] : p[6] ? [p[6]] : [];
+    name.append(el("b", p[0]), " ", el("i", ver(p)));
+    if (more.length) { const l = el("ul"); l.append(...more.map((x) => el("li", x))); name.append(l); }
     if (st === "bad") name.append(el("small", p[5] || "ไม่เห็นข้อความว่าเริ่มทำงาน ดูในหน้าจอเซิร์ฟ", "bad"));
     if (st === "find" && p[5]) name.append(el("small", `หยุดตามตัวที่เพิ่งอัป แล้วรุ่นเดิมเปิดคืนไม่ขึ้น กด "อัป" เพื่อลองรุ่นใหม่${p[5] === "?" ? "" : `: ${p[5]}`}`, "bad"));
     if (!ready(p)) { r.append(name, el("span", st === "wait" && !u.busy && !on ? "⚪ รอเปิดเซิร์ฟ" : ICON[st])); return r; }

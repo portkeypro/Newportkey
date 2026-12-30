@@ -155,7 +155,7 @@ function openView(page, data) {
     Web.emit(id, "pk:data", view.data);
     if (page === "wardrobe") baseLook = null;   // เปิดใหม่ = ถ่ายรูปด้วยหน้าตาล่าสุด
   });
-  Web.on(id, "pk:close", () => { if (view && view.id === id) closeView(true); });
+  Web.on(id, "pk:close", () => { if (view && view.id === id && !(barber && barber.wait)) closeView(true); });
   Web.on(id, "pk:thumbs", (raw) => { if (view && view.id === id) wantThumbs(parse(raw)); });
   Web.on(id, "pk:camera", (raw) => { if (view && view.id === id) camFrame(parse(raw)); });
   Web.on(id, "pk:rotate", (raw) => { if (view && view.id === id) turnBy(Number((parse(raw) || {}).yaw) || 0); });
@@ -343,7 +343,7 @@ function barberData() {
       })
       .flatMap((x) => (x.key === "skin" && x.count > SKIN_BASE ? [{ ...x, to: SKIN_BASE - 1 }, { ...x, th: "สีผิวมอด", part: "mod", from: SKIN_BASE }] : [x])),
   })).filter((t) => t.sections.length);
-  return { mode: "barber", title: barber ? barber.title : "ร้านตัดผม", tabs };
+  return { mode: "barber", title: barber ? barber.title : "ร้านตัดผม", tabs, price: barber ? barber.price : 0, money: barber ? barber.money : 0, currency: barber ? barber.currency : "" };
 }
 function pushBarber() {
   if (!barber || !view || view.page !== "barber") return;
@@ -364,6 +364,7 @@ function barberOpt(d) {
   if (!(i >= 0 && i < opts.length)) return;
   let n = 0;
   try { n = Creator.applyPatch({ [d.key]: opts[i] }); } catch { n = 0; }
+  if (n > 0) barber.changed = true;
   if (n < 1 && view && view.ready) Web.emit(view.id, "pk:toast", { msg: "เลือกแบบนี้ไม่ได้", ok: false });
   setTimeout(pushBarber, 150);
 }
@@ -375,7 +376,7 @@ function startBarber(d) {
   let begun = false;
   try { begun = !Creator.isActive() && Creator.begin({ preserveCurrent: true }); } catch { begun = false; }
   if (!begun) { notify("ตอนนี้แต่งหน้าไม่ได้ (มีหน้าต่างแต่งตัวอื่นเปิดอยู่)"); Events.emitServer("pkclo:closed", {}); return; }
-  barber = { id: d.id, title: d.title || "ร้านตัดผม", seat: d.seat, done: false };
+  barber = { id: d.id, title: d.title || "ร้านตัดผม", seat: d.seat, done: false, price: Number(d.price) || 0, money: Number(d.money) || 0, currency: String(d.currency || ""), changed: false, wait: 0 };
   if (!sitOn(d.seat)) notify("นั่งเก้าอี้ไม่ได้ แต่ยังแต่งตัวได้ตามปกติ");
   lockControls(true);
   let tries = 0;
@@ -401,11 +402,23 @@ function endBarber(keep, fromClose) {
   standFrom(b.seat);
   if (!fromClose && view && view.page === "barber") closeView(true);
 }
+// v1.10.0 กดบันทึก: ให้เซิร์ฟเก็บค่าตัดผมก่อน ผ่านแล้วค่อยใช้หน้าตาใหม่ · ไม่ได้เปลี่ยนอะไร = ปิดเฉยๆ ไม่เสียเงิน
+function barberReady() { if (view && view.ready && view.page === "barber") Web.emit(view.id, "pk:saveReady", {}); }
 function barberFinish(keep) {
   if (!barber) return;
-  if (keep) Events.emitServer("pkclo:barberSave", {});
-  endBarber(keep, false);
+  if (!keep) return endBarber(false, false);
+  if (barber.wait) return;
+  if (!barber.changed) { notify("ยังไม่ได้เปลี่ยนอะไร ไม่เสียค่าตัดผม"); return endBarber(false, false); }
+  const mine = barber, turn = (barber.wait = Date.now() || 1);
+  Events.emitServer("pkclo:barberSave", {});
+  setTimeout(() => { if (barber === mine && mine.wait === turn) { mine.wait = 0; barberReady(); } }, 6000);   // เซิร์ฟไม่ตอบ = กดใหม่ได้ (ไม่เก็บเงินซ้ำ)
 }
+Events.on("pkclo:barberOk", (raw) => {
+  const d = parse(raw) || {};
+  if (!d.ok) { if (barber) { barber.wait = 0; barberReady(); } return; }
+  if (!barber) return Events.emitServer("pkclo:barberCancel", {});   // หน้าต่างโดนปิดไปก่อนได้คำตอบ
+  endBarber(true, false);
+});
 Events.on("pkclo:barber", (raw) => startBarber(parse(raw)));
 
 // ---------------------------------------------------------------------

@@ -1,0 +1,12 @@
+{
+  "name": "Portkey_Walk",
+  "version": "1.1.0",
+  "author": "Portkey",
+  "description": "ปุ่มเดินและวิ่ง: W เดิน (ค่าเริ่มต้น) · C ค้าง วิ่งเหยาะ · Shift วิ่งเร็ว ใช้โหมดเดินของเกมเอง · /walkcheck ตรวจ",
+  "scripts": { "test": "node test/walk.test.js" },
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "errorBehavior": "continue"
+  }
+}

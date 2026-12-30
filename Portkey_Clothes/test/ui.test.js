@@ -143,6 +143,8 @@ W.bag.run("acct")(p).money = 1000;
       { id: "makeup", th: "แต่งหน้า", icon: "💄", sections: [S("skin", "สีผิว", 47, 30, { to: 23 }), S("skin", "สีผิวมอด", 47, 30, { from: 24 }), S("marking1", "สีแก้ม", 10, 2), S("marking2", "รอย / ลวดลายบนหน้า", 10, 4)] } ] };
     const { page, errs, sent } = await open("barber.html", [["pk:data", bdata]]);
     ok("barber: no script error", !errs.length, errs.join(" | "));
+    ok("barber v1.10.0: free = plain save button", (await page.$eval("#save", (x) => x.textContent)) === "บันทึก");
+    { const { page: q } = await open("barber.html", [["pk:data", { ...bdata, price: 1200, money: 5, currency: "ซิกเกิ้ล" }]]); ok("barber v1.10.0: price on the save button", (await q.$eval("#save", (x) => x.textContent)) === "บันทึก · 1,200 ซิกเกิ้ล"); await q.close(); }
     ok("barber: no icons in title / tabs", !/✂|💇|💄/.test(await page.$eval(".panel", (e) => e.innerText)));
     ok("barber: hair style = picture cards", (await page.$$('.card[data-key="hairStyle"] img')).length === 50 && (await page.$$('.card[data-key="hairStyle"]')).length === 95);
     ok("barber: hair colour = picture circles", (await page.$$('.sw[data-key="hairColour"] img')).length === 32);

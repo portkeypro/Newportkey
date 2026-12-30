@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.3.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
+// Portkey_Chess v1.4.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
 // แสดงผลและส่งปุ่มอย่างเดียว
 // =====================================================================
 (() => {
@@ -38,12 +38,12 @@
     const s = setup, bad = pick.mode === "bet" && (s.noBet || (pick.n < 1 || pick.n > s.betMax ? `วางได้ 1 ถึง ${num(s.betMax)}` : pick.n > s.money ? `${esc(s.coin)}ไม่พอ` : ""));
     const quick = [...new Set([50, 100, 500].filter((n) => n < s.betMax).concat(s.betMax))].slice(0, 4);
     return `<div class="panel mid" style="width:600px">${head("หมากรุกพ่อมด", "close", `มี ${num(s.money)} ${esc(s.coin)}`)}<div class="body">
-      <div class="lb">เล่นแบบไหน</div><div class="row" style="align-items:stretch">${btn("mode", `<b>เล่นเฉยๆ</b><span>${s.reward ? `ชนะได้ ${num(s.reward)} ${esc(s.coin)}จากระบบ` : "เล่นสนุก ไม่มีเงิน"}</span>`, `opt ${pick.mode === "free" ? "gold" : ""}`, `data-v="free"`)}${btn("mode", `<b>เดิมพัน</b><span>${s.noBet ? esc(s.noBet) : "ผู้ชนะได้เงินทั้งกอง"}</span>`, `opt ${pick.mode === "bet" ? "gold" : ""}`, `data-v="bet" ${s.noBet ? "disabled" : ""}`)}${(s.bots || []).length ? btn("mode", "<b>เล่นกับบอท</b><span>เริ่มได้เลย ไม่มีเงิน ไม่นับอันดับ</span>", `opt ${pick.mode === "bot" ? "gold" : ""}`, `data-v="bot"`) : ""}</div>
+      ${s.kit ? `<div class="mu">นั่งลงตรงนี้เลย กระดานอยู่ข้างหน้า เพื่อนกด Alt ที่กระดานเพื่อเล่นด้วย</div>` : ""}<div class="lb">เล่นแบบไหน</div><div class="row" style="align-items:stretch">${btn("mode", `<b>เล่นเฉยๆ</b><span>เล่นสนุก ไม่มีเงิน</span>`, `opt ${pick.mode === "free" ? "gold" : ""}`, `data-v="free"`)}${btn("mode", `<b>เดิมพัน</b><span>${s.noBet ? esc(s.noBet) : "ผู้ชนะได้เงินทั้งกอง"}</span>`, `opt ${pick.mode === "bet" ? "gold" : ""}`, `data-v="bet" ${s.noBet ? "disabled" : ""}`)}${(s.bots || []).length ? btn("mode", "<b>เล่นกับบอท</b><span>เริ่มได้เลย ไม่มีเงิน ไม่นับอันดับ</span>", `opt ${pick.mode === "bot" ? "gold" : ""}`, `data-v="bot"`) : ""}</div>
       ${pick.mode === "bot" ? `<div class="lb">ระดับบอท</div><div class="row">${s.bots.map(([k, n]) => btn("lv", esc(n), k === pick.lv ? "gold" : "", `data-v="${esc(k)}"`)).join("")}</div>` : ""}
       ${pick.mode === "bet" ? `<div class="lb">วางเงินคนละ (สูงสุด ${num(s.betMax)} ${esc(s.coin)})</div><div class="row">${btn("add", "−10", "fix", `data-v="-10"`)}<input id="n" inputmode="numeric" maxlength="9" value="${pick.n}">${btn("add", "+10", "fix", `data-v="10"`)}${quick.map((n) => btn("bet", num(n), "", `data-v="${n}"`)).join("")}</div>` : ""}
       <div class="lb">เวลาต่อคน</div><div class="row">${s.mins.map((m) => btn("mins", `${int(m)} นาที`, m === pick.mins ? "gold" : "", `data-v="${int(m)}"`)).join("")}</div>
       <div class="mu bad-t" id="bad" style="min-height:20px;margin-top:8px">${bad || ""}</div>
-      <div class="row" style="margin-top:6px">${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเดินหมาก", "fix", `data-v="p"`)}${btn("open", pick.mode === "bot" ? "เริ่มเล่นกับบอท" : "เปิดโต๊ะ รอคู่แข่ง", "gold", `id="go" ${bad ? "disabled" : ""}`)}</div></div></div>`;
+      <div class="row" style="margin-top:6px">${btn("top", "อันดับ", "fix")}${btn("help", "วิธีเดินหมาก", "fix", `data-v="p"`)}${btn("open", pick.mode === "bot" ? "เริ่มเล่นกับบอท" : s.kit ? "กางกระดาน รอเพื่อน" : "เปิดโต๊ะ รอคู่แข่ง", "gold", `id="go" ${bad ? "disabled" : ""}`)}</div></div></div>`;
   }
   function dareBox() {
     const d = dare, c = esc(d.coin);
@@ -81,7 +81,7 @@
     const o = G.over, lose = o.win && (o.win === "w" ? "b" : "w");
     const title = o.why === "drop" ? "จบเกม" : !o.win ? "เสมอ" : o.you === "win" ? "คุณชนะ" : o.you === "lose" ? "คุณแพ้" : `${esc(G.names[o.win])} ชนะ`;
     const sub = o.why === "mate" ? `รุกฆาต คิงของ ${esc(G.names[lose])} ล้มแล้ว` : ["resign", "left", "time"].includes(o.why) ? `${esc(G.names[lose])} ${WHY[o.why]}` : WHY[o.why] || "";
-    const money = o.you && o.gain ? `<div class="card"><span class="mu">${o.you === "win" ? (G.bet ? "ได้เงินเดิมพันทั้งกอง" : "รางวัลจากระบบ") : "คืนเงินเดิมพัน"}</span><div class="g" style="font-size:32px;line-height:1.3">${num(o.gain)} ${esc(G.coin)}</div></div>` : "";
+    const money = o.you && o.gain ? `<div class="card"><span class="mu">${o.you === "win" ? "ได้เงินเดิมพันทั้งกอง" : "คืนเงินเดิมพัน"}</span><div class="g" style="font-size:32px;line-height:1.3">${num(o.gain)} ${esc(G.coin)}</div></div>` : "";
     return `<div class="panel mid" style="width:540px;text-align:center"><header style="justify-content:center"><h1 style="font-size:34px!important">${title}</h1></header><div class="body">
       <div style="font-size:17px;margin:4px 0 12px">${sub}</div>${money}
       <div class="st three" style="margin-top:12px"><div class="card"><b>${num(Math.ceil(o.plies / 2))}</b>จำนวนตา</div><div class="card"><b>${mmss(o.ms)}</b>เวลาที่เล่น</div><div class="card"><b>${o.rank ? `#${int(o.rank)}` : "-"}</b>${G.side ? "อันดับของคุณ" : "อันดับ"}</div></div>

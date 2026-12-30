@@ -405,7 +405,7 @@
       const total = (SH.fish || []).reduce((a, f) => a + f.price * f.n, 0);
       rows = (SH.fish || []).map((f) => `<div class="it">${picH(f.image, f.icon)}<div class="tx"><b>${escH(f.label)}<span class="tg ${escH(f.tier)}">${{ common: "ธรรมดา", rare: "หายาก", legend: "ตำนาน" }[f.tier] || ""}</span></b><small>มี ${f.n} ตัว · ตัวละ ${f.price}</small></div>
         <div class="pr">${f.price * f.n}</div><div class="bt"><button data-sh="sell" data-i="${escH(f.itemId)}" data-n="1">ขาย 1</button><button class="alt" data-sh="sell" data-i="${escH(f.itemId)}" data-n="${f.n}">ขายหมด</button></div></div>`).join("") || `<div class="empty">ไม่มีปลาในกระเป๋า ไปตกปลามาขายนะ</div>`;
-      ft = `<span>แช่แข็ง ×1.2 · ย่าง ×1.5 · ไหม้ ×0.5</span>${total ? `<button data-sh="sellAll">ขายปลาทั้งหมด ${total}</button>` : ""}`;
+      ft = `<span></span>${total ? `<button data-sh="sellAll">ขายปลาทั้งหมด ${total}</button>` : ""}`;
     }
     $("shList").innerHTML = rows; $("shFt").innerHTML = ft;
     box.classList.add("show"); drawShopHint();

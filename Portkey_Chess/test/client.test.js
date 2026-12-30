@@ -15,7 +15,7 @@ const g = {
     worldToScreen: (p) => { const v = view(), d = [p.x - v.o.x, p.y - v.o.y, p.z - v.o.z], z = dot(d, v.f); return z < 5 ? null : { x: 0.5 + dot(d, v.r) / z / v.k / 2, y: 0.5 - (dot(d, v.u) / z / v.k) * ASPECT / 2 }; },
     screenToRay: (x, y) => { const v = view(), a = (x - 0.5) * 2 * v.k, b = (-(y - 0.5) * 2 * v.k) / ASPECT, d = v.f.map((q, i) => q + v.r[i] * a + v.u[i] * b), n = Math.hypot(...d); return { origin: v.o, dir: { x: d[0] / n, y: d[1] / n, z: d[2] / n } }; } },
   Shapes: { create: (k, v) => { if (g.noShapes) throw new Error("no"); if (v.type === "polygon") assert(v.points.length === 4 && Number.isFinite(v.minZ)); else assert(Math.hypot(v.from.x - v.to.x, v.from.y - v.to.y) >= 1); assert(v.color || v.fill); shapes.set(k, JSON.parse(JSON.stringify(v))); }, destroy: (k) => shapes.delete(k) },
-  World: { lineTrace: () => ({ location: { x: 0, y: 0, z: 76 } }) }, LevelObjects: { near: () => g.objs, seats: () => g.seats }, objs: [], seats: [],
+  World: { lineTrace: (a, b, o) => (g.trace ? g.trace(a, b, o) : { location: { x: 0, y: 0, z: 76 } }) }, LevelObjects: { near: () => g.objs, seats: () => g.seats }, objs: [], seats: [],
 };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../client/main.js"), "utf8"), g);
 const fire = (n, d) => (on.get(n) || []).forEach((f) => f(typeof d === "object" ? JSON.stringify(d) : d));
@@ -27,6 +27,13 @@ const lastOv = () => views.get(1).got.at(-1)[1], sent = (n) => server.filter((x)
 let n = 0; const ok = (name, f) => { try { f(); n++; } catch (e) { console.error("ไม่ผ่าน:", name); throw e; } };
 web.get("1|ov:ready")(JSON.stringify({ aspect: ASPECT }));
 const T = { id: "t1", x: 0, y: 0, z: 78 };
+ok("ชุดพกพา: ที่ 1 คือจุดที่ยืน กระดานอยู่กลาง อีกฝั่งหันเข้าหา · กำแพง ทางลาด บันได เหว น้ำ บอกเหตุผล", () => {
+  const pos = g.LocalPlayer.pos; g.LocalPlayer.pos = { x: 10, y: 20, z: 95 }; let gz = () => 0, wall = null, sea = false;
+  g.trace = (a, b, o) => { if (o && o.objectTypes) return sea ? { objectType: "deepWater", location: a } : null; if (a.x === b.x && a.y === b.y) { const z = gz(a.x, a.y); return z === null || z > a.z || z < b.z ? null : { location: { x: a.x, y: a.y, z } }; } return wall && wall(a, b) ? { location: b } : null; };
+  const kit = () => { srv("kit", { tok: "k" }); return server.at(-1)[1]; }; let f = kit(); assert.deepEqual([f.tok, f.x, f.y, f.z], ["k", 100, 20, 0]); assert.deepEqual(f.seats, [[10, 20, 0, 0], [190, 20, 0, 180]]);
+  gz = (x) => x * 0.05; assert(!kit().no); gz = (x) => x * 0.4; assert.equal(kit().no, "steep"); gz = (x) => (x > 100 ? 12 : 0); assert.equal(kit().no, "steep"); gz = (x) => (x > 150 ? null : 0); assert.equal(kit().no, "steep"); gz = () => null; assert.equal(kit().no, "none"); gz = () => 0;
+  wall = (a, b) => b.x > 200; assert.equal(kit().no, "wall"); wall = (a) => a.z < 30; assert.equal(kit().no, "wall"); wall = null; sea = true; assert.equal(kit().no, "water"); g.trace = null; g.LocalPlayer.pos = pos; server.length = 0;
+});
 ok("ไม่กด Alt ไม่มีอะไรบนจอ · กดค้างเพชรขึ้น ปล่อยแล้วเลือกโต๊ะ", () => {
   srv("tables", { near: 250, list: [T] }); step(400); assert.deepEqual(lastOv().pts || [], []); assert.equal(swallow.alt, true);
   held.alt = true; keys["alt|down"](); step(50); assert.equal(lastOv().on, "t1"); held.alt = false; keys["alt|up"](); assert.deepEqual(sent("look"), [["look", { id: "t1" }]]); assert.equal(lastOv().pts.length, 0);

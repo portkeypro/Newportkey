@@ -25,7 +25,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const TICK_MS = 2000;
@@ -315,6 +315,7 @@ function cleanConfig(raw) {
 }
 
 const rawConfig = readJson(FILES.config, null);
+const configBad = !rawConfig && fs.existsSync(FILES.config);   // มีไฟล์แต่อ่านไม่ออก
 let config = cleanConfig(rawConfig);
 let players = readJson(FILES.players, {});
 if (!players || typeof players !== "object" || Array.isArray(players)) players = {};
@@ -1841,8 +1842,38 @@ function withRetry(label, p, fn) {
   }
 }
 
+// v1.20.0 ปรับสมดุลเศรษฐกิจ: ใส่ค่าให้ครั้งเดียว สำรองของเดิมก่อน (ดู server/economy.js) · แก้ในเกมทีหลังได้
+// ยาเพิ่มพลังเวทเล็ก / กลาง: ใช้หญ้าน้ำประสานจากฟาร์มแทนลำต้นฟลักซ์วีด (ไอเท็มเดิมไม่มีทางหาได้)
+const createEconomy = (() => {
+  try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "economy.js")); }
+  catch (e) { console.error(`[${RES}] server/economy.js not found (${e && e.message}): economy values are not applied`); return () => ({ start() {}, stop() {}, run() {}, view: () => ({ status: "failed", data: null }), status: () => "failed", notes: () => [] }); }
+})();
+const ECO_MANA = ["potion_003", "potion_005"], ECO_WAIT_MS = 120000, ecoFrom = Date.now();
+const farmEcon = () => { try { const f = Exports.get("Portkey_Farm", "api"); return f && typeof f.economy === "function" ? f.economy() : null; } catch { return null; } };
+const ecoSave = () => { writeJson(FILES.config, config); afterRecipes(); if (FG.ready) forageFill(false); refreshPage(); };
+const econ = createEconomy({ res: RES, name: "potion", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
+  ready() { const f = farmEcon(); return configBad ? "config.json cannot be read" : !bag() || !registerItems() ? "Portkey_Bag is not running" : (!f || f.status === "pending") && Date.now() - ecoFrom < ECO_WAIT_MS ? "waiting for Portkey_Farm (up to 2 minutes)" : ""; },
+  before: () => ({ recipes: config.recipes.filter((r) => ECO_MANA.includes(r.id)).map((r) => ({ id: r.id, ings: clone(r.ings) })) }),
+  apply() {
+    const notes = [], f = farmEcon(), crop = ((f && f.data && f.data.crops) || []).find((c) => c.key === "Fluxweed"), item = (crop && crop.itemId) || "plant_005";
+    for (const id of ECO_MANA) {
+      const r = config.recipes.find((x) => x.id === id);
+      if (!r) { notes.push(`${id}: no recipe, skipped`); continue; }
+      const old = Object.keys(r.ings).find((k) => (ingById(k) || {}).item === "ing_fluxweed");
+      if (!old) { notes.push(`${id}: does not use ing_fluxweed, not changed`); continue; }
+      const g = ingForItem(item);
+      if (!g) { notes.push(`${id}: item ${item} not found in the bag, not changed`); continue; }
+      const next = {}; for (const [k, n] of Object.entries(r.ings)) { const to = k === old ? g.id : k; next[to] = (next[to] || 0) + n; }
+      r.ings = next; notes.push(`${id}: ing_fluxweed replaced by ${item}`);
+    }
+    ecoSave(); return { notes, data: null };
+  },
+  undo(b) { for (const o of b.recipes) { const r = config.recipes.find((x) => x.id === o.id); if (r) r.ings = clone(o.ings); } ecoSave(); } });
+
 Exports.register("api", {
   version: VERSION,
+  economy: () => econ.view(),
   recipes: () => clone(config.recipes),
   ingredients: () => clone(config.ingredients),
   stations: () => config.stations.map((s) => ({ ...s })),
@@ -1854,6 +1885,7 @@ Exports.register("api", {
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
+  econ.stop();
   clearInterval(tickTimer); clearInterval(permTimer);
   if (FG.qTimer) clearTimeout(FG.qTimer);
   FG.ready = false; forageClear();
@@ -1868,4 +1900,5 @@ autoPickFx();
 spawnAll();
 forageStart();
 saveAllNow();
+econ.start();
 console.log(`[${RES}] v${VERSION} ready - ${config.stations.length} stations, ${config.recipes.length} recipes, bag ${bag() ? "OK" : "not found yet"}`);
