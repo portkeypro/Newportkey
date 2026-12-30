@@ -1,0 +1,17 @@
+{
+  "name": "sixski-wand",
+  "version": "1.0.0",
+  "description": "🪄 เก็บไม้กายสิทธิ์อัตโนมัติ: ไม่ร่ายคาถาครบเวลาที่ตั้ง = เก็บไม้ (ล็อกการร่ายและเล็ง) · กดล้อเมาส์ปุ่มกลางเพื่อควักไม้แล้วร่ายได้ · ไม่เก็บตอนขี่พาหนะหรือนั่ง/เต้น · ตั้งค่าใน ADMIN › โลกในเกม › เก็บไม้กายสิทธิ์ · ต้องมี sixski-admin",
+  "mafiahub": {
+    "serverScripts": [
+      "server/main.js"
+    ],
+    "clientScripts": [
+      "client/main.js"
+    ],
+    "files": [
+      "ui/**"
+    ],
+    "errorBehavior": "continue"
+  }
+}
