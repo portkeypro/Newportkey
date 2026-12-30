@@ -40,14 +40,26 @@ test("หัวข้อครบ 9 หมวด 54 หัวข้อ และ
   const mine = TOPICS.flatMap((g) => g[2].map((t) => `${g[0]}.${t[0]}`)).filter((k) => !/^(chat|server)\./.test(k));
   assert.deepEqual([...mine].sort(), [...list].sort());
 });
-test("ครั้งแรกไม่ส่งของเก่า แล้วส่งของใหม่ตามห้อง: หัวข้อ > ทั้งหมวด > ไม่ส่ง", async () => {
+test("ครั้งแรกไม่ส่งของเก่า แล้วส่งของใหม่ตามห้อง: หัวข้อ + ทั้งหมวด หรือไม่ส่ง", async () => {
   await fresh({ "แอดมิน": { "ทั้งหมวด": hook(1), "ยศและสิทธิ์": hook(2), "ประกาศ": "" }, "ต่อสู้": hook(3), "ของและเงิน": { "ทั้งหมวด": "", "ทิ้งของ": hook(1) } });
   game("admin.give", "เก่า", "เก่า"); await load(); await go(2); assert.equal(sent.length, 0);
   game("admin.rank", "ผู้เล่น 1", "ให้ยศ"); game("admin.news", "ผู้เล่น 1", "สวัสดี"); game("fight.down", "ผู้เล่น 2", "หมดสติ", "", "slytherin"); game("item.drop", "ผู้เล่น 2", "ทิ้ง"); game("item.give", "ผู้เล่น 2", "ไม่ตั้ง");
   await go(2);
-  assert.deepEqual(sent.map((m) => [m.u, m.body.embeds.length]).sort(), [[hook(1), 2], [hook(2), 1], [hook(3), 1]].sort());
+  assert.deepEqual(sent.map((m) => [m.u, m.body.embeds.length]).sort(), [[hook(1), 3], [hook(2), 1], [hook(3), 1]].sort());
   const e = sent.find((m) => m.u === hook(3)).body; assert.equal(e.embeds[0].color, 0x2f9e63); assert.match(e.embeds[0].description, /สลิธีริน/); assert.equal(e.embeds[0].footer.text, "หมดสติ"); assert.deepEqual(e.allowed_mentions, { parse: [] });
   assert.ok(!text().some((t) => /ไม่ตั้ง|เก่า/.test(t)));
+});
+test("ใส่ครบทุกหัวข้อ: ทั้งหมวดยังได้ทุกเรื่อง ลิงก์เดียวกันไม่ซ้ำ ห้องหนึ่งล่มอีกห้องไม่หาย และรีเซิร์ฟแล้วส่งต่อ", async () => {
+  const c = { "ทั้งหมวด": hook(9), "หมดสติ": hook(1), "ดวล": hook(2), "ดันเจี้ยน / บอส": hook(9), "เลเวลอัป": hook(4) };
+  await fresh({ "ต่อสู้": c }); await load(); assert.match(T.lines()[0], /ส่ง 4 \/ 54 หัวข้อ · 4 ห้อง/);
+  answer = (u) => (u === hook(9) ? "down" : null);
+  for (const [k, x] of [["down", "ก"], ["duel", "ข"], ["dungeon", "ค"], ["level", "ง"]]) { clock++; game(`fight.${k}`, "ผู้เล่น", x); } await go(2);
+  assert.deepEqual(sent.map((m) => m.u).sort(), [hook(1), hook(2), hook(4)]);
+  answer = null; sent = []; await load(); await go(4);
+  assert.deepEqual(sent.map((m) => m.u), [hook(9)]); assert.deepEqual(text().map((t) => t.split("\n")[1]), ["ก", "ข", "ค", "ง"]); assert.deepEqual(sent[0].body.embeds.map((e) => e.footer.text), ["หมดสติ", "ดวล", "ดันเจี้ยน / บอส", "เลเวลอัป"]); assert.deepEqual(T.state().wait, {});
+  answer = (u) => (u === hook(9) ? [404, {}] : null); game("fight.duel", "ผู้เล่น", "จ"); await go(3); assert.match(T.lines().join("\n"), /ลิงก์ใช้ไม่ได้แล้ว[^\n]*ต่อสู้ > ทั้งหมวด/);
+  answer = null; sent = []; chat = []; fire("chatCommand", boss, "/discordcheck test", "discordcheck", ["test"]); for (let i = 0; i < 20 && chat.length < 2; i++) await new Promise((r) => realTimeout(r, 10));
+  assert.match(chat.at(-1), /ส่งได้ 4 \/ 4 ห้อง/); assert.equal(sent.find((m) => m.u === hook(9)).body.embeds[0].description.split("\n").length, 5);
 });
 test("แชท เว็บ เซิร์ฟเด้ง และข้อผิดพลาดในสคริปต์", async () => {
   await fresh({ "แชทในเกม": hook(1), "เซิร์ฟเวอร์": hook(2) }); await load();
