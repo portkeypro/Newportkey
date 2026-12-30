@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dance";
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "dance";
 
@@ -33,19 +33,33 @@ function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file
 function writeJson(file, v) { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + ".tmp"; fs.writeFileSync(t, JSON.stringify(v, null, 2)); fs.renameSync(t, file); }
 const FILES = { settings: path.join(DATA_DIR, "settings.json"), scores: path.join(DATA_DIR, "scores.json") };
 
-const C = "/Game/Animation/Human/Stations/Standing/";
+const H = "/Game/Animation/Human/";
+const clipOf = (p) => { const n = p.split("/").pop(); return `${H}${p}.${n}`; };
+// v1.1.0 ท่าเต้นชุดใหม่ ดูต่างกันชัด · rate = ความเร็วท่า (1 = ปกติของเกม)
 const DEFAULT_MOVES = [
-  ["เต้นสเต็ป 1", `${C}HU_STN_STND_FS_DancingShoes_v01_anm.HU_STN_STND_FS_DancingShoes_v01_anm`],
-  ["เต้นสเต็ป 2", `${C}HU_STN_STND_FS_DancingShoes_v02_anm.HU_STN_STND_FS_DancingShoes_v02_anm`],
-  ["เต้นสเต็ป 3", `${C}HU_STN_STND_FS_DancingShoes_v03_anm.HU_STN_STND_FS_DancingShoes_v03_anm`],
-  ["เต้นสเต็ป 4", `${C}HU_STN_STND_FS_DancingShoes_v04_anm.HU_STN_STND_FS_DancingShoes_v04_anm`],
-  ["เต้นรำ", "/Game/Animation/Human/Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm.KATH_STN_STND_Dance_anm"],
-  ["เต้นสเต็ป 5", `${C}HU_STN_STND_FS_DancingShoes_v05_anm.HU_STN_STND_FS_DancingShoes_v05_anm`],
-  ["เต้นสเต็ป 6", `${C}HU_STN_STND_FS_DancingShoes_v06_anm.HU_STN_STND_FS_DancingShoes_v06_anm`],
-  ["เต้นตามคาถา", "/Game/Animation/Human/Hu_Rct_Spell_Dance_v01_anm.Hu_Rct_Spell_Dance_v01_anm"],
-  ["เต้นสเต็ป 7", `${C}HU_STN_STND_FS_DancingShoes_v07_anm.HU_STN_STND_FS_DancingShoes_v07_anm`],
-  ["เต้นสเต็ป 8", `${C}HU_STN_STND_FS_DancingShoes_v08_anm.HU_STN_STND_FS_DancingShoes_v08_anm`],
-].map(([name, clip]) => ({ name, clip }));
+  ["เต้นตามคาถา", "Hu_Rct_Spell_Dance_anm", 1.2],
+  ["ผีเต้นรำ (หญิง)", "WorldEvents/Lets_Just_Stay_Here/GhostF_WEA_Stand_Dance_anm", 1.4],
+  ["ชูมือเชียร์", "Stations/Standing/HUF_STN_STND_FS_Cheering_Medium_HandsUp_v01_anm", 1.2],
+  ["เต้นสเต็ป 1", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v01_anm", 1.4],
+  ["ปรบมือ", "Stations/Standing/HUF_STN_STND_FS_Cheering_Low_Clap_v01_anm", 1.2],
+  ["เต้นตามคาถา 2", "Hu_Rct_Spell_Dance_v01_anm", 1.2],
+  ["ผีเต้นรำ (ชาย)", "WorldEvents/Lets_Just_Stay_Here/GhostM_WEA_Stand_Dance_anm", 1.4],
+  ["เชียร์มือข้างตัว", "Stations/Standing/HUM_STN_STND_FS_Cheering_High_HandsSide_v01_anm", 1.2],
+  ["เต้นรำ", "Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm", 1.4],
+  ["ฉลองแบบพ่อมดดำ", "DarkWizard/DW_Cmbt_Celebrate_Kill_01_anm", 1.2],
+  ["เต้นสเต็ป 2", "Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v03_anm", 1.4],
+  ["ฉลองดอกไม้ไฟ", "WorldEvents/Fireworks/Hu_WE_Fireworks_Crowd_01_Celebrate_anm", 1.2],
+].map(([name, p, rate]) => ({ name, clip: clipOf(p), rate }));
+const RATE_MIN = 0.5, RATE_MAX = 2.5, RATE_DEF = 1.4;
+const cleanRate = (v) => { const n = Number(v); return Number.isFinite(n) ? Math.round(Math.min(RATE_MAX, Math.max(RATE_MIN, n)) * 10) / 10 : RATE_DEF; };
+// v1.0.0 ใส่ที่อยู่ "เต้นสเต็ป" ผิดโฟลเดอร์ (Stations/Standing) ท่าจึงไม่เล่น · แก้ให้เองตอนโหลด
+const fixClip = (c) => String(c || "").replace("/Stations/Standing/HU_STN_STND_FS_DancingShoes_", "/Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_");
+const OLD_DEFAULT_CLIPS = ["v01", "v02", "v03", "v04", "KATH", "v05", "v06", "Spell", "v07", "v08"];
+function isOldDefault(moves) {
+  if (!Array.isArray(moves) || moves.length !== OLD_DEFAULT_CLIPS.length) return false;
+  return moves.every((m, i) => { const c = String(m && m.clip || ""), k = OLD_DEFAULT_CLIPS[i];
+    return k === "KATH" ? c.includes("KATH_STN_STND_Dance") : k === "Spell" ? c.includes("Hu_Rct_Spell_Dance_v01") : c.includes(`DancingShoes_${k}`); });
+}
 const DEFAULT_SETTINGS = {
   maxRoom: 8,         // คนต่อห้อง (2–16)
   nearM: 30,          // รายชื่อ "คนใกล้ ๆ" ให้ชวน
@@ -64,7 +78,9 @@ const DEFAULT_SETTINGS = {
 };
 const settings = { ...JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), ...readJson(FILES.settings, {}) };
 for (const k of ["pts", "win"]) settings[k] = { ...DEFAULT_SETTINGS[k], ...(settings[k] || {}) };
-if (!Array.isArray(settings.moves)) settings.moves = DEFAULT_MOVES.slice();
+let movesFixed = 0;
+if (!Array.isArray(settings.moves) || !settings.moves.length || isOldDefault(settings.moves)) settings.moves = DEFAULT_MOVES.map((m) => ({ ...m }));
+else settings.moves = settings.moves.filter((m) => m && m.clip).map((m) => { const clip = fixClip(m.clip); if (clip !== m.clip) movesFixed++; return { name: String(m.name || "ท่าเต้น"), clip, rate: cleanRate(m.rate) }; });
 if (!Array.isArray(settings.songs)) settings.songs = DEFAULT_SETTINGS.songs.slice();
 const scores = readJson(FILES.scores, {}); // acc -> { name, total, plays, best: { songId: n }, at }
 const timers = {};
@@ -182,7 +198,7 @@ function buildGame(room, s) {
   const R = roundsOf(s), rand = rng(Date.now() ^ (room.id * 2654435761));
   const seqs = [];
   for (let r = 0; r < R; r++) { const n = Math.min(8, 4 + Math.floor(r / 3)); seqs.push(Array.from({ length: n }, () => ARROWS[Math.floor(rand() * 4)])); }
-  let mv = settings.moves.filter((m) => m && m.clip).map((m) => ({ name: String(m.name || "ท่าเต้น"), clip: String(m.clip) }));
+  let mv = settings.moves.filter((m) => m && m.clip).map((m) => ({ name: String(m.name || "ท่าเต้น"), clip: String(m.clip), rate: cleanRate(m.rate) }));
   if (!mv.length) mv = DEFAULT_MOVES.slice();
   if (settings.moveOrder === "shuffle") for (let i = mv.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [mv[i], mv[j]] = [mv[j], mv[i]]; }
   const moves = Array.from({ length: R }, (_, r) => mv[r % mv.length]);
@@ -213,7 +229,7 @@ function startGame(room, hostYaw) {
   const W = { pf: num(settings.win.pf, 10, 500, 80), gr: num(settings.win.gr, 10, 800, 150), gd: num(settings.win.gd, 10, 1200, 250) };
   const yaw = Number.isFinite(Number(hostYaw)) ? Number(hostYaw) : null;
   for (const m of membersOf(room)) {
-    send(m, "pkdance:begin", { song: { ...s, src: `songs/${s.file}` }, rounds: g.rounds, seqs: g.seqs, moves: g.moves.map((x) => x.name), clips: g.moves.map((x) => x.clip), endClip: String(settings.endClip || ""), startIn: LEAD, win: W, yaw, volume: num(settings.volume, 0, 100, 80), board: board(room) });
+    send(m, "pkdance:begin", { song: { ...s, src: `songs/${s.file}` }, rounds: g.rounds, seqs: g.seqs, moves: g.moves.map((x) => x.name), clips: g.moves.map((x) => x.clip), rates: g.moves.map((x) => x.rate), endClip: String(settings.endClip || ""), startIn: LEAD, win: W, yaw, volume: num(settings.volume, 0, 100, 80), board: board(room) });
   }
   g.timer = setTimeout(() => { try { endGame(room); } catch (e) { console.error(`[${RES}] end game: ${e.message}`); } }, LEAD + (s.end + 1.5) * 1000);
   dbg(`room ${room.id} start "${s.name}" ${g.rounds} rounds · ${room.members.length} dancers`);
@@ -344,7 +360,7 @@ Events.on("chatCommand", (p, message, command) => {
   const files = songFiles(), ok = playableSongs(), room = getRoom(p), me = rankOf(accOf(p));
   say(p, `sixski-dance v${VERSION} - admin page: ${host() ? "OK" : "FAIL (sixski-admin not running)"} - songs: ${ok.length} ready / ${files.length} files`);
   for (const s of settings.songs) say(p, `${files.includes(s.file) ? "OK" : "FAIL file missing"} - ${s.name} (${s.file}) ${s.bpm} BPM, ${roundsOf(cleanSong(s))} rounds`);
-  say(p, `moves: ${settings.moves.length} (${settings.moveOrder}) - room max ${maxRoom()} - rank key ${String(settings.rankKey || "u").toUpperCase()}`);
+  say(p, `moves: ${settings.moves.length} (${settings.moveOrder}, speed ${settings.moves.map((m) => m.rate).join('/')}) - room max ${maxRoom()} - rank key ${String(settings.rankKey || "u").toUpperCase()}`);
   say(p, room ? `your room #${room.id}: ${room.members.length} people, ${room.state}${room.host === p.id ? " (you are host)" : ""}` : "you are not in a dance room - type /dance");
   say(p, me ? `your rank: #${me.place} of ${me.of} - total ${me.total}` : "your rank: no score yet");
 });
@@ -395,13 +411,15 @@ const ADMIN = {
     if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์");
     const clip = String(d.clip || "").trim(), name = String(d.name || "").trim().slice(0, 40);
     if (!/^\/Game\/.+\..+/.test(clip)) return err("ใส่ที่อยู่ท่าแบบ /Game/....anm.....anm");
-    settings.moves.push({ name: name || "ท่าเต้น", clip }); save("settings"); return "เพิ่มท่าแล้ว";
+    settings.moves.push({ name: name || "ท่าเต้น", clip: fixClip(clip), rate: cleanRate(d.rate) }); save("settings"); return "เพิ่มท่าแล้ว";
   },
   moveDel(a, d) { if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์"); const i = Number(d.i); if (!settings.moves[i]) return err("ไม่พบท่า"); if (settings.moves.length <= 1) return err("ต้องมีอย่างน้อย 1 ท่า"); settings.moves.splice(i, 1); save("settings"); return null; },
   moveUp(a, d) { if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์"); const i = Number(d.i); if (!(i > 0 && settings.moves[i])) return null; [settings.moves[i - 1], settings.moves[i]] = [settings.moves[i], settings.moves[i - 1]]; save("settings"); return null; },
   moveName(a, d) { if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์"); const m = settings.moves[Number(d.i)]; if (!m) return err("ไม่พบท่า"); const n = String(d.name || "").trim().slice(0, 40); if (!n) return err("ชื่อว่างไม่ได้"); m.name = n; save("settings"); return null; },
+  moveRate(a, d) { if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์"); const m = settings.moves[Number(d.i)]; if (!m) return err("ไม่พบท่า"); const n = Number(d.rate); if (!Number.isFinite(n) || n < RATE_MIN || n > RATE_MAX) return err(`ความเร็ว ${RATE_MIN}–${RATE_MAX} เท่า`); m.rate = cleanRate(n); save("settings"); return null; },
+  moveReset(a) { if (!can(a, "danceSongs")) return err("คุณไม่มีสิทธิ์"); settings.moves = DEFAULT_MOVES.map((m) => ({ ...m })); save("settings"); log("dance", a, null, { moveReset: settings.moves.length }); return `ใช้ชุดท่าตั้งต้น ${settings.moves.length} ท่าแล้ว`; },
   /** ▶ ลองท่าบนตัวแอดมิน 4 วินาที */
-  tryClip(a, d) { if (!anyPerm(a)) return err("คุณไม่มีสิทธิ์"); const clip = String(d.clip || ""); if (!/^\/Game\//.test(clip)) return err("ไม่มีท่า"); send(a, "pkdance:try", { clip, sec: 4 }); return "กำลังเล่นท่าบนตัวคุณ 4 วินาที (ปิดเมนูเพื่อดู)"; },
+  tryClip(a, d) { if (!anyPerm(a)) return err("คุณไม่มีสิทธิ์"); const clip = String(d.clip || ""); if (!/^\/Game\//.test(clip)) return err("ไม่มีท่า"); send(a, "pkdance:try", { clip: fixClip(clip), rate: cleanRate(d.rate), sec: 4 }); return "กำลังเล่นท่าบนตัวคุณ 4 วินาที (ปิดเมนูเพื่อดู)"; },
   settings(a, d) {
     if (!can(a, "danceSettings")) return err("คุณไม่มีสิทธิ์");
     for (const [k, lo, hi] of [["maxRoom", 2, 16], ["nearM", 3, 500], ["inviteSec", 5, 300], ["comboStep", 0, 100], ["comboMax", 0, 999], ["volume", 0, 100]]) if (d[k] !== undefined) settings[k] = Math.round(num(d[k], lo, hi, settings[k]));
@@ -446,6 +464,7 @@ function startUp() {
   const files = songFiles();
   for (const s of settings.songs) if (!files.includes(s.file)) console.warn(`[${RES}] song file missing: ui/songs/${s.file} (${s.name})`);
   console.log(`[${RES}] v${VERSION} ready · ${playableSongs().length} songs · ${settings.moves.length} moves · room max ${maxRoom()}`);
+  if (movesFixed) { console.log(`[${RES}] fixed ${movesFixed} dance move path(s) (DancingShoes moved to Stations/Silver/Hamlets)`); save("settings"); }
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();

@@ -1,4 +1,4 @@
-# sixski-dance v1.0.0 — 💃 ห้องเต้นตามจังหวะ
+# sixski-dance v1.1.0 — 💃 ห้องเต้นตามจังหวะ
 
 ## ใช้งาน
 - ผู้เล่นพิมพ์ `/dance` → สร้างห้อง → ชวนคนใกล้ ๆ → หัวห้องเลือกเพลง → ▶ เริ่มเต้น
@@ -8,7 +8,7 @@
 
 ## ติดตั้ง
 - ต้องมี sixski-admin (หน้าแอดมินอยู่ที่ ADMIN › กิจกรรม › ห้องเต้น)
-- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.0.0 ready · 1 songs · 10 moves · room max 8`
+- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.1.0 ready · 1 songs · 12 moves · room max 8`
 - ข้อมูลอยู่ที่ `data\sixski-dance\` (settings.json · scores.json) ไม่อยู่ใน git
 
 ## เพิ่มเพลง
@@ -17,6 +17,10 @@
 3. ADMIN › ห้องเต้น › 🎵 เพลง › ไฟล์ใหม่ › + เพิ่ม แล้วตั้ง BPM / บีตแรก / รอบแรกเริ่ม / ท่อนจบเริ่ม / เพลงจบ
    - หนึ่งรอบ = 8 จังหวะ (4 วิ ที่ 120 BPM) · กด Space ที่จังหวะที่ 8
    - ▶ รอบแรก / ▶ ก่อนท่อนจบ ช่วยฟังว่าตั้งเวลาตรงไหม
+
+## ท่าเต้น
+- ADMIN › ห้องเต้น › 💃 ท่าเต้น: ▶ ลองบนตัวเอง · ×1.4 = ความเร็วท่า (1 = ปกติของเกม) · ↺ ใช้ชุดท่าตั้งต้น
+- กดโดนแต่ละรอบ ตัวละครเริ่มท่าของรอบนั้นใหม่ทันที · ท่าที่เกมไม่เล่น console ขึ้น `clip not played`
 
 ## เทส
 `node sixski-dance/test/server.test.js` · `client.test.js` · `ui.test.js` · `admin.test.js`

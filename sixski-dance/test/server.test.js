@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.0.0: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.1.0: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -12,6 +12,7 @@ function world(opt = {}) {
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   if (!opt.noSong) fs.writeFileSync(path.join(resDir, "ui", "songs", "legasu.mp3"), "x");
   if (opt.extraFile) fs.writeFileSync(path.join(resDir, "ui", "songs", opt.extraFile), "x");
+  if (opt.settings) { const dd = path.join(tmp, "data", "sixski-dance"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "settings.json"), JSON.stringify(opt.settings)); }
   if (opt.scores) { const dd = path.join(tmp, "data", "sixski-dance"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "scores.json"), JSON.stringify(opt.scores)); }
   const handlers = {}, client = {}, logs = [], timers = [], chat = [];
   let clock = 1_000_000;
@@ -162,7 +163,37 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.0\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.1\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
+
+// ---- v1.1.0 ท่าเต้น ----
+const OLD = "/Game/Animation/Human/Stations/Standing/";
+const oldDefault = ["v01", "v02", "v03", "v04", "K", "v05", "v06", "S", "v07", "v08"].map((k) => ({ name: "x", clip: k === "K" ? "/Game/Animation/Human/Ghosts/Stations/Silver/Katherine_Sanctuary/KATH_STN_STND_Dance_anm.KATH_STN_STND_Dance_anm" : k === "S" ? "/Game/Animation/Human/Hu_Rct_Spell_Dance_v01_anm.Hu_Rct_Spell_Dance_v01_anm" : `${OLD}HU_STN_STND_FS_DancingShoes_${k}_anm.HU_STN_STND_FS_DancingShoes_${k}_anm` }));
+t("default moves: 12, valid paths, rates", () => {
+  const w = world(); const a = w.mkP(1, "A"); const st = w.pageState(a);
+  eq(st.moves.length, 12); ok(st.moves.every((m) => /^\/Game\/Animation\/Human\/.+_anm\..+_anm$/.test(m.clip) && m.clip.split("/").pop().split(".")[0] === m.clip.split(".").pop()), "path shape");
+  ok(!st.moves.some((m) => m.clip.includes("Stations/Standing/HU_STN_STND_FS_DancingShoes")), "no wrong DancingShoes folder");
+  ok(st.moves.every((m) => m.rate >= 1.2 && m.rate <= 1.4), "rates");
+});
+t("old saved v1.0.0 default list is replaced by new set", () => {
+  const w = world({ settings: { moves: oldDefault } }); const st = w.pageState(w.mkP(1, "A")); eq(st.moves.length, 12); eq(st.moves[0].name, "เต้นตามคาถา");
+});
+t("edited move list keeps moves, fixes DancingShoes path, logs it", () => {
+  const w = world({ settings: { moves: [oldDefault[0], { name: "mine", clip: "/Game/A/B_anm.B_anm", rate: 9 }] } }); const st = w.pageState(w.mkP(1, "A"));
+  eq(st.moves.length, 2); ok(st.moves[0].clip.includes("/Stations/Silver/Hamlets/HU_STN_STND_FS_DancingShoes_v01"), st.moves[0].clip); eq(st.moves[1].rate, 2.5);
+  ok(w.logs.some((l) => /fixed 1 dance move path/.test(l)), w.logs.join("\n"));
+});
+t("begin sends rates per round", () => {
+  const w = world(); const a = w.mkP(1, "A"); w.act(a, { type: "create" }); w.act(a, { type: "start", yaw: 0 });
+  const b = w.last(a, "pkdance:begin"); eq(b.rates.length, b.clips.length); eq(b.rates[1], 1.4); ok(b.clips[1].includes("GhostF_WEA_Stand_Dance"));
+});
+t("admin moveRate / moveReset / tryClip rate", () => {
+  const w = world(); const a = w.mkP(1, "A");
+  w.admin(a, "moveRate", { i: 0, rate: 1.7 }); eq(w.pageState(a).moves[0].rate, 1.7);
+  ok(/0\.5/.test(String(w.admin(a, "moveRate", { i: 0, rate: 9 }) && JSON.stringify(w.admin(a, "moveRate", { i: 0, rate: 9 })))), "range error");
+  w.admin(a, "moveDel", { i: 0 }); eq(w.pageState(a).moves.length, 11); w.admin(a, "moveReset", {}); eq(w.pageState(a).moves.length, 12);
+  w.admin(a, "tryClip", { clip: OLD + "HU_STN_STND_FS_DancingShoes_v02_anm.HU_STN_STND_FS_DancingShoes_v02_anm", rate: 1.4 });
+  const tr = w.last(a, "pkdance:try"); eq(tr.rate, 1.4); ok(tr.clip.includes("Silver/Hamlets"), "try fixes path");
+});
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);

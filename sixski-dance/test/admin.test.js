@@ -10,7 +10,7 @@ const STATE = {
   version: "1.0.0", perms: { danceSongs: true, danceSettings: true, danceScores: true },
   settings: { maxRoom: 8, nearM: 30, inviteSec: 30, rankKey: "u", roomKey: "", pts: { pf: 10, gr: 7, gd: 4 }, comboStep: 5, comboMax: 20, win: { pf: 80, gr: 150, gd: 250 }, moveOrder: "order", endClip: "/Game/A/End_anm.End_anm", volume: 80 },
   songs: [{ id: "legasu", file: "legasu.mp3", name: "ร่ายมนตร์เลกาซู", bpm: 120, phase: 0.025, start: 10.525, beatEnd: 88.6, end: 95.5, ok: true, rounds: 19 }],
-  files: ["new song.mp3"], moves: [{ name: "เต้นสเต็ป 1", clip: "/Game/X/Step1_anm.Step1_anm" }, { name: "เต้นรำ", clip: "/Game/X/Dance_anm.Dance_anm" }],
+  files: ["new song.mp3"], moves: [{ name: "เต้นสเต็ป 1", clip: "/Game/X/Step1_anm.Step1_anm", rate: 1.4 }, { name: "เต้นรำ", clip: "/Game/X/Dance_anm.Dance_anm" }],
   rooms: [{ id: 1, state: "play", song: "ร่ายมนตร์เลกาซู", members: [{ name: "A", host: true }, { name: "B" }] }],
   rank: [{ place: 1, acc: "a1", name: "A", total: 300, plays: 3 }, { place: 2, acc: "a2", name: "B", total: 200, plays: 2 }],
 };
@@ -59,6 +59,14 @@ const STATE = {
     const a = await acts(); ok(a.some((x) => x[1] === "tryClip") && a.some((x) => x[1] === "moveUp" && x[2].i === 1) && a.some((x) => x[1] === "settings" && x[2].moveOrder === "shuffle"), JSON.stringify(a));
     await answer("/Game/New/Spin_anm.Spin_anm"); await pg.click("[data-dn=moveAdd]"); await pg.waitForTimeout(120);
     ok((await acts()).some((x) => x[1] === "moveAdd" && x[2].clip === "/Game/New/Spin_anm.Spin_anm"));
+  });
+  await t("moves tab: speed button, try sends speed, reset", async () => {
+    ok(await pg.isVisible("[data-dn=mrate][data-i='0'] >> text=×1.4"), "speed shown");
+    await answer("1.8"); await pg.click("[data-dn=mrate][data-i='0']");
+    await answer("7"); await pg.click("[data-dn=mrate][data-i='0']");
+    let a = await acts(); ok(a.filter((x) => x[1] === "moveRate").length === 1 && a.some((x) => x[1] === "moveRate" && x[2].rate === 1.8), JSON.stringify(a));
+    await pg.click("[data-dn=try][data-rate] >> nth=0"); a = await acts(); ok(a.some((x) => x[1] === "tryClip" && x[2].rate > 0), JSON.stringify(a));
+    await answer("ok"); await pg.click("[data-dn=moveReset]"); ok((await acts()).some((x) => x[1] === "moveReset"));
   });
   await t("settings tab: points and keys", async () => {
     await pg.click("[data-dn=tab][data-v=set]"); ok(await pg.isVisible("text=±80 ms"));
