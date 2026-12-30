@@ -401,6 +401,8 @@
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
             <div class="row"><span class="muted">เวลาที่ปลูกได้</span><button class="pill ${!d.night ? "on" : ""}" data-fp-night="0">ทั้งวัน</button><button class="pill ${d.night ? "on" : ""}" data-fp-night="1">🌙 กลางคืน 18:00-06:00</button></div>
+            <div class="row"><span class="muted">💧 ต้องรดน้ำ</span><button class="pill ${!(d.water && d.water.on) ? "on" : ""}" data-fp-water="0">ไม่ต้อง</button><button class="pill ${d.water && d.water.on ? "on" : ""}" data-fp-water="1">ต้องรด</button>${d.water && d.water.on ? `ทุก <input type="number" min="1" max="600" data-fp-tw="every" value="${esc(d.water.every)}" style="width:52px"> นาที · ให้เวลารด <input type="number" min="1" max="600" data-fp-tw="win" value="${esc(d.water.win)}" style="width:52px"> นาที` : ""}</div>
+            ${d.water && d.water.on ? `<div class="row"><span class="muted">เจ้าของรดได้ด้วยกด F ที่กระถาง หรือร่ายคาถา Aguamenti ใส่ต้น · ไม่รดภายในเวลา = ต้นตาย (ทั้งต้นที่โตอยู่และสุกแล้ว) · ออกเกม = รดไม่ได้</span></div>` : ""}
           </div>
           <div class="col"><b>🧺 ผลผลิตตอนเก็บ</b><span class="muted">แถวแรก = ผลผลิตหลัก</span>${catPills("yields")}
           ${yields || `<span class="muted">ยังไม่มีผลผลิต</span>`}
@@ -817,7 +819,15 @@
         ${`<div class="mkv w"><span class="k">ขนาดตอนยืนใกล้</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="near" value="${esc(bl.near)}"> เท่า</span></div>`}
         ${`<div class="mkv w"><span class="k">ขนาดตอนยืนไกล</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="far" value="${esc(bl.far)}"> เท่า</span></div>`}
         ${`<div class="mkv w"><span class="k">ระยะที่ป้ายขึ้น</span><span class="olab"><input type="number" step="1" min="1" max="50" class="oin" data-fp-cpl="rangeM" value="${esc(bl.rangeM)}"> ม.</span></div>`}</div>
-        <div class="omut">ป้ายจะค่อยๆ เปลี่ยนขนาดจาก "ใกล้" (ยืนห่าง 1.5 ม.) ไปเป็น "ไกล" (สุดระยะที่ป้ายขึ้น) · กดบันทึกแล้วเดินเข้าใกล้-ถอยออกจากถังเพื่อดู · ลองปิดป้ายของเกม: พิมพ์ /binprobe ในแชตใกล้ถัง</div></div>`;
+        <div class="omut">ป้ายจะค่อยๆ เปลี่ยนขนาดจาก "ใกล้" (ยืนห่าง 1.5 ม.) ไปเป็น "ไกล" (สุดระยะที่ป้ายขึ้น) · กดบันทึกแล้วเดินเข้าใกล้-ถอยออกจากถังเพื่อดู · ลองปิดป้ายของเกม: พิมพ์ /binprobe ในแชตใกล้ถัง</div></div>
+      ${(() => { const q = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2, ...(s.aqua || {}) };   // v3.11.0 คาถา Aguamenti
+        return `<div class="ob"><h3>💧 คาถา Aguamenti <small>· ร่ายใส่ต้นที่ขึ้น 💧 เพื่อรดน้ำ</small></h3><div class="mflex">
+        <div class="mkv w"><span class="k">สร้างคาถา</span><span class="olab"><button class="pill ${q.on ? "on" : ""}" data-fp-aqt="on:1">เปิด</button><button class="pill ${!q.on ? "on" : ""}" data-fp-aqt="on:0">ปิด</button></span></div>
+        <div class="mkv w"><span class="k">ให้คาถา</span><span class="olab"><button class="pill ${q.giveAll ? "on" : ""}" data-fp-aqt="giveAll:1">ทุกคน</button><button class="pill ${!q.giveAll ? "on" : ""}" data-fp-aqt="giveAll:0">แอดมินให้เองในหน้าสกิล</button></span></div>
+        <div class="mkv w"><span class="k">ยิงได้ไกล</span><span class="olab"><input type="number" min="3" max="40" class="oin" data-fp-aq="rangeM" value="${esc(q.rangeM)}"> ม.</span></div>
+        <div class="mkv w"><span class="k">ร่ายซ้ำได้ทุก</span><span class="olab"><input type="number" min="0" max="60" step="0.5" class="oin" data-fp-aq="cd" value="${esc(q.cd)}"> วินาที</span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">เอฟเฟกต์น้ำ</span><input class="oin" style="flex:1;min-width:320px" data-fp-aq="fx" value="${esc(q.fx)}" placeholder="${esc(f.waterAuto || "เว้นว่าง = หาเอฟเฟกต์น้ำให้เอง")}"></div></div>
+        <div class="omut">ใช้กับพืชที่ตั้ง "💧 ต้องรดน้ำ" ในหน้าพืช · คาถาอยู่ในหมวดใช้งานทั่วไปของหน้าสกิล (ต้องมี Portkey_Skills 1.20.0+) · ผู้เล่นต้องลากคาถาลงแถบเอง · เปลี่ยนเอฟเฟกต์แล้วออกเกมเข้าใหม่ถึงเห็น</div></div>`; })()}`;
   }
   const animName = (path) => { const x = ((F().library || {}).anims || []).find((y) => y.path === path); return x ? x.name : shortName(path); };
   function settingsPage() {
@@ -1082,7 +1092,7 @@
     if (d.fpCopyfrom && typeDraft && copySrc) {
       const src = (F().types || []).find((t) => t.id === copySrc); if (!src) return true;
       const cp = JSON.parse(JSON.stringify(src));
-      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "night", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
+      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "night", "water", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
       typeUnits.splice(0, typeUnits.length, ...typeDraft.stages.map((s) => unitOf(s.sec))); A.toast(`คัดลอกจาก ${src.name} แล้ว · กด 💾 บันทึกเพื่อใช้`); rerender(); return true;
     }
     if (d.fpSeeddef && typeDraft) { typeDraft.seed = defSeed(typeDraft); rerender(); return true; }
@@ -1275,6 +1285,7 @@
       rerender(); return true;
     }
     if (d.fpNight !== undefined && typeDraft) { typeDraft.night = d.fpNight === "1"; rerender(); return true; }
+    if (d.fpWater !== undefined && typeDraft) { typeDraft.water = { every: 5, win: 3, ...(typeDraft.water || {}), on: d.fpWater === "1" }; rerender(); return true; }   // v3.11.0
     if (d.fpNosteal !== undefined && typeDraft) { typeDraft.noSteal = d.fpNosteal === "1"; A.render(); return true; }
     if (d.fpSteal && setDraft) { const [k, v] = d.fpSteal.split(":"); setDraft.harvest.steal = { ...(setDraft.harvest.steal || {}), [k]: k === "name" ? v : v === "1" }; A.render(); return true; }
     if (d.fpGot && setDraft) { const [k, v] = d.fpGot.split(":"); setDraft.harvest.got = { ...(setDraft.harvest.got || {}), [k]: v === "1" }; A.render(); return true; }
@@ -1307,6 +1318,7 @@
       A.render(); return true;
     }
     if (d.fpSetframe && setDraft) { setDraft.frame = d.fpSetframe; A.render(); return true; }
+    if (d.fpAqt && setDraft) { const [k, v] = d.fpAqt.split(":"); setDraft.aqua = { ...(setDraft.aqua || {}), [k]: v === "1" }; A.render(); return true; }   // v3.11.0
     if (d.fpLbls && setDraft) { setDraft.label.scale = Number(d.fpLbls); A.render(); return true; }
     if (d.fpPrs && setDraft) { setDraft.prompt.scale = Number(d.fpPrs); A.render(); return true; }
     if (d.fpHps && setDraft) { setDraft.prompt.harvestScale = Number(d.fpHps); A.render(); return true; }
@@ -1384,6 +1396,7 @@
       if (ds.fpCopysrc !== undefined) { copySrc = v; rerender(); return; }
       if (ds.fpYitem) { if (!v) typeDraft.yields.splice(0, 1); else if (typeDraft.yields[0]) typeDraft.yields[0].itemId = v; else typeDraft.yields.push({ itemId: v, min: 1, max: 1 }); return; }   // v2.8.0 เลือกไอเท็มผลผลิตหลัก
       if (ds.fpT === "seed" && v !== typeDraft.seed) typeDraft.seedImage = "";   // เปลี่ยนเมล็ด = ใช้รูปของไอเท็มใหม่
+      if (ds.fpTw !== undefined) { typeDraft.water = { on: true, every: 5, win: 3, ...(typeDraft.water || {}), [ds.fpTw]: Number(v) }; return; }   // v3.11.0
       if (ds.fpT !== undefined) { typeDraft[ds.fpT] = ["seedReturnPct", "maxPerPlayer"].includes(ds.fpT) ? Number(v) : v; return; }
       if (ds.fpSt) { const [i, k] = ds.fpSt.split(":"); typeDraft.stages[Number(i)][k] = k === "model" ? v : Number(v); return; }
       if (ds.fpSttime !== undefined) { const t = readTime(el); typeDraft.stages[Number(ds.fpSttime)].sec = t.sec; typeUnits[Number(ds.fpSttime)] = t.unit; return; }
@@ -1415,6 +1428,7 @@
       if (ds.fpHpz) { setDraft.prompt = { ...(setDraft.prompt || {}), harvestZ: Math.max(-100, Math.min(300, Math.trunc(Number(v) || 0))) }; return; }
       if (ds.fpKey) { setDraft.keys[ds.fpKey] = String(v).trim().toLowerCase(); return; }
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
+      if (ds.fpAq) { setDraft.aqua = { ...(setDraft.aqua || {}), [ds.fpAq]: ds.fpAq === "fx" ? String(v).trim() : Number(v) }; return; }   // v3.11.0
       if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง
         const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) });
         if (ds.fpCpl) { cp.label = { ...(cp.label || {}), [ds.fpCpl]: Number(v) }; return; }

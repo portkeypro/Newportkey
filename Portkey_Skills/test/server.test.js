@@ -93,11 +93,11 @@ const START = { v180: true, starter: ["basic_cast", "protego", "stupefy", "revel
 
 console.log("Portkey_Skills server");
 
-test("รายการครบ: คาถา 34 · Talent 49 · คัมภีร์ 31 + 49 = 80 ชิ้น", () => {
+test("รายการครบ: คาถา 35 · Talent 49 · คัมภีร์ 32 + 49 = 81 ชิ้น", () => {
   const w = makeWorld();
-  assert.strictEqual(w.api.spells().length, 34);
+  assert.strictEqual(w.api.spells().length, 35);
   assert.strictEqual(w.api.talents().length, 49);
-  assert.strictEqual(Object.keys(w.bagApi.catalog).length, 31 + 49);
+  assert.strictEqual(Object.keys(w.bagApi.catalog).length, 32 + 49);
   assert.ok(w.bagApi.cats.includes("skills"));
   assert.ok(w.bagApi.catalog.skl_s_avada && w.bagApi.catalog.skl_t_curse_sapper);
   assert.ok(!w.bagApi.catalog.skl_s_basic_cast, "basic cast ไม่มีคัมภีร์");
@@ -116,7 +116,7 @@ test("เข้าเกม: ได้แค่คาถาเริ่มต้
   const a = w.lastApply(p);
   assert.deepStrictEqual([...a.lockIds].sort(), ["Spell_Lumos", "Spell_Protego", "Spell_Revelio", "Spell_Stupefy"]);
   assert.ok(a.relockIds.includes("Spell_Accio") && a.relockIds.includes("Spell_AvadaKedavra") && a.relockIds.includes("Spell_Expulso"));
-  assert.strictEqual(a.lockIds.length + a.relockIds.length, 33);   // 31 + Alohomora L2, L3
+  assert.strictEqual(a.lockIds.length + a.relockIds.length, 34);   // 32 + Alohomora L2, L3
   assert.strictEqual(a.bonusLoadouts, 0);
   assert.strictEqual(a.talents.length, 45);   // 48 - Spell Knowledge 3 (เปิดชุดผ่าน bonusLoadouts)
   assert.ok(a.talents.every((t) => !t.own));
@@ -229,8 +229,8 @@ test("ให้ทั้งหมวด / ถอนทั้งหมวด", ()
   assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: true }), /ให้แล้ว/);
   const a = w.lastApply(p);
   assert.strictEqual(a.relockIds.length, 0);
-  assert.strictEqual(a.lockIds.length, 33);
-  assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: false }), /ถอนแล้ว 27 อัน/);  // 31 - 4 คาถาเริ่มต้น
+  assert.strictEqual(a.lockIds.length, 34);
+  assert.match(w.admin(adm, "bulk", { sid: 2, kind: "spell", on: false }), /ถอนแล้ว 28 อัน/);  // 32 - 4 คาถาเริ่มต้น
   assert.strictEqual(w.lastApply(p).lockIds.length, 4);   // เหลือคาถาเริ่มต้น
 });
 
@@ -323,7 +323,7 @@ test("/myskills และ /skillcheck", () => {
   const p = w.player(2, 500, 7);
   w.fire("chatCommand", p, "/myskills", "myskills");
   assert.ok(p.chat.some((l) => /Char500 · Lv 7/.test(l)));
-  assert.ok(p.chat.some((l) => /^คาถา 7\/34/.test(l)));   // 3 เกมคุมเอง + 4 เริ่มต้น
+  assert.ok(p.chat.some((l) => /^คาถา 7\/35/.test(l)));   // 3 เกมคุมเอง + 4 เริ่มต้น
   p.chat.length = 0;
   w.fire("chatCommand", p, "/skillcheck", "skillcheck");
   assert.ok(p.chat[0].startsWith("Portkey_Skills v"));
@@ -462,7 +462,7 @@ test("/skilltest: เกมบอกว่าชื่อไหนมี › จ
   assert.strictEqual(cfg.autoLockIds.alohomora, "Spell_Alohomora_L2");
   assert.strictEqual(cfg.autoLockIds.accio, undefined);              // ชื่อหลักถูกอยู่แล้ว ไม่ต้องจำ
   const lines = p.chat.join("\n");
-  assert.match(lines, /ชื่อปลดล็อกที่เกมรู้จัก: 2\/31/);
+  assert.match(lines, /ชื่อปลดล็อกที่เกมรู้จัก: 2\/32/);
   assert.match(lines, /Alohomora: Spell_Alohomora_L2=locked · ใช้: Spell_Alohomora_L2/);
   assert.match(lines, /Lumos: not found/);
   // แอดมินแก้เองใน config.lockIds ชนะ
@@ -516,7 +516,7 @@ test("ปี 1: เรียนของปี 2 ไม่ได้ ชุดค
   years[2] = 2; re.fn();
   assert.strictEqual(w.applies(p).length, n + 1); assert.strictEqual(w.lastApply(p).bonusLoadouts, 1); assert.strictEqual(w.api.levelCap(p), 0);
   w.learn(p, "skl_s_accio"); assert.strictEqual(w.bagApi.items.skl_s_accio, 0);
-  assert.strictEqual(book(w, p).spells.length, 34);
+  assert.strictEqual(book(w, p).spells.length, 35);
 });
 
 test("เกมยังไม่ตอบกลับ: ส่งซ้ำทุก 20 วิ จนตอบ", () => {
@@ -531,7 +531,7 @@ test("แอดมิน: ใช้ได้ทุกคาถา 4 ชุด �
   w.clientHandlers["pkskills:hello"](a);
   assert.strictEqual(w.lastApply(a).relockIds.length, 0); assert.strictEqual(w.lastApply(a).bonusLoadouts, 3);
   assert.strictEqual(w.api.has(a, "spell", "avada"), false); assert.strictEqual(w.api.levelCap(a), 0);
-  let b = book(w, a); assert.ok(b.staff && !b.head && b.canScroll && b.spells.length === 34 && b.players.length === 3);
+  let b = book(w, a); assert.ok(b.staff && !b.head && b.canScroll && b.spells.length === 35 && b.players.length === 3);
   b = book(w, h); assert.ok(b.staff && b.head && !b.canScroll);
   w.fire("chatCommand", a, "/skillstudent", "skillstudent");
   assert.strictEqual(w.lastApply(a).lockIds.length, 0); assert.strictEqual(book(w, a).first, true);
@@ -691,7 +691,7 @@ test("v1.18.0 Talent: เลเวลไม่ถึงบอกว่าขา�
   assert.strictEqual(w.api.lessonBlock(p, "talent", "swift"), "ขาดอีก 3 เลเวล"); w.levels[1] = 5; assert.strictEqual(w.api.lessonBlock(p, "talent", "swift"), null);
   assert.strictEqual(w.api.lessonBlock(p, "spell", "basic_cast"), null); assert.ok(w.api.lessonAlways("spell", "basic_cast") && w.api.lessonOwns(p, "spell", "basic_cast"));
   w.api.grant(p, "spell", "lumos"); assert.strictEqual(w.api.lessonBlock(p, "spell", "lumos"), null);
-  assert.strictEqual(w.api.lessonList().length, 83);
+  assert.strictEqual(w.api.lessonList().length, 84);
 });
 test("v1.18.0 โหลดหน้าเกมใหม่ได้การ์ดคืน · ออกเกม = แจ้งคาบ", () => {
   const w = makeWorld(), p = w.player(1), got = [];

@@ -152,12 +152,14 @@ function frame() {
     const reach = st.reachCm;
     // เป้าหมาย F: กระถางว่าง (ปลูก) / กระถางที่โตเต็มที่ทุกต้น (เก็บเกี่ยว) · เลือกอันที่ใกล้ที่สุด
     for (const pot of st.pots || []) {
-      if (pot.state === "grow") continue;
+      // v3.11.0 กระถางที่ต้นขึ้น 💧 (ถึงรอบรดน้ำ) = ปุ่ม F รดน้ำ
+      const dry = pot.state === "grow" && !pot.bin && (st.plants || []).some((p) => p.pot === pot.id && p.wDue && now >= p.wDue);
+      if (pot.state === "grow" && !dry) continue;
       const pts = pot.slots.length ? pot.slots : [pot];
       let d = Infinity;
       for (const q of [pot, ...pts]) d = Math.min(d, Math.hypot(q.x - me.x, q.y - me.y, q.z - feet));
-      if (pot.state === "ripe") for (const p of st.plants) if (p.pot === pot.id) d = Math.min(d, Math.hypot(p.x - me.x, p.y - me.y, p.z - feet));
-      if (d <= reach + 100 && (!goal || d < goal.d)) goal = { kind: pot.state === "ripe" ? "harvest" : "plant", id: pot.id, d, pot };
+      if (pot.state === "ripe" || dry) for (const p of st.plants) if (p.pot === pot.id) d = Math.min(d, Math.hypot(p.x - me.x, p.y - me.y, p.z - feet));
+      if (d <= reach + 100 && (!goal || d < goal.d)) goal = { kind: dry ? "water" : pot.state === "ripe" ? "harvest" : "plant", id: pot.id, d, pot };
     }
     if (goal) {
       try { Events.emit("portkey:fClaim", { res: RES, d: goal.d }); } catch { /* ไม่เป็นไร */ }
@@ -202,12 +204,12 @@ function frame() {
       out.push({ id: rep.id, x: top.x, y: top.y, s: ls * Math.max(0.5, Math.min(1.1, 1.3 - top.dist / 1500)), a: fade });
     }
     if (goal) {
-      const g = goal, pts = g.kind === "harvest" ? st.plants.filter((p) => p.pot === g.id) : g.pot.slots;
+      const g = goal, pts = g.kind === "harvest" || g.kind === "water" ? st.plants.filter((p) => p.pot === g.id) : g.pot.slots;
       const c = pts.length ? pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length, z: Math.max(a.z, p.z + (p.h || 0) * 0.45) }), { x: 0, y: 0, z: -Infinity }) : g.pot;
       const at = proj({ x: c.x, y: c.y, z: c.z + (g.kind === "harvest" ? Number(st.harvestZ ?? 45) : Number(st.plantZ ?? 45)) });
       const prog = press && press.harvest ? Math.min(1, (now - press.t) / Math.max(1, st.harvestHoldMs)) : 0;
       const nm = g.kind === "harvest" ? [...new Set(pts.map((p) => p.name))].join(", ") : "";
-      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind)), prog, name: nm, text: g.kind === "plant" ? (g.pot && g.pot.text) || st.plantText || "ปลูก" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
+      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind)), prog, name: nm, text: g.kind === "plant" ? (g.pot && g.pot.text) || st.plantText || "ปลูก" : g.kind === "water" ? "💧 รดน้ำ" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
     }
   }
   if (hpPrev && cam && cam.position && cam.rotation) {   // ตัวอย่างตอนแอดมินปรับ (หน้าต่างแอดมินเปิดอยู่ก็โชว์)
@@ -251,6 +253,7 @@ function keyDown(key) {
     press.harvest = g.id; return;
   }
   if (g.kind === "plant") Events.emitServer("pkfarm:open", { id: g.id });
+  if (g.kind === "water") Events.emitServer("pkfarm:water", { id: g.id });   // v3.11.0
 }
 function keyUp() {
   const p = press; press = null;

@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -63,6 +63,7 @@ const SPELLS = [
   ["lumos", "Lumos", "แสงสว่าง", "utility", "Lumos"],
   ["reparo", "Reparo", "ซ่อมของ", "utility", "Reparo"],
   ["wingardium", "Wingardium Leviosa", "ยกของลอย", "utility", "Wingardium"],
+  ["aguamenti", "Aguamenti", "เสกน้ำ (รดน้ำต้นไม้)", "utility", "Aguamenti"],   // v1.20.0 คาถาที่ Portkey_Farm สร้างเอง (Spells.define) · ล็อก Spell_Aguamenti
   ["beast_brush", "Beast Petting Brush", "แปรงลูบสัตว์", "utility", "BeastPettingBrush"],
   ["beast_feed", "Beast Feed", "อาหารสัตว์วิเศษ", "utility", "BeastFeed"],
   ["nab_sack", "Nab-Sack", "ถุงจับสัตว์", "utility", "NabSack"],
