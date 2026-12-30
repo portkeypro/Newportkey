@@ -15,9 +15,9 @@ function herb() {
     get: () => null, list: () => [], setGrowth: () => true, harvest: () => true, clear: () => true,
   } };
 }
-function setup(settings = {}, withHerb = true) {
+function setup(settings = {}, withHerb = true, extra = {}) {
   const h = herb();
-  const w = world({ perms: (p) => p.id === 99, farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] } }, farmCtx: withHerb ? { Herbology: h.Herbology } : {} });
+  const w = world({ perms: (p) => p.id === 99, farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] }, ...extra }, farmCtx: withHerb ? { Herbology: h.Herbology } : {} });
   const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ด" }); B.ensureItem("crop_test", { label: "ผล" }); B.ensureItem("fert_a", { label: "ปุ๋ย" });
   const admin = w.mkP(99, "Admin", { x: 900, y: 0, z: 0 });
   page(w).act(admin, "settingsSave", { ferts: settings.gfert ? [{ itemId: "fert_a", label: "ปุ๋ย" }] : [], ...settings });
@@ -79,5 +79,19 @@ t("ปุ่มลองในหน้าแอดมิน + /herbprobe rain �
   w.farm.fire("chatCommand", admin, "/herbprobe rain small 40", "herbprobe", ["rain", "small", "40"]);
   const p2 = h.log.find((x) => x[0] === "place"); eq([p2[1], p2[4]], ["Small_Plant", -40]);
   yes(w.notes.some((n) => /ฝนที่กระถางใกล้สุด/.test(n[1])), JSON.stringify(w.notes));
+});
+t("v3.13.1 แม่แบบเลือกฝนของเกมเอง: ค่ารวมเป็นบัว แต่จุดที่ใช้แม่แบบนี้ = ฝน · ไม่มีสิทธิ์ = ไม่ได้", () => {
+  const TPL = { id: "tp1", name: "โต๊ะ", model: "", slots: POINT.slots, adj: {} };
+  const { w, h, p, admin } = setup({}, true, { "templates.json": { list: [TPL] }, "points.json": { list: [{ ...POINT, tpl: "tp1" }] } });
+  eq(w.farm.run("settings.can.style"), "can");
+  const bad = page(w).act(p, "templateRain", { id: "tp1", style: "rain" }); yes(bad && bad.error);
+  const r = page(w).act(admin, "templateRain", { id: "tp1", style: "rain", rain: { size: "Large_Plant", u: -20, sec: 3, plant: "Mandrake" } });
+  yes(/ฝนของเกม/.test(String(r && (r.msg || r.message || r))), JSON.stringify(r));
+  const tc = w.farm.run("tplById('tp1').can"); eq([tc.style, tc.rain.size, tc.rain.u], ["rain", "Large_Plant", -20]);
+  eq(w.farm.run("settings.can.style"), "can", "ค่ารวมไม่เปลี่ยน");
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" }); w.runTimers(1000);
+  const pl = h.log.find((x) => x[0] === "place"); yes(pl, JSON.stringify(h.log)); eq([pl[1], pl[4]], ["Large_Plant", -20]);
+  page(w).act(admin, "templateRain", { id: "tp1", style: "can" });
+  eq(w.farm.run("tplById('tp1').can.style"), "can");
 });
 done();
