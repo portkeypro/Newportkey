@@ -133,8 +133,8 @@ function draw(d) {
   $("send").disabled = d.state !== "on" && d.state !== "pending";
   const [a] = d.audit; row("hn", a ? `${did(a[2])} · ${a[1] || "อัตโนมัติ"} ${time(a[0])}` : "ยังไม่มีประวัติ");
   $("co").hidden = !d.chat; row("cn", (d.chat && d.chat.last) || "ดูว่าใครพิมพ์อะไรในเกม"); if (!d.chat && $("wc").open) $("wc").close();
-  chatInLog(!!d.clog); $("lo").hidden = !d.slog; if (!d.slog && $("wg").open) $("wg").close();
-  $("wv").textContent = d.web ? `เวอร์ชัน ${d.web}` : ""; $("wj").hidden = !d.slog; if (!d.info && $("wi").open) $("wi").close();
+  drawHealth(d); $("cb").hidden = !d.cmds;
+  $("wv").textContent = d.web ? `เวอร์ชัน ${d.web}` : ""; if (!d.info && $("wi").open) $("wi").close();
   row("as", d.state !== "on" || !live ? "เซิร์ฟปิดอยู่" : live.players.length ? `ส่งถึงผู้เล่น ${live.players.length} คน` : "ไม่มีผู้เล่นออนไลน์");
   $("h").replaceChildren(...d.audit.map(([t, who, what]) => { const r = el("div", null, "r"), w = el("span", did(what), "w"), y = whyOf(what); if (y) w.append(el("small", `เหตุผล: ${y}`)); r.append(el("span", time(t), "t"), w, el("span", who || "อัตโนมัติ")); return r; }));
   $("tl").replaceChildren(...d.audit.slice(0, 5).map(([t, who, what]) => { const r = el("div"), y = whyOf(what); r.append(el("span", `${who || "อัตโนมัติ"} ${did(what)}`), el("small", time(t) + (y ? ` · เหตุผล: ${y}` : ""))); return r; }));
@@ -303,7 +303,7 @@ const INFO = [
 });
 async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* เปิดเว็บแบบ http = ใช้วิธีเก่า */ }
-  const t = el("textarea", text), back = document.activeElement; t.style.cssText = "position:fixed;opacity:0"; $("wi").append(t); t.select();
+  const t = el("textarea", text), back = document.activeElement; t.style.cssText = "position:fixed;opacity:0"; (back && back.closest("dialog") || document.body).append(t); t.select();
   let ok = false; try { ok = document.execCommand("copy"); } catch { /* ไม่รองรับ */ }
   t.remove(); if (back) back.focus(); return ok;
 }
@@ -311,7 +311,7 @@ function drawInfo() {
   const { p, r } = info;
   $("wn").textContent = info.n;
   $("ws").textContent = p ? [info.h ? houseName(info.h) : "ยังไม่มีบ้าน", p.rank || "ผู้เล่นทั่วไป", ...(p.since ? [`ออนไลน์มา ${span(Math.max(0, Math.round((Date.now() - p.since) / 1000)))}`] : [])].join(" · ") : "กำลังโหลด...";
-  $("wd").hidden = !p; $("wj").disabled = !p; if (!p) return;
+  $("wd").hidden = !p; if (!p) return;
   for (const { name, get, dd, b } of INFO) {
     const v = get(p, r) || ""; if (dd.textContent !== (v || NONE)) dd.textContent = v || NONE;
     dd.classList.toggle("no", !v); if (b) b.hidden = !v; if (name === "เลข IP") b.textContent = info.ip ? "ซ่อน" : "แสดง";
@@ -326,11 +326,6 @@ async function loadInfo() {
 }
 function openInfo(p) { info = { k: p.k, n: p.n, h: p.h, p: null, r: null, ip: false }; $("wx").replaceChildren(...(p.h ? [crest(p.h)] : [])); openWin("wi"); drawInfo(); $("wi").scrollTop = 0; loadInfo(); }
 $("wi").onclose = () => { clearTimeout(infoTimer); info = null; for (const { dd } of INFO) dd.textContent = ""; };   // ปิดแล้วไม่ทิ้งข้อมูลส่วนตัวไว้ในหน้า
-$("wj").onclick = () => {
-  const { p, n } = info, who = { name: n, keys: [...(p.char && p.char.id ? [`c${p.char.id}`] : []), p.acc].join(",") };
-  $("wi").close(); if ($("wp").open) $("wp").close();
-  onlyWho(who); $("gq").value = ""; $("gd").value = "0"; openWin("wg"); pickLog(document.querySelector('#gc [data-c=""]'));
-};
 // ---- ประวัติแชท ----
 const CHAT = { say: ["พูด", "#ffffff"], me: ["ME", "#ffdd55"], do: ["DO", "#ff8a80"], ooc: ["OOC", "#d2cdc3"] };
 let chat = [], chatMode = "", chatTimer = 0, chatStamp = "", chatMax = 300, chatMore = false, chatRun = 0;
@@ -364,91 +359,99 @@ function freshChat(keep) { chatRun++; chatStamp = ""; loadChat(keep); }
 $("co").onclick = () => { openWin("wc"); chatMax = 300; freshChat(); };
 $("cq").oninput = () => { clearTimeout(chatTimer); chatRun++; chatTimer = setTimeout(freshChat, 300); };
 for (const b of document.querySelectorAll("#cm button")) b.onclick = () => { chatMode = b.dataset.c; for (const x of document.querySelectorAll("#cm button")) x.setAttribute("aria-pressed", x === b); freshChat(); };
-// ---- Log ในเซิร์ฟ ----
-const LOGS = [
-  ["admin", "แอดมิน", [["give", "เสกของ / ให้เงิน"], ["move", "วาร์ป ฮีล ชุบ"], ["bag", "ดูกระเป๋าผู้เล่น"], ["rank", "ยศและสิทธิ์"], ["set", "ตั้งค่าระบบ"], ["place", "วางของ / NPC"], ["world", "เวลาและอากาศ"], ["news", "ประกาศ"]]],
-  ["safe", "ความปลอดภัย", [["punish", "เตือน เตะ แบน"], ["banned", "คนโดนแบนพยายามเข้า"], ["cheat", "สงสัยว่าโกง"], ["mic", "ปิดไมค์ผู้เล่น"]]],
-  ["item", "ของและเงิน", [["give", "ส่งของให้กัน"], ["money", "ส่งเงินให้กัน"], ["drop", "ทิ้งของ"], ["use", "ใช้ของ"], ["buy", "ซื้อของ"], ["sell", "ขายของ"], ["cash", "เงินเข้า / ออก"]]],
-  ["school", "โรงเรียน", [["house", "คัดบ้าน"], ["wand", "ไม้กายสิทธิ์"], ["year", "ลงเรียน / เลื่อนปี"], ["lesson", "คาบเรียน"], ["quest", "ภารกิจ"], ["points", "คะแนนบ้าน"], ["spell", "เรียนคาถา"], ["card", "บัตรนักเรียน"]]],
-  ["play", "การเล่น", [["farm", "ปลูกและเก็บเกี่ยว"], ["fish", "ตกปลา"], ["potion", "ปรุงยา"], ["treasure", "ขุมทรัพย์"], ["pet", "สัตว์เลี้ยง"], ["race", "แข่งไม้กวาด"], ["travel", "เดินทาง / วาร์ป"], ["clothes", "เสื้อผ้า / ทรงผม"], ["morph", "แปลงร่าง"]]],
-  ["fight", "ต่อสู้", [["down", "หมดสติ"], ["duel", "ดวล"], ["dungeon", "ดันเจี้ยน / บอส"], ["level", "เลเวลอัป"]]],
-  ["chat", "แชทในเกม", [["say", "พูด"], ["me", "/ME"], ["do", "/DO"], ["ooc", "/OOC"], ["cmd", "คำสั่งที่พิมพ์"]]],   // เฉพาะคนมีสิทธิ์ดูประวัติแชทด้วย
-  ["player", "ผู้เล่น", [["door", "เข้า / ออกเกม"], ["new", "สร้างตัวละคร"], ["letter", "จดหมาย"], ["board", "บอร์ดประกาศ"]]],
-  ["server", "เซิร์ฟเวอร์", [["power", "รี เปิด ปิด"], ["crash", "เซิร์ฟเด้ง"], ["update", "อัปสคริปต์ / ดาต้าเบส"], ["web", "เข้าเว็บ / คำสั่งในเว็บ"], ["error", "ข้อผิดพลาดในสคริปต์"]]],
-];
-const TOPIC = {}; for (const [g, , list] of LOGS) for (const [k, name] of list) TOPIC[`${g}.${k}`] = name;
-let logTopic = "", logOpen = "", logTimer = 0, logStamp = "", logMax = 200, logRun = 0;
-{
-  const add = (box, key, name) => { const b = el("button"); b.dataset.c = key; b.append(el("span", name), el("small")); b.setAttribute("aria-pressed", key === logTopic); b.onclick = () => pickLog(b); box.append(b); return b; };
-  add($("gc"), "", "ทั้งหมด");
-  for (const [g, name, list] of LOGS) {
-    const b = add($("gc"), g, name), box = el("div", null, "gs"); b.hidden = g === "chat"; b.className = "gg"; b.setAttribute("aria-expanded", "false"); box.hidden = true; box.dataset.g = g;
-    for (const [k, t] of list) add(box, `${g}.${k}`, t);
-    $("gc").append(box);
+// ---- สถานะเครื่อง ----
+const GB = (mb, d = 1) => `${(mb / 1024).toFixed(d)} GB`, SVG = "http://www.w3.org/2000/svg", MIN = 60000;
+let healthTimer = 0;
+function drawHealth({ health: x, state }) {
+  $("mh").hidden = !x; if (!x) { if ($("wz").open) $("wz").close(); return; }
+  $("mc").textContent = state === "off" || x.cpu < 0 ? "-" : `CPU ${x.cpu}% · แรม ${GB(x.ram)}`;
+}
+const svg = (tag, a, text) => { const e = document.createElementNS(SVG, tag); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; return e; };
+const VW = 440, VT = 14, VB = 130, VL = 48, VR = 22;   // ขอบของกราฟ
+const nice = (v, steps) => steps.find((s) => s >= v) || Math.ceil(v / 1000) * 1000;
+/** กราฟ 1 ชั่วโมงล่าสุด: pts = [[เวลา, ค่า หรือ null]] · bars = แท่ง · อ่านค่าโดยชี้ แตะ หรือกดลูกศร */
+function chart(box, pts, { max, unit, bars, name, now }) {
+  const end = now, x = (t) => VL + (1 - (end - t) / (60 * MIN)) * (VW - VL - VR), y = (v) => VB - Math.min(1, v / max) * (VB - VT), g = svg("svg", { viewBox: `0 0 ${VW} 158`, role: "img", tabindex: 0 });
+  for (const v of [0, max / 2, max]) g.append(svg("line", { x1: VL, x2: VW - VR, y1: y(v), y2: y(v), stroke: "#243256" }), svg("text", { x: VL - 8, y: y(v) + 4, "text-anchor": "end" }, v));
+  for (const m of [60, 30, 0]) g.append(svg("text", { x: x(end - m * MIN), y: 152, "text-anchor": "middle" }, clock(end - m * MIN)));
+  const has = pts.filter(([, v]) => v != null), last = has[has.length - 1];
+  if (bars) for (const [t, v] of has) { if (v) g.append(svg("path", { d: `M${x(t) - 3},${VB}V${Math.min(VB - 3, y(v)) + 3}q0,-3 3,-3t3,3V${VB}z`, fill: "#e3b45a" })); }
+  else {
+    let d = "", was = 0; for (const [t, v] of has) { d += `${was && t - was <= 1.5 * MIN ? "L" : "M"}${x(t).toFixed(1)},${y(v).toFixed(1)}`; was = t; }   // ช่วงที่เซิร์ฟปิด = เส้นขาด
+    g.append(svg("path", { d, fill: "none", stroke: "#e3b45a", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    if (last && end - last[0] < 2 * MIN) g.append(svg("circle", { cx: x(last[0]), cy: y(last[1]), r: 4.5, fill: "#e3b45a", stroke: "#101a36", "stroke-width": 2 }));
   }
+  if (!has.length) g.append(svg("text", { x: (VL + VW - VR) / 2, y: 76, "text-anchor": "middle" }, "ยังไม่มีข้อมูล"));
+  const line = svg("line", { y1: VT, y2: VB, stroke: "#eef2fb", "stroke-opacity": .5, visibility: "hidden" }), tip = el("p", null, "tip"); g.append(line); tip.setAttribute("aria-live", "polite");
+  g.setAttribute("aria-label", `กราฟ${name} 1 ชั่วโมงล่าสุด${last ? ` ล่าสุด ${unit(last[1])}` : ""}`);
+  let at = -1;
+  const point = (i) => { at = Math.max(0, Math.min(has.length - 1, i)); const p = has[at]; if (!p) return; line.setAttribute("x1", x(p[0])); line.setAttribute("x2", x(p[0])); line.setAttribute("visibility", "visible"); tip.textContent = `${clock(p[0])} น. · ${unit(p[1])}`; box.hold = p[0]; };
+  const off = () => { at = -1; box.hold = 0; line.setAttribute("visibility", "hidden"); tip.textContent = ""; };
+  g.onpointermove = g.onpointerdown = (e) => { const r = g.getBoundingClientRect(), t = end - (1 - ((e.clientX - r.left) / r.width * VW - VL) / (VW - VL - VR)) * 60 * MIN; let b = 0; has.forEach(([a], i) => { if (Math.abs(a - t) < Math.abs(has[b][0] - t)) b = i; }); point(b); };
+  g.onpointerleave = off; g.onblur = off; g.onfocus = () => { if (g.matches(":focus-visible")) point(at < 0 ? has.length - 1 : at); };
+  g.onkeydown = (e) => { const s = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (s) { e.preventDefault(); point((at < 0 ? has.length : at) + s); } };
+  const hold = box.hold, focus = box.contains(document.activeElement); box.replaceChildren(g, tip);
+  if (focus) g.focus({ preventScroll: true }); if (hold) { const i = has.findIndex(([t]) => t === hold); if (i >= 0) point(i); }   // วาดใหม่ระหว่างชี้อยู่
 }
-function chatInLog(on) {
-  const b = document.querySelector('#gc [data-c="chat"]'); if (b.hidden === !on) return;
-  b.hidden = !on; if (!on && logTopic.startsWith("chat")) pickLog(document.querySelector('#gc [data-c=""]'));   // เพิ่งถอดสิทธิ์
-  else if ($("wg").open) freshLog();
+const DOWN = { on: ["ออนไลน์", "#3aa76d"], plan: ["รี / ปิดเซิร์ฟเอง", "#7f90b8"], crash: ["เซิร์ฟเด้งเอง", "#e2574a"], gone: ["หน้าต่างเซิร์ฟถูกปิด หรือเครื่องดับ", "#d98a2b"] };
+function drawUptime(h) {
+  const start = h.now - 86400000, kind = (k) => (k === "on" || DOWN[k] ? k : "plan"), parts = [];
+  h.moments.forEach(([t, k], i) => { const a = Math.max(start, t), b = i + 1 < h.moments.length ? h.moments[i + 1][0] : h.now; if (b > a || (k !== "on" && t >= start)) parts.push({ k: kind(k), a, b: Math.max(a, b), new: t >= start }); });
+  const all = parts.reduce((s, p) => s + p.b - p.a, 0), on = parts.reduce((s, p) => s + (p.k === "on" ? p.b - p.a : 0), 0), pct = all ? on / all * 100 : 0;
+  $("hp").textContent = all ? `ออนไลน์ ${pct === 100 ? 100 : Math.min(99.9, pct).toFixed(1)}%` : "เพิ่งเริ่มเก็บข้อมูล";
+  const from = parts.length ? parts[0].a : h.now;
+  $("hs").textContent = h.now - from > 86000000 ? "24 ชั่วโมงล่าสุด" : `เริ่มเก็บข้อมูล ${time(from)}`;
+  $("hu").replaceChildren(...parts.map((p) => { const s = el("s"); s.style.flex = `${Math.max(1, p.b - p.a)} 0 ${p.k === "on" ? 0 : 6}px`; s.style.background = DOWN[p.k][1]; s.title = `${DOWN[p.k][0]} ${clock(p.a)} - ${clock(p.b)} น. (${span(Math.round((p.b - p.a) / 1000))})`; return s; }));
+  $("hx").replaceChildren(el("span", time(from)), el("span", "ตอนนี้"));
+  $("hl").replaceChildren(...Object.entries(DOWN).filter(([k]) => k === "on" || parts.some((p) => p.k === k && p.new)).map(([k, [name, c]]) => {
+    const s = el("span"), i = el("s"), list = parts.filter((p) => p.k === k && p.new); i.style.background = c; s.append(i, k === "on" ? name : `${name} ${list.length} ครั้ง${k === "plan" ? "" : ` · ${list.slice(-3).map((p) => clock(p.a)).join(", ")} น.`}`); return s; }));
 }
-function pickLog(b) {
-  const group = b.dataset.c.split(".")[0], shut = logTopic === b.dataset.c && logOpen === group && !b.dataset.c.includes(".");   // กดกลุ่มเดิมซ้ำ = หุบ
-  logTopic = b.dataset.c; logOpen = shut ? "" : group;
-  for (const box of document.querySelectorAll(".gs")) { box.hidden = box.dataset.g !== logOpen; box.previousElementSibling.setAttribute("aria-expanded", !box.hidden); }
-  for (const x of document.querySelectorAll("#gc button")) x.setAttribute("aria-pressed", x === b);
-  logMax = 200; freshLog();
+function meter(id, text, part, note) { const b = $(id); b.querySelector("b").textContent = text; b.querySelector("u").style.width = `${Math.max(0, Math.min(100, part))}%`; b.querySelector("small").textContent = note; }
+function drawMachine(h) {
+  const col = (i, f = (v) => v) => h.mins.map((m) => [m[0], m[i] < 0 ? null : f(m[i])]), top = (p) => Math.max(0, ...p.map(([, v]) => v || 0));
+  drawUptime(h);
+  const slow = [...h.mins.map((m) => [m[0], m[5], m[4]]), [h.now, h.slow[1], h.slow[0]]], times = slow.reduce((s, m) => s + m[2], 0);
+  $("ht").textContent = times ? `${times.toLocaleString("en-US")} ครั้ง ใน 1 ชม.` : "ไม่กระตุกเลย ใน 1 ชม.";
+  chart($("gs"), slow, { max: nice(top(slow), [200, 400, 1000, 2000, 4000]), unit: (v) => (v ? `ค้างนานสุด ${v} มิลลิวินาที` : "ไม่กระตุก"), bars: true, name: "เซิร์ฟกระตุก", now: h.now });
+  const ping = col(3), cpu = col(1), ram = col(2, (v) => Math.round(v / 102.4) / 10), lastOf = (p) => { const x = p[p.length - 1]; return x && x[1] != null ? x[1] : null; };
+  $("hg").textContent = lastOf(ping) == null ? "-" : lastOf(ping); chart($("gp"), ping, { max: nice(top(ping), [100, 200, 400, 1000]), unit: (v) => `${v} มิลลิวินาที`, name: "ปิงเฉลี่ย", now: h.now });
+  $("hc").textContent = h.cpu < 0 ? "-" : `${h.cpu}%`; chart($("gu"), cpu, { max: 100, unit: (v) => `${v}%`, name: " CPU", now: h.now });
+  $("hr").textContent = h.ram < 0 ? "-" : GB(h.ram); chart($("gr"), ram, { max: nice(top(ram), [4, 8, 16, 32, 64, 128]), unit: (v) => `${v} GB`, name: "แรม", now: h.now });
+  const [c, used, total] = h.host, [disk, du, dt] = h.disk;
+  meter("zc", c < 0 ? "-" : `${c}%`, c, `${h.cores} คอร์`);
+  meter("zr", total < 0 ? "-" : `${(used / 1024).toFixed(1)} / ${Math.round(total / 1024)} GB`, used / total * 100, total < 0 ? "" : `เหลือ ${GB(total - used)}`);
+  $("zd").firstChild.textContent = `ดิสก์ ${disk}`; meter("zd", dt < 0 ? "-" : `${Math.round(du)} / ${Math.round(dt)} GB`, du / dt * 100, dt < 0 ? "" : `เหลือ ${Math.round(dt - du)} GB`);
 }
-// บอร์ดประกาศ: ข้อความเต็มแผ่น (␤ = ขึ้นบรรทัดใหม่) + รูปย่อ กดแล้วขยาย
-function noteBody(text, pic) {
-  const box = el("div", null, "nb"); if (text) box.append(el("small", text.replace(/\u2424/g, "\n")));
-  if (pic) {
-    const b = el("button"), m = el("img"); b.setAttribute("aria-label", "ดูรูปใหญ่"); m.loading = "lazy"; m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-thumb`;
-    m.onerror = () => b.replaceWith(el("small", "รูปนี้ไม่มีแล้ว")); b.append(m); b.onclick = () => showPic(pic); box.append(b);
-  }
-  return box;
+async function loadHealth() {
+  clearTimeout(healthTimer); if (!$("wz").open) return;
+  const h = await api("health"); if (!$("wz").open) return;
+  if (h.error) say(WHY[h.error] || h.error); else { say(""); $("zz").hidden = false; drawMachine(h); }
+  healthTimer = setTimeout(loadHealth, 5000);
 }
-function showPic(pic) {
-  const d = el("dialog", null, "gz"), b = el("button"), m = el("img"); b.setAttribute("aria-label", "ปิดรูป"); m.alt = "รูปในประกาศ"; m.src = `/api/logimg?${pic}-full`;
-  m.onerror = () => b.replaceChildren(el("span", "เปิดรูปไม่ได้")); b.append(m); d.append(b); d.onclick = () => d.close(); d.onclose = () => d.remove(); document.body.append(d); d.showModal();
+$("mh").onclick = () => { openWin("wz"); loadHealth(); };
+// ---- คำสั่งในเกม (web-control/commands.json) ----
+const CMD_WHO = { p: "ผู้เล่นใช้ได้", a: "แอดมิน", s: "แอดมินที่มีสิทธิ์", t: "แอดมิน · ไว้ทดสอบ", c: "แอดมิน" };
+let cmds = null, cmdGroup = -1, cmdWho = "";
+function drawCmds() {
+  const q = $("kq").value.trim().toLowerCase(), hit = (r) => (!cmdWho || (cmdWho === "p") === (r[3] === "p")) && (!q || r.join(" ").toLowerCase().includes(q)), found = cmds.map(([n, rows]) => [n, rows.filter(hit)]);
+  $("kn").replaceChildren(...[["ทั้งหมด", found.reduce((s, f) => s + f[1].length, 0), -1], ...found.map(([n, rows], i) => [n, rows.length, i])].map(([n, c, i]) => { const b = el("button"); b.append(el("span", n), el("small", c)); b.setAttribute("aria-pressed", cmdGroup === i); b.onclick = () => { cmdGroup = i; drawCmds(); $("kl").scrollTop = 0; $("kn").children[i + 1].focus(); }; return b; }));
+  const out = [];
+  found.forEach(([n, rows], i) => {
+    if (!rows.length || (cmdGroup >= 0 && cmdGroup !== i)) return;
+    out.push(el("h3", n), ...rows.map(([c, how, what, who, eg]) => {
+      const r = el("div", null, "kr"), m = el("div", who === "c" ? `เช็กระบบ${/^[A-Z]/.test(what) ? " " : ""}${what}` : what), b = el("button", "คัดลอก"), text = eg || c;
+      if (how) m.append(el("small", `วิธีพิมพ์: ${how}`)); if (eg) m.append(el("small", `ตัวอย่าง: ${eg}`));
+      b.setAttribute("aria-label", `คัดลอก ${text}`); b.onclick = async () => { b.textContent = (await copyText(text)) ? "คัดลอกแล้ว" : "คัดลอกไม่ได้"; setTimeout(() => { b.textContent = "คัดลอก"; }, 1500); };
+      r.append(el("b", c), m, el("i", CMD_WHO[who], who === "p" ? "all" : ""), b); return r; }));
+  });
+  $("kl").replaceChildren(...(out.length ? out : [el("p", "ไม่เจอคำสั่งที่ค้นหา", "hint")]));
 }
-const chatText = (mode, text) => { const x = el("span", text); x.style.color = (CHAT[mode] || [0, "#8fd0ff"])[1]; return x; };
-function drawRows(r) {
-  const sum = (key) => Object.entries(r.counts).reduce((n, [k, c]) => n + (!key || k === key || k.startsWith(key + ".") ? c : 0), 0);
-  for (const b of document.querySelectorAll("#gc button")) b.lastChild.textContent = sum(b.dataset.c).toLocaleString("th-TH");
-  const out = []; let day = "";
-  for (const [t, k, name, text, small, house, pic] of r.rows) {
-    const d = chatDay(t); if (d !== day) { day = d; out.push(el("h3", d)); }
-    const row = el("div", null, "gr" + (k === "server.error" || k === "server.crash" ? " bad" : "")), p = el("p");
-    let line = text, more = small;
-    if (k === "server.crash") line = "เซิร์ฟเด้ง ตัวเปิดเซิร์ฟเปิดใหม่ให้เอง";
-    else if (k.startsWith("server.") && k !== "server.error") { const y = whyOf(text); line = text.startsWith("> ") ? `พิมพ์คำสั่ง ${text.slice(2)}` : did(text); more = y ? `เหตุผล: ${y}` : ""; }
-    if (HOUSES[house] && house) { const m = el("img", null, "gh"); m.src = `/img/${house}.webp`; m.alt = ""; p.append(m); }
-    p.append(el("b", name || (k === "server.crash" ? "ระบบ" : "อัตโนมัติ")), ...(k.startsWith("chat.") ? [": ", chatText(k.slice(5), line)] : [" " + line])); if (k === "player.board") p.append(noteBody(small, pic)); else if (more) p.append(el("small", more));
-    row.append(el("time", clock(t)), el("i", TOPIC[k] || k), p); out.push(row);
-  }
-  if (r.more && logMax < 3000) { const b = el("button", "ดูเก่ากว่านี้"); b.onclick = () => { logMax = Math.min(3000, logMax * 3); freshLog(true); }; out.push(b); }
-  else if (r.more) out.push(el("p", "มีเก่ากว่านี้อีก เลือกหัวข้อหรือพิมพ์ค้นหาเพื่อให้แคบลง", "hint"));
-  $("gl").replaceChildren(...(r.rows.length ? out : [el("p", $("gq").value.trim() ? "ไม่พบรายการที่ค้นหา" : "ยังไม่มีรายการ", "hint")]));
-}
-async function loadLog(keep) {
-  clearTimeout(logTimer); if (!$("wg").open) return;
-  const run = logRun, box = $("gl"), top = box.scrollTop, tall = box.scrollHeight, r = await api("log", `${logMax}\n${logTopic}\n${logStamp}\n${$("gd").value}\n${$("gq").value.trim()}${logWho ? `\n${logWho.keys}` : ""}`);
-  if (run !== logRun || !$("wg").open) return;
-  if (r.error) say(WHY[r.error] || r.error);
-  else if (!r.same) {
-    const live = logStamp !== ""; logStamp = r.stamp; say(""); drawRows(r);
-    box.scrollTop = keep === true ? top : live && box.scrollTop + top > 40 ? top + box.scrollHeight - tall : 0;   // กำลังอ่านรายการเก่าอยู่ ของใหม่ไม่ดันจอ
-  }
-  logTimer = setTimeout(loadLog, 4000);
-}
-function freshLog(keep) { logRun++; logStamp = ""; loadLog(keep); }
-let logWho = null;   // ดูเฉพาะคนนี้ { name, keys: "c<เลขตัวละคร>,<บัญชี>" }
-function onlyWho(w) { logWho = w; $("gw").hidden = !w; $("gw").textContent = w ? `เฉพาะ ${w.name} ✕` : ""; $("gw").setAttribute("aria-label", w ? `เลิกดูเฉพาะ ${w.name}` : ""); }
-$("lo").onclick = () => { onlyWho(null); openWin("wg"); logMax = 200; freshLog(); };
-$("gw").onclick = () => { onlyWho(null); $("gq").focus(); logMax = 200; freshLog(); };
-$("gq").oninput = () => { clearTimeout(logTimer); logRun++; logTimer = setTimeout(freshLog, 350); };
-$("gd").onchange = () => freshLog();
+$("cb").onclick = async () => {
+  openWin("wk"); if (cmds) return;
+  const r = await api("commands"); if (Array.isArray(r)) { cmds = r; drawCmds(); } else say(WHY[r.error] || r.error);
+};
+$("kq").oninput = () => { cmdGroup = -1; if (cmds) drawCmds(); $("kl").scrollTop = 0; };
+for (const b of document.querySelectorAll("#kw button")) b.onclick = () => { cmdWho = b.dataset.w; for (const x of document.querySelectorAll("#kw button")) x.setAttribute("aria-pressed", x === b); if (cmds) drawCmds(); $("kl").scrollTop = 0; };
 $("ho").onclick = () => { openWin("wh"); $("h").scrollTop = 0; };
 $("ub").onclick = () => { openWin("wu"); if (!last.update.busy) checkNow(); };
 const checkNow = () => last.update.pick ? send("update", "") : ask(last.state === "on" ? "อัปเดตสคริปต์แล้วโหลดเข้าเซิร์ฟเลย? ระบบที่เปลี่ยนอาจสะดุดสักครู่ ผู้เล่นไม่หลุดจากเกม" : "อัปเดตสคริปต์? เซิร์ฟจะใช้ของใหม่ตอนเปิด", () => send("update", ""));
