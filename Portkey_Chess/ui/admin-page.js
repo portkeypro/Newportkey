@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.4.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
+// Portkey_Chess v1.5.0: หน้า "หมากรุกพ่อมด" ในเมนู Home (sixski-admin)
 //   โต๊ะ (เพิ่ม จัดให้ตรง ลองนั่ง) · ตั้งค่า (เดิมพัน บอท) · เสียง · ประวัติ
 // แสดงผลและส่งปุ่มอย่างเดียว สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -40,12 +40,12 @@
   }
   const kitOnOff = () => b("kitOn", X.set.kitOn ? "เปิดอยู่ กดเพื่อปิด" : "ปิดอยู่ กดเพื่อเปิด", X.set.kitOn ? "sm p" : "sm");
   function kitTab() {
-    const k = X.kit, pose = `<div class="ch-row"><span class="ch-lb">ท่านั่งพื้น</span><select id="ch-floorPose">${X.floorPoses.map(([i, n]) => `<option value="${esc(i)}" ${i === X.set.floorPose ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
-    const cam = `${kt("camPitchF", "กล้องก้ม", 2, "°")}${kt("camDistF", "กล้องใกล้ไกล", 0.1)}${kt("floorZ", "ความสูงคนนั่ง", 1, " ซม.")}${kt("botFloorZ", "ความสูงบอท", 1, " ซม.")}${pose}<div class="ch-mu">ลอย = กดลบ จม = กดบวก · ปรับครั้งเดียวใช้กับทุกคน</div>`;
+    const k = X.kit, sel = (id, label) => `<div class="ch-row"><span class="ch-lb">${label}</span><select id="ch-${id}">${X.floorPoses.map(([i, n]) => `<option value="${esc(i)}" ${i === X.set[id] ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>`;
+    const cam = `${kt("camPitchF", "กล้องก้ม", 2, "°")}${kt("camDistF", "กล้องใกล้ไกล", 0.1)}${kt("floorZ", "ความสูงคนนั่ง", 1, " ซม.")}${kt("botFloorZ", "ความสูงบอท", 1, " ซม.")}${kt("turnF", "ตัวเฉียง", 5, "°")}${kt("seatF", "ห่างกระดาน", 2, " ซม.")}${sel("floorPose", "ท่าเริ่มต้น")}${sel("botPose", "ท่าบอท")}<div class="ch-mu">ผู้เล่นเปลี่ยนท่าเองได้ตอนเล่น · ถ้าเท้ายังใกล้กระดาน ตัวจะถอยออกเอง</div><div class="ch-mu">ลอย = กดลบ จม = กดบวก · ปรับครั้งเดียวใช้กับทุกคน</div>`;
     if (k.trying) return `<div class="ch-card"><div class="ch-row"><div class="ch-h" style="flex:1">ลองกางบนพื้น</div>${b("kitPeek", "ดูมุมกล้อง", k.peek ? "sm p" : "sm")}</div>${cam}<div class="ch-row" style="justify-content:flex-end">${b("kitTry", "เสร็จแล้ว เก็บกระดาน", "p")}</div></div>`;
     return `<div class="ch-card"><div class="ch-h">ชุดหมากรุกพกพา</div><div class="ch-mu">${k.bag ? "ไอเท็มอยู่ในคลังแล้ว เอาไปวางขายได้ที่หน้าร้านค้า" : "ยังต่อกับระบบกระเป๋าไม่ได้"} · ใช้แล้วไม่หาย กางเล่นตรงที่ยืน</div>
       <div class="ch-row"><span class="ch-lb">ให้ใช้ชุดพกพา</span>${kitOnOff()}</div><div class="ch-row">${b("kitGive", "ใส่กระเป๋าฉัน", "sm")}</div><div class="ch-mu">เขตห้ามเล่นใช้ร่วมกับไพ่ ตั้งที่ Home › ไพ่ไฟตำนาน › เขตห้ามเล่น</div></div>
-      <div class="ch-card"><div class="ch-h">มุมกล้องและความสูงตอนนั่งพื้น</div><div class="ch-row">${b("kitTry", "ลองกางตรงหน้าฉัน", "p")}</div>${cam}</div>`;
+      <div class="ch-card"><div class="ch-h">มุมกล้องและท่านั่งพื้น</div><div class="ch-row">${b("kitTry", "ลองกางตรงหน้าฉัน", "p")}</div>${cam}</div>`;
   }
   function tablesTab() {
     const rows = X.tables.map((t) => `<div class="ch-card"><div class="ch-row"><b style="flex:1">${esc(t.name)}</b><span class="ch-tag">${t.floor ? "บนพื้น" : t.native ? "มีกระดานเดิม" : "โต๊ะเปล่า"}</span><span class="ch-tag">${PHASE[t.phase] || ""}</span><span class="ch-tag">${t.away === null ? "อยู่คนละที่กับคุณ" : `ห่าง ${t.away} ม.`}</span></div>
@@ -93,7 +93,7 @@
     else act(a, { id: d.id });
     return true;
   }
-  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id === "ch-bot") { act("set", { k: "bot", v: e.target.value }); return true; } if (e.target.id === "ch-floorPose") { act("set", { k: "floorPose", v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
+  function change(e) { if (e.target.id === "ch-seatpose") { act("pose", { v: e.target.value }); return true; } if (e.target.id === "ch-bot") { act("set", { k: "bot", v: e.target.value }); return true; } if (["ch-floorPose", "ch-botPose"].includes(e.target.id)) { act("set", { k: e.target.id.slice(3), v: e.target.value }); return true; } if (e.target.id !== "ch-pose") return false; act("set", { k: "pose", v: e.target.value }); return true; }
   // จัดโต๊ะอยู่: คลิกขวาค้าง = ปล่อยเมาส์ให้เกมหมุนกล้อง (ปล่อยแล้วเมนูรับเมาส์คืน · sixski-admin 1.26.0 ขึ้นไป)
   addEventListener("mousedown", (e) => { if (e.button === 2 && SX.S.page === ID && X && ((X.edit && !X.edit.peek) || (X.kit.trying && !X.kit.peek))) { e.preventDefault(); SX.emit("look", { on: true }); } });
   // ไปหน้าอื่นทั้งที่ยังจัดโต๊ะอยู่ = เมนูกลับขนาดเดิม

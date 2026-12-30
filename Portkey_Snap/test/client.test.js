@@ -30,6 +30,16 @@ ok("Alt: กดค้างเห็นเพชร ปล่อยแล้ว�
 ok("หน้าต่างรอพร้อมก่อนส่ง ปิดแล้วยกเลิกและคืนปุ่ม", () => { srv("setup", { seats: 6 }); assert.equal(page().got.length, 0); say("ready"); assert.equal(page().got[0][0], "s:setup"); say("close"); assert(!page()); assert.equal(sent("cancel").length, 1); assert.deepEqual(local.filter((x) => x[0] === "portkey:uiOpen").map((x) => x[1]), [true, false]); });
 const SEAT = { id: "c1", x: 5, y: 0, z: 0, yaw: 0, pose: "/P.P", exit: { x: -40, y: 0, z: 0, yaw: 0 } };
 ok("เดินไปนั่ง: นั่งไม่ได้ลองซ้ำ · โดนดึงออกนั่งใหม่", () => { srv("go"); canSit = false; srv("sit", SEAT); step(1000); assert.equal(sent("sat").length, 0); canSit = true; step(500); assert.deepEqual(sent("sat"), [{ ok: true }]); assert.equal(g.clip, "/P.P"); step(1000); anchor = null; step(1500); assert(anchor); });
+ok("เท้าใกล้ของตรงกลาง = ถอยออกเองจนพ้น ทุกส่วนสูง · พ้นแล้วไม่ขยับ · อ่านเท้าไม่ได้หรือหลังติดกำแพงก็นั่งต่อได้", () => {
+  const box = { x: 0, y: 0, hu: 13, hv: 13, gap: 8 }, G0 = { id: "z", z: 0, pose: "/P.P", exit: { x: -108, y: 0, z: 0 }, guard: box }; let names = ["foot_l", "foot_r", "ball_l", "ball_r"], reach = 70, wallBack = false;
+  const old = wall; ground = () => 0; wall = () => wallBack;
+  g.LocalPlayer.getBonePosition = (n) => { const i = names.indexOf(n); if (i < 0 || i > 3 || !anchor) return null; const a = anchor.yaw * Math.PI / 180, f = reach - (i < 2 ? 14 : 0), s = i % 2 ? 9 : -9; return { x: anchor.x + Math.cos(a) * f - Math.sin(a) * s, y: anchor.y + Math.sin(a) * f + Math.cos(a) * s, z: 5 }; };
+  const sit = (x, yaw) => { srv("end"); srv("sit", { ...G0, x, y: 0, yaw }); step(4500); assert(anchor); return Math.round(-anchor.x); }, tip = () => -anchor.x - (reach + 9);
+  for (const k of [0.9, 1, 1.1]) { reach = 70 * k; assert.equal(sit(-108, 45), 108, `สูง ${k}`); const moved = sit(-75, 0); assert(tip() >= box.hu + 8 - 0.01, `สูง ${k} ปลายเท้าห่าง ${tip()}`); assert(moved > 75 && moved <= 125); }
+  reach = 70; names = ["LeftFoot", "RightFoot"]; assert(sit(-75, 0) > 75); names = []; assert.equal(sit(-75, 0), 75); names = ["foot_l", "foot_r", "ball_l", "ball_r"]; wallBack = true; assert.equal(sit(-75, 0), 75); wallBack = false;
+  srv("end"); step(4000); assert.equal(anchor, null); server.length = 0; wall = old;
+});
+srv("go"); srv("sit", SEAT); step(500);
 ok("ระหว่างเล่น: ปิดหน้าต่างเองไม่ได้ ไพ่มาตอบทันที ปุ่มส่งถึงเซิร์ฟ", () => { srv("state", { phase: "play" }); say("ready"); say("close"); assert(page()); srv("card", { n: 3 }); assert.deepEqual(sent("ack"), [{ n: 3 }]); assert.equal(page().got.at(-1)[0], "s:card"); say("slap", { n: 3, ms: 400 }); say("flip", {}); assert.deepEqual([sent("slap"), sent("flip").length], [[{ n: 3, ms: 400 }], 1]); });
 ok("จบวง: ปิดหน้าต่างและลุก · ปิด resource คืนปุ่ม Alt", () => { srv("end"); assert(!page()); assert.equal(anchor, null); assert.equal(g.exit.x, -40); step(300); srv("check"); assert.equal(sent("check").length, 1); fire("resourceStop", "Portkey_Snap"); assert.equal(swallow.alt, false); assert.equal(views.size, 0); });
 console.log(`client: ผ่าน ${n} ข้อ`);

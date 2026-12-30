@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess v1.4.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
+// Portkey_Chess v1.5.0: หน้าต่างหมากรุก (ตั้งเกม รับคำท้า ตอนเล่น จบเกม อันดับ วิธีเดิน)
 // แสดงผลและส่งปุ่มอย่างเดียว
 // =====================================================================
 (() => {
@@ -62,7 +62,7 @@
     const near = G.side || (flip ? "b" : "w"), far = near === "w" ? "b" : "w", on = G.phase === "play";
     const tag = (c) => `<div class="panel hs ${on && G.turn === c ? "turn" : ""}"><span class="pc ${c}">♚</span><b>${esc(G.names[c])}</b><span class="time" data-c="${c}">${mmss(clock(c))}</span></div>`;
     const strip = `<div class="panel hs auto"><span>${G.bet ? `เดิมพัน <b class="g">${num(G.bet * 2)} ${esc(G.coin)}</b>` : G.bot ? "เล่นกับบอท" : "เล่นเฉยๆ"}</span>${G.watchers ? `<span class="mu">คนดู ${int(G.watchers)}</span>` : ""}</div>`;
-    const btns = !G.side ? btn("flip", "สลับฝั่งดู") + btn("leave", "เลิกดู") : on ? btn("help", "วิธีเดิน", "", `data-v="p"`) + btn("draw", G.offer === "me" ? "ขอเสมอแล้ว" : "ขอเสมอ", "", G.offer ? "disabled" : "") + btn("ask", "ยอมแพ้", "bad") : "";
+    const btns = !G.side ? btn("flip", "สลับฝั่งดู") + btn("leave", "เลิกดู") : on ? btn("help", "วิธีเดิน", "", `data-v="p"`) + (G.floor ? btn("pose", "เปลี่ยนท่า") : "") + btn("draw", G.offer === "me" ? "ขอเสมอแล้ว" : "ขอเสมอ", "", G.offer ? "disabled" : "") + btn("ask", "ยอมแพ้", "bad") : "";
     let n = "";
     if (on && G.away) n = `<div class="panel note"><div class="who"><div><b>${G.away.me ? "กำลังกลับไปนั่ง" : `รอ ${esc(G.away.name)} กลับเข้ามา`}</b><span class="mu">ถ้าไม่กลับ จบเกม${G.bet ? "และคืนเงินทั้งคู่" : " ไม่นับผล"}</span></div><span class="time" data-away>${mmss(G.away.left - (Date.now() - at))}</span></div></div>`;
     else if (ask) n = `<div class="panel note"><div class="row"><div style="flex:2"><b>ยอมแพ้จริงไหม</b><br><span class="mu">${G.bet ? `อีกฝั่งได้ ${num(G.bet * 2)} ${esc(G.coin)}` : "นับว่าแพ้เกมนี้"}</span></div>${btn("noask", "เล่นต่อ")}${btn("resign", "ยอมแพ้", "bad")}</div></div>`;
@@ -123,7 +123,7 @@
     open: () => { if (once()) send("open", { id: setup.id, bet: pick.mode === "bet" ? pick.n : 0, mins: pick.mins, bot: pick.mode === "bot" ? pick.lv : null }); }, accept: () => { if (once()) send("accept", { id: dare.id, bet: dare.bet, mins: dare.mins }); },
     top: () => send("top"), notop: () => { top = null; }, help: (v) => { help = v; }, nohelp: () => { help = ""; },
     draw: () => send("draw"), yes: () => send("answer", { ok: true }), no: () => send("answer", { ok: false }), ask: () => { ask = true; }, noask: () => { ask = false; }, resign: () => { ask = false; send("resign", { gid: G.gid }); },
-    promo: (v) => { promo = null; send("promo", { p: v }); }, rematch: () => { if (once()) send("rematch"); }, leave: () => { if (once()) send("leave"); }, flip: () => { flip = !flip; send("flip"); },
+    promo: (v) => { promo = null; send("promo", { p: v }); }, rematch: () => { if (once()) send("rematch"); }, leave: () => { if (once()) send("leave"); }, flip: () => { flip = !flip; send("flip"); }, pose: () => { if (once()) send("pose"); },
   };
   addEventListener("click", (e) => {
     const b = e.target.closest("[data-a]"); if (b) { if (!b.disabled && Object.hasOwn(DO, b.dataset.a)) { DO[b.dataset.a](b.dataset.v); render(); } return; }

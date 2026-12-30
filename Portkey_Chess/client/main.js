@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Chess (ฝั่งผู้เล่น)  v1.4.0
+// Portkey_Chess (ฝั่งผู้เล่น)  v1.5.0
 // - กด Alt ค้างใกล้โต๊ะ = เพชรขึ้นบนกระดาน มองแล้วเต็มสี ปล่อย = เลือก (ui/overlay.html ไม่รับเมาส์)
 // - หน้าต่างตั้งเกม รับคำท้า เล่น จบเกม อันดับ (ui/chess.html รับเมาส์)
 // - นั่งเก้าอี้ กล้องมองกระดาน และแปลงคลิกบนจอเป็นช่องบนกระดานจริง · กล้องไม่ขึ้นจอ = มีกระดานบนจอให้คลิกแทน
@@ -90,7 +90,7 @@
     hear("close", () => { if (!game) closePage(); });
     hear("open", (x) => tell("open", x)); hear("accept", (x) => tell("accept", x));
     hear("decline", (x) => { tell("decline", x); closePage(); });
-    for (const n of ["top", "draw", "answer", "resign", "rematch", "leave"]) hear(n, (x) => tell(n, x));
+    for (const n of ["top", "draw", "answer", "resign", "rematch", "leave", "pose"]) hear(n, (x) => tell(n, x));
     hear("flip", () => { if (!game || game.side) return; flip = !flip; camera(); });
     hear("click", (x) => { if (!flat) click(hitAt(Number(x.x), Number(x.y))); });
     hear("pick", (x) => { const q = Number(x.sq); if (Number.isInteger(q) && q >= 0 && q < 64) click({ ground: q, piece: q }); });
@@ -221,9 +221,11 @@
   function sit(d, tries, seq) {
     if (seq !== sitSeq) return;
     if (!hold1(d)) { if (tries > 0) setTimeout(safe("sit", () => sit(d, tries - 1, seq)), 400); else { walking = false; if (!d.test) tell("sat", { ok: false }); } return; }
-    walking = false; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair);
+    walking = false; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair); checkFeet();
     if (!d.test) tell("sat", { ok: true });
   }
+  /** เปลี่ยนท่าโดยไม่ต้องลุก */
+  function repose(d) { if (!chair || chair.test) return; sitSeq++; if (!hold1(d)) return; chair = { ...d, at: Date.now(), lost: 0 }; pose(chair); checkFeet(); }
   /** โดนดึงออกจากเก้าอี้: ลองนั่งใหม่ · ตอนรอคู่แข่ง กด E หรือเดิน = ลุก */
   function watch() {
     if (!chair || Date.now() - chair.at < 800) return;
@@ -234,6 +236,38 @@
     if (Date.now() - chair.lost > 1000) { chair.lost = Date.now(); if (hold1(chair)) pose(chair); }
   }
 
+  // ---------------- เท้าไม่ทับของตรงกลาง ----------------
+  // ชื่อกระดูกเท้าของแต่ละโครงตัวไม่เหมือนกัน ลองไปทีละชื่อ · ไม่เจอเลย = ใช้ระยะที่เซิร์ฟคำนวณไว้
+  const ANKLE = [["foot_l", "LeftFoot", "L_Foot", "Foot_L", "l_foot", "lFoot", "SKT_LeftFootSocket"], ["foot_r", "RightFoot", "R_Foot", "Foot_R", "r_foot", "rFoot", "SKT_RightFootSocket"]];
+  const TOE = [["ball_l", "LeftToeBase", "LeftToe", "L_Toe", "Toe_L", "l_toe", "toe_l", "L_Ball"], ["ball_r", "RightToeBase", "RightToe", "R_Toe", "Toe_R", "r_toe", "toe_r", "R_Ball"]];
+  const bone = (names) => { for (const n of names) { const v = quiet(() => LocalPlayer.getBonePosition(n)); if (v && Number.isFinite(v.x) && Number.isFinite(v.y)) return v; } return null; };
+  let feetLog = "";
+  /** ข้อเท้า โคนนิ้ว และปลายรองเท้าของทั้งสองข้าง */
+  function feet(c) {
+    const out = [];
+    for (const i of [0, 1]) {
+      const a = bone(ANKLE[i]), t = bone(TOE[i]); if (a) out.push(a); if (t) out.push(t);
+      let dx = Math.cos(rad(c.yaw)), dy = Math.sin(rad(c.yaw)); if (a && t) { const l = Math.hypot(t.x - a.x, t.y - a.y); if (l > 3) { dx = (t.x - a.x) / l; dy = (t.y - a.y) / l; } }
+      const from = t || a, far = t ? 9 : 22; if (from) out.push({ x: from.x + dx * far, y: from.y + dy * far });
+    }
+    return out;
+  }
+  /** วัดเท้าจริงหลังนั่ง ใกล้ของตรงกลางไป = ถอยออกเอง (ไม่ถอยลงเหวหรือเข้ากำแพง) */
+  function clearFeet(seq) {
+    const c = chair; if (seq !== sitSeq || !c || !c.guard) return;
+    const q = c.guard, l = Math.hypot(c.x - q.x, c.y - q.y); if (!(l > 1)) return;
+    const ux = (c.x - q.x) / l, uy = (c.y - q.y) / l, pts2 = feet(c).filter((p) => Math.hypot(p.x - c.x, p.y - c.y) < 200); if (!pts2.length) { feetLog = "อ่านเท้าไม่ได้ ใช้ระยะที่คำนวณไว้"; return; }
+    let need = 0; for (const p of pts2) { const x = p.x - q.x, y = p.y - q.y, u = x * ux + y * uy, v = Math.abs(y * ux - x * uy); if (v < q.hv + q.gap) need = Math.max(need, q.hu + q.gap - u); }
+    if (need < 1) { feetLog = `เท้าพ้นแล้ว${c.moved ? ` ถอยไป ${Math.round(c.moved)} ซม.` : ""}`; return; }
+    const by = Math.min(need + 1, 45 - (c.moved || 0)), to = { x: c.x + ux * by, y: c.y + uy * by };
+    if (by < 1 || hits({ x: c.x, y: c.y, z: c.z + 45 }, { x: to.x + ux * 25, y: to.y + uy * 25, z: c.z + 45 })) { feetLog = "เท้ายังใกล้ แต่ข้างหลังไม่มีที่ถอย"; return; }
+    const z = drop(to.x, to.y, c.z + 60, c.z - 60); if (z === null || Math.abs(z - c.z) > 40) { feetLog = "เท้ายังใกล้ แต่พื้นข้างหลังไม่เรียบ"; return; }
+    if (!hold1({ ...c, ...to })) return;
+    Object.assign(c, to, { moved: (c.moved || 0) + by }); pose(c); feetLog = `ถอยออก ${Math.round(c.moved)} ซม. ให้เท้าพ้น`;
+  }
+  /** ท่าต้องโหลดก่อน เท้าจึงอยู่ที่จริง: วัดหลายรอบ */
+  function checkFeet() { const seq = sitSeq; feetLog = ""; for (const ms of [900, 1900, 3500]) setTimeout(safe("feet", () => clearFeet(seq)), ms); }
+
   // ---------------- จากเซิร์ฟ ----------------
   on("pkchess:tables", (raw) => { const d = parse(raw); tables = (Array.isArray(d.list) ? d.list : []).filter((t) => t && [t.x, t.y, t.z].every(Number.isFinite)); nearCm = Number(d.near) || 250; });
   on("pkchess:setup", (raw) => { if (!chair && !game) openPage("c:setup", parse(raw)); });
@@ -242,6 +276,7 @@
   on("pkchess:msg", (raw) => { const d = parse(raw); if (!d.msg) return; if (page) toPage("c:msg", d); else notify(d.msg, d.ok); });
   on("pkchess:go", () => { sitSeq++; closePage(); walking = true; chair = null; if (quiet(() => LocalPlayer.getAnchor())) release(); });
   on("pkchess:sit", (raw) => { closePage(); sit(parse(raw), 7, ++sitSeq); });
+  on("pkchess:repose", (raw) => repose(parse(raw)));
   on("pkchess:wait", (raw) => { wait = parse(raw); draw(); });
   on("pkchess:state", (raw) => {
     const d = parse(raw), fresh = !game || game.gid !== d.gid; if (!d.geo) return;
@@ -274,7 +309,7 @@
     }
     paint("g:", w);
   }
-  on("pkchess:check", () => { scan(); tell("check", { tables: tables.length, near: near.length, view: ovReady, alt: altOk, why: why(), kit: kitLog, cam: camLog ? { ...camLog, shapes: shapesOk } : null }); });
+  on("pkchess:check", () => { scan(); tell("check", { tables: tables.length, near: near.length, view: ovReady, alt: altOk, why: why(), kit: kitLog, feet: feetLog, cam: camLog ? { ...camLog, shapes: shapesOk } : null }); });
   on("portkey:hudHide", (raw) => { hudHid = raw === true || raw === "true"; draw(); });
 
   // ---------------- แอดมินเพิ่มโต๊ะ: หาโต๊ะ กระดานเดิม และเก้าอี้รอบตัว ----------------
@@ -313,11 +348,11 @@
   });
 
   // ---------------- ชุดพกพา: นั่งลงตรงที่ยืน กระดานอยู่ข้างหน้า อีกฝั่งต้องมีที่นั่ง ----------------
-  const SEAT_CM = 90, KIT_NO = { none: "ไม่เจอพื้น", steep: "พื้นเอียงหรือไม่เรียบ", wall: "ติดกำแพงหรือแคบ", water: "อยู่ในน้ำ" };
+  const KIT_NO = { none: "ไม่เจอพื้น", steep: "พื้นเอียงหรือไม่เรียบ", wall: "ติดกำแพงหรือแคบ", water: "อยู่ในน้ำ" };
   const hits = (a, b) => { const h = quiet(() => World.lineTrace(a, b)); return !!(h && (h.location || h.position)); };
   /** จุดนี้มีน้ำเหนือพื้นไหม */
   const wet = (p, z) => { const h = quiet(() => World.lineTrace({ x: p.x, y: p.y, z: z + 250 }, { x: p.x, y: p.y, z: z - 5 }, { objectTypes: ["shallowWater", "deepWater"] })); return !!(h && /water/i.test(String(h.objectType || ""))); };
-  function findFloor(at) {
+  function findFloor(at, SEAT_CM) {
     const feet = at.z - FEET, deg = Number((quiet(() => LocalPlayer.getRotation()) || {}).yaw) || 0, a = rad(deg), fx = Math.cos(a), fy = Math.sin(a), go = (f, s) => ({ x: at.x + fx * f - fy * s, y: at.y + fy * f + fx * s });
     const ground = (p) => drop(p.x, p.y, feet + 60, feet - 40), me = ground(at); if (me === null) return { no: "none" };
     if (wet(at, me) || wet(go(SEAT_CM, 0), me)) return { no: "water" };
@@ -328,7 +363,7 @@
     const top = Math.max(...under); if (top - Math.min(...under) > 6 || Math.abs(top - me) > 15 || Math.abs(oz - top) > 15) return { no: "steep" };
     return { x: mid.x, y: mid.y, z: top, seats: [[at.x, at.y, me, deg], [other.x, other.y, oz, deg + 180]] };
   }
-  on("pkchess:kit", (raw) => { const at = myPos(), f = (at && quiet(() => findFloor(at))) || { no: "none" }; kitLog = f.no ? KIT_NO[f.no] : "กางได้"; tell("kit", { ...f, tok: parse(raw).tok }); });
+  on("pkchess:kit", (raw) => { const at = myPos(), far = Number(parse(raw).far) || 108, f = (at && quiet(() => findFloor(at, far))) || { no: "none" }; kitLog = f.no ? KIT_NO[f.no] : "กางได้"; tell("kit", { ...f, tok: parse(raw).tok }); });
 
   // ---------------- เริ่ม / หยุด ----------------
   overlay();
