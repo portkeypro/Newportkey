@@ -3,7 +3,7 @@ const { chromium } = require("playwright");
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
 const ALL = [["rice", "ข้าว", "🍚", "food"], ["pie", "พาย", "🥧", "food"], ["water", "น้ำ", "💧", "drink"], ["wand", "ไม้กายสิทธิ์", "🪄", "other"]].map(([id, label, icon, cat]) => ({ id, label, icon, image: "", cat }));
-const meal = { on: true, first: 2, every: 3, max: 3, times: [{ id: "breakfast", name: "มื้อเช้า", from: "07:00", to: "09:00", long: 10 }, { id: "dinner", name: "มื้อเย็น", from: "18:00", to: "20:00", long: 10 }], seats: 24, now: "07:35", open: "มื้อเช้า", bag: true, book: true, items: [ALL[0], ALL[2]], all: null, cats: null };
+const meal = { on: true, food: true, idle: "none", first: 2, every: 3, max: 3, times: [{ id: "breakfast", name: "มื้อเช้า", from: "07:00", to: "09:00", long: 10 }, { id: "dinner", name: "มื้อเย็น", from: "18:00", to: "20:00", long: 10 }], seats: 24, now: "07:35", open: "มื้อเช้า", bag: true, book: true, items: [ALL[0], ALL[2]], all: null, cats: null };
 const full = { ...meal, all: ALL, cats: [{ id: "food", label: "อาหาร", icon: "🍎" }, { id: "drink", label: "เครื่องดื่ม", icon: "🥤" }, { id: "empty", label: "ว่างเปล่า", icon: "" }, { id: "other", label: "อื่นๆ", icon: "" }] };
 const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: "s" + i, rite: "", propId: "", prop: "", group: "table", pose: "table_eat", d: i / 2, other: false, who: i === 3 ? "Ron" : "" }));
 const G = [["bench", "🪑 ม้านั่ง"], ["table", "🍽 โต๊ะอาหาร"]], big = { id: "s0", group: "table", n: 50, d: 0, meal: 1 };
@@ -29,6 +29,8 @@ const state = (m, st) => ({ perms: { propsMeals: true, propsSeats: true }, total
   const shot = async (n) => { if (!process.env.SHOT) return; for (const k of ["light", "dark"]) { await page.evaluate((d) => { if (!!win.dark !== d) document.getElementById("btn-dark").click(); }, k === "dark"); await page.waitForTimeout(150); await (await page.$(await page.isVisible("#sheet-box") ? "#sheet-box" : "#win, .win, body")).screenshot({ path: `${process.env.SHOT}-${n}-${k}.png` }); } await page.evaluate(() => { if (win.dark) document.getElementById("btn-dark").click(); }); };
   let t = await text(), s; ok("หน้าแรกสั้น: เวลา ของ สรุป", /ตอนนี้มื้อเช้า · 07:35/.test(t) && /ข้าว/.test(t) && /นั่งครบ 8 นาที ได้ครบ 3 ชิ้น/.test(t) && !/รัศมี|ชิ้นแรก/.test(t), t);
   await shot("meal");
+  await page.click("[data-pp='mlidle'][data-v='prep']"); s = await last(); ok("นอกมื้อเหลือจานเปล่า", /mealSet/.test(s) && /"idle":"prep"/.test(s), s);
+  await page.click("[data-pp='mlfood']"); s = await last(); ok("ปิดอาหารตามเวลามื้อ", /"food":false/.test(s), s); await data({ ...meal, food: false }); ok("ปิดแล้วไม่มีตัวเลือก", !(await page.$("[data-pp='mlidle']"))); await data(meal);
   await page.click("[data-pp='mlmore']"); t = await text(); ok("กางตั้งค่าเพิ่มเติม", /ชิ้นแรกเมื่อนั่งครบ/.test(t) && /มื้อละไม่เกิน/.test(t)); await shot("more");
   await page.click("[data-pp='mlstep'][data-k='every'][data-v='1']"); s = await last(); ok("กด ＋", /mealSet/.test(s) && /"every":4/.test(s), s);
   await page.fill("#ml-max", "5"); await page.press("#ml-max", "Enter"); await page.evaluate(() => document.activeElement.blur()); s = await last(); ok("พิมพ์ตัวเลข", /"max":5/.test(s), s);

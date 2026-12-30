@@ -27,7 +27,7 @@ let gotTypes = [];       // ชนิดที่เกมรับไว้จ�
 let gotDensity = null;   // ความหนาแน่นที่เกมรับไว้จริงหลังตั้ง
 let drops = { n: 0, why: {} };   // v1.3.0 ค่าหลุดไปกี่ครั้ง เพราะอะไร (/npccheck)
 let hellos = 0;          // ขอค่าจากเซิร์ฟไปกี่ครั้งกว่าจะได้
-// v1.7.0 อีเวนต์สั่งซ่อนทุกคน: ฝูงคนใช้คำสั่งปิด · คนที่ออกมาแล้วและคนมีชื่อต้องใส่ในรายการห้ามด้วยถึงจะหาย
+// v1.7.0 อีเวนต์สั่งซ่อนทุกคน: ฝูงคนใช้ความหนาแน่น 0% (v1.8.0) · คนที่ออกมาแล้วและคนมีชื่อต้องใส่ในรายการห้ามด้วยถึงจะหาย
 let quiet = false;
 const QUIET_TYPES = ["students", "townsfolk", "vendors", "Professor", "Ghost"];
 let touched = false;     // เคยเปิดคนในเกมแล้ว (หยุด resource = ปิดคืน)
@@ -46,7 +46,11 @@ const mapNow = () => areaNow().map;
 
 // ค่าที่ควรใช้ตรงนี้: { on, d (0-1), where }
 function wanted() {
-  if (quiet) return { on: false, d: 1, where: "event" };
+  // v1.8.0 ซ่อนระหว่างงาน = 0% (คุมคนที่นั่งด้วย) ไม่ใช่ปิดฝูงคน (ปิดแล้วยังมีคนมานั่ง) · ที่ที่ปิดอยู่แล้วก็ปิดต่อ
+  if (quiet) return { ...placeWants(), d: 0, where: "event" };
+  return placeWants();
+}
+function placeWants() {
   if (!cfg || !cfg.on) return { on: false, d: 1, where: "master" };
   const z = zone && (cfg.zones || []).find((x) => x.id === zone);
   if (z) return { on: !!z.on, d: (Number(z.d) || 0) / 100, where: "zone" };

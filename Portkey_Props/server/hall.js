@@ -9,8 +9,8 @@
 const NEEDS = { table: "นั่งโต๊ะอาหาร", room: "อยู่ในห้องโถงใหญ่", dance: "เต้นในห้องโถงใหญ่" };
 const BANNERS = ["", "Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin", "none"];
 const NPC = ["", "hall", "map"];        // v1.16.0 ซ่อน NPC ของเกมระหว่างงาน: ไม่ซ่อน / คนที่อยู่ในห้องโถง / ทั้งแมป
-const NPC_PRE_MS = 2 * 60000;          // งานที่ตั้งเวลา: เริ่มซ่อนก่อนงาน เผื่อคนที่นั่งอยู่หายช้า
-const NPC_IN = 1500, NPC_OUT = 2000;   // ซม. นอกขอบห้อง: เริ่มซ่อนก่อนถึงประตู / เลิกซ่อนเมื่อออกไปไกลกว่านี้ (ไม่สลับไปมาหน้าประตู)
+const NPC_PRE_MS = 10 * 60000;         // งานที่ตั้งเวลา: เริ่มซ่อนก่อนงาน เผื่อคนที่นั่งอยู่หายช้า (v1.17.0 จาก 2 นาที)
+const NPC_IN = 4000, NPC_OUT = 5000, NPC_Z = 1500, COMING_MS = 60000;   // ซม. นอกขอบห้อง: เริ่มซ่อนก่อนถึงประตู / เลิกซ่อนเมื่อออกไปไกลกว่านี้ (ไม่สลับไปมาหน้าประตู)
 const TZ_MS = 7 * 3600e3;              // เวลาไทย ไม่ขึ้นกับเวลาของเครื่องเซิร์ฟ
 const START_WINDOW_MIN = 5;            // เซิร์ฟเพิ่งเปิด / งานก่อนหน้าเพิ่งจบ: เริ่มช้าได้ไม่เกินเท่านี้
 const MAX_EVENTS = 50, MAX_ITEMS = 20, MAX_CORNERS = 16;
@@ -27,7 +27,7 @@ function cleanEvent(e) {
     min: clampInt(e.min, 1, 240, 5), long: clampInt(e.long, 1, 480, 20),
     // days ว่าง = ทุกวัน
     when: { on: !!w.on, days: days.length === 7 ? [] : days, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(w.time) ? w.time : "20:00" },
-    ribbon: e.ribbon !== false, banner: BANNERS.includes(e.banner) ? e.banner : "", tables: !!e.tables && (e.need === "room" || e.need === "dance"), npc: NPC.includes(e.npc) ? e.npc : "", last: String(e.last || ""),
+    ribbon: e.ribbon !== false, banner: BANNERS.includes(e.banner) ? e.banner : "", tables: !!e.tables && (e.need === "room" || e.need === "dance"), npc: NPC.includes(e.npc) ? e.npc : "", sweep: e.sweep !== false, last: String(e.last || ""),
   };
 }
 /** จุดอยู่ในรูปหลายเหลี่ยมไหม */
@@ -60,7 +60,7 @@ function crossed(pts) {
 }
 
 module.exports = function createHall(o) {
-  const { RES, store, save, need, err, log, toast, send, posOf, onlineById, online, keyOf, sitting, isMealSeat, seatById, apiOf, hold, release, refresh, world, busy, clock, level } = o;
+  const { RES, store, save, need, err, log, toast, send, posOf, onlineById, online, keyOf, sitting, isMealSeat, seatById, apiOf, hold, release, refresh, world, busy, clock, level, loaded, standUp } = o;
   const data = store("events", { list: [], zone: null, run: null });
   data.list = (Array.isArray(data.list) ? data.list : []).filter((e) => e && e.id).map(cleanEvent);
   const byId = (id) => data.list.find((e) => e.id === String(id || ""));
@@ -75,12 +75,15 @@ module.exports = function createHall(o) {
   }
   // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ (server/tables.js) ----------------
   const tables = require("./tables.js")({
-    RES, world, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
+    RES, onFood: o.onFood, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
     zone: () => data.zone, seats: () => (data.zone ? level.seats().filter((s) => s.areaId === data.zone.areaId) : []), onSeats: level.onSeats,
     people: () => (data.zone ? online().filter(inHall).length : 0),
     running: () => { const e = data.run && byId(data.run.id); return e ? { name: e.name, need: e.need, tables: !!data.run.tables } : null; },
     endEvent: () => { if (data.run && data.run.tables) { data.run.tables = false; saveAll(); } },
   });
+  // ---------------- v1.17.0 🔥 ล้างนักเรียนที่นั่งค้าง (server/clear.js) ----------------
+  if (!data.away || typeof data.away !== "object") data.away = {};
+  const clear = require("./clear.js")({ RES, clock, posOf, online, onlineById, keyOf, toast, away: data.away, save: saveAll, ready: loaded, skip: (p) => busy(p) || pins.has(p.id), standUp, inHall });
   const pinSend = (player, p) => send(player, "pkprops:zone", { on: true, pts: p.pts });
   function pinEnd(player, back) { if (!pins.delete(player.id)) return; send(player, "pkprops:zone", { on: false }); release(player, back); }
   function pinOp(player, op) {
@@ -141,7 +144,7 @@ module.exports = function createHall(o) {
     }
   }
   function begin(e, now) {
-    data.run = { id: e.id, start: now, end: now + e.long * 60000, seen: now, banner: e.banner, tables: e.tables, npc: e.npc, by: {} };
+    data.run = { id: e.id, start: now, end: now + e.long * 60000, seen: now, banner: e.banner, tables: e.tables, npc: e.npc, sweep: e.sweep, by: {} };
     hang(data.run); saveAll(); if (e.tables) tables.sync();
     quietTick(now);
     if (e.ribbon) ribbon(e);
@@ -156,26 +159,37 @@ module.exports = function createHall(o) {
   // ---------------- v1.16.0 ซ่อน NPC ของเกมระหว่างงาน (Portkey_NPC 1.7.0+ เป็นคนซ่อนในเครื่องผู้เล่นแต่ละคน) ----------------
   const npcApi = () => { const a = apiOf("Portkey_NPC"); return a && typeof a.quiet === "function" ? a : null; };
   const quiet = new Set();   // player.id ที่สั่งซ่อนอยู่
-  /** ซ่อนแบบไหนอยู่ตอนนี้ (งานที่จัดอยู่ หรืองานที่จะเริ่มตามเวลาในอีกไม่เกิน 2 นาที) */
-  function npcMode(now) {
-    if (data.run) return data.run.npc || "";
+  const coming = new Map();  // player.id -> ถึงเมื่อไหร่ · กำลังใช้ผงฟลูมาห้องโถง ซ่อนรอไว้ก่อนโหลดห้อง
+  let sess = null;           // การซ่อนรอบนี้ { id, done: คนที่ล้างให้แล้ว }
+  /** ซ่อนแบบไหนอยู่ตอนนี้ (งานที่จัดอยู่ หรืองานที่จะเริ่มตามเวลาในอีกไม่เกิน 10 นาที) */
+  const npcMode = (now) => (hiding(now) || { npc: "" }).npc;
+  function hiding(now) {
+    if (data.run) return data.run.npc ? { id: data.run.id, npc: data.run.npc, sweep: data.run.sweep !== false } : null;
     for (const e of data.list) {
       if (!e.npc || !e.when.on || why(e)) continue;
       const t = thai(now + NPC_PRE_MS), [h, m] = e.when.time.split(":").map(Number), late = t.min - (h * 60 + m);
-      if (late >= 0 && late < NPC_PRE_MS / 60000 && e.last !== t.date && (!e.when.days.length || e.when.days.includes(t.day))) return e.npc;
+      if (late >= 0 && late < NPC_PRE_MS / 60000 + START_WINDOW_MIN && e.last !== t.date && (!e.when.days.length || e.when.days.includes(t.day))) return { id: e.id, npc: e.npc, sweep: e.sweep };
     }
-    return "";
+    return null;
   }
   function nearHall(player) {
-    const z = data.zone, at = z && posOf(player); if (!at || at.areaId !== z.areaId || at.z < z.minZ - ZONE_DOWN || at.z > z.maxZ + ZONE_UP) return false;
+    const z = data.zone, at = z && posOf(player); if (!at || at.areaId !== z.areaId || at.z < z.minZ - NPC_Z || at.z > z.maxZ + NPC_Z) return false;
     return inside(z.pts, at.x, at.y) || edgeGap(z.pts, at.x, at.y) <= (quiet.has(player.id) ? NPC_OUT : NPC_IN);
   }
   function quietTick(now = clock()) {
-    const mode = npcMode(now); if (!mode && !quiet.size) return;
-    const a = npcApi(); if (!a) { quiet.clear(); return; }
+    clear.tick(now);
+    const h = hiding(now), mode = h ? h.npc : "";
+    if (!h) { sess = null; clear.cancel(); coming.clear(); } else if (!sess || sess.id !== h.id) { sess = { id: h.id, done: new Set() }; clear.resetCount(); }
+    if (!mode && !quiet.size) return;
+    const a = npcApi(); if (!a) { quiet.clear(); clear.cancel(); return; }
     // สั่งซ้ำทุกวินาที: Portkey_NPC เลิกซ่อนเองถ้าเราหายไป และจำใหม่ได้ถ้ามัน restart
     for (const p of online()) {
-      if (mode === "map" || (mode === "hall" && nearHall(p))) { a.quiet(p, true); quiet.add(p.id); } else if (quiet.delete(p.id)) a.quiet(p, false);
+      if (coming.get(p.id) < now) coming.delete(p.id);
+      if (mode === "map" || (mode === "hall" && (nearHall(p) || clear.has(p.id) || coming.has(p.id)))) {
+        a.quiet(p, true);
+        // เพิ่งเริ่มซ่อนตอนที่ยืนในห้องอยู่แล้ว = เครื่องเขามีคนนั่งค้าง · คนที่เดินเข้ามาทีหลังไม่ต้องล้าง
+        if (!quiet.has(p.id)) { quiet.add(p.id); const k = keyOf(p); if (h.sweep && !sess.done.has(k) && inHall(p)) { sess.done.add(k); clear.want(p); } }
+      } else if (quiet.delete(p.id)) a.quiet(p, false);
     }
   }
 
@@ -241,8 +255,8 @@ module.exports = function createHall(o) {
     }),
     hallSet: guard((actor, p) => {
       const e = byId(p.id); if (!e) return err("ไม่พบอีเวนต์");
-      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner", "tables", "npc"]) if (p[k] !== undefined) x[k] = p[k];
-      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined || x.tables !== undefined || x.npc !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
+      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner", "tables", "npc", "sweep"]) if (p[k] !== undefined) x[k] = p[k];
+      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined || x.tables !== undefined || x.npc !== undefined || x.sweep !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
       if (p.when && typeof p.when === "object") { x.when = { ...e.when, ...p.when }; x.last = ""; }   // แก้เวลาใหม่ = วันนี้เริ่มได้อีก
       Object.assign(e, cleanEvent({ ...e, ...x })); saveAll(); log("props", actor, null, { hallSet: e.name, ...x });
       return null;
@@ -293,7 +307,7 @@ module.exports = function createHall(o) {
       `อีเวนต์ ${data.list.length} งาน · เวลาไทย ${String(Math.floor(t.min / 60)).padStart(2, "0")}:${String(t.min % 60).padStart(2, "0")} · ขอบเขตห้อง ${data.zone ? `${data.zone.pts.length} มุม · คุณ${inHall(player) ? "อยู่ในห้อง" : "อยู่นอกห้อง"}` : "ยังไม่ได้ปัก"} · ${pl}`,
       e ? `กำลังจัด ${e.name} · ${goal(e)} · ตอนนี้${doing(player, e.need) ? "นับเวลาอยู่" : "ยังไม่นับ"} · ร่วมแล้ว ${r ? `${Math.floor(r.sec / 60)} นาที ${Math.floor(r.sec % 60)} วินาที${r.done ? " · ครบแล้ว" : ""}` : "0 นาที"}` : "ตอนนี้ไม่มีงาน",
       tables.check(),
-      `NPC ของเกม: ${!npcApi() ? "ไม่พบ Portkey_NPC 1.7.0" : { hall: "ซ่อนในห้องโถงอยู่", map: "ซ่อนทั้งแมปอยู่" }[npcMode(clock())] || "ไม่ได้ซ่อน"}${quiet.has(player.id) ? " · คุณไม่เห็น NPC" : ""}`,
+      `NPC ของเกม: ${!npcApi() ? "ไม่พบ Portkey_NPC 1.7.0" : { hall: "ซ่อนในห้องโถงอยู่", map: "ซ่อนทั้งแมปอยู่" }[npcMode(clock())] || "ไม่ได้ซ่อน"}${quiet.has(player.id) ? " · คุณไม่เห็น NPC" : ""}${sess ? ((c) => ` · ล้างคนนั่งให้แล้ว ${c.cleared} คน${c.going + c.waiting ? ` กำลังทำ ${c.going + c.waiting} คน` : ""}`)(clear.count()) : ""}`,
     ];
   }
   function start() { tables.start(); if (data.run && byId(data.run.id) && clock() < data.run.end) hang(data.run); }
@@ -301,8 +315,9 @@ module.exports = function createHall(o) {
   function stop() {
     for (const pid of [...pins.keys()]) { const p = onlineById(pid); if (p) pinEnd(p, false); else pins.delete(pid); }
     if (data.run) { unhang(data.run); delete data.run.prev; }
+    clear.stop(); sess = null; coming.clear();
     const a = npcApi(); if (a) for (const p of online()) if (quiet.has(p.id)) a.quiet(p, false);
     quiet.clear();
   }
-  return { actions, state, tick, quietTick, pinOp, inHall, tables, check, start, stop, leave: (id) => { tables.leave(id); quiet.delete(id); pins.delete(id); told.delete(id); } };
+  return { actions, state, tick, quietTick, coming: (p) => { if (!hiding(clock())) return; coming.set(p.id, clock() + COMING_MS); quietTick(); }, pinOp, inHall, tables, check, start, stop, leave: (id) => { tables.leave(id); clear.leave(id); coming.delete(id); quiet.delete(id); pins.delete(id); told.delete(id); } };
 };

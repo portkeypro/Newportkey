@@ -9,6 +9,8 @@
   const FURN = /table|bench|chair|stool/i, STAFF = /faculty|headmaster|professor|throne|sorting/i, CANDLE = /candle|candel|lamp|lantern/i;
   // ชิ้นส่วนของห้อง ไม่ใช่ของบนโต๊ะ
   const ROOM = /wall|floor|ceil|column|pillar|window|door|(?:^|_)arch|stair|step|light|fog|decal|volume|trigger|collision|blocking|probe|sound|audio|spawn|camera|navm|banner|rug|carpet|sky|roof|beam|vault|sconce|hourglass|fireplace|brazier/i;
+  // v1.17.0 สิ่งกีดขวางที่มองไม่เห็น: เก็บเฉพาะก้อนที่ทับอยู่บนพื้นที่ของโต๊ะ / ม้านั่ง
+  const HARMLESS = /trigger|sound|audio|light|fog|decal|probe|spawn|camera|navm|sky|reverb|reflect|postprocess|floor|wall|window|door/i, PAD = 70, COVER = 0.7, GRID = 7;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
   const fileOf = (s) => { s = String(s || ""); return s.slice(s.lastIndexOf("/") + 1).split(".")[0]; };
   const label = (i) => fileOf(i.mesh) || fileOf(i.class).replace(/_C$/, "");
@@ -28,7 +30,15 @@
       if (r.one && whole.has(`${r.i.level}:${r.i.actor}`)) continue;   // ทั้งตัวถูกเก็บอยู่แล้ว ไม่ต้องเก็บทีละชิ้นซ้ำ
       if (FURN.test(r.l)) { r.g = STAFF.test(r.l) ? "staff" : "main"; furn.push(r); add(r, r.g); } else rest.push(r);
     }
+    const main = furn.filter((f) => f.g === "main"), over = (x, y) => main.some((f) => Math.abs(x - f.x) <= (f.box ? f.ex : 60) + PAD && Math.abs(y - f.y) <= (f.box ? f.ey : 60) + PAD);
+    const blocks = (r) => {
+      const pack = Array.isArray(r.i.instanced) && r.i.instanced.length > 0;
+      if (r.one || !r.box || !r.l || HARMLESS.test(r.l) || r.ez > 300 || !(pack || !r.i.mesh || /block|collision/i.test(r.l))) return false;
+      let n = 0; for (let a = 0; a < GRID; a++) for (let b = 0; b < GRID; b++) if (over(r.x + r.ex * (2 * a / (GRID - 1) - 1), r.y + r.ey * (2 * b / (GRID - 1) - 1))) n++;
+      return n >= COVER * GRID * GRID;
+    };
     for (const r of rest) {
+      if (blocks(r)) { add(r, "block"); continue; }
       // ตัวที่รวมหลายชิ้นไว้ (อาจมีผนังอยู่ด้วย) ชิ้นใหญ่ และส่วนของห้อง: ไม่ยุ่ง
       if (!r.l || (ROOM.test(r.l) && !CANDLE.test(r.l)) || (!r.one && Array.isArray(r.i.instanced) && r.i.instanced.length) || r.ex > 500 || r.ey > 500 || r.ez > 200) continue;
       let best = null, d = Infinity;

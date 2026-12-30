@@ -338,6 +338,8 @@
     const time = (t) => `<div class="rw pp-row"><span class="ic">${t.id === "breakfast" ? "🌅" : "🌙"}</span><div class="t"><div class="a">${esc(t.name)}</div><div class="b">เวลาในเกม · ยาว ${t.long} นาทีจริง</div></div><span class="pp-num">${box(t, "from")}<b>–</b>${box(t, "to")}</span></div>`;
     return `${SX.row("", `<span class="ic">🍽</span>`, "แจกอาหารในห้องโถง", `${M.open ? `ตอนนี้${esc(M.open)}` : "ไม่ใช่เวลาอาหาร"} · ${esc(M.now || "?")}`, SX.sw(M.on, 'data-pp="mlon"'), false)}
       ${why ? `<div class="pp-warn">⚠️ ${esc(why)}</div>` : ""}${X.tablesOut ? `<div class="pp-warn">⚠️ โต๊ะถูกเก็บอยู่ ผู้เล่นนั่งโต๊ะที่เก็บไม่ได้</div>` : ""}
+      ${SX.row("", `<span class="ic">🍗</span>`, "อาหารบนโต๊ะตามเวลามื้อ", M.food ? "ขึ้นเฉพาะมื้อเช้าและมื้อเย็น · โต๊ะห้องครัวเปลี่ยนด้วย" : "ใช้เวลาของเกม 6:00–20:00", SX.sw(M.food, 'data-pp="mlfood"'), false)}
+      ${M.food ? `<div class="rw pp-row"><span class="ic">🍽</span><div class="t"><div class="a">นอกเวลามื้อเหลือ</div></div><div class="pp-chips">${[["none", "โต๊ะกับผ้าคลุม"], ["prep", "จานกับแก้วเปล่า"]].map(([k, l]) => chip(M.idle === k, `data-pp="mlidle" data-v="${k}"`, l)).join("")}</div></div>` : ""}
       <div class="sec h">ของที่สุ่ม</div>
       <div class="pp-mg">${M.items.map((x) => `<button class="gi on" data-pp="mladd" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="mladd"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
       ${SX.row('data-pp="mlrec"', `<span class="ic">✨</span>`, "สร้างของแจกที่แนะนำ", "น้ำ 3 อย่าง อาหาร 2 อย่าง เพิ่มชิ้นละ 20 · ขายในตลาดกลางไม่ได้", "›")}
@@ -413,6 +415,7 @@
       <div class="sec h">ห้องระหว่างงาน</div>
       ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะ", X.hall.tables && !X.hall.tables.found ? "⚠️ ไปค้นหาโต๊ะในแท็บโต๊ะก่อน" : "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
       <div class="rw pp-row"><span class="ic">👻</span><div class="t"><div class="a">ซ่อน NPC ของเกม</div><div class="b">${H.npc === false ? "⚠️ ต้องใช้ Portkey_NPC 1.7.0" : e.npc === "hall" ? "คนที่อยู่ในห้องโถงไม่เห็น NPC" : e.npc === "map" ? "ทุกคนไม่เห็น NPC ทั้งแมป" : "NPC อยู่ตามปกติ"}</div></div><div class="pp-chips">${[["", "ไม่ซ่อน"], ["hall", "ในห้องโถง"], ["map", "ทั้งแมป"]].map(([k, l]) => chip((e.npc || "") === k, `data-pp="evnpc" data-v="${k}"`, l)).join("")}</div></div>
+      ${e.npc ? SX.row("", `<span class="ic">🔥</span>`, "ล้างคนนั่งให้คนที่อยู่ในห้อง", "ตอนเริ่มซ่อน ใช้ผงฟลูพาไปฮอกส์มี้ดครู่หนึ่ง แล้วพากลับที่เดิม", SX.sw(e.sweep !== false, 'data-pp="evsweep"'), false) : ""}
       ${SX.row('data-pp="evmore"', `<span class="ic">⚙️</span>`, "ตั้งค่าเพิ่มเติม", `${evWhen(e)} · นาน ${e.long} นาที · ${e.ribbon ? "ประกาศริบบิ้นตอนเริ่ม" : "ไม่ประกาศ"} · ธงบ้าน${e.banner ? ` ${flag}` : "ไม่เปลี่ยน"}`, evMore ? "▴" : "▾")}
       ${!evMore ? "" : `${when}
       ${evStep(e, "long", "⏳", "จัดงานนาน", "")}
@@ -442,6 +445,7 @@
     }
     if (a === "evrib") { evSet({ ribbon: !e.ribbon }); return true; }
     if (a === "evtables") { evSet({ tables: !e.tables }); return true; }
+    if (a === "evsweep") { evSet({ sweep: e.sweep === false }); return true; }
     if (a === "evnpc") { evSet({ npc: d.v }); return true; }
     if (a === "evflag") { SX.pickList("ธงบ้านระหว่างงาน", FLAGS, e.banner, (v) => evSet({ banner: v })); return true; }
     if (a === "evdel") { SX.askText("ลบอีเวนต์", `ลบ ${e.name} ? (ย้อนกลับไม่ได้)`, null, () => { act("hallDel", { id: e.id }); evId = ""; }, { ok: "ลบ", danger: true }); return true; }
@@ -449,7 +453,7 @@
   }
 
   // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ ----------------
-  const TB = { main: ["🪑", "โต๊ะและม้านั่ง"], top: ["🍽", "ของบนโต๊ะ"], staff: ["🎓", "โต๊ะอาจารย์"] };
+  const TB = { main: ["🪑", "โต๊ะและม้านั่ง"], top: ["🍽", "ของบนโต๊ะ"], block: ["🧱", "สิ่งกีดขวางที่มองไม่เห็น"], staff: ["🎓", "โต๊ะอาจารย์"] };
   const HOUSE_TH = [[/gryff/i, "กริฟฟินดอร์"], [/huff/i, "ฮัฟเฟิลพัฟ"], [/rav/i, "เรเวนคลอ"], [/slyth/i, "สลิธีริน"]];
   const tbName = (l) => {
     const h = HOUSE_TH.find(([r]) => r.test(l)), t = /runner|cloth/i.test(l) ? "ผ้าปูโต๊ะ" : /station/i.test(l) ? "" : /bench/i.test(l) ? "ม้านั่ง" : /chair/i.test(l) ? "เก้าอี้" : /stool/i.test(l) ? "เก้าอี้ไม่มีพนัก" : /table/i.test(l) ? "โต๊ะ" : "";
@@ -756,6 +760,8 @@
     if (a === "sdel") { SX.askText("ลบจุดนั่ง", "ลบจุดนั่งนี้?", null, () => act("seatDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     // 🍽 อาหาร
     if (a === "mlon") { act("mealSet", { on: !el.classList.contains("on") }); return true; }
+    if (a === "mlfood") { act("mealSet", { food: !el.classList.contains("on") }); return true; }
+    if (a === "mlidle") { act("mealSet", { idle: d.v }); return true; }
     if (a.startsWith("ev")) return eventClick(a, d);
     if (a === "mladd") { pickOpen("meal"); return true; }
     if (a === "mlrec") { SX.askText("สร้างของแจกที่แนะนำ", "ห้องโถงจะแจกแค่ น้ำฟักทอง ชาร้อน นมอุ่น ขนมปังปิ้ง และซุป แทนของที่เลือกไว้ตอนนี้ · ชิ้นแรกครบครึ่งนาที แล้วได้อีกทุก 1 นาที มื้อละไม่เกิน 10 ชิ้น", null, () => act("mealRec", {}), { ok: "สร้างและใช้เลย" }); return true; }
