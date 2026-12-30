@@ -870,6 +870,30 @@
         <div class="orow"><button class="obtn gold big" data-fp-canset="1">👁 ตั้งค่าบัวรดน้ำในเกม (ย่อหน้าต่าง)</button><button class="obtn blue" data-fp-trycan="1">▶ ลองรดน้ำตรงหน้า (ย่อหน้าต่าง)</button>
           <span class="omut" style="margin:0">ตำแหน่งบัว: ลอยฝั่งคนปลูกเสมอ และหันหัวเข้ากลางกระถาง ไม่ว่าพร็อพจะหมุนไปทางไหน · บัวขยับด้วยการส่งตำแหน่งทุก 0.1 วินาที อาจกระตุกบ้าง${(() => { const own = (F().templates || []).filter((t) => t.can); return `<br>แม่แบบที่ตั้งบัวเฉพาะ: ${own.length ? `${own.length} แบบ (${own.slice(0, 3).map((t) => esc(t.name)).join(", ")}${own.length > 3 ? " …" : ""})` : "ไม่มี"} · ตั้งได้ที่ 📋 แม่แบบกระถาง`; })()}</span></div></div>`;
     }
+    if (setTab === "can") {   // v3.13.0 🧪 แบบรดน้ำ: บัวรดน้ำ / ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
+      const rn = { size: "Small_Plant", f: 0, r: 0, u: 0, sec: 4, plant: "Mandrake", clip: "", clipSec: 3, ...(c.rain || {}) }, rainy = c.style === "rain";
+      const gf = { on: false, id: "MooncalfDungFertilizer", sec: 7, ...(s.gfert || {}) };
+      const SZ = [["Small_Plant", "เล็ก"], ["Medium_Plant", "กลาง"], ["Large_Plant", "ใหญ่"]];
+      const numIn = (k, v, lo, hi, step, unit) => `<span class="olab"><input type="number" min="${lo}" max="${hi}" step="${step}" class="oin" data-fp-rn="${k}" value="${esc(v)}"> ${unit}</span>`;
+      body += `<div class="ob"><h3>🌧️ แบบรดน้ำ <small>· 🧪 ทดลอง</small></h3><div class="mflex">
+        <div class="mkv w"><span class="k">ใช้แบบ</span><span class="olab"><button class="pill ${!rainy ? "on" : ""}" data-fp-rst="style:can">🪣 บัวรดน้ำ</button><button class="pill ${rainy ? "on" : ""}" data-fp-rst="style:rain">🌧️ ฝนของเกม 🧪</button></span></div></div>
+        ${rainy ? `<div class="mflex">
+          <div class="mkv w"><span class="k">ขนาดกระถางเกม</span><span class="olab">${SZ.map(([k, t]) => `<button class="pill ${rn.size === k ? "on" : ""}" data-fp-rst="size:${k}">${t}</button>`).join("")}</span></div>
+          <div class="mkv w"><span class="k">ขยับ หน้า-หลัง</span>${numIn("f", rn.f, -500, 500, 5, "ซม. (บวก = ไปทางคนปลูก)")}</div>
+          <div class="mkv w"><span class="k">ขยับ ซ้าย-ขวา</span>${numIn("r", rn.r, -500, 500, 5, "ซม. (บวก = ขวา)")}</div>
+          <div class="mkv w"><span class="k">ขยับ สูง-ต่ำ</span>${numIn("u", rn.u, -500, 500, 5, "ซม. (ลบ = จมลง)")}</div>
+          <div class="mkv w"><span class="k">ฝนขึ้นนาน</span>${numIn("sec", rn.sec, 1, 20, 0.5, "วินาที แล้วเอากระถางเกมออก")}</div>
+          <div class="mkv w"><span class="k">พืชที่ใช้ปลุกฝน</span><span class="olab"><input class="oin" data-fp-rn="plant" value="${esc(rn.plant)}" placeholder="Mandrake"> (ชื่อพืชของเกม ดูด้วย /herbprobe list)</span></div>
+          <div class="mkv w" style="flex:1 1 100%"><span class="k">ท่าตัวละคร (แบบฝน)</span><input class="oin" style="flex:1;min-width:320px" data-fp-rn="clip" value="${esc(rn.clip)}" placeholder="เว้นว่าง = ไม่ทำท่า · วางพาธท่า /Game/... (เช่นท่าร่ายไม้)"></div>
+          <div class="mkv w"><span class="k">ท่านาน</span>${numIn("clipSec", rn.clipSec, 0.5, 15, 0.5, "วินาที")}</div></div>
+          <div class="omut">ตอนปลูกและรดน้ำ เซิร์ฟจะแอบวางกระถางของเกมซ้อนที่กระถางของเรา สั่งปลูกให้ฝนตก แล้วเอาออกเองตามวินาที · ทุกคนแถวนั้นเห็นฝน · ต้นอ่อนของเกมอาจโผล่แวบหนึ่ง ลองตั้ง "สูง-ต่ำ" ให้จมลง · ท่าของแบบบัวกับแบบฝนตั้งแยกกัน สลับแบบแล้วท่าเปลี่ยนตาม · แม่แบบกระถางที่ตั้งบัวเอง ใช้แบบของแม่แบบนั้น</div>` : ""}
+        <h3 style="margin-top:12px">✨ เอฟเฟกต์ใส่ปุ๋ยของเกม <small>· 🧪 ทดลอง · ตอนปลูกพร้อมปุ๋ย</small></h3><div class="mflex">
+          <div class="mkv w"><span class="k">ใช้</span><span class="olab"><button class="pill ${gf.on ? "on" : ""}" data-fp-gft="on:1">เปิด</button><button class="pill ${!gf.on ? "on" : ""}" data-fp-gft="on:0">ปิด</button></span></div>
+          <div class="mkv w"><span class="k">ปุ๋ยของเกม</span><span class="olab"><input class="oin" data-fp-gf="id" value="${esc(gf.id)}" placeholder="MooncalfDungFertilizer"></span></div>
+          <div class="mkv w"><span class="k">ขึ้นนาน</span><span class="olab"><input type="number" min="2" max="20" step="0.5" class="oin" data-fp-gf="sec" value="${esc(gf.sec)}"> วินาที</span></div></div>
+        <div class="omut">ใช้ขนาดและตำแหน่งเดียวกับ "ฝนของเกม" ด้านบน (เปิดได้แม้ใช้แบบบัวรดน้ำ)</div>
+        <div class="orow"><button class="obtn blue" data-fp-tryrain="1">▶ ลองฝน${gf.on ? " + ปุ๋ย" : ""}ที่กระถางใกล้ฉัน</button><span class="omut" style="margin:0">ยังไม่ต้องบันทึกก็ลองได้ · ไม่มีกระถางฟาร์มใกล้ = วางตรงหน้า 2 ม.</span></div></div>`;
+    }
     if (setTab === "hv") {
       const who = h.who || "all", st = h.steal, g = h.got;
       const whoNote = { all: "ใครเดินมาก็เก็บต้นของใครก็ได้ ของเข้ากระเป๋าคนที่เก็บ", owner: "เก็บได้แค่คนปลูก · คนอื่นกดปุ่มจะขึ้นว่า \"ต้นนี้เป็นของ {ชื่อ}\" · แอดมินเก็บได้เสมอ", grace: `คนปลูกเก็บได้ก่อน ถ้าสุกเกิน ${esc(h.whoMin || 30)} นาทีแล้วยังไม่เก็บ คนอื่นเก็บได้ · แอดมินเก็บได้เสมอ` }[who];
@@ -1318,6 +1342,9 @@
       A.render(); return true;
     }
     if (d.fpSetframe && setDraft) { setDraft.frame = d.fpSetframe; A.render(); return true; }
+    if (d.fpRst && setDraft) { const [k, v] = d.fpRst.split(":"); if (k === "style") setDraft.can = { ...setDraft.can, style: v }; else setDraft.can = { ...setDraft.can, rain: { ...(setDraft.can.rain || {}), [k]: v } }; A.render(); return true; }   // v3.13.0
+    if (d.fpGft && setDraft) { const [k, v] = d.fpGft.split(":"); setDraft.gfert = { ...(setDraft.gfert || {}), [k]: v === "1" }; A.render(); return true; }   // v3.13.0
+    if (d.fpTryrain && setDraft) { act("previewCan", { can: { ...setDraft.can, style: "rain" }, fert: !!(setDraft.gfert && setDraft.gfert.on), gfert: setDraft.gfert || {} }); return true; }   // v3.13.0
     if (d.fpAqt && setDraft) { const [k, v] = d.fpAqt.split(":"); setDraft.aqua = { ...(setDraft.aqua || {}), [k]: v === "1" }; A.render(); return true; }   // v3.11.0
     if (d.fpLbls && setDraft) { setDraft.label.scale = Number(d.fpLbls); A.render(); return true; }
     if (d.fpPrs && setDraft) { setDraft.prompt.scale = Number(d.fpPrs); A.render(); return true; }
@@ -1428,6 +1455,8 @@
       if (ds.fpHpz) { setDraft.prompt = { ...(setDraft.prompt || {}), harvestZ: Math.max(-100, Math.min(300, Math.trunc(Number(v) || 0))) }; return; }
       if (ds.fpKey) { setDraft.keys[ds.fpKey] = String(v).trim().toLowerCase(); return; }
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
+      if (ds.fpRn) { const str = ["plant", "clip"].includes(ds.fpRn); setDraft.can = { ...setDraft.can, rain: { ...(setDraft.can.rain || {}), [ds.fpRn]: str ? String(v).trim() : Number(v) } }; return; }   // v3.13.0
+      if (ds.fpGf) { setDraft.gfert = { ...(setDraft.gfert || {}), [ds.fpGf]: ds.fpGf === "id" ? String(v).trim() : Number(v) }; return; }   // v3.13.0
       if (ds.fpAq) { setDraft.aqua = { ...(setDraft.aqua || {}), [ds.fpAq]: ds.fpAq === "fx" ? String(v).trim() : Number(v) }; return; }   // v3.11.0
       if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง
         const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) });

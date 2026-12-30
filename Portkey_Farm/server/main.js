@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.12.0";   // v3.12.0 คำสั่งทดลอง /herbprobe (กระถาง/หม้อของเกม)
+const VERSION = "3.13.0";   // v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -307,6 +307,19 @@ function abText(ab) {
 }
 const HV_WHO = ["all", "owner", "grace"], HV_MODES = ["hold", "tap"];
 const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "white"], HOLD_BGS = ["game", "gold", "image"];
+// v3.13.0 🧪 ฝนของเกม: ขนาดกระถางเกม (เกมมี 3 ขนาด ย่อเป็นตัวเลขไม่ได้) · f/r/u = ขยับ หน้า(ไปทางคนปลูก)/ขวา/สูง (ซม.)
+//   sec = ให้ฝนขึ้นกี่วินาทีแล้วเอากระถางเกมออก · plant = พืชของเกมที่ใช้ปลุกฝน · clip/clipSec = ท่าตัวละครของแบบนี้
+const RAIN_SIZES = ["Small_Plant", "Medium_Plant", "Large_Plant"];
+const RAIN_DEFAULT = { size: "Small_Plant", f: 0, r: 0, u: 0, sec: 4, plant: "Mandrake", clip: CAST_CLIP, clipSec: 3 };
+const GFERT_DEFAULT = { on: false, id: "MooncalfDungFertilizer", sec: 7 };
+function cleanRain(r) {
+  const q = { ...RAIN_DEFAULT, ...(r && typeof r === "object" ? r : {}) };
+  const nb = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
+  const nf = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
+  return { size: RAIN_SIZES.includes(q.size) ? q.size : RAIN_DEFAULT.size, f: nb(q.f, -500, 500, 0), r: nb(q.r, -500, 500, 0), u: nb(q.u, -500, 500, 0),
+    sec: nf(q.sec, 1, 20, RAIN_DEFAULT.sec), plant: String(q.plant || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 60) || RAIN_DEFAULT.plant,
+    clip: q.clip === "" || q.clip == null ? "" : /^\/Game\//.test(String(q.clip)) ? String(q.clip).slice(0, 300) : "", clipSec: nf(q.clipSec, 0.5, 15, 3) };
+}
 const SETTINGS_DEFAULT = {
   keys: { act: "f", plant: "f", harvest: "f" }, reachM: 2, labelRangeM: 8, previewCm: 120, pickScale: 100, pickSide: "right", maxTotal: 300, maxPerOwner: 20, ripeGoneMin: 60, frame: "magic", mgV: 1,
   manaBySize: { s: 5, m: 10, l: 20 },
@@ -364,7 +377,9 @@ function cleanSettings(p, prev) {
     zCm: int(c.zCm, 0, 1000, 60), tilt: int(c.tilt, -90, 90, 35), roll: int(c.roll, -90, 90, 0), sec: num(c.sec, 1, 30, 4), clip: c.clip === "" ? "" : isGamePath(c.clip) ? c.clip : CAST_CLIP, clipSec: num(c.clipSec, 0.5, 15, 3),
     fxU: int(c.fxU, -200, 200, 0), fxF: int(c.fxF, -200, 200, 0),
     // v2.6.3 ไม่ใช้สายน้ำ · วินาทีเพิ่มต่อต้น (รวมไม่เกิน 15 วิ) · ชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ตอนปลูกเสร็จ)
-    noWater: !!c.noWater, per: num(c.per, 0, 5, 0), sets: Object.fromEntries(CAN_SET_KINDS.map((k) => [k, setRef((c.sets || {})[k], false)])) };
+    noWater: !!c.noWater, per: num(c.per, 0, 5, 0), sets: Object.fromEntries(CAN_SET_KINDS.map((k) => [k, setRef((c.sets || {})[k], false)])),
+    // v3.13.0 🧪 แบบรดน้ำ: can = บัวรดน้ำ (เดิม) · rain = ฝนของเกม (แอบวางกระถางเกมซ้อนแล้วสั่งปลูก ฝนตก แล้วเอาออก)
+    style: c.style === "rain" ? "rain" : "can", rain: cleanRain(c.rain) };
   // v2.3.1 fxU/fxF = เลื่อนสายน้ำ สูง/ต่ำ · หน้า/หลัง (ซม.)
   // v2.2.0 ตำแหน่งบัวเทียบกับกระถาง: f = ไปทางคนปลูก, r = ขวา, u = สูง, rot = หมุนเพิ่ม (องศา)
   const oldOff = (prev && prev.can && prev.can.off) || null, newOff = (p.can && p.can.off) || {};
@@ -407,6 +422,10 @@ function cleanSettings(p, prev) {
   {   // v3.11.0 คาถา Aguamenti (รดน้ำ): on = สร้างคาถา · giveAll = ให้ทุกคน (ผ่าน Portkey_Skills) · fx = น้ำที่ยิงออกไป ("" = หาเอง) · rangeM = ยิงได้ไกล
     const q = { ...AQUA_DEFAULT, ...(s.aqua || {}), ...(p.aqua || {}) };
     s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd) };
+  }
+  {   // v3.13.0 🧪 เอฟเฟกต์ใส่ปุ๋ยของเกม ตอนปลูกพร้อมปุ๋ย (ใช้ขนาด/ตำแหน่งของ "ฝนของเกม" ในบัวของกระถางนั้น)
+    const g = { ...GFERT_DEFAULT, ...(s.gfert || {}), ...(p.gfert || {}) };
+    s.gfert = { on: !!g.on, id: String(g.id || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 80) || GFERT_DEFAULT.id, sec: num(g.sec, 2, 20, GFERT_DEFAULT.sec) };
   }
   for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
   return s;
@@ -541,7 +560,9 @@ if (typeof Events !== "undefined" && Events.on) Events.on("playerSpellCast", (pl
     const now = Date.now(), p = aquaTarget(player, cast, now);
     if (!p) return;
     const r = waterPot(player, p.point.id, now);
-    const fx = aquaFx(); if (fx) fxOnce(fx, { x: p.x, y: p.y, z: p.z + 60, areaId: p.areaId, pitch: -60 }, 1, 3);
+    const pt0 = p.point ? pointById(p.point.id) : null, cs0 = pt0 ? canOf(pt0) : null, b0 = pt0 ? basePose(pt0) : null;
+    const rained = typeof r === "number" && cs0 && cs0.style === "rain" && b0 && playRain({ x: b0.x, y: b0.y, z: b0.z, yaw: b0.yaw || 0, areaId: b0.areaId, potFrame: true }, cs0.rain, null, {});   // v3.13.0 🧪
+    const fx = aquaFx(); if (fx && !rained) fxOnce(fx, { x: p.x, y: p.y, z: p.z + 60, areaId: p.areaId, pitch: -60 }, 1, 3);
     if (typeof r === "number") toast(player, `💧 รดน้ำแล้ว ${r} ต้น`, true);
     log("farmWater", player, null, { by: "spell", n: typeof r === "number" ? r : 0 });
   } catch (e) { console.error(`[${RES}] Aguamenti cast failed: ${e && e.message}`); }
@@ -780,6 +801,45 @@ function waterAt(P, c) {
   const w = c.w || waterDefault(c.off, c.fxU, c.fxF), yr = ((P.yaw || 0) * Math.PI) / 180, cs = Math.cos(yr), sn = Math.sin(yr);
   return { x: P.x + cs * w.f - sn * w.r, y: P.y + sn * w.f + cs * w.r, z: P.z + w.u, yaw: (P.yaw || 0) + (w.rot || 0), pitch: -(w.tilt || 0) };
 }
+// v3.13.0 🧪 ฝนของเกม: วางกระถางเกม (Herbology ของ ArcaneMP) ซ้อนที่กระถาง → สั่งปลูก (ฝนตก) → fert = ใส่ปุ๋ยต่อ → เอาออกเองตามวินาที
+//   ทุกคนใกล้ๆ เห็น (เป็นของเซิร์ฟ) · ไม่มี Herbology = คืน false ให้ไปใช้บัวแทน
+const rainLive = new Map();   // uid → timer
+function herbOk() { return typeof Herbology !== "undefined" && Herbology && typeof Herbology.place === "function"; }
+function rainPose(pos, rain, from) {
+  const o = rain || RAIN_DEFAULT;
+  let fx = from && !pos.potFrame ? from.x - pos.x : 0, fy = from && !pos.potFrame ? from.y - pos.y : 0, L = Math.hypot(fx, fy);
+  if (L < 1) { const y = ((pos.yaw || 0) * Math.PI) / 180; fx = Math.cos(y); fy = Math.sin(y); L = 1; }
+  fx /= L; fy /= L;
+  return { x: pos.x + fx * o.f - fy * o.r, y: pos.y + fy * o.f + fx * o.r, z: pos.z + o.u };
+}
+function playRain(pos, rain, from, opts) {
+  if (!herbOk()) return false;
+  opts = opts || {};
+  const r = cleanRain(rain), P = rainPose(pos, r, from), opt = {};
+  if (pos.areaId && pos.areaId !== "Overland") opt.map = pos.areaId;
+  let uid = 0;
+  try { uid = Herbology.place(r.size, P.x, P.y, P.z, { ...opt, hideReadyIcon: true }) || 0; } catch (e) { console.warn(`[${RES}] rain place failed: ${e.message}`); uid = 0; }
+  if (!uid) return false;
+  clearTimeout(rainLive.get(uid));
+  try { Herbology.plant(uid, r.plant, 0); } catch (e) { console.warn(`[${RES}] rain plant failed: ${e.message}`); }
+  const fert = opts.fert ? String(opts.fert) : "";
+  if (fert) setTimeout(() => { try { Herbology.fertilize(uid, fert); } catch { /* ไม่เป็นไร */ } }, 1200);
+  const sec = Math.max(r.sec, opts.sec || 0);
+  rainLive.set(uid, setTimeout(() => { rainLive.delete(uid); try { Herbology.remove(uid); } catch { /* ไม่เป็นไร */ } }, sec * 1000));
+  return uid;
+}
+/** กระถางฟาร์มที่ใกล้ที่สุด (จุดหมุนของกระถาง) ภายใน maxCm · ไม่มี = null */
+function nearPotBase(at, maxCm) {
+  let best = null, bd = maxCm;
+  for (const q of pointsData.list) {
+    const bq = basePose(q); if (!bq) continue;
+    if ((bq.areaId || "Overland") !== (at.areaId || "Overland")) continue;
+    const d = Math.hypot(bq.x - at.x, bq.y - at.y); if (d < bd) { bd = d; best = bq; }
+  }
+  return best ? { x: best.x, y: best.y, z: best.z, yaw: best.yaw || 0, areaId: best.areaId, potFrame: true } : null;
+}
+/** ท่าตัวละครตามแบบรดน้ำของบัวนี้ */
+const styleClip = (cs) => (cs && cs.style === "rain" ? { clip: (cs.rain && cs.rain.clip) || "", sec: (cs.rain && cs.rain.clipSec) || 3 } : { clip: (cs && cs.clip) || "", sec: (cs && cs.clipSec) || 3 });
 function playCan(pos, cfg, from, opts) {
   const c = { ...SETTINGS_DEFAULT.can, ...(cfg || settings.can || {}) };
   opts = opts || {};
@@ -1074,9 +1134,11 @@ onClient("pkfarm:plant", (player, d) => {
   const useCan = !!cs.model, useWater = !cs.noWater, total = canTotal(cs, n), fab = (fert && fert.ab) || {};
   const sets = plantSetsOf(t, cs);   // v2.7.0 ชุดตอนปลูกเฉพาะพืช ทับค่าของบัว
   // v2.6.3 ไม่ใช้บัวและไม่ใช้สายน้ำ = ปลูกทันที ไม่มีอะไรลอย
-  if (useCan || useWater) setTimeout(() => playCan(spot, { ...cs, sec: total }, me, useWater ? (fab.water ? { water: fab.water } : {}) : { water: "" }), 400);   // 💧 สายน้ำพิเศษของปุ๋ย
+  const rainy = cs.style === "rain" && herbOk(), gf = fert && settings.gfert && settings.gfert.on && herbOk() ? settings.gfert : null;
+  if (rainy || gf) setTimeout(() => { if (!playRain(spot, cs.rain, me, gf ? { fert: gf.id, sec: gf.sec } : {}) && rainy) playCan(spot, { ...cs, sec: total }, me, {}); }, 400);   // v3.13.0 🧪 ฝน/ปุ๋ยของเกม
+  if ((useCan || useWater) && !rainy) setTimeout(() => playCan(spot, { ...cs, sec: total }, me, useWater ? (fab.water ? { water: fab.water } : {}) : { water: "" }), 400);   // 💧 สายน้ำพิเศษของปุ๋ย
   const fx = plantFx(player, sets, spot, useCan || useWater ? 400 + total * 1000 : 200, fab.done);   // v2.6.6 ปุ๋ยมี ✨ เอฟเฟกต์ตอนปลูกเสร็จ = ใช้แทน
-  if (cs.clip && (useCan || useWater) && !fx.anim) send(player, "pkfarm:clip", { clip: cs.clip, seconds: Math.max(cs.clipSec, Math.min(total, 15)) });
+  { const sc = styleClip(cs); if (sc.clip && (useCan || useWater || rainy) && !fx.anim) send(player, "pkfarm:clip", { clip: sc.clip, seconds: Math.max(sc.sec, Math.min(total, 15)) }); }
   const fl = fert ? fert.label || bag().itemLabel(fert.itemId) : "";
   toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` · ${fl} ${n}` : ""}${mana !== null && manaUse ? ` · มานา ${manaUse}` : ""}${n < plan.free ? ` · ปลูกได้ ${n} จาก ${plan.free} ช่อง` : ""}`);
   workFor(player, 60);
@@ -1454,6 +1516,7 @@ const HP_SIZES = { small: "Small_Plant", s: "Small_Plant", medium: "Medium_Plant
 const HP_HELP = [
   "กระถาง: /herbprobe plot [small|medium|large] [hide] · plant ชื่อพืช · grow 50 · ripe · fert ชื่อปุ๋ย · harvest · state · clear",
   "หม้อ: /herbprobe cauldron รหัสหม้อ [ชื่อของ] [นาที] · cset ชื่อของ [นาที] · cdone · cstate",
+  "ฝนที่กระถางฟาร์มใกล้สุด: /herbprobe rain [small|medium|large] [จมลงกี่ ซม.] · fertfx = ปุ๋ย + ฝน",
   "ดูชื่อที่เกมใช้: /herbprobe ids (เข้าห้องต้องประสงค์ก่อน จะเห็นรหัสหม้อ) · /herbprobe list · เอาออก: /herbprobe off",
 ];
 function hpStateText(p) {
@@ -1484,6 +1547,16 @@ Events.on("chatCommand", (player, message, command, args) => {
     return;
   }
   if (op === "ids") { send(player, "pkfarm:herbIds", {}); return say("ขอรายชื่อจากเครื่องคุณ รอสักครู่..."); }
+  if (op === "rain" || op === "fertfx") {   // v3.13.0 ลองฝน (+ ปุ๋ย) ของเกมที่กระถางฟาร์มใกล้ตัว · /herbprobe rain [small|medium|large] [จมลงกี่ ซม.]
+    if (!H) return say("เซิร์ฟนี้ไม่มีระบบ Herbology (ArcaneMP รุ่นเก่า)", false);
+    const at = posOf(player); if (!at) return say("อ่านตำแหน่งไม่ได้", false);
+    const near = nearPotBase(at, 1500); if (!near) return say("ไม่มีกระถางฟาร์มในระยะ 15 ม.", false);
+    const base = cleanRain((settings.can || {}).rain), sz = HP_SIZES[String(rest[0] || "").toLowerCase()], dep = Number(rest[1]);
+    const rain = { ...base, ...(sz ? { size: sz } : {}), ...(Number.isFinite(dep) ? { u: -Math.abs(dep) } : {}) };
+    const gf = (settings.gfert || GFERT_DEFAULT);
+    const uid = playRain(near, rain, at, op === "fertfx" ? { fert: gf.id, sec: Math.max(gf.sec, 7) } : {});
+    return say(uid ? `${op === "rain" ? "ฝน" : "ปุ๋ย + ฝน"}ที่กระถางใกล้สุด · ${rain.size} · สูง-ต่ำ ${rain.u} ซม. · หายเองใน ${op === "fertfx" ? Math.max(gf.sec, 7) : rain.sec} วิ` : "เกมไม่ยอมวางกระถางเกม", !!uid);
+  }
   if (op === "off") {
     let n = 0;
     for (const u of HP.plots) if (H && try_(() => H.remove(u))) n++;
@@ -1592,8 +1665,9 @@ onClient("pkfarm:water", (player, d) => {
   const now = Date.now(), n = waterPot(player, r.pt.id, now);
   if (typeof n !== "number") return toast(player, n, false);
   const cs = canOf(r.pt), me = posOf(player), spot = { x: r.b.x, y: r.b.y, z: r.b.z, yaw: r.b.yaw || 0, areaId: r.b.areaId, potFrame: true };
-  if (!cs.noWater) playCan(spot, { ...cs, model: "", sec: 3 }, me, {});
-  send(player, "pkfarm:clip", { clip: cs.clip || CAST_CLIP, seconds: 3 });
+  const rained = cs.style === "rain" && playRain(spot, cs.rain, me, {});   // v3.13.0 🧪 ฝนของเกม
+  if (!rained && !cs.noWater) playCan(spot, { ...cs, model: "", sec: 3 }, me, {});
+  const sc = styleClip(cs); send(player, "pkfarm:clip", { clip: (rained ? sc.clip : cs.clip) || CAST_CLIP, seconds: rained ? sc.sec : 3 });
   toast(player, `💧 รดน้ำแล้ว ${n} ต้น`, true);
   log("farmWater", player, null, { by: "key", n, point: r.pt.name });
 });
@@ -1989,6 +2063,14 @@ const extActions = {
     const c = cleanSettings({ can: p.can || {} }, settings).can;
     const spot = frontOf(at, 200), sets = c.sets || {}, total = canTotal(c, 1);
     if (!c.model && c.noWater && !CAN_SET_KINDS.some((k) => sets[k])) return err("ไม่ใช้ทั้งบัวและสายน้ำ = ปลูกทันที ไม่มีอะไรให้ดู");
+    if (c.style === "rain") {   // v3.13.0 🧪 ลองฝนของเกมที่กระถางฟาร์มใกล้ตัว (ไม่มีก็ตรงหน้า)
+      if (!herbOk()) return err("เซิร์ฟนี้ไม่มีระบบกระถางของเกม (Herbology)");
+      const near = nearPotBase(at, 1500);
+      const gq = cleanSettings({ gfert: p.gfert || {} }, settings).gfert;
+      if (!playRain(near || { ...spot, potFrame: true }, c.rain, at, gq.on && p.fert ? { fert: gq.id, sec: gq.sec } : {})) return err("เกมไม่ยอมวางกระถางเกม");
+      const sc = styleClip(c); if (sc.clip) send(actor, "pkfarm:clip", { clip: sc.clip, seconds: sc.sec });
+      return null;
+    }
     if (c.model || !c.noWater) playCan(spot, { ...c, sec: total }, at, c.noWater ? { water: "" } : {});
     const fx = plantFx(actor, sets, spot, total * 1000 + 200);   // v2.6.3 ชุดจากคลังเอฟเฟกต์ · v2.7.0 + ของในมือ ของโผล่ ชุดรวม
     if (c.clip && !fx.anim) send(actor, "pkfarm:clip", { clip: c.clip, seconds: Math.max(c.clipSec, total) });
@@ -2888,7 +2970,7 @@ function canOp(player, b, op, v) {
   if (op === "done") {
     if (!anyPerm(player, "farmSettings")) return finish(player);
     const c = b.cfg;
-    const next = cleanSettings({ can: { off: c.off, scale: c.scale, fx: b.fxList[b.fxIdx] || "", model: c.model, tilt: c.tilt, roll: c.roll || 0, sec: c.sec, fxScale: c.fxScale, clip: c.clip, clipSec: c.clipSec, w: c.w, noWater: !!c.noWater, per: c.per || 0, sets: c.sets || {} } }, settings);
+    const next = cleanSettings({ can: { off: c.off, scale: c.scale, fx: b.fxList[b.fxIdx] || "", model: c.model, tilt: c.tilt, roll: c.roll || 0, sec: c.sec, fxScale: c.fxScale, clip: c.clip, clipSec: c.clipSec, w: c.w, noWater: !!c.noWater, per: c.per || 0, sets: c.sets || {}, style: c.style, rain: c.rain } }, settings);
     if (b.tplId) {   // v2.6.9 บันทึกเป็นบัวเฉพาะแม่แบบ ค่ารวมไม่เปลี่ยน
       const tp = tplById(b.tplId); if (!tp) { toast(player, "ไม่พบแม่แบบแล้ว", false); return finish(player); }
       tp.can = next.can; save("templates"); pushAll();
