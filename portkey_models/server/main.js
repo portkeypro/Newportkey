@@ -1,5 +1,5 @@
-// portkey_models v1.0.13 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck
-const VERSION = "1.0.13";
+// portkey_models v1.0.14 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck
+const VERSION = "1.0.14";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -17,7 +17,8 @@ Events.on("chatCommand", (player, message, command) => {
   const id = outfitOf(player), on = /^Outfit_052(_|$)/i.test(id || ""), house = String(player.house || ""), girl = player.gender !== "male";
   say(player, `portkey_models v${VERSION}`);
   say(player, id === null ? "Outfit: could not read it" : on ? `Outfit: ${id} OK` : `Outfit: ${id || "none"} -> wear Outfit 052 to see the vest`, on);
-  say(player, HOUSES.includes(house) ? `House: ${house} (the vest should be in this colour)` : "House: none -> the vest shows in Gryffindor red", HOUSES.includes(house));
+  say(player, HOUSES.includes(house) ? `House: ${house}` : "House: none -> the vest shows in Gryffindor red", HOUSES.includes(house));
+  if (on) say(player, "TEST BUILD: on your body you should see the game shirt and our skirt. Tell us which one is missing");
   if (!girl) say(player, "This vest is for female characters only", false);
   asked.set(player.id, Date.now());
   player.emit("pkmodels:vest", "{}");

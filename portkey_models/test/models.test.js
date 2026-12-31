@@ -108,16 +108,16 @@ test("ชุดกั๊ก: ทุกชิ้นตรงกับสารบ
   for (const x of c.filter((y) => y.type === 2 && y.b.includes("TextureParameterValues"))) assert.ok(x.b.subarray(-20).every((v) => v === 0), "ท้ายวัสดุไม่มี 20 ไบต์");
   assert.strictEqual(c.filter((y) => y.type === 2 && y.b.includes("TextureParameterValues")).length, 2);
 });
-test("ชุดกั๊ก: ไฟล์วางทับเป็นชุด 052 หญิงตัวเดียว ชี้ไปเสื้อ กระโปรง และลาย 4 บ้านที่มีจริงในชุดไฟล์", () => {
+test("ชุดกั๊ก (รอบทดสอบ): ไฟล์วางทับเป็นชุด 052 หญิงตัวเดียว · เสื้อชี้โมเดลเกม กระโปรงชี้โมเดลเรา", () => {
   const ga = "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_052_F", all = chunksOf("portkeyvest_p").filter((x) => x.type === 2), over = all.filter((x) => x.b.includes(ga)), own = all.filter((x) => !x.b.includes(ga));
-  assert.strictEqual(over.length, 1); assert.strictEqual(own.length, 16);
-  // ไฟล์วางทับต้องไม่แยกจากตัวชุด (v1.0.12 แยกแล้วตัวโล่ง)
-  for (const f of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas") && x !== "portkeyvest_p.ucas")) assert.ok(!fs.readFileSync(path.join(root, "paks", f)).includes("GearAppearances/Outfit/"), f); const b = over[0].b;
-  assert.ok(b.includes("/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_052_F")); assert.ok(!b.includes("StuUni_CasualShirt") && !b.includes("Low_StuUni01_Master"));
-  // ตัวที่แต่ละแพ็กเกจประกาศให้คนอื่นเรียก
-  const pub = new Set(own.flatMap((x) => { const out = []; for (let p = x.b.readInt32LE(44); p < x.b.readInt32LE(48); p += 72) out.push(x.b.readBigUInt64LE(p + 56)); return out; }).filter((v) => v !== 0xffffffffffffffffn));
-  assert.strictEqual(importsOf(b).filter((v) => pub.has(v)).length, 10);   // 2 ชิ้น + ลาย 8 รูป
-  for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(b.includes(`EGearHouseID::HOUSE_${h}`), h);
+  assert.strictEqual(over.length, 1); assert.strictEqual(own.length, 17);
+  // ไฟล์วางทับต้องไม่แยกจากตัวชุด
+  for (const f of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas") && x !== "portkeyvest_p.ucas")) assert.ok(!fs.readFileSync(path.join(root, "paks", f)).includes("GearAppearances/Outfit/"), f);
+  const pub = (x) => { const out = []; for (let p = x.b.readInt32LE(44); p < x.b.readInt32LE(48); p += 72) out.push(x.b.readBigUInt64LE(p + 56)); return out.filter((v) => v !== 0xffffffffffffffffn); };
+  const has = (n) => own.filter((x) => x.b.subarray(0, x.b.readInt32LE(40)).includes(n)), piece = (k) => has(`/Game/Portkey/Vest/DA_PkVest_${k}`)[0], sk = has("/Game/Portkey/Vest/SK_PkVest_LowT").find((x) => x.b.length > 1e6);
+  for (const k of ["Upp", "Low"]) assert.ok(importsOf(over[0].b).includes(pub(piece(k))[0]), k);
+  assert.ok(pub(sk).some((v) => importsOf(piece("Low").b).includes(v))); assert.ok(sk.b.includes("Dress_StuUni01/Materials/MI_HUM_F_Low_StuUni01"));
+  assert.ok(piece("Upp").b.includes("Jacket_StuUni_CasualShirt/SK_HUM_F_Upp_StuUni_CasualShirt_Master"));
 });
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
 function vest(o = {}) {
@@ -130,7 +130,7 @@ function vest(o = {}) {
 }
 test("/vestcheck: บอกรุ่น ชุด บ้าน และโมเดลเปิดได้ · ของโชว์หายเองครบ", () => {
   const w = vest(); w.sv.chatCommand(w.p, "/vestcheck", "vestcheck");
-  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_052_Epic OK[\s\S]*Ravenclaw[\s\S]*loaded on your PC/); assert.ok(w.chat.every((x) => x[1]));
+  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_052_Epic OK[\s\S]*Ravenclaw[\s\S]*TEST BUILD[\s\S]*loaded on your PC/); assert.ok(w.chat.every((x) => x[1]));
   assert.ok(!/[^\x20-\x7e\n]/.test(w.text()), "แชทในเกมไม่มีฟอนต์ไทย"); assert.strictEqual(w.spawned[0][1][2], 10); w.timers[0](); assert.deepStrictEqual([...w.gone], [11, 12]);
   const utoc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.ucas")); for (const [m] of w.spawned) assert.ok(utoc.includes(m.split(".")[0]), m);
 });
