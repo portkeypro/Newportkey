@@ -99,7 +99,7 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
     LocalPlayer: { stopPlayerInput: () => calls.push("lock"), restorePlayerInput() {}, playClip: (c, o) => { posing = c; upper = !!o.upperBody; calls.push(["clip", o]); return true; }, stopEmote: () => { posing = null; } } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "client", "main.js"), "utf8"), ctx);
   const flush = () => { for (const t of timers.splice(0)) t[0](); }, run = (n) => { for (let i = 0; i < n; i++) tick && tick(); }, CLIP = "/Game/Animation/Human/A.A";
-  h["pkbag:hold"](JSON.stringify({ on: true, label: "ร่ม", clips: [CLIP] })); flush();
+  h["pkbag:hold"](JSON.stringify({ on: true, label: "ร่ม", clips: [CLIP], still: true })); flush();
   ok("hold: arm pose only, held still", posing === CLIP && upper && calls.at(-1)[1].hold === true && calls.at(-1)[1].loop === false && !calls.includes("lock"));
   down.add("w"); run(30); ok("walking and running: arm stays up, not restarted", posing === CLIP && calls.length === 1); 
   posing = null; h.localSpellCast("x"); h.localSpellCast("x"); ok("casting: arm is free at first", posing === null); flush(); ok("after the cast: arm comes back while walking", posing === CLIP && upper && calls.length === 2, calls);

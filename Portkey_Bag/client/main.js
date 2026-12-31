@@ -49,12 +49,12 @@ let holdUpper = false, holdCast = null;   // v2.25.0 ท่าช่วงบน
 function holdPose() {
   if (!hold || animating) return;
   for (const clip of hold.clips || []) {
-    try { if (LocalPlayer.playClip(clip, { loop: false, hold: true, upperBody: true })) { holdPosed = holdUpper = true; holdStill = 0; return; } } catch { /* ลองแบบเต็มตัว */ }
+    try { if (LocalPlayer.playClip(clip, hold.still ? { loop: false, hold: true, upperBody: true } : { loop: true, upperBody: true })) { holdPosed = holdUpper = true; holdStill = 0; return; } } catch { /* ลองแบบเต็มตัว */ }
   }
   holdUpper = false;
   if (holdMoving()) return;
   for (const clip of hold.clips || []) {
-    try { if (LocalPlayer.playClip(clip, { loop: true })) { holdPosed = true; holdStill = 0; return; } } catch { /* ลองท่าถัดไป */ }
+    try { if (LocalPlayer.playClip(clip, hold.still ? { loop: false, hold: true } : { loop: true })) { holdPosed = true; holdStill = 0; return; } } catch { /* ลองท่าถัดไป */ }
   }
 }
 // v2.10.2 ถือแล้วเดินได้: กดปุ่มเดิน = หยุดท่าถือ (ของยังติดมือ เดินด้วยท่าเดินปกติ) · ยืนนิ่งครึ่งวินาที = กลับท่าถือ
@@ -108,7 +108,7 @@ Events.on("pkbag:hold", (raw) => {
     if (had && !animating) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
     return;
   }
-  hold = { label: d.label || "", icon: d.icon || "", image: d.image || "", clips: Array.isArray(d.clips) ? d.clips : [] };
+  hold = { label: d.label || "", icon: d.icon || "", image: d.image || "", clips: Array.isArray(d.clips) ? d.clips : [], still: d.still === true };
   holdChip(true);
   holdWatch(true);
   setTimeout(holdPose, 250);
