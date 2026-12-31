@@ -208,7 +208,7 @@ module.exports = function createTables(o) {
     return out.filter((c) => !otherHidden(c.key));
   }
   const probe = require("./probe.js")({
-    RES, clock, posOf: o.posOf, onlineById: o.onlineById, standUp: o.standUp, say: o.say, send, api, KEY_RX, isOut, inHall, cover, takeVfx, keep: keepFound,
+    RES, clock, posOf: o.posOf, onlineById: o.onlineById, standUp: o.standUp, say: o.say, send, api, KEY_RX, isOut, inHall, cover, takeVfx, keep: keepFound, keepFree: o.keepFree,
     inZone: (x, y, z) => inZone(x, y, z, Z_DOWN, Z_UP), floorZ: () => zone().minZ, taken: (k) => gone.has(k) || otherHidden(k),
     hold: (l) => { if (l.length) data.hold = l; else delete data.hold; saveAll(); },
   });

@@ -406,3 +406,38 @@ test("เสียงคนคุย: ปิดเฉพาะระหว่า
   w2.act(B, "hallSet", { id: "evaaaa", hush: true }); w2.mute = [EV]; w2.act(B, "hallStart", { id: "evaaaa" }); w2.act(B, "hallEnd"); assert.deepEqual(w2.mute, [EV], "ระบบอื่นปิดไว้ก่อน ไม่ไปเปิด");
   delete w2.Audio.setMutedEvents; assert.match(w2.act(B, "hallStart", { id: "evaaaa" }), /เริ่ม/); w2.act(B, "hallEnd"); assert.ok(!w2.notes.some((n) => n[0] === "warn"));
 });
+
+// ---------------- v1.21.0 /findblock ใช้ได้ทุกที่ ----------------
+/** ยืนในเรือนกระจก (นอกห้องโถง) · walls = คีย์ที่ขวาง · back = มีกำแพงถัดจากกระถางกี่ ซม. */
+function pots(walls, o = {}) {
+  const w = world({ root: o.root, hid: o.hid, now: o.now }), A = w.admin; w.walks = 0;
+  Object.assign(A, { x: 50000, y: 700, z: 95 }); A.stopMoving = () => true;
+  A.moveTo = (x) => { w.walks++; let far = o.back || 300; walls.forEach((k, i) => { if (!w.hid.has(k)) far = Math.min(far, 20 + i * 5); }); A.x += Math.min(far, x - A.x); return true; };
+  w.cmd = (p = A) => { p.chat.length = 0; w.ev.chatCommand.forEach((f) => f(p, "/findblock", "findblock")); };
+  w.reply = (d) => w.cl["pkprops:hblock"](A, JSON.stringify({ yaw: 0, hits: [], hid: 1, err: "", ...d }));
+  w.seek = (hits, sec = 300) => { w.cmd(); w.reply({}); w.run(15); if (A.sent.filter((x) => x[0] === "pkprops:hblock").at(-1)[1].yaw === 0) w.reply({ hits }); w.run(sec); return A.chat.join("|"); };
+  w.edits = () => JSON.parse(fs.readFileSync(path.join(w.data, "level-edits.json"), "utf8")).hidden;
+  return w;
+}
+const GP = (key, label, x) => ({ key: key && L + key, label, type: "worldStatic", h: 40, x: 50080, y: 700, z: 40, ex: 60, ey: 60, ez: 50, ...x });
+const HOUSE = [GP("FR", "SM_HW_GR_FramePillar"), GP("BL", "SM_HW_GR_Balcony"), GP("GL", "SM_HW_GR_CentralDomeWall"), GP("FL", "SM_HW_GR_FloorWingA"), GP("BIG", "BlockingVolume", { ex: 1500 }), GP("SND", "AkSpatialAudioVolume"), GP("OLD", "SM_HW_GR_PlanterSmall", { hidden: true })];
+test("/findblock: นอกห้องโถง ไม่ต้องปักห้อง / เก็บโต๊ะ · ซ่อนตัวที่ขวางอย่างเดียว ไม่แตะโครงสร้าง · เข้ารายการของเดิม คืนได้ · อยู่ต่อหลังรีเซิร์ฟ", () => {
+  const w = pots([L + "VOL"]), A = w.admin, seen = new Set(), hide = w.level.hide; w.level.hide = (k) => { seen.add(k); return hide(k); };
+  const t = w.seek([...HOUSE, GP("P1", "SM_HW_GR_PlanterLargeFloor_A"), GP("P2", "SM_HW_GR_PlanterBalcony", { near: true }), GP("VOL", "BlockingVolume", { ex: 200, ey: 80 })]);
+  assert.match(t, /เจอตัวขวางแล้ว: BlockingVolume · ซ่อนให้แล้ว/); assert.match(t, /พร็อพ › 🪄 ของในเกม/); assert.deepEqual([...w.hid], [L + "VOL"]); for (const h of HOUSE) assert.ok(!seen.has(h.key), h.label); assert.ok(seen.has(L + "P1") && seen.has(L + "P2"));
+  w.stop(); const e = w.edits()[L + "VOL"]; assert.deepEqual([e.name, e.x, e.y], ["BlockingVolume", 50080, 700]); assert.ok(!A.sent.some((x) => x[0] === "pkprops:tscan"), "ไม่ไล่หาแบบเดียวกัน");
+  const w2 = pots([], { root: w.root, now: w.now }); assert.ok(w2.hid.has(L + "VOL")); w2.act(w2.admin, "levelShow", { key: L + "VOL" }, "props"); assert.ok(!w2.hid.has(L + "VOL"), "กดคืนได้"); assert.ok(!w.notes.concat(w2.notes).some((n) => n[0] === "warn"));
+});
+test("/findblock: กระถางชิดกำแพง เดินได้สั้นก็หาเจอ · ขวางสองตัวเก็บทั้งคู่ · ทุกตำแหน่งในกอง · ไม่มีอะไรขวาง · หาไม่เจอคืนครบ", () => {
+  const S = ["A", "B", "C", "D"].map((k) => GP(k, "SM_Pot" + k)); for (const s of S) { const w = pots([s.key], { back: 110 }); w.seek(S); assert.deepEqual([...w.hid], [s.key]); }
+  const w = pots([L + "A", L + "C"], { back: 110 }); w.seek(S); assert.deepEqual([...w.hid].sort(), [L + "A", L + "C"]);
+  const f = pots([]); assert.match(f.seek([]), /ไม่มีอะไรขวาง/); const g = pots([L + "ZZ"]); assert.match(g.seek(S), /ยังเดินไม่ผ่าน/); assert.equal(g.hid.size, 0); assert.match(pots([L + "ZZ"]).seek(HOUSE), /ไม่มีตัวไหนตรงหน้าที่ซ่อนได้/);
+});
+test("/findblock: สิทธิ์ซ่อนของเดิม · ปิดระบบแก้ของเดิม · ออกกลางทางคืนครบ · /hallblock ยังต้องเก็บโต๊ะ · ซ่อนไม่ได้บอกตรงๆ", () => {
+  const S = [GP("A", "SM_PotA")], w = pots([L + "A"]), p = w.join(1, "h"); p.can = ["propsEvents"]; w.cmd(p); assert.match(p.chat.at(-1), /สิทธิ์/);
+  p.can = ["propsLevel"]; Object.assign(p, { x: 1, moveTo: () => true, stopMoving() {} }); w.cmd(p); assert.equal(p.chat.length, 0); w.cl["pkprops:hblock"](p, { yaw: 0 }); assert.match(p.chat.at(-1), /กำลังหาตัวขวาง/); w.cmd(); assert.match(w.admin.chat.at(-1), /อีกคน/); w.leave(p);
+  w.cmd(); w.reply({}); w.run(15); w.reply({ hits: S }); assert.equal(w.hid.size, 1); w.leave(w.admin); assert.equal(w.hid.size, 0);
+  const v = pots([L + "A"]); v.ev.chatCommand.forEach((f) => f(v.admin, "/hallblock", "hallblock")); assert.match(v.admin.chat.at(-1), /เก็บโต๊ะก่อน/); v.stop();
+  const file = path.join(v.data, "settings.json"), cf = JSON.parse(fs.readFileSync(file, "utf8")); cf.levelEdit = false; fs.writeFileSync(file, JSON.stringify(cf)); const x = pots([L + "A"], { root: v.root, now: v.now }); x.cmd(); assert.match(x.admin.chat.at(-1), /ปิดอยู่ เปิดในหน้าตั้งค่า/); assert.equal(x.walks, 0);
+  const r = pots([L + "A"]); let n = 0; const hide = r.level.hide; r.level.hide = (k) => (++n > 1 ? false : hide(k)); assert.match(r.seek(S), /แต่ซ่อนไม่ได้/); assert.equal(r.hid.size, 0);
+});
