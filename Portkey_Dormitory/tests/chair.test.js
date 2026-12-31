@@ -91,8 +91,8 @@ test("เดินไม่ได้เลย และเครื่องผ�
   s.tick(400 + 3000 + 1200 + 4000 + 450 + 15000);
   assert.ok(s.m._records()["acc-anna"]); s.tick(8000); assert.equal(s.m._ceremony().player, B);
 });
-test("เสียงครบ: ประโยคยาวส่งแค่คนที่นั่ง · ชื่อบ้านได้ยินพร้อมกันในระยะ 40 ม. · นั่งจนพูดจบ", () => {
-  const s = load({ voice: SLOTS }), A = s.add(1, "anna"), near = s.add(2, "near", 1000 + 3900), far = s.add(3, "far", 1000 + 4100);
+test("เสียงครบ: ประโยคยาวส่งแค่คนที่นั่ง · ชื่อบ้านได้ยินพร้อมกันในระยะ 80 ม. (ทั้งโถง) · นั่งจนพูดจบ", () => {
+  const s = load({ voice: SLOTS }), A = s.add(1, "anna"), near = s.add(2, "near", 1000 + 7900), far = s.add(3, "far", 1000 + 8100);
   s.m._cfg().sitSec = 3; s.register(A); s.sitNow(A);
   const say = A.ev("dorm:say"); assert.equal(say.length, 1); assert.ok(say[0].d.show); assert.ok(say[0].d.segs.length >= 5);
   assert.equal(A.ev("dorm:hat")[0].d.speech, ""); assert.equal(near.ev("dorm:say").length, 0); assert.equal(near.ev("dorm:hat").length, 0);
@@ -227,4 +227,17 @@ test("ย้ายบ้านจากหน้าคัดสรรบ้า�
   const from = s.m._records()["acc-ben"].house, to = from === "Ravenclaw" ? "Slytherin" : "Ravenclaw";
   assert.ok(bad(s.act(B, "move", { key: "acc-ben", house: to }))); assert.ok(!bad(s.act(A, "move", { key: "acc-ben", house: to })));
   assert.equal(s.m._records()["acc-ben"].house, to); assert.ok(bad(s.act(A, "move", { key: "acc-ben", house: "Durmstrang" })));
+});
+test("หยุดคิด: ท่อนสำคัญเว้นนานกว่าเว้นปกติ · เงียบก่อนตะโกนชื่อบ้าน", () => {
+  const s = load({ voice: SLOTS }), A = s.add(1, "anna");
+  s.m._cfg().sitSec = 3; s.m._cfg().voice = { volume: 80, gapMs: 300, thinkMs: 1000, shoutM: 80 };
+  s.register(A); s.sitNow(A);
+  const say = A.ev("dorm:say")[0], segs = say.d.segs;
+  assert.equal(segs[0].after, 1000, "หลัง \"เจ้าเป็นคน\" หยุดคิด");
+  assert.equal(segs[1].after, 300);
+  assert.ok(segs.some((x, i) => i > 1 && x.after === 1000), "หลังนิสัยข้อ 2 หยุดคิด");
+  s.tick(30000);
+  const shout = A.ev("dorm:say")[1];
+  const speak = segs.reduce((q, x, i) => q + x.sec * 1000 + (i < segs.length - 1 ? x.after : 0), 0);
+  assert.ok(shout.t - say.t >= speak + 1000, "เงียบครุ่นคิดก่อนตะโกน");
 });

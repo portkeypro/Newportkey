@@ -95,7 +95,8 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     const x = d.segs.shift(), run = sayRun;
     if (d.show && d.house) { const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on"); }
     else if (d.show) { $("speech").textContent += x.text; $("center").classList.add("on"); }
-    playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, d.segs.length ? d.gapMs : 0));
+    const wait = d.segs.length ? (Number.isFinite(Number(x.after)) ? Number(x.after) : d.gapMs) : 0;   // v0.12.2 แต่ละท่อนเว้นไม่เท่ากัน (หยุดคิด)
+    playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, wait));
   }
   on("h:say", (d) => {
     if (!Array.isArray(d.segs) || !d.segs.length) return;
