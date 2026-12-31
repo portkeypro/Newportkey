@@ -5,7 +5,7 @@ const vm = require("vm"), fs = require("fs"), path = require("path"), os = requi
 const CLO = path.join(__dirname, "..");
 const REPO = path.join(CLO, "..");
 
-const GEAR = ["Outfit_001_Basic", "Outfit_014_Common", "Outfit_022_Common", "Back_003_Common", "Head_010_Common", "Neck_005_Common", "Hand_002_Common", "Face_004_Common", "Vest1_Common", "Wand_Oak"];
+const GEAR = ["Outfit_001_Basic", "Outfit_014_Common", "Outfit_022_Common", "Outfit_076_Legendary", "Outfit_030_Common", "Outfit_031_Basic", "Back_003_Common", "Head_010_Common", "Neck_005_Common", "Hand_002_Common", "Face_004_Common", "Vest1_Common", "Wand_Oak"];
 const SLOTS = ["Outfit", "Back", "Head", "Neck", "Hand", "Face"];
 const slotOf = (id) => (id === "Vest1_Common" ? "Outfit" : SLOTS.find((s) => id.toLowerCase().startsWith(s.toLowerCase() + "_")) || "");
 
@@ -73,22 +73,28 @@ function world(opts = {}) {
   bag.run("startUp()"); if (shop) shop.run("startUp()"); if (clo) clo.run("startUp()");
   // ผู้เล่นจำลอง: gear / inventory ของเกม
   const mkP = (id, o = {}) => {
-    const out = [], inv = new Map(), worn = {};
+    const out = [], inv = new Map(), worn = {}, ov = {};   // ov = หน้าตาที่โชว์แทนของช่องนั้น
     const at = o.at || { x: 0, y: 0, z: 95 };
     const p = {
       id, nickname: o.name || "P" + id, accountId: o.acc || "acc" + id, cid: o.cid === undefined ? 1000 + id : o.cid, gender: o.gender || "male", houseName: o.house || "", connected: true,
       position: at, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {},
       teleport(x, y, z) { at.x = x; at.y = y; at.z = z; },
       inventory: {
-        give(gid, n, oo, cb) { if (/Cat(White|Black|Red|Brown)_|Wings_|VictorianMask/.test(gid)) return cb({ code: "INVALID_ITEM" }); if (o.badGear && o.badGear.includes(gid)) return cb({ code: "BAD_ITEM" }); inv.set(gid, (inv.get(gid) || 0) + n); cb(null, {}); },
-        remove(gid, n, oo, cb) { inv.set(gid, Math.max(0, (inv.get(gid) || 0) - n)); if (!inv.get(gid)) inv.delete(gid); cb(null); },
-        waitForRevision: async () => {},
+        give(gid, n, oo, cb) { if (/Cat(White|Black|Red|Brown)_|Wings_|VictorianMask/.test(gid)) return cb({ code: "INVALID_ITEM" }); if (o.badGear && o.badGear.includes(gid)) return cb({ code: "BAD_ITEM" });
+          // noNative = เซิร์ฟรับ แต่เครื่องผู้เล่นไม่ยอมถือ (เหมือน Outfit_076_Legendary ในเกมจริง)
+          if (o.noNative && o.noNative.includes(gid)) return cb(null, { revision: -1 });
+          inv.set(gid, (inv.get(gid) || 0) + n);
+          if (oo && oo.equipped) { worn[slotOf(gid)] = gid; ov[slotOf(gid)] = o.noOverride ? "" : oo.appearanceOverride || ""; }
+          cb(null, { revision: 1 }); },
+        remove(gid, n, oo, cb) { inv.set(gid, Math.max(0, (inv.get(gid) || 0) - n)); if (!inv.get(gid)) { inv.delete(gid); if (worn[slotOf(gid)] === gid) { delete worn[slotOf(gid)]; delete ov[slotOf(gid)]; } } cb(null); },
+        waitForRevision: async (r) => { if (r === -1) throw { code: "NATIVE_APPLY_FAILED" }; },
+        list: () => [...inv].flatMap(([itemId, n]) => Array.from({ length: n }, (_, i) => { const on = !i && worn[slotOf(itemId)] === itemId; return { itemId, count: 1, kind: "gear", equipped: on, appearanceOverride: on ? ov[slotOf(itemId)] || "" : "" }; })),
       },
       gear: {
         slots: () => SLOTS,
         available: (slot) => [...inv.keys()].filter((g) => slotOf(g) === slot).map((itemId) => ({ itemId })),
         equipped: () => Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, { itemId: v }])),
-        equip(gid, oo, cb) { if (!inv.has(gid)) return cb({ code: "NOT_OWNED" }); if (o.invisible && o.invisible.includes(gid)) return cb(); worn[slotOf(gid)] = gid; cb(); },
+        equip(gid, oo, cb) { if (!inv.has(gid)) return cb({ code: "NOT_OWNED" }); if (o.invisible && o.invisible.includes(gid)) return cb(); if (worn[slotOf(gid)] !== gid) ov[slotOf(gid)] = ""; worn[slotOf(gid)] = gid; cb(); },
         unequip(slot, cb) { if (!worn[slot]) return cb({ code: "GEAR_SLOT_EMPTY" }); delete worn[slot]; cb(); },
       },
     };
@@ -99,7 +105,7 @@ function world(opts = {}) {
       p.getCosmetics = () => Object.fromEntries(Object.entries(cos).map(([k, g]) => [k, { gear: g, hides: [] }]));
     }
     p.cos = cos;
-    p.out = out; p.inv = inv; p.worn = worn; p.at = at;
+    p.out = out; p.inv = inv; p.worn = worn; p.ov = ov; p.at = at;
     players.push(p);
     return p;
   };
