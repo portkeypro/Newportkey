@@ -226,7 +226,7 @@ Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) noti
 // ---------------------------------------------------------------------
 // หน้าต่างกระเป๋า
 // ---------------------------------------------------------------------
-const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot", "nearby", "giveMoney", "move"] };
+const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot", "nearby", "giveMoney", "move", "store", "subClose"] };   // v2.28.0 store / subClose = กระเป๋าแยก
 
 let bagPos = null;   // ตำแหน่งกระเป๋าที่ลากไว้ (null = กลางจอ)
 function setUiOpen(open) { Events.emit("portkey:uiOpen", open); }

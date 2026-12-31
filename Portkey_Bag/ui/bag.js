@@ -9,7 +9,7 @@ let selId = "";
 let ctxItem = null;
 let firstOpen = true;
 let openAnim = true;
-let dlgState = null;          // หน้าต่างที่เปิดอยู่ { kind: "money"|"item"|"drop"|"alert", ... }
+let dlgState = null;          // หน้าต่างที่เปิดอยู่ { kind: "money"|"item"|"drop"|"store"|"alert", ... }
 let scale = 1;
 
 const ART_W = 1513, ART_H = 980;
@@ -62,6 +62,7 @@ function layout() {
   $("detail").style.setProperty("--k", Math.max(1, ui / scale) * ((L.dSize || 100) / 100));
   $("dlg-box").style.left = `${x + w / 2}px`; $("dlg-box").style.top = `${y + h / 2}px`;
   $("note").style.left = `${x + w / 2}px`; $("note").style.top = `${y + h * 0.86}px`;
+  placeSub();
 }
 window.addEventListener("resize", layout);
 // ลากได้จากป้ายชื่อหรือตัวหนังกระเป๋า (ไม่ใช่ปุ่ม/ช่อง/แท็บ)
@@ -87,11 +88,19 @@ $("win").addEventListener("dblclick", (e) => { if (!isGrip(e.target)) return; po
 // ---------------------------------------------------------------------
 let canDrag = false, drag = null, justDragged = false;
 $("grid").addEventListener("mousedown", (e) => {
-  if (e.button !== 0 || !canDrag || dlgState) return;
+  if (e.button !== 0 || !(canDrag || (data && data.subBag)) || dlgState) return;   // v2.28.0 เปิดกระเป๋าแยกอยู่ = ลากไปใส่ได้เสมอ
   const cell = e.target.closest(".cell[data-item]");
   if (!cell) return;   // v2.8.0 ของเฉพาะตัว (สมุด/บัตร/จดหมาย) ลากย้ายได้แล้ว
   e.preventDefault();
   drag = { id: cell.dataset.item, cell, x: e.clientX, y: e.clientY, ghost: null };
+});
+// v2.28.0 ลากของจากหน้าต่างกระเป๋าแยกกลับกระเป๋าหลัก
+$("sub").addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || dlgState) return;
+  const cell = e.target.closest(".cell[data-sitem]");
+  if (!cell) return;
+  e.preventDefault();
+  drag = { id: cell.dataset.sitem, cell, fromSub: true, x: e.clientX, y: e.clientY, ghost: null };
 });
 document.addEventListener("mousemove", (e) => {
   if (!drag) return;
@@ -102,15 +111,18 @@ document.addEventListener("mousemove", (e) => {
     const g = document.createElement("div");
     g.className = "ghost";
     g.innerHTML = img ? img.outerHTML : "";
-    g.style.width = `${92 * scale}px`; g.style.height = `${92 * scale}px`;
+    const gs = drag.fromSub ? 62 * ui : 92 * scale;
+    g.style.width = `${gs}px`; g.style.height = `${gs}px`;
     document.body.appendChild(g);
     drag.ghost = g;
     drag.cell.classList.add("lifted");
   }
   drag.ghost.style.left = `${e.clientX}px`; drag.ghost.style.top = `${e.clientY}px`;
-  document.querySelectorAll(".cell.over").forEach((x) => x.classList.remove("over"));
+  document.querySelectorAll(".cell.over, .subwin.over").forEach((x) => x.classList.remove("over"));
   const t = document.elementFromPoint(e.clientX, e.clientY);
-  const over = t && t.closest(".cell[data-idx]");
+  if (drag.fromSub) { if (t && t.closest("#win")) $("win").querySelector("#grid").classList.add("over"); return; }
+  if (t && t.closest("#sub")) { $("sub").classList.add("over"); const sc = t.closest("#sub .cell"); if (sc) sc.classList.add("over"); return; }
+  const over = canDrag && t && t.closest("#grid .cell[data-idx]");
   if (over && over !== drag.cell) over.classList.add("over");
 });
 document.addEventListener("mouseup", (e) => {
@@ -120,9 +132,13 @@ document.addEventListener("mouseup", (e) => {
   justDragged = true;
   d.ghost.remove();
   d.cell.classList.remove("lifted");
-  document.querySelectorAll(".cell.over").forEach((x) => x.classList.remove("over"));
+  document.querySelectorAll(".cell.over, .subwin.over, .grid.over").forEach((x) => x.classList.remove("over"));
   const t = document.elementFromPoint(e.clientX, e.clientY);
-  const over = t && t.closest(".cell[data-idx]");
+  // v2.28.0 ย้ายระหว่างกระเป๋าหลักกับกระเป๋าแยก
+  if (d.fromSub) { if (t && t.closest("#win")) askStore(d.id, "out"); return; }
+  if (t && t.closest("#sub")) return askStore(d.id, "in");
+  if (!canDrag) return;
+  const over = t && t.closest("#grid .cell[data-idx]");
   if (!over || over === d.cell) return;
   // v2.9.0 ช่องหน้าล็อกไว้: บัตร/สมุด/ไม้ ขยับไม่ได้ · ของโปรดสลับกันเองได้ · ของอื่นวางทับกลุ่มหน้าไม่ได้
   const byId = (id) => (data.items || []).find((x) => x.id === id);
@@ -227,6 +243,77 @@ function render() {
   $("sid").textContent = String(data.sid || 0);
 
   renderDetail();
+  renderSub();
+}
+
+// ---------------------------------------------------------------------
+// v2.28.0 หน้าต่างกระเป๋าแยก: คลิกขวากระเป๋า › 👜 เปิดกระเป๋า · ของข้างในใช้ไม่ได้จนกว่าจะย้ายกลับ
+// ---------------------------------------------------------------------
+const SUB_POS_KEY = "portkey.bag.subpos";
+let subPos = null;   // มุมซ้ายบนของหน้าต่างกระเป๋าแยก (null = ข้างกระเป๋าหลัก)
+try { const p = JSON.parse(localStorage.getItem(SUB_POS_KEY) || "null"); if (p && typeof p.x === "number" && typeof p.y === "number") subPos = p; } catch { /* ข้างกระเป๋าหลัก */ }
+function subItem(id) { return data && data.subBag ? data.subBag.items.find((x) => x.id === id) : null; }
+function renderSub() {
+  const el = $("sub"), sb = data && data.subBag;
+  el.classList.toggle("show", !!sb);
+  if (!sb) { el.innerHTML = ""; return; }
+  const cells = [];
+  for (let i = 0; i < sb.cells; i++) {
+    const it = sb.items[i];
+    cells.push(it
+      ? `<button class="cell has" data-sitem="${esc(it.id)}" title="${esc(it.label)} x${it.count} · คลิกขวาหรือลากเพื่อย้ายกลับ">${pic(it)}<span class="q">${it.count}<small>/${it.max}</small></span></button>`
+      : `<div class="cell"></div>`);
+  }
+  const ratio = Math.min(1, sb.weight / Math.max(1, sb.cap)), full = ratio >= 0.9;
+  el.innerHTML = `<header class="hd" id="sub-drag" title="ลากเพื่อย้ายหน้าต่าง · ดับเบิลคลิกเพื่อกลับข้างกระเป๋า">${pic(sb)}<h3>${esc(sb.label)}</h3><button class="x" id="sub-x" title="ปิด" aria-label="ปิด">✕</button></header>
+    <div class="sgrid">${cells.join("")}</div>
+    <p class="shint">ของในกระเป๋านี้ใช้ไม่ได้ ต้องย้ายกลับกระเป๋าหลักก่อน</p>
+    <footer class="ft"><span>น้ำหนัก</span><b class="${full ? "full" : ""}">${sb.weight} / ${sb.cap}</b><div class="tr"><i class="${full ? "full" : ""}" style="width:${Math.round(100 * ratio)}%"></i></div></footer>`;
+  placeSub();
+}
+function placeSub() {
+  const el = $("sub");
+  if (!el.classList.contains("show")) return;
+  const w = el.offsetWidth * ui, h = el.offsetHeight * ui;
+  let x, y;
+  if (subPos) { x = subPos.x; y = subPos.y; }
+  else {
+    const r = $("win").getBoundingClientRect();
+    x = r.right + 12; y = r.top + r.height * 0.08;
+    if (x + w > window.innerWidth - 8) x = r.left - w - 12;   // ขวาไม่พอ = ไปซ้าย
+    if (x < 8) x = window.innerWidth - w - 8;                  // ซ้ายก็ไม่พอ = ชิดขวาจอ (ทับกระเป๋าได้)
+  }
+  x = Math.max(-w + 120, Math.min(window.innerWidth - 120, x)); y = Math.max(0, Math.min(window.innerHeight - 60, y));
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+}
+$("sub").addEventListener("mousedown", (e) => {
+  if (e.button !== 0 || !e.target.closest("#sub-drag") || e.target.closest("#sub-x")) return;
+  e.preventDefault();
+  const r = $("sub").getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+  const move = (ev) => { subPos = { x: ev.clientX - dx, y: ev.clientY - dy }; placeSub(); };
+  const up = () => {
+    document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up);
+    try { localStorage.setItem(SUB_POS_KEY, JSON.stringify(subPos)); } catch { /* ไม่เป็นไร */ }
+  };
+  document.addEventListener("mousemove", move); document.addEventListener("mouseup", up);
+});
+$("sub").addEventListener("dblclick", (e) => {
+  if (!e.target.closest("#sub-drag")) return;
+  subPos = null; try { localStorage.removeItem(SUB_POS_KEY); } catch { /* ไม่เป็นไร */ }
+  placeSub();
+});
+$("sub").addEventListener("click", (e) => { if (e.target.closest("#sub-x")) { hideCtx(); PK.send("pk:subClose", {}); } });
+/** ถามจำนวนก่อนย้าย (มีชิ้นเดียว = ย้ายเลย) · dir "in" = ไปกระเป๋าแยก, "out" = กลับกระเป๋าหลัก */
+function askStore(itemId, dir) {
+  const sb = data && data.subBag;
+  if (!sb) return;
+  const it = dir === "in" ? data.items.find((x) => x.id === itemId) : subItem(itemId);
+  if (!it) return;
+  if (dir === "in" && it.virtual) return note("บัตร สมุด และไม้กายสิทธิ์ ใส่ในกระเป๋าแยกไม่ได้", false);
+  if (dir === "in" && it.bag) return note("ใส่กระเป๋าไว้ในกระเป๋าไม่ได้", false);
+  if (it.count <= 1) return PK.send("pk:store", { bag: sb.id, itemId, qty: 1, dir });
+  dlgState = { kind: "store", bag: sb.id, itemId, dir, amt: String(it.count), err: "" };
+  drawDlg();
 }
 
 function renderDetail() {
@@ -288,7 +375,10 @@ function iconFor(name) {
 function showCtx(it, clientX, clientY) {
   ctxItem = it;
   const m = $("ctx");
-  m.innerHTML = `
+  // v2.28.0 ของในกระเป๋าแยก: ย้ายกลับได้อย่างเดียว
+  if (it.inSub) m.innerHTML = `<button data-c="storeOut">${svg(SORT)}<span>ย้ายกลับกระเป๋าหลัก…</span></button>`;
+  else m.innerHTML = `
+    ${data.subBag && !it.virtual && !it.bag ? `<button data-c="storeIn">${svg(SORT)}<span>ย้ายไป${esc(data.subBag.label)}…</span></button>` : ""}
     ${(it.cmds || []).map((c) => `<button data-cmd="${esc(c.key)}">${svg(iconFor(c.name))}<span>${esc(c.name)}</span></button>`).join("")}
     ${it.virtual ? "" : `<button data-c="give">${svg(GIFT)}<span>ให้…</span></button>`}
     <button data-c="fav">${svg(STAR_O)}<span>${it.fav ? "เอาออกจากไอเท็มโปรด" : "ไอเท็มโปรด"}</span></button>
@@ -308,6 +398,8 @@ document.addEventListener("contextmenu", (e) => {
   if (dlgState) return;
   const pill = e.target.closest("[data-money]");
   if (pill && data) { hideCtx(); return openGive({ kind: "money", cur: pill.dataset.money }); }
+  const si = e.target.closest("#sub .cell[data-sitem]");
+  if (si && data) { const x = subItem(si.dataset.sitem); if (x) return showCtx({ ...x, inSub: true }, e.clientX, e.clientY); }
   const s = e.target.closest(".cell[data-item]");
   if (!s || !data) return hideCtx();
   const it = data.items.find((x) => x.id === s.dataset.item);
@@ -324,6 +416,7 @@ document.addEventListener("contextmenu", (e) => {
 function curName(cur) { return cur === "g" ? (data.galleonName || "เกลเลียน") : data.currency; }
 function haveOf(st) {
   if (st.kind === "money") return st.cur === "g" ? (data.galleon || 0) : (data.money || 0);
+  if (st.kind === "store" && st.dir === "out") { const it = subItem(st.itemId); return it ? it.count : 0; }
   const it = data.items.find((x) => x.id === st.itemId);
   return it ? it.count : 0;
 }
@@ -356,6 +449,15 @@ function drawDlg() {
   if (st.kind === "alert") {
     h = `<div class="dh"><b style="color:#ffd0c0">${esc(st.title)}</b></div><div>${esc(st.text)}</div>
       <div class="acts"><button data-d="close" class="ok">ตกลง</button></div>`;
+  } else if (st.kind === "store") {   // v2.28.0
+    const it = st.dir === "out" ? subItem(st.itemId) : data.items.find((x) => x.id === st.itemId);
+    if (!it || !data.subBag || data.subBag.id !== st.bag) return closeDlg();
+    h = `<div class="dh">${it.image ? `<img src="${esc(it.image)}" alt="">` : ""}<b>${st.dir === "out" ? "ย้ายกลับกระเป๋าหลัก" : `ย้ายไป${esc(data.subBag.label)}`}</b><span class="have">มีอยู่ ${it.count}</span></div>
+      <div>${esc(it.label)}</div>
+      <label class="amt"><span>จำนวน</span><input id="d-amt" inputmode="numeric" value="${esc(st.amt || "1")}"></label>
+      <div class="quick"><button data-add="1">+1</button><button data-all="1">ทั้งหมด</button></div>
+      <p class="err">${esc(st.err)}</p>
+      <div class="acts"><button data-d="close">ยกเลิก</button><button data-d="storeOk" class="ok">ย้าย</button></div>`;
   } else if (st.kind === "drop") {
     const it = data.items.find((x) => x.id === st.itemId);
     if (!it) return closeDlg();
@@ -410,6 +512,13 @@ $("dlg").addEventListener("click", (e) => {
     case "close": return closeDlg();
     case "refresh": st.list = null; drawDlg(); return PK.send("pk:nearby", { kind: st.kind });
     case "back": st.step = "who"; st.target = null; st.list = null; drawDlg(); return PK.send("pk:nearby", { kind: st.kind });
+    case "storeOk": {
+      const n = Number(st.amt) || 0, have = haveOf(st);
+      if (n < 1) { st.err = "ใส่จำนวนอย่างน้อย 1"; return drawDlg(); }
+      if (n > have) { st.err = `มีอยู่แค่ ${have}`; return drawDlg(); }
+      PK.send("pk:store", { bag: st.bag, itemId: st.itemId, qty: n, dir: st.dir });
+      return closeDlg();
+    }
     case "dropOk": {
       const n = Number(st.amt) || 0, have = haveOf(st);
       if (n < 1) { st.err = "ใส่จำนวนอย่างน้อย 1"; return drawDlg(); }
@@ -447,6 +556,8 @@ document.addEventListener("click", (e) => {
     hideCtx();
     if (c.dataset.cmd) return PK.send("pk:use", { itemId: it.id, cmd: c.dataset.cmd });
     if (c.dataset.hot !== undefined) return PK.send("pk:hot", { itemId: it.id, slot: Number(c.dataset.hot) }); // v2.6.0 ใส่ / เอาออกจากช่องลัด
+    if (c.dataset.c === "storeIn") return askStore(it.id, "in");     // v2.28.0
+    if (c.dataset.c === "storeOut") return askStore(it.id, "out");
     if (c.dataset.c === "fav") return PK.send("pk:fav", { itemId: it.id });
     if (c.dataset.c === "autosort") return PK.send("pk:move", { reset: true });
     if (c.dataset.c === "give") return openGive({ kind: "item", itemId: it.id });
@@ -475,6 +586,7 @@ PK.on("pk:data", (d) => {
   data = d;
   if (selId && !data.items.some((x) => x.id === selId)) selId = "";
   if (dlgState && dlgState.kind === "item" && !data.items.some((x) => x.id === dlgState.itemId)) closeDlg();
+  if (dlgState && dlgState.kind === "store" && (!data.subBag || data.subBag.id !== dlgState.bag)) closeDlg();
   if (firstOpen) pos = startPos();
   // v1.7.3: เลือกแบบตัวอักษร (หัวข้อ/เนื้อหา) ของกรอบรายละเอียดและเมนู
   const L = data.look || {}, F = (v) => (v === "sarabun" ? "var(--sans)" : "var(--serif)");

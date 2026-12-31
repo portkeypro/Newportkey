@@ -168,3 +168,30 @@ html, body { background: transparent; overflow: hidden; }
 .note { position: fixed; left: 50%; top: 80%; transform: translate(-50%, -100%) scale(var(--ui, 1)); transform-origin: 50% 100%; padding: 10px 20px; border-radius: 8px; background: #1f3d27; border: 1px solid #4ade80; color: #eafbe9; font-size: 16px; box-shadow: 0 8px 20px rgba(0,0,0,.5); opacity: 0; transition: opacity .2s; pointer-events: none; white-space: nowrap; z-index: 50; }
 .note.bad { background: #47201f; border-color: #f87171; color: #ffe4e0; }
 .note.show { opacity: 1; }
+
+/* v2.28.0 หน้าต่างกระเป๋าแยก (อยู่นอกตัวกระเป๋า ขนาดคงที่เหมือนเมนู) */
+.subwin { position: fixed; left: 0; top: 0; width: 400px; box-sizing: border-box; padding: 12px 14px 14px; display: none; z-index: 25; transform-origin: 0 0; transform: scale(var(--ui, 1));
+  border-radius: 18px; background: linear-gradient(#3b2420, #24140f); border: 3px solid #8a6a3a;
+  box-shadow: 0 0 0 2px #1a0e0a, 0 18px 40px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,230,170,.2); font-family: var(--serif); color: #f0dfbf; user-select: none; }
+.subwin.show { display: block; }
+.subwin.over { border-color: #8fe08a; box-shadow: 0 0 0 2px #1a0e0a, 0 0 18px 4px rgba(143,224,138,.55); }
+.subwin .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; cursor: move; }
+.subwin .hd .pic { width: 46px; height: 46px; object-fit: contain; }
+.subwin .hd .icon { font-size: 34px; line-height: 1; }
+.subwin .hd h3 { margin: 0; flex: 1; font-size: 22px; color: #f0d48a; text-shadow: 0 1px 2px #000; }
+.subwin .x { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid #b08a4a; background: #2a1812; color: #f0d48a; font-size: 16px; cursor: pointer; }
+.subwin .sgrid { display: grid; grid-template-columns: repeat(5, 66px); gap: 8px; justify-content: center; }
+.subwin .cell { width: 66px; height: 62px; border-radius: 8px; background: #1a100c; border: 1px solid #5a4028; box-shadow: inset 0 2px 6px rgba(0,0,0,.6); }
+.subwin .cell .pic { left: 9px; top: 5px; width: 48px; height: 48px; }
+.subwin .cell .icon { top: 12px; font-size: 32px; }
+.subwin .cell .q { right: 3px; bottom: 2px; min-width: 0; height: 18px; padding: 0 4px; font-size: 14px; line-height: 19px; border-radius: 4px; }
+.subwin .cell .q small { font-size: 10px; }
+.subwin .cell.over { outline: none; border-color: #8fe08a; box-shadow: 0 0 10px 3px rgba(143,224,138,.6); }
+.subwin .shint { margin: 8px 0 0; font-family: var(--sans); font-size: 12px; color: #d8c29a; text-align: center; }
+.subwin .ft { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin-top: 8px; font-size: 16px; }
+.subwin .ft b { justify-self: end; font-weight: 600; }
+.subwin .ft b.full { color: #ff9a8a; }
+.subwin .tr { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: #160c08; border: 1px solid #5a4028; overflow: hidden; }
+.subwin .tr i { display: block; height: 100%; background: linear-gradient(90deg, #c9a24a, #f0d48a); }
+.subwin .tr i.full { background: linear-gradient(90deg, #c0503f, #ff8a70); }
+.grid.over { outline: 3px dashed #8fe08a; outline-offset: 6px; border-radius: 10px; }

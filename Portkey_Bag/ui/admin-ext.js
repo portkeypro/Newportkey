@@ -283,6 +283,7 @@
     return `<div class="row toprow">${acBox("bag-iq", "🔍 ค้นหาไอเท็ม (ชื่อ รหัส หรือหมวด)")}</div>
       <div class="box"><div class="row"><h3 style="flex:1">${esc(d.icon || "📦")} <span id="bag-it-title">${esc(d.label || d.id)}</span> <span class="muted" style="font-weight:normal">${esc(d.id)} · หมวด ${esc(c ? c.label : "-")}</span></h3><button class="btn bad" data-bag-cdel="${esc(d.id)}">🗑️ ลบไอเท็มนี้</button></div>
         <div class="three"><div class="col"><label>ชื่อที่แสดง</label><input data-bag-it="label" value="${esc(d.label && d.label !== d.id ? d.label : "")}" maxlength="40" placeholder="ยังไม่ได้ตั้งชื่อ (จะแสดงเป็น ${esc(d.id)})"></div>${f("weight", "น้ำหนักต่อชิ้น (เลขเต็ม · 0 = ไม่นับ)", "number", 'min="0" step="1"')}${f("maxStack", "สแตค (ชิ้น)", "number", 'min="1" step="1"')}</div>
+        <div class="two">${f("bagCap", "👜 ความจุกระเป๋าเก็บของ (0 = ไม่ใช่กระเป๋า)", "number", 'min="0" max="10000" step="1"')}<div class="col"><label>&nbsp;</label><span class="muted">มากกว่า 0 = ไอเท็มนี้เป็นกระเป๋า: ผู้เล่นคลิกขวา › 👜 เปิดกระเป๋า แล้วลากของเข้าไปเก็บ (สแตคเป็น 1 ใบ · ของข้างในไม่นับน้ำหนักกระเป๋าหลัก)</span></div></div>
         <div class="two"><div class="col"><label>รูป</label>${pickField("item.image", "items", d.image, d.icon || "📦", true)}</div>
           <div class="col"><label>อีโมจิ (ใช้แทนเมื่อไม่มีรูป)</label><input data-bag-it="icon" value="${esc(d.icon || "")}" maxlength="8"></div></div>
         <div class="col"><label>คำอธิบาย (แสดงตอนชี้ที่ไอเท็ม)</label><textarea data-bag-it="desc" maxlength="400">${esc(d.desc || "")}</textarea></div></div>
@@ -1279,7 +1280,7 @@
     if (d.bagSavecat && catDraft) { act("catSave", { id: catDraft.id, label: catDraft.label, icon: catDraft.icon, prefix: (catDraft.prefix || "").trim().toLowerCase(), pos: Number(catDraft.pos), cmds: catDraft.cmds }); return true; }
     if (d.bagSaveitem && itemDraft) {
       const x = itemDraft;
-      act("itemSave", { id: x.id, label: x.label, icon: x.icon, image: x.image, desc: x.desc, weight: Number(x.weight), maxStack: Number(x.maxStack), cmds: x.cmds });
+      act("itemSave", { id: x.id, label: x.label, icon: x.icon, image: x.image, desc: x.desc, weight: Number(x.weight), maxStack: Number(x.maxStack), bagCap: Number(x.bagCap) || 0, cmds: x.cmds });
       return true;
     }
     // คำสั่งคลิกขวา
