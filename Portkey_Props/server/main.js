@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1899,6 +1899,12 @@ const hall = require(path.join(RES_DIR, "server", "hall.js"))({
     seats: () => seatsData.list.filter((s) => !s.propId && !riteSeatOf(s.id)).map((s) => ({ ...seatWorld(s), id: s.id })),
     onSeats: () => { for (const [pid, v] of [...sitting]) if (!v.lock && hall.tables.seatOff(v.seatId)) { const p = onlineById(pid); if (p) standUp(p, "tables"); } schedulePushSeats(); },
   },
+  // /findblock: ตัวที่พิสูจน์แล้วว่าขวาง เข้ารายการของเดิมในเกม · คืนจำนวนที่ซ่อนได้
+  keepFree: (p, list) => {
+    const by = (sessionOf(p) || {}).name || "", ok = list.filter((c) => levelHide(c.key, { name: c.label, mesh: "", x: c.n[0], y: c.n[1], z: c.n[2], by }));
+    if (ok.length) { log("props", p, null, { findBlock: ok.map((c) => c.key) }); scenePush(); refreshMenus(); }
+    return ok.length;
+  },
   offMeal, audio: () => (typeof Audio === "undefined" ? null : Audio),
   world: () => (typeof World === "undefined" ? null : World),
   busy: (player) => edits.has(player.id) || scenes.has(player.id),
@@ -1909,7 +1915,7 @@ setInterval(() => { try { hall.quietTick(); } catch (e) { console.warn(`[${RES}]
 Events.onClient("pkprops:zoneop", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.pinOp(player, String((d && d.op) || "")); });
 Events.onClient("pkprops:tscan", (player, raw) => { let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } } hall.tables.scanned(player, d); });
 Events.onClient("pkprops:hblock", (player, raw) => {
-  if (need(player, "propsEvents")) return;
+  if (!can(player, "propsEvents") && !can(player, "propsLevel")) return;
   let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } }
   hall.tables.probe.answer(player, d);
 });
@@ -1917,9 +1923,9 @@ Events.onClient("pkprops:hblock", (player, raw) => {
 Events.on("playerFastTravelRequest", (player) => { if (player) hall.coming(player); });
 Events.on("playerFastTravelCompleted", (player, id, status) => { if (player && status === 0) hall.coming(player); });
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallblock") return;
-  const e = need(player, "propsEvents"); if (e) { try { player.sendChat(e.error); } catch { /* ออกไปแล้ว */ } return; }
-  const t = hall.findBlock(player); if (t) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+  const c = String(command || "").replace(/^\//, "").toLowerCase(), free = c === "findblock"; if (!free && c !== "hallblock") return;   // v1.21.0 /findblock ใช้ได้ทุกที่
+  const e = need(player, free ? "propsLevel" : "propsEvents"); if (e) { try { player.sendChat(e.error); } catch { /* ออกไปแล้ว */ } return; }
+  const t = free && settings.levelEdit === false ? "ระบบแก้ของในเกมปิดอยู่ เปิดในหน้าตั้งค่าของพร็อพก่อน" : hall.findBlock(player, free); if (t) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
 });
 Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });
 Events.on("chatCommand", (player, message, command) => {

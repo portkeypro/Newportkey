@@ -76,7 +76,7 @@ module.exports = function createHall(o) {
   }
   // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ (server/tables.js) ----------------
   const tables = require("./tables.js")({
-    RES, onFood: o.onFood, posOf, onlineById, standUp, say: (p, t) => { try { p.sendChat(t); } catch { /* ออกไปแล้ว */ } }, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
+    RES, onFood: o.onFood, keepFree: o.keepFree, posOf, onlineById, standUp, say: (p, t) => { try { p.sendChat(t); } catch { /* ออกไปแล้ว */ } }, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
     zone: () => data.zone, seats: () => (data.zone ? level.seats().filter((s) => s.areaId === data.zone.areaId) : []), onSeats: level.onSeats,
     people: () => (data.zone ? online().filter(inHall).length : 0),
     running: () => { const e = data.run && byId(data.run.id); return e ? { name: e.name, need: e.need, tables: !!data.run.tables } : null; },
@@ -336,5 +336,5 @@ module.exports = function createHall(o) {
     const a = npcApi(); if (a) for (const p of online()) if (quiet.has(p.id)) a.quiet(p, false);
     quiet.clear(); stale.clear();
   }
-  return { npcNeeds: () => (!data.zone ? "zone" : !npcApi() ? "npc" : ""), actions, state, tick, quietTick, coming: (p) => { if (!hiding(clock()) && !(data.zone && o.offMeal())) return; coming.set(p.id, clock() + COMING_MS); quietTick(); }, pinOp, inHall, tables, check, findBlock: (p) => (clear.has(p.id) ? "กำลังเตรียมห้องโถงอยู่ รอสักครู่" : busy(p) || pins.has(p.id) ? "จัดวางของอยู่ ทำให้เสร็จก่อน" : tables.probe.start(p)), start, stop, leave: (id) => { tables.leave(id); clear.leave(id); coming.delete(id); quiet.delete(id); stale.delete(id); pins.delete(id); told.delete(id); } };
+  return { npcNeeds: () => (!data.zone ? "zone" : !npcApi() ? "npc" : ""), actions, state, tick, quietTick, coming: (p) => { if (!hiding(clock()) && !(data.zone && o.offMeal())) return; coming.set(p.id, clock() + COMING_MS); quietTick(); }, pinOp, inHall, tables, check, findBlock: (p, free) => (clear.has(p.id) ? "กำลังเตรียมห้องโถงอยู่ รอสักครู่" : busy(p) || pins.has(p.id) ? "จัดวางของอยู่ ทำให้เสร็จก่อน" : tables.probe.start(p, free)), start, stop, leave: (id) => { tables.leave(id); clear.leave(id); coming.delete(id); quiet.delete(id); stale.delete(id); pins.delete(id); told.delete(id); } };
 };
