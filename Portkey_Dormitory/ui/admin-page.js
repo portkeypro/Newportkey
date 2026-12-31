@@ -161,8 +161,8 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     let g = "";
     for (const s of V.slots) {
       if (s.group !== g) { g = s.group; out.push(`<div class="sec h">${esc(g)}</div>`); }
-      const right = `<div class="pd-acts">${s.sec ? `<button class="btn sm" data-pd="vplay1" data-v="${s.id}">▶ ฟัง</button>` : ""}<button class="btn sm${s.sec ? "" : " p"}" data-pd="vup" data-v="${s.id}" ${upLeft ? "disabled" : ""}>${s.sec ? "เปลี่ยน" : "⬆ อัปโหลด"}</button>${s.sec ? `<button class="btn sm d" data-pd="vdel" data-v="${s.id}" data-name="${esc(s.text)}">ลบ</button>` : ""}</div>`;
-      out.push(SX.row("", `<span class="ic">${s.sec ? "✓" : "○"}</span>`, `"${esc(s.text)}"`, `${s.id}.mp3 · ${s.sec ? secTh(s.sec) : `<span class="pd-miss">ยังไม่มีเสียง</span>`}`, right, false));
+      const right = `<div class="pd-acts">${s.sec ? `<button class="btn sm" data-pd="vplay1" data-v="${s.id}">▶ ฟัง</button>` : ""}<button class="btn sm${s.sec ? "" : " p"}" data-pd="vup" data-v="${s.id}" ${upLeft ? "disabled" : ""}>${s.sec ? "เปลี่ยน" : "⬆ อัปโหลด"}</button>${s.sec && !s.def ? `<button class="btn sm d" data-pd="vdel" data-v="${s.id}" data-name="${esc(s.text)}">ลบ</button>` : ""}</div>`;
+      out.push(SX.row("", `<span class="ic">${s.sec ? "✓" : "○"}</span>`, `"${esc(s.text)}"`, `${s.id}.mp3 · ${s.sec ? secTh(s.sec) + (s.def ? " · เสียงเริ่มต้น" : "") : `<span class="pd-miss">ยังไม่มีเสียง</span>`}`, right, false));
     }
     return out.join("");
   }
@@ -277,7 +277,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "vplay") { act("voicePlay", VT); return true; }
     if (a === "vplay1") { act("voicePlay", { slot: d.v }); return true; }
     if (a === "vset") { askVoice(d.v); return true; }
-    if (a === "vdel") { SX.askText("ลบเสียง", `ลบเสียง "${d.name}" ออกจากเซิร์ฟ ถ้าจะใช้อีกต้องอัปโหลดใหม่`, null, () => act("voiceDel", { slot: d.v }), { ok: "ลบ", danger: true }); return true; }
+    if (a === "vdel") { SX.askText("ลบเสียง", `ลบเสียง "${d.name}" ที่อัปโหลดไว้ แล้วกลับไปใช้เสียงเริ่มต้น`, null, () => act("voiceDel", { slot: d.v }), { ok: "ลบ", danger: true }); return true; }
     if (a === "move") { SX.pickList(`ย้าย ${d.name} ไปบ้าน`, HOUSES, d.v, (v) => { if (v !== d.v) act("move", { key: d.key, house: v }); }); return true; }
     if (a === "give") { SX.pickList(`ให้ ${d.name} อยู่บ้าน (ไม่ต้องคัดสรร)`, HOUSES, "", (v) => act("give", { key: d.key, house: v })); return true; }
     if (a === "hours") {

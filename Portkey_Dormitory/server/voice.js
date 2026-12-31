@@ -3,6 +3,7 @@
 // - ไฟล์ .mp3 อยู่ใน data\Portkey_Dormitory\voice\ ชื่อไฟล์ = ชื่อช่อง เช่น h02_pre.mp3
 // - อัปโหลดจากเมนูแอดมิน หรือวางไฟล์ในโฟลเดอร์แล้วกด "โหลดเสียงใหม่"
 // - ความยาวเสียงอ่านจากไฟล์เอง ใช้คำนวณเวลานั่งให้พอดีกับเสียง
+// - v0.12.1 ชุดเสียงเริ่มต้นมากับ resource (voice-default/) ช่องไหนไม่มีไฟล์ใน data ใช้เสียงเริ่มต้นแทน
 // =====================================================================
 const fs = require("fs");
 const path = require("path");
@@ -27,9 +28,9 @@ function mp3Seconds(b) {
   return frames >= 3 ? sec : 0;
 }
 
-/** opt = { dir, traits: { B: "กล้าเสี่ยง" }, houses: { Gryffindor: "กริฟฟินดอร์" }, warn(text) } */
+/** opt = { dir, defaultDir?, traits: { B: "กล้าเสี่ยง" }, houses: { Gryffindor: "กริฟฟินดอร์" }, warn(text) } */
 function createVoice(opt) {
-  const { dir, traits, houses, warn } = opt;
+  const { dir, defaultDir, traits, houses, warn } = opt;
   const HOUSES = Object.keys(houses);
   const SLOTS = [
     ["h02_pre", "เจ้าเป็นคน", "ประโยคหลัก"], ["h03_and", "และ", "ประโยคหลัก"], ["h04_end", "ข้ารู้แล้วว่าเจ้าควรอยู่ที่ไหน", "ประโยคหลัก"],
@@ -48,11 +49,11 @@ function createVoice(opt) {
     if (TEXT.has(n)) return n;
     return SLOTS.map((s) => s[0]).find((id) => new RegExp(`(^|[^a-z0-9])${id}([^a-z0-9]|$)`).test(n.replace(/_(?=\(|\d+$)/g, " "))) || "";
   }
-  function keep(slot, buf) {
+  function keep(slot, buf, def) {
     if (buf.length > MAX_BYTES) return `ไฟล์ใหญ่เกิน ${MAX_BYTES / 1024} KB`;
     const sec = mp3Seconds(buf);
     if (!sec) return "ไม่ใช่ไฟล์ .mp3";
-    clips.set(slot, { b64: buf.toString("base64"), sec: Math.round(sec * 100) / 100, ver: `${slot}@${Date.now().toString(36)}.${++serial}`, kb: Math.ceil(buf.length / 1024) });
+    clips.set(slot, { b64: buf.toString("base64"), sec: Math.round(sec * 100) / 100, ver: `${slot}@${Date.now().toString(36)}.${++serial}`, kb: Math.ceil(buf.length / 1024), def: !!def });
     return "";
   }
   /** อ่านทุกไฟล์ในโฟลเดอร์ใหม่ · คืน { ok: จำนวนช่อง, bad: [ข้อความ] } */
@@ -68,6 +69,16 @@ function createVoice(opt) {
       if (!slot) { bad.push(`${f}: ชื่อไม่ตรงช่องไหน`); continue; }
       if (clips.has(slot)) continue;
       try { const why = keep(slot, fs.readFileSync(path.join(dir, f))); if (why) bad.push(`${f}: ${why}`); } catch (e) { bad.push(`${f}: ${e.message}`); }
+    }
+    // v0.12.1 ช่องที่ยังไม่มีเสียง = ใช้ชุดเสียงเริ่มต้นที่มากับ resource
+    if (defaultDir) {
+      let defs = [];
+      try { defs = fs.readdirSync(defaultDir).filter((f) => /\.mp3$/i.test(f)); } catch { /* ไม่มีชุดเริ่มต้น */ }
+      for (const f of defs) {
+        const slot = slotOfFile(f);
+        if (!slot || clips.has(slot)) continue;
+        try { const why = keep(slot, fs.readFileSync(path.join(defaultDir, f)), true); if (why) bad.push(`(เริ่มต้น) ${f}: ${why}`); } catch (e) { bad.push(`(เริ่มต้น) ${f}: ${e.message}`); }
+      }
     }
     for (const b of bad) warn(`เสียงหมวก ${b}`);
     return { ok: clips.size, bad };
@@ -87,8 +98,10 @@ function createVoice(opt) {
   }
   function remove(slot) {
     if (!clips.has(slot)) return "ช่องนี้ไม่มีเสียง";
+    if (clips.get(slot).def) return "ช่องนี้ใช้เสียงเริ่มต้นอยู่ (ลบไม่ได้ อัปโหลดเสียงใหม่ทับได้)";
     try { drop(slot); } catch (e) { return `ลบไฟล์ไม่ได้: ${e.message}`; }
     clips.delete(slot);
+    load();   // v0.12.1 ลบเสียงที่อัปโหลดเอง = กลับไปใช้เสียงเริ่มต้น (ถ้ามี)
     return "";
   }
 
@@ -114,7 +127,7 @@ function createVoice(opt) {
     shout: (h) => ready([{ slot: `h10_shout_${HOUSE_ID[h]}`, text: `${houses[h]}!` }]),
     one: (slot) => (TEXT.has(slot) ? ready([{ slot, text: TEXT.get(slot) }]) : null),
     data: (ver) => { for (const c of clips.values()) if (c.ver === ver) return c.b64; return ""; },
-    state: () => SLOTS.map(([id, text, group]) => { const c = clips.get(id); return { id, text, group, sec: c ? c.sec : 0, kb: c ? c.kb : 0 }; }),
+    state: () => SLOTS.map(([id, text, group]) => { const c = clips.get(id); return { id, text, group, sec: c ? c.sec : 0, kb: c ? c.kb : 0, def: !!(c && c.def) }; }),
     count: () => clips.size, total: SLOTS.length, dir,
   };
 }

@@ -24,6 +24,7 @@ function load(opt = {}) {
   fs.mkdirSync(res, { recursive: true }); fs.mkdirSync(path.join(data, "voice"), { recursive: true });
   fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json"));
   fs.cpSync(path.join(SRC, "server"), path.join(res, "server"), { recursive: true });
+  if (opt.defaults) fs.cpSync(path.join(SRC, "voice-default"), path.join(res, "voice-default"), { recursive: true });
   for (const s of opt.voice || []) fs.writeFileSync(path.join(data, "voice", `${s}.mp3`), mp3(1));
   if (opt.saved) fs.writeFileSync(path.join(data, "config.json"), JSON.stringify(opt.saved));
   const T0 = 1.8e12; let now = 0, seq = 0;
@@ -208,6 +209,18 @@ test("อัปโหลดเสียง: จับช่องจากชื
   s.act(A, "voicePlay", { slot: "h02_pre" }); assert.equal(A.ev("dorm:say").length, 1); assert.match(bad(s.act(A, "voicePlay", {})), /ยังขาดเสียง/);
   assert.ok(!bad(s.act(A, "voiceDel", { slot: "h02_pre" }))); assert.equal(n(), 0);
   fs.writeFileSync(path.join(s.data, "voice", "h10_shout_slytherin (1).mp3"), mp3(1)); assert.ok(!bad(s.act(A, "voiceLoad", {}))); assert.equal(n(), 1);
+});
+test("v0.12.1 ชุดเสียงเริ่มต้นมากับ resource: ครบ 22 ช่อง · อัปโหลดทับได้ · ลบที่อัปโหลด = กลับไปเสียงเริ่มต้น", () => {
+  const s = load({ defaults: true }), A = s.add(1, "boss", 0, { admin: true }), b64 = mp3(2).toString("base64");
+  const slot = (id) => s.state(A).voice.slots.find((x) => x.id === id);
+  const V = s.state(A).voice.slots;
+  assert.equal(V.filter((x) => x.sec && x.def).length, 22);
+  assert.match(bad(s.act(A, "voiceDel", { slot: "h02_pre" })), /เสียงเริ่มต้น/);
+  assert.ok(!bad(s.act(A, "voicePut", { name: "h02_pre.mp3", b64 })));
+  assert.equal(slot("h02_pre").def, false); assert.ok(Math.abs(slot("h02_pre").sec - 2) < 0.1);
+  assert.ok(!bad(s.act(A, "voiceDel", { slot: "h02_pre" })));
+  assert.equal(slot("h02_pre").def, true); assert.ok(slot("h02_pre").sec > 0);
+  assert.ok(!bad(s.act(A, "voicePlay", {})));   // ประโยคเต็มเล่นได้ด้วยเสียงเริ่มต้น
 });
 test("ย้ายบ้านจากหน้าคัดสรรบ้าน", () => {
   const s = load(), A = s.add(1, "boss", 0, { admin: true }), B = s.add(2, "ben"); s.register(B); s.sitNow(B); s.tick(20000);
