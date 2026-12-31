@@ -157,6 +157,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     const num = (k, ic, a, b, v) => SX.row(`data-pd="vset" data-v="${k}"`, `<span class="ic">${ic}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
     out.push(num("volume", "🔊", "ความดัง", "", `${V.volume}%`));
     out.push(num("gapMs", "⏸", "เว้นระหว่างคำ", "1000 = 1 วินาที", `${V.gapMs}`));
+    out.push(num("thinkMs", "🤔", "หยุดคิด", "ก่อนพูดนิสัย หลังนิสัยข้อ 2 ก่อน \"แต่\" และก่อนตะโกนชื่อบ้าน · 1000 = 1 วินาที", `${V.thinkMs}`));
     out.push(num("shoutM", "📣", "ประกาศชื่อบ้านได้ยินไกล", "วัดจากเก้าอี้หมวก · ประโยคยาวได้ยินแค่คนที่นั่ง", `${V.shoutM} ม.`));
     let g = "";
     for (const s of V.slots) {
@@ -193,7 +194,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     SX.pickList({ t1: "นิสัยแรก", t2: "นิสัยที่สอง", house: "บ้านที่ได้", tie: "คะแนนเสมอกับบ้าน" }[k], list, VT[k], (v) => { VT[k] = v; SX.renderAll(); });
   }
   function askVoice(k) {
-    const [t, h, lo, hi] = { volume: ["ความดัง", "ตัวเลข 0 ถึง 100", 0, 100], gapMs: ["เว้นระหว่างคำ", "ตัวเลข 0 ถึง 2000 (1000 = 1 วินาที)", 0, 2000], shoutM: ["ประกาศชื่อบ้านได้ยินไกล", "ตัวเลข 5 ถึง 200 เมตร", 5, 200] }[k];
+    const [t, h, lo, hi] = { volume: ["ความดัง", "ตัวเลข 0 ถึง 100", 0, 100], gapMs: ["เว้นระหว่างคำ", "ตัวเลข 0 ถึง 2000 (1000 = 1 วินาที)", 0, 2000], thinkMs: ["หยุดคิด", "ตัวเลข 0 ถึง 4000 (1000 = 1 วินาที)", 0, 4000], shoutM: ["ประกาศชื่อบ้านได้ยินไกล", "ตัวเลข 5 ถึง 200 เมตร", 5, 200] }[k];
     const cur = String(X.voice[k]);
     SX.askText(t, h, cur, (v) => { const n = Number(v); if (v === "" || !Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo} ถึง ${hi}`, false); return false; } act("voiceSet", { k, v: n }); }, { value: cur, ok: "บันทึก" });
   }

@@ -108,19 +108,22 @@ function createVoice(opt) {
   /** ประโยคของหมวกเป็นท่อนๆ ตามผลของคนนั้น [{ slot, text }] */
   function sentence(r) {
     const seg = (slot) => ({ slot, text: TEXT.get(slot) }), house = (h) => seg(`h09_house_${HOUSE_ID[h]}`);
-    const out = [seg("h02_pre"), seg(`h05_trait_${TRAIT_ID[r.top[0]]}`), seg("h03_and"), seg(`h05_trait_${TRAIT_ID[r.top[1]]}`)];
+    // v0.12.2 think = หยุดคิดหลังท่อนนี้ (นานกว่าเว้นปกติ) ให้หมวกฟังเหมือนครุ่นคิด
+    const think = (x) => ({ ...x, think: true });
+    const out = [think(seg("h02_pre")), seg(`h05_trait_${TRAIT_ID[r.top[0]]}`), seg("h03_and"), think(seg(`h05_trait_${TRAIT_ID[r.top[1]]}`))];
     const tied = Array.isArray(r.tied) && r.tied.length > 1 && r.tied.includes(r.house) ? r.tied : null;
     if (!tied) return [...out, seg("h04_end")];
     out.push(seg("h06_tie_suit"));
-    tied.forEach((h, i) => { if (i && i === tied.length - 1) out.push(seg("h03_and")); out.push(house(h)); });
-    return [...out, seg("h07_tie_but"), house(r.house), seg("h08_tie_want")];
+    tied.forEach((h, i) => { if (i && i === tied.length - 1) out.push(seg("h03_and")); out.push(i === tied.length - 1 ? think(house(h)) : house(h)); });
+    return [...out, think(seg("h07_tie_but")), house(r.house), seg("h08_tie_want")];
   }
   /** ท่อนเสียงพร้อมเล่น [{ slot, text, ver, sec }] · ขาดแม้แต่เสียงเดียว = null (ขึ้นเป็นตัวหนังสืออย่างเดียว) */
   function ready(segs) {
     const out = segs.map((s) => { const c = clips.get(s.slot); return c ? { ...s, ver: c.ver, sec: c.sec } : null; });
     return out.every(Boolean) ? out : null;
   }
-  const seconds = (segs, gapMs) => segs.reduce((n, s) => n + s.sec, 0) + (Math.max(0, segs.length - 1) * gapMs) / 1000;
+  /** ความยาวรวม (วินาที) · เว้นหลังทุกท่อนยกเว้นท่อนสุดท้าย · ท่อนที่มี think เว้น thinkMs แทน */
+  const seconds = (segs, gapMs, thinkMs = gapMs) => segs.reduce((n, s, i) => n + s.sec + (i < segs.length - 1 ? (s.think ? thinkMs : gapMs) / 1000 : 0), 0);
   return {
     load, put, remove, sentence, ready, seconds, slotOfFile,
     speech: (r) => ready(sentence(r)),

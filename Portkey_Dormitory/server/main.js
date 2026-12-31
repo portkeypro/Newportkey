@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.12.1";
+const VERSION = "0.12.2";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -37,7 +37,8 @@ const DEFAULTS = {
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน (ตอนเสียงยังไม่ครบ ขึ้นเป็นตัวหนังสืออย่างเดียว)
   sitSec: 15,                    // v0.5.0 นั่งเก้าอี้หมวกอย่างน้อยกี่วินาที (เสียงยาวกว่านี้ = นั่งจนพูดจบ)
   hat: null,                     // v0.8.0 หมวกอยู่ตรงไหนของหัว { f, r, u, q, scale } (จัดด้วยเมาส์ในเมนู 🎩 จัดหมวก)
-  voice: { volume: 80, gapMs: 120, shoutM: 40 },   // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
+  voice: { volume: 80, gapMs: 300, thinkMs: 1000, shoutM: 80 },   // v0.12.2 เว้นช้าลง + หยุดคิด · ประกาศได้ยินทั้งโถง (เดิม gapMs 120, shoutM 40)
+    // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
   // จุดในเกม (ตั้งจากเมนูแอดมิน: ไปยืนตรงจุดแล้วกดปุ่ม) · null = ยังไม่ตั้ง = ไม่ตรวจตำแหน่ง
@@ -113,6 +114,10 @@ function loadConfig() {
   const s = saved && typeof saved === "object" ? saved : {};
   if ([60, 100, 105, 120].includes(s.queueTagHeightCm)) s.queueTagHeightCm = DEFAULTS.queueTagHeightCm; // v0.3.34 ย้ายค่าเริ่มต้นเดิม (60, 100, 105, 120) → 85 (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
   if (s.queueTagRangeM === 40) s.queueTagRangeM = DEFAULTS.queueTagRangeM; // v0.3.34 ค่าเริ่มต้นเดิม 40 → 8
+  if (s.voice && typeof s.voice === "object") {   // v0.12.2 ค่าเริ่มต้นเดิมของเสียงหมวก → ค่าใหม่ (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
+    if (s.voice.gapMs === 120) s.voice.gapMs = DEFAULTS.voice.gapMs;
+    if (s.voice.shoutM === 40) s.voice.shoutM = DEFAULTS.voice.shoutM;
+  }
   cfg = merged(s);
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
   try { writeJson(CONFIG_FILE, cfg); } catch (e) { console.warn(`[${RES}] เขียน config ไม่ได้: ${e.message}`); }
@@ -340,7 +345,8 @@ const hatOnHead = { on: (chair, head) => hat3d.show(hats.place(hats.headOf(chair
 const rite = createRite({ hat: hatOnHead, setTimeout, clearTimeout, Fx: typeof Fx === "undefined" ? null : Fx, posOf, nameOf, send, warn: warnLine, teleport: (p, pt) => teleportTo(p, pt), pass: (p, on) => chair3d.pass(p, on) });
 const voice = createVoice({ dir: path.join(DATA_DIR, "voice"), defaultDir: path.join(RES_DIR, "voice-default"), traits: Object.fromEntries(Object.entries(TRAITS).map(([k, v]) => [k, v[0]])), houses: HOUSE_TH, warn: warnLine });
 const inRange = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
-const voiceGap = () => inRange(cfg.voice.gapMs, 0, 2000, 120);
+const voiceGap = () => inRange(cfg.voice.gapMs, 0, 2000, 300);
+const voiceThink = () => inRange(cfg.voice.thinkMs, 0, 4000, 1000);   // v0.12.2 หยุดคิดตรงจุดสำคัญของประโยค และก่อนตะโกนชื่อบ้าน
 const voiceVol = () => inRange(cfg.voice.volume, 0, 100, 80) / 100;
 const voiceSent = new WeakMap();          // ผู้เล่น -> Set(ไฟล์เสียงที่ส่งไปแล้ว)
 /** ส่งไฟล์เสียงที่เครื่องนี้ยังไม่มี */
@@ -352,11 +358,12 @@ function voiceGive(p, segs) {
 /** สั่งเล่นเสียงต่อกัน · o.show = ขึ้นตัวหนังสือตามเสียงด้วย · o.house = ขึ้นเป็นชื่อบ้านตัวใหญ่ · o.cut = หยุดเสียงเก่าก่อน */
 function voicePlay(p, segs, o = {}) {
   voiceGive(p, segs);
-  send(p, "dorm:say", { segs: segs.map((s) => ({ ver: s.ver, text: s.text, sec: s.sec })), gapMs: voiceGap(), vol: voiceVol(), ...o });
+  const gap = voiceGap(), think = voiceThink();
+  send(p, "dorm:say", { segs: segs.map((s) => ({ ver: s.ver, text: s.text, sec: s.sec, after: s.think ? think : gap })), gapMs: gap, vol: voiceVol(), ...o });
 }
 /** คนที่อยู่ใกล้เก้าอี้พอจะได้ยินประกาศบ้าน (รวมคนที่นั่ง) */
 function hearers(p) {
-  const c = chairOf() || posOf(p), m = inRange(cfg.voice.shoutM, 5, 200, 40) * 100;
+  const c = chairOf() || posOf(p), m = inRange(cfg.voice.shoutM, 5, 200, 80) * 100;
   const out = [p];
   for (const q of livePlayers() || []) {
     if (q === p || same(q, p)) continue;
@@ -838,7 +845,8 @@ function hatSpeak(p, r, test) {
   const near = sh ? (test ? [p] : hearers(p)) : [];
   for (const q of near) voiceGive(q, sh);
   let sec = Number(cfg.hatSpeechSec) || 7;
-  if (segs) { voicePlay(p, segs, { show: true }); sec = voice.seconds(segs, voiceGap()) + 0.8; }
+  if (segs) { voicePlay(p, segs, { show: true }); sec = voice.seconds(segs, voiceGap(), voiceThink()) + 0.8; }
+  if (sh) sec += voiceThink() / 1000;   // v0.12.2 เงียบครุ่นคิดก่อนตะโกนชื่อบ้าน
   later(sec, () => hatShout(p, r, test, sh));
 }
 function hatShout(p, r, test, sh) {
@@ -1450,7 +1458,7 @@ function pageState(p) {
   if (chair) out.points.hat.name = chairs.byId(chair.obj.id).name;
   out.chairOld = !!pointOf("hat") && !out.chairOk;   // จุดจากรุ่นก่อน ต้องวางเก้าอี้ใหม่ 1 ครั้ง
   out.sitSec = inRange(cfg.sitSec, 3, 120, 15);
-  if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 40), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
+  if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), thinkMs: voiceThink(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 80), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
   if (perms.view || perms.reset) {
     const onlineKeys = new Map([...online].map((x) => [accKey(x), x]));
     out.counts = activeCounts();
@@ -1686,7 +1694,7 @@ const ADMIN = {
   },
   voiceSet(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์ตั้งเสียงหมวก");
-    const lim = { volume: [0, 100], gapMs: [0, 2000], shoutM: [5, 200] }[d.k], n = Number(d.v);
+    const lim = { volume: [0, 100], gapMs: [0, 2000], thinkMs: [0, 4000], shoutM: [5, 200] }[d.k], n = Number(d.v);
     if (!lim) return err("ไม่รู้จักค่านี้");
     if (!Number.isFinite(n) || n < lim[0] || n > lim[1]) return err(`ต้องเป็นตัวเลข ${lim[0]} ถึง ${lim[1]}`);
     cfg.voice = { ...cfg.voice, [d.k]: Math.round(n) };
