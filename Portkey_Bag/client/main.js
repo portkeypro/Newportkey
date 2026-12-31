@@ -102,7 +102,7 @@ Events.on("portkey:hudHide", (raw) => {
 });
 Events.on("pkbag:hold", (raw) => {
   const d = parse(raw) || {};
-  const had = !!hold;
+  const had = !!hold, posed = holdPosed || holdUpper;
   if (!d.on) {
     hold = null; holdChip(false); holdWatch(false);
     if (had && !animating) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
@@ -111,6 +111,7 @@ Events.on("pkbag:hold", (raw) => {
   hold = { label: d.label || "", icon: d.icon || "", image: d.image || "", clips: Array.isArray(d.clips) ? d.clips : [], still: d.still === true };
   holdChip(true);
   holdWatch(true);
+  if (posed && !hold.clips.length && !animating) { try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }   // v2.29.0 เปลี่ยนมาถือแบบมือเปล่า: ปล่อยแขนจากท่าเดิม
   setTimeout(holdPose, 250);
 });
 // v2.25.0 ร่ายเวท = เกมเลิกท่าถือเพราะต้องใช้แขน · หยุดร่าย 1.5 วินาทีแล้วกลับมาถือเอง
