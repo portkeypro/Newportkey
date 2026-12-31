@@ -93,6 +93,7 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   await data(hall({ npc: false, list: [ev("eva", { npc: "hall" })] })); t = await text(); ok("งานนั่งโต๊ะซ่อน NPC ได้ + ปักห้อง + เตือนไม่มี Portkey_NPC", /ต้องใช้ Portkey_NPC/.test(t) && /ขอบเขตห้อง/.test(t), t);
   await data(hall({ npc: true, zone: { n: 4, here: true }, tables: { found: 0 }, list: [ev("eva", { need: "room", npc: "map" })] })); t = await text(); ok("ทั้งแมป + เตือนยังไม่ค้นหาโต๊ะ", /ทุกคนไม่เห็น NPC/.test(t) && /ค้นหาโต๊ะในแท็บโต๊ะ/.test(t), t);
   await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room" })] }));
+  { const x = await page.$("[data-pp='evhush']"); await x.click(); const m = await page.evaluate(() => JSON.stringify(window.sent.at(-1))); ok("ปิดเสียงคนในห้องโถง", /"hush":false/.test(m), m); }
   ok("ไม่ซ่อน NPC = ไม่มีสวิตช์ล้าง", !(await page.$("[data-pp='evsweep']"))); await data(hall({ zone: { n: 4, here: true }, list: [ev("eva", { need: "room", npc: "hall" })] })); await page.locator("[data-pp='evsweep']").scrollIntoViewIfNeeded(); await shot("sweep"); await page.click("[data-pp='evsweep']"); s = await last(); ok("ปิดล้างคนนั่ง", /"sweep":false/.test(s), s);
   await page.click("[data-pp='evtables']"); s = await last(); ok("สวิตช์เก็บโต๊ะระหว่างงาน", /"tables":true/.test(s), s);
   await data(hall()); ok("งานนั่งโต๊ะไม่มีสวิตช์", !(await page.$("[data-pp='evtables']")));

@@ -11,6 +11,7 @@ function world(o = {}) {
   if (!o.root) {
     fs.mkdirSync(res, { recursive: true }); fs.mkdirSync(data, { recursive: true });
     fs.copyFileSync(path.join(SRC, "package.json"), path.join(res, "package.json")); fs.cpSync(path.join(SRC, "server"), path.join(res, "server"), { recursive: true });
+    fs.writeFileSync(path.join(data, "settings.json"), JSON.stringify({ meal: { seatHide: !!o.seatHide } }));
     fs.writeFileSync(path.join(data, "seats.json"), JSON.stringify({ list: [{ id: "t1", x: 0, y: 0, z: 0, yaw: 0, group: "table", pose: "table_eat", areaId: "Overland" }] }));
   }
   const w = { root, data, now: o.now || FRI_1955, players: [], full: new Set(), notes: [], ribbons: [], held: [], back: [], ev: {}, cl: {}, pages: {}, timers: [], bagOn: true, hud: true, emote: true, banner: o.banner || "game" };
@@ -25,7 +26,8 @@ function world(o = {}) {
   const api = { "sixski-admin": () => host, Portkey_NPC: () => (w.npc ? { quiet: (p, on) => { if (on) w.quiet.set(p.id, w.now); else w.quiet.delete(p.id); } } : {}), Portkey_Bag: () => (w.bagOn ? bag : null), Portkey_Emote: () => (w.emote ? { playing: (p) => p.play || null } : null), "sixski-hud": () => (w.hud ? { note: (p, d) => { w.ribbons.push([p.id, d.ev, d.d.text]); return true; } } : null) };
   class D extends Date { static now() { return w.now; } }
   const World = { get greatHallBanners() { return w.banner; }, setGreatHallBanners(v) { w.banner = v; }, get meal() { return w.meal; }, setMeal(v) { w.meal = v; } };
-  const ctx = { require, process, Buffer, URL, Date: D, World, console: { log() {}, warn: (...a) => w.notes.push(["warn", a.join(" ")]), error() {} }, __dirname: path.join(res, "server"),
+  w.mute = o.mute || []; w.Audio = { get mutedEvents() { return [...w.mute]; }, setMutedEvents(l) { w.mute = [...l]; return l; } };
+  const ctx = { Audio: w.Audio, require, process, Buffer, URL, Date: D, World, console: { log() {}, warn: (...a) => w.notes.push(["warn", a.join(" ")]), error() {} }, __dirname: path.join(res, "server"),
     setTimeout: () => 0, clearTimeout() {}, setInterval: (f, ms) => { w.timers.push([f, ms]); return 0; }, clearInterval() {},
     Events: { on: (n, f) => (w.ev[n] ||= []).push(f), onClient: (n, f) => { w.cl[n] = f; }, emit() {} },
     Exports: { get: (r) => (api[r] ? api[r]() : null), register: (n, a) => { w.api = a; } },
@@ -379,4 +381,28 @@ test("/hallblock (เครื่องผู้เล่น): เห็นห�
   const trace = (a, b) => { const ground = (z) => z; if (a.z !== b.z) { const s = S.find((q) => q.k === "TOP"); return a.y >= 40 ? { levelObject: s.k, normal: { x: 0, y: 0, z: 1 }, location: { x: 0, y: a.y, z: ground(s.z1) } } : { levelObject: "FLOOR", normal: { x: 0, y: 0, z: 1 }, location: { x: 0, y: a.y, z: 0 } }; } const s = S.find((q) => a.z >= q.z0 && a.z <= q.z1); return s && a.y < 40 && b.y > 40 ? { levelObject: s.k, normal: { x: 0, y: -1, z: 0 }, location: { x: 0, y: 40, z: a.z } } : null; };
   vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "block.js"), "utf8"), { console, LevelObjects: { near: () => all, describe: info }, Events: { on: (e, f) => { on[e] = f; }, emitServer: (e, d) => sent.push(plain(d)) }, LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 95 }), getRotation: () => ({ yaw: 0 }) }, World: { lineTrace: trace } });
   on["pkprops:hblock"](JSON.stringify({ yaw: 90 })); const k = sent[0].hits.map((h) => h.key); assert.ok(k.includes("TOP") && k.includes("LOW") && !k.includes("FLOOR"), k.join()); assert.equal(sent[0].yaw, 90); const pk = sent[0].hits.find((h) => h.key === "PK"); assert.deepEqual([pk.type, pk.kit], ["pack", ["SM_TOP", "SM_Wall"]]);
+});
+
+// ---------------- v1.20.0 นอกเวลามื้อไม่มี NPC + ปิดเสียงคนคุย ----------------
+test("นอกเวลามื้อ: ซ่อน NPC เฉพาะห้องโถง · ถึงมื้อเห็น · หมดมื้อซ่อนโดยไม่ขึ้นจอ · ปิดสวิตช์ / ปิดอาหารตามเวลา / ไม่มีขอบเขต = ไม่แตะ", () => {
+  const w = world({ seatHide: true }), A = w.admin, a = w.join(1, "a"), b = w.join(2, "b", 9000); A.x = 9e5; w.run(5); assert.deepEqual(who(w), []); w.zone(); A.x = 9e5; w.run(5); assert.deepEqual(who(w), [1]);
+  w.ev.chatCommand.forEach((f) => f(a, "/hallcheck", "hallcheck")); assert.ok(a.chat.some((t) => /ซ่อนในห้องโถง \(นอกเวลามื้อ\) · คุณไม่เห็น NPC · เสียงคนคุยปกติ/.test(t)), a.chat.join("|"));
+  b.x = 3000; w.run(5); assert.deepEqual(who(w), [1, 2]); w.min = 420; w.run(5); assert.deepEqual(who(w), []); w.min = 539; w.run(5); assert.deepEqual(who(w), []); w.min = 540; w.run(60); assert.deepEqual([who(w), a.trips, told2(w, a)], [[1, 2], [], 0]);
+  w.min = 1100; w.run(5); assert.deepEqual(who(w), []); w.min = 1200; w.act(A, "mealSet", { time: { id: "dinner", to: "21:00" } }); w.run(5); assert.deepEqual(who(w), []); w.min = 1260; w.run(5); assert.deepEqual(who(w), [1, 2]);
+  w.act(A, "mealSet", { seatHide: false }); w.run(5); assert.deepEqual(who(w), []); w.act(A, "mealSet", { seatHide: true }); w.run(5); assert.deepEqual(who(w), [1, 2]); w.act(A, "mealSet", { food: false }); w.run(5); assert.deepEqual(who(w), []);
+  w.act(A, "mealSet", { food: true }); w.min = null; w.run(5); assert.ok(!w.notes.some((n) => n[0] === "warn")); w.min = 720; w.run(5); assert.deepEqual(who(w), [1, 2]); w.stop(); assert.deepEqual(who(w), []);
+});
+test("นอกเวลามื้อ: ผงฟลูมาห้องโถง ซ่อนก่อนถึง · งานเริ่มล้างเฉพาะคนที่ค้างมาจากมื้อก่อน · งานไม่ซ่อน NPC ไม่ล้าง · จบงานยังซ่อนต่อ", () => {
+  const w = world({ seatHide: true, min: 1100 }), A = w.admin, a = w.join(1, "a"), b = w.join(2, "b", 9000), c = w.join(3, "c", 9e5); w.zone(); A.x = 9e5; w.run(5); assert.deepEqual(who(w), []);
+  w.min = 1200; w.run(5); w.ev.playerFastTravelRequest.forEach((f) => f(c, {})); assert.deepEqual(who(w), [1, 3]); b.x = 3900; w.run(5); b.x = 0; w.run(5);
+  w.mk("evnone", { need: "room", long: 30 }); w.act(A, "hallStart", { id: "evnone" }); w.run(60); assert.deepEqual([a.trips, b.trips], [[], []]); w.act(A, "hallEnd");
+  w.mk("evhall", { npc: "hall", need: "room", long: 30 }); w.act(A, "hallStart", { id: "evhall" }); w.run(80); assert.equal(a.trips.length, 3); assert.deepEqual(b.trips, []); w.act(A, "hallEnd"); w.run(5); assert.deepEqual(who(w), [1, 2]);
+});
+test("เสียงคนคุย: ปิดเฉพาะระหว่างงาน ไม่ทับรายการของระบบอื่น · ปิดสวิตช์ไม่แตะ · restart กลางงาน · จบตามเวลา · เกมรุ่นเก่าไม่พัง", () => {
+  const EV = "amb_2d_hogwarts_lerp_location_loop_start", w = world({ mute: ["x"] }), A = w.admin; w.zone(); w.mk("evaaaa", { need: "room", long: 2 }); assert.equal(w.st().list[0].hush, true); assert.deepEqual(w.mute, ["x"]);
+  w.act(A, "hallStart", { id: "evaaaa" }); assert.deepEqual(w.mute, ["x", EV]); assert.match(w.act(A, "hallSet", { id: "evaaaa", hush: false }).error, /กำลังจัด/); w.mute.push("y"); w.stop(); assert.deepEqual(w.mute, ["x", "y"]);
+  const w2 = world({ root: w.root, now: w.now, mute: ["x"] }), B = w2.admin; assert.deepEqual(w2.mute, ["x", EV]); w2.run(130); assert.deepEqual([w2.st().run, w2.mute], [null, ["x"]]);
+  w2.act(B, "hallSet", { id: "evaaaa", hush: false }); w2.act(B, "hallStart", { id: "evaaaa" }); assert.deepEqual(w2.mute, ["x"]); w2.act(B, "hallEnd");
+  w2.act(B, "hallSet", { id: "evaaaa", hush: true }); w2.mute = [EV]; w2.act(B, "hallStart", { id: "evaaaa" }); w2.act(B, "hallEnd"); assert.deepEqual(w2.mute, [EV], "ระบบอื่นปิดไว้ก่อน ไม่ไปเปิด");
+  delete w2.Audio.setMutedEvents; assert.match(w2.act(B, "hallStart", { id: "evaaaa" }), /เริ่ม/); w2.act(B, "hallEnd"); assert.ok(!w2.notes.some((n) => n[0] === "warn"));
 });
