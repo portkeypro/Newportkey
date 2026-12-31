@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.3.0: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.4.0: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -11,6 +11,7 @@ function world(opt = {}) {
   const resDir = path.join(tmp, "resources", "sixski-dance"); fs.mkdirSync(path.join(resDir, "ui", "songs"), { recursive: true });
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   if (!opt.noSong) fs.writeFileSync(path.join(resDir, "ui", "songs", "legasu.mp3"), "x");
+  if (opt.march) for (const f of ["march-legasu-f.mp3", "march-legasu-m.mp3"]) fs.writeFileSync(path.join(resDir, "ui", "songs", f), "x");
   if (opt.extraFile) fs.writeFileSync(path.join(resDir, "ui", "songs", opt.extraFile), "x");
   if (opt.settings) { const dd = path.join(tmp, "data", "sixski-dance"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "settings.json"), JSON.stringify(opt.settings)); }
   if (opt.scores) { const dd = path.join(tmp, "data", "sixski-dance"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "scores.json"), JSON.stringify(opt.scores)); }
@@ -163,7 +164,7 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.3\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.4\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
 
@@ -205,5 +206,34 @@ t("invite: target gets invited+state with invite card and a chat line; decline/a
   ok(w.chat.some(([id, m]) => id === 2 && /A invited you to dance - type \/dance/.test(m)), JSON.stringify(w.chat));
   w.act(b, { type: "decline" }); ok(w.chat.some(([id, m]) => id === 1 && /B declined your dance invite/.test(m)));
   w.act(a, { type: "invite", id: 2 }); w.act(b, { type: "accept" }); ok(w.chat.some(([id, m]) => id === 1 && /B joined your dance room/.test(m)));
+});
+// ---- v1.4.0 เพลงที่มากับระบบ ----
+const LEG = { id: "legasu", file: "legasu.mp3", name: "ชื่อที่แก้เอง", bpm: 120, phase: 0.025, start: 10.525, beatEnd: 88.6, end: 95.5 };
+const readSet = (w) => JSON.parse(fs.readFileSync(path.join(w.tmp, "data", "sixski-dance", "settings.json"), "utf8"));
+t("bundled songs: fresh server has 3 songs, legasu still first, right rounds", () => {
+  const w = world({ march: true }); const a = w.mkP(1, "A"); w.act(a, { type: "create" });
+  const s = w.last(a, "pkdance:win"); eq(s.room.song, "legasu"); eq(s.songs.map((x) => x.name), ["ร่ายมนตร์เลกาซู", "มาร์ชเลกาซู (หญิง)", "มาร์ชเลกาซู (ชาย)"]);
+  eq(w.pageState(a).songs.map((x) => x.rounds), [19, 58, 54]); eq(w.pageState(a).files, []);
+  ok(w.logs.some((l) => /v1\.4\.0 ready · 3 songs/.test(l)), w.logs.join("\n"));
+});
+t("bundled songs: existing settings keep edits, songs added once and saved", () => {
+  const w = world({ march: true, settings: { songs: [LEG], maxRoom: 5 }, scores: { a1: { name: "A", total: 70, plays: 1, best: { legasu: 70 } } } }); w.advance(2000);
+  const j = readSet(w); eq(j.songs.map((x) => x.id), ["legasu", "march-legasu-f", "march-legasu-m"]); eq(j.songs[0].name, "ชื่อที่แก้เอง"); eq(j.maxRoom, 5); eq(j.bundled.length, 2);
+  eq(w.pageState(w.mkP(1, "A")).rank[0].total, 70);
+});
+t("bundled songs: deleted by admin stays deleted after restart; edits kept", () => {
+  const w = world({ march: true }); const ad = w.mkP(9, "Admin"); w.admin(ad, "songDel", { id: "march-legasu-m" }); w.admin(ad, "songSet", { id: "march-legasu-f", name: "X" }); w.advance(3000);
+  const w2 = world({ march: true, settings: readSet(w) }); eq(w2.pageState(w2.mkP(1, "A")).songs.map((x) => x.name), ["ร่ายมนตร์เลกาซู", "X"]);
+  ok(!w2.logs.some((l) => /bundled/.test(l)));
+});
+t("march: host picks it, plays 58 rounds to the end, last round scores, best saved", () => {
+  const w = world({ march: true }); const { a, b } = room3(w); w.act(a, { type: "song", id: "march-legasu-f" }); w.act(a, { type: "start" });
+  const g = w.last(b, "pkdance:begin"); eq(g.rounds, 58); eq(g.song.src, "songs/march-legasu-f.mp3"); eq(g.seqs[57].length, 8);
+  const beat = 60 / 136; w.advance(4000 + (9.205 + 57 * 8 * beat + 7 * beat) * 1000); w.res(a, 57, "pf"); eq(w.last(a, "pkdance:board").find((x) => x.name === "A").score, 11);
+  eq(w.last(a, "pkdance:end"), undefined); w.advance(20000); eq(w.last(a, "pkdance:end").mine.cnt.ms, 57);
+  eq(w.last(a, "pkdance:state").room.state, "lobby");
+});
+t("bundled song files are in the repo and times fit inside the mp3", () => {
+  for (const [f, end] of [["march-legasu-f.mp3", 222.5], ["march-legasu-m.mp3", 213]]) { const n = fs.statSync(path.join(__dirname, "..", "ui", "songs", f)).size; ok(n * 8 / 192000 >= end, `${f} ${n}`); }
 });
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
