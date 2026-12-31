@@ -65,11 +65,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
   });
   on("h:hat", (d) => {
     clearTimeout(hide);
-    $("who").textContent = d.mine ? "หมวกคัดสรรกำลังพิจารณาคุณ" : `หมวกคัดสรรกำลังพิจารณา ${d.name || ""}`;
-    $("speech").textContent = d.speech || "";
-    $("house").classList.remove("on");
-    $("center").classList.add("on");
-    hide = setTimeout(() => $("center").classList.remove("on"), 60000);   // กันค้าง ถ้าประกาศไม่มา
+    $("center").classList.remove("on");   // v0.12.3 ไม่มีกล่องคำพูดของหมวกแล้ว ฟังจากเสียงอย่างเดียว
   });
   // ---------- v0.5.0 เสียงหมวก: เล่นต่อกันทีละท่อน ตัวหนังสือขึ้นตรงกับเสียง ----------
   const clips = new Map();            // รหัสไฟล์ -> ที่อยู่ในหน้านี้
@@ -93,8 +89,6 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     const d = sayQ[0]; if (!d) { sayNow = null; return; }
     if (!d.segs.length) { sayQ.shift(); sayNext(); return; }
     const x = d.segs.shift(), run = sayRun;
-    if (d.show && d.house) { const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on"); }
-    else if (d.show) { $("speech").textContent += x.text; $("center").classList.add("on"); }
     const wait = d.segs.length ? (Number.isFinite(Number(x.after)) ? Number(x.after) : d.gapMs) : 0;   // v0.12.2 แต่ละท่อนเว้นไม่เท่ากัน (หยุดคิด)
     playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, wait));
   }
