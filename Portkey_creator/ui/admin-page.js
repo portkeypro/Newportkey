@@ -38,6 +38,9 @@
       <div class="pkc-row"><div class="l" style="flex:none;width:150px">เวลาเริ่มต้นบนจอ</div><input class="pkc-range" type="range" min="0" max="23" value="${s.hour}" data-pkc-hour ${dis ? "disabled" : ""}><b data-pkc-hourtext style="width:46px;text-align:right">${pad(s.hour)}:00</b></div>
       ${tg("selfTime", "ผู้เล่นปรับเวลาเองได้", "เห็นแค่บนจอตัวเอง")}${tg("isolate", "แยกมิติตอนแต่งตัว", "ไม่เห็นคนอื่นยืนซ้อน")}${tg("clearWeather", "ให้ฟ้าแจ่มใสตอนแต่งตัว")}</div>`;
     h += `<div class="pkc-card"><div class="pkc-h">🎨 หมวดที่ผู้เล่นเห็น <span class="mu">ปิดแล้วผู้เล่นจะไม่เห็นหมวดนั้น</span></div><div class="pkc-grid">${D.groups.map((g) => { const t = GROUP_TH[g] || ["", g]; return `<div class="pkc-row"><div class="l"><span class="mu" style="display:inline-block;width:24px">${t[0]}</span>${esc(t[1])}</div>${sw(!s.hidden.includes(g), `data-pkc-hide="${g}"`, dis)}</div>`; }).join("")}</div></div>`;
+    h += `<div class="pkc-card"><div class="pkc-h">🧑 แบบสำเร็จรูปและส่วนสูง</div>
+      <div class="pkc-row"><div class="l">แบบสำเร็จรูปที่ให้เลือก<small>เลขแบบตามในหน้าแต่งตัว เช่น 1-5, 31-34 · ว่าง = ทุกแบบ · ตัวละครที่ใช้แบบอื่นอยู่แล้ว หน้าตาไม่เปลี่ยน</small></div><input class="in" style="width:150px" maxlength="80" placeholder="ทุกแบบ" value="${esc(s.presets || "")}" data-pkc-presets ${dis ? "disabled" : ""}><button class="btn sm p" data-pkc="presets" ${dis ? "disabled" : ""}>บันทึก</button></div>
+      ${tg("heightLater", "ปรับส่วนสูงหลังบันทึก", "เปิด = ระหว่างแต่งตัว แถบส่วนสูงเปลี่ยนแค่ตัวเลข ตัวจะสูง / เตี้ยลงหลังกดบันทึก (ใช้ถ้าปรับส่วนสูงแล้วหน้าตาหาย)")}</div>`;
     h += `<div class="pkc-card"><div class="pkc-h">✍️ ชื่อตัวละคร</div>${tg("thai", "แสดงช่องคำอ่านภาษาไทย")}${tg("thaiRequired", "บังคับกรอกคำอ่านภาษาไทย", "", !s.thai)}</div>`;
     if (D.canOpen) {
       h += `<div class="pkc-card"><div class="pkc-h">🧙 ให้ผู้เล่นแต่งตัวใหม่ <span class="mu">เปิดหน้าสร้างตัวละครให้ผู้เล่นที่ออนไลน์</span></div>
@@ -70,7 +73,8 @@
       const a = b.dataset.pkc;
       if (a === "spotHere") { SX.askText("ตั้งจุดสร้างตัวละคร", "ใช้ตำแหน่งและทิศที่คุณยืนหันอยู่ตอนนี้ (ตัวละครจะหันหน้าไปทางนี้)", "ชื่อจุด เช่น ห้องโถงใหญ่", (name) => SX.act(ID, "spotHere", { name }), { ok: "ตั้งจุด", max: 40, value: D.s.spot ? D.s.spot.name : "" }); return true; }
       if (a === "spotGo") { SX.act(ID, "spotGo", {}); return true; }
-      if (a === "reset") { SX.askText("กลับเป็นค่าเริ่มต้น", "ตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น (จุดสร้างตัวละครและจุดเกิดยังอยู่)", null, () => SX.act(ID, "reset", {}), { ok: "กลับค่าเริ่มต้น", danger: true }); return true; }
+      if (a === "presets") { const el = document.querySelector("[data-pkc-presets]"); SX.act(ID, "presets", { text: el ? el.value : "" }); return true; }
+      if (a === "reset") { SX.askText("กลับเป็นค่าเริ่มต้น", "ตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น (จุดสร้างตัวละคร จุดเกิด และแบบสำเร็จรูปที่ให้เลือกยังอยู่)", null, () => SX.act(ID, "reset", {}), { ok: "กลับค่าเริ่มต้น", danger: true }); return true; }
       if (b.dataset.pkcFor !== undefined) { const p = (D.players || []).find((x) => String(x.id) === String(b.dataset.pkcFor)); if (!p) return true; SX.askText("ให้แต่งตัวใหม่", `เปิดหน้าสร้างตัวละครให้ [${p.id}] ${p.nickname} ? ผู้เล่นแต่งตรงที่ยืนอยู่ ไม่ถูกวาร์ป`, null, () => SX.act(ID, "openFor", { id: String(p.id) }), { ok: "เปิดให้" }); return true; }
       return false;
     },
