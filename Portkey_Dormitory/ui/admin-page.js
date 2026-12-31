@@ -158,7 +158,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(num("volume", "🔊", "ความดัง", "", `${V.volume}%`));
     out.push(num("gapMs", "⏸", "เว้นระหว่างคำ", "1000 = 1 วินาที", `${V.gapMs}`));
     out.push(num("thinkMs", "🤔", "หยุดคิด", "ก่อนพูดนิสัย หลังนิสัยข้อ 2 ก่อน \"แต่\" และก่อนตะโกนชื่อบ้าน · 1000 = 1 วินาที", `${V.thinkMs}`));
-    out.push(num("shoutM", "📣", "ประกาศชื่อบ้านได้ยินไกล", "วัดจากเก้าอี้หมวก · ประโยคยาวได้ยินแค่คนที่นั่ง", `${V.shoutM} ม.`));
+    out.push(num("shoutM", "📣", "ประกาศชื่อบ้านได้ยินไกล", V.hall ? "เก้าอี้อยู่ในขอบเขตห้องโถงใหญ่ (เมนูห้องโถงใหญ่) = ได้ยินทั้งห้อง · ใช้ระยะนี้เมื่อเก้าอี้อยู่นอกกรอบ" : "วัดจากเก้าอี้หมวก ชั้นเดียวกัน · ประโยคยาวได้ยินแค่คนที่นั่ง", `${V.shoutM} ม.`));
     let g = "";
     for (const s of V.slots) {
       if (s.group !== g) { g = s.group; out.push(`<div class="sec h">${esc(g)}</div>`); }
@@ -219,7 +219,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
     out.push(list.map((r) => {
       const sc = r.scores ? HOUSES.map(([h]) => `${h[0]}${Number(r.scores[h]) || 0}`).join(" ") : "";
-      const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
+      const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("outfit") ? `<button class="btn sm" data-pd="rewear" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ใส่ชุดบ้านใหม่</button>` : ""}${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
       return SX.row("", `<span class="ic">🧙</span>`, `${who(r)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}${sub2(r)}`, `${when(r.at)} · ${r.given ? "แอดมินให้บ้าน" : `คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`}`, right, false);
     }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
     return out.join("");
@@ -316,6 +316,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "qleave") { act("leaveQueue", { key: d.key }); return true; }
+    if (a === "rewear") { act("rewear", { key: d.key }); return true; }   // v0.12.5
     if (a === "tcancel") { SX.askText("ยกเลิกการลงทะเบียน", `ยกเลิกแบบทดสอบของ ${d.name} ต้องลงทะเบียนใหม่ ถ้าอยู่ในกลุ่ม คนที่เหลือในกลุ่มจะได้รับแจ้ง`, null, () => act("cancelTest", { key: d.key }), { ok: "ยกเลิก", danger: true }); return true; }
     if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     return true;
