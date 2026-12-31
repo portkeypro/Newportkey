@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.25.0";
+const VERSION = "2.26.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -677,7 +677,7 @@ function cleanEffect(e) {
       const clips = (Array.isArray(e.clips) ? e.clips : [e.clip]).map((x) => String(x || "").trim()).filter(isGamePath).slice(0, 5);
       const prop = isGamePath(e.prop) ? String(e.prop).trim() : "";
       if (!clips.length && !prop) return null;
-      return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)), ...(e.keep && prop ? { keep: true } : {}) };   // v2.10.0 keep = ถือค้างจนกด X
+      return { type: "anim", clips, prop, seconds: Math.max(0.5, Math.min(30, Number(e.seconds) || 3)), ...(e.keep && prop ? { keep: true, ...(e.still === true || e.still === "1" ? { still: true } : {}) } : {}) };   // v2.10.0 keep = ถือค้างจนกด X · v2.26.0 still = ค้างนิ่ง (ไม่ใส่ = ขยับตามท่า)
     }
     case "heal": return { type: "heal", amount: clampInt(e.amount, 1, 1000000, 100) };
     case "eat": case "drink": case "energy": { const amount = clampInt(e.amount, -100, 100, 20); return amount ? { type: e.type, amount } : null; }
@@ -891,8 +891,8 @@ function runCmd(player, itemId, key) {
     if (!keep && holding.has(player.id)) { holding.delete(player.id); send(player, "pkbag:hold", { on: false }); }
     try { carry(player, anim.prop, holdOf(anim.prop)); } catch { /* ไม่เป็นไร */ }
     if (keep) {   // v2.10.0 ถือค้าง: ไม่มีเวลาหมด เดินได้ · กด X เลิกถือ
-      holding.set(player.id, { itemId, label: def.label, watch: !(cmd.consume > 0) });
-      send(player, "pkbag:hold", { on: true, label: def.label, icon: def.icon || "", image: imgUrl(def.image), clips: anim.clips });
+      holding.set(player.id, { itemId, cmd: cmd.id, label: def.label, watch: !(cmd.consume > 0) });
+      send(player, "pkbag:hold", { on: true, label: def.label, icon: def.icon || "", image: imgUrl(def.image), clips: anim.clips, still: !!anim.still });
     } else propTimers.set(player.id, setTimeout(() => { propTimers.delete(player.id); bare(player); }, anim.seconds * 1000 + 300));
   }
   log("use", player, null, { itemId, label: def.label, cmd: cmd.name, consume: cmd.consume, ...(won.length ? { got: won.join(", ") } : {}) });
@@ -1342,6 +1342,7 @@ const extActions = {
     if (p.category !== undefined && catById(p.category)) it.category = p.category;
     if (p.cmds !== undefined) it.cmds = cleanCmds(p.cmds);
     save("items");
+    if (p.cmds !== undefined && JSON.stringify(before.cmds) !== JSON.stringify(it.cmds)) holdRefresh(p.id);   // v2.26.0
     log("catalog", actor, null, { id: p.id, before, after: it });
     try { admin().sendToAdminUI(actor, "bag.saved", { id: p.id }); } catch { /* ไม่เป็นไร */ }   // v1.9.1 กลับหน้าจัดหมวดหมู่
     return `บันทึกไอเท็ม ${it.label}`;
@@ -1418,10 +1419,12 @@ const extActions = {
     if (!e) return err("ไม่พบรายการนี้");
     if (p.name !== undefined) e.name = String(p.name).trim().slice(0, 40) || e.name;
     if (p.cat !== undefined) e.cat = String(p.cat).trim().slice(0, 20) || e.cat;
+    const was = e.pose || "";
     if (kind === "props" && p.pose !== undefined) e.pose = poseOk(p.pose) ? p.pose : "";   // v1.5.0 🖐️ ท่าตอนถือ · v2.5.0 "none" = มือเปล่า
     if (kind === "props" && p.hold !== undefined) { if (p.hold === null) delete e.hold; else e.hold = cleanHold(p.hold); }   // v1.7.5 🖐️ ปรับการถือ
     save("library");
-    return `บันทึก "${e.name}"`;
+    const fit = kind === "props" && e.pose && (p.fit === true || e.pose !== was) ? holdPoseFit(e.path, e.pose) : [];   // v2.26.0
+    return `บันทึก "${e.name}"${fit.length ? ` · ท่าถือของไอเท็ม ${fit.join(", ")} เปลี่ยนตามแล้ว` : ""}`;
   },
   libDelete(actor, p) {
     if (!can(actor, "library")) return err("คุณไม่มีสิทธิ์");
@@ -1682,7 +1685,7 @@ onClient("pkbag:gizmoDone", (player, d) => {
     const hold = cleanHold(d.hold), pose = poseOk(d.pose) ? d.pose : "", ent = library.props.find((x) => x.path === g.prop);
     if (hold.hand === "b") hold.l2 = { prop: "", ...holdNums(hold) };   // สองมือ = ค่าเดียวกันทั้งสองข้าง (แบบแผงไล่ดู)
     Object.assign(out, { save: true, hold, pose });
-    if (ent) { extActions.libSave(player, { kind: "props", id: ent.id, hold, pose }); out.saved = ent.name; }
+    if (ent) { extActions.libSave(player, { kind: "props", id: ent.id, hold, pose, fit: true }); out.saved = ent.name; }
   } else if (d.failed) out.failed = true;
   try { admin().sendToAdminUI(player, "bag.gizmo", out); admin().refreshMenus(); } catch { /* ปิดเมนูไปแล้ว */ }
 });
@@ -1738,6 +1741,40 @@ function roseUndo() {
   try { admin().refreshMenus(); } catch { /* เมนูยังไม่พร้อม */ }
   return [["คืนคำสั่งเดิมของดอกกุหลาบแล้ว", true]];
 }
+/** v2.26.0 เปลี่ยนท่าของคำสั่ง "ถือค้าง" ทุกไอเท็มที่ถือของชิ้นนี้ให้ตรงกับท่าที่ใช้ปรับตำแหน่ง · คืนชื่อไอเท็มที่เปลี่ยน */
+function holdPoseFit(prop, pose) {
+  const clips = pose === NO_POSE ? [] : [pose], names = [];
+  for (const [id, it] of Object.entries(catalog)) {
+    let hit = false;
+    for (const c of it.cmds || []) for (const e of c.effects || []) if (e.type === "anim" && e.keep && e.prop === prop && String(e.clips) !== String(clips)) { e.clips = [...clips]; hit = true; }
+    if (hit) { names.push(it.label || id); holdRefresh(id); }
+  }
+  if (names.length) save("items");
+  return names;
+}
+/** คนที่ถือไอเท็มนี้อยู่ได้ท่าใหม่ทันที ไม่ต้องกด X แล้วถือใหม่ */
+function holdRefresh(id) {
+  const it = catalog[id]; if (!it) return;
+  for (const p of allOnline()) {
+    const h = holding.get(p.id), c = h && h.itemId === id && (it.cmds || []).find((x) => x.id === h.cmd), fx = c && c.effects.find((e) => e.type === "anim" && e.keep);
+    if (fx) send(p, "pkbag:hold", { on: true, label: it.label, icon: it.icon || "", image: imgUrl(it.image), clips: fx.clips, still: !!fx.still });
+  }
+}
+/** v2.26.0 ของถือ 6 ชิ้นที่ยังเป็นท่ายื่นมือ (ท่าที่ระบบตั้งให้): ใช้ท่าที่แอดมินบันทึกไว้ในคลัง ไม่มีก็ใช้ท่าเดียวกับดอกกุหลาบ · ทำครั้งเดียว */
+function handheldPose() {
+  if (settings.handheldPose) return;
+  const own = (l) => l.length === 1 && l[0] !== DEFAULT_HOLD_POSE, it = settings.rose && catalog[settings.rose.item];
+  const rose = ((it && it.cmds) || []).flatMap((c) => c.effects).find((e) => e.type === "anim" && e.keep && e.prop === ROSE);
+  let n = 0;
+  for (const x of HANDHELD) {
+    const prop = ownModel(x.n), lib = library.props.find((e) => e.path === prop), saved = lib && lib.pose && lib.pose !== NO_POSE ? [lib.pose] : [];
+    const clips = own(saved) ? saved : rose && own(rose.clips) ? rose.clips : null;
+    if (!clips) continue;
+    for (const c of (catalog[x.id] || {}).cmds || []) for (const e of c.effects) if (e.type === "anim" && e.keep && e.prop === prop && String(e.clips) === DEFAULT_HOLD_POSE) { e.clips = [...clips]; n++; }
+  }
+  if (n) save("items");
+  if (rose && own(rose.clips)) { settings.handheldPose = 1; save("settings"); }
+}
 /** v2.24.0 สร้างไอเท็มถือ 6 ชิ้น + ใส่คลังของในมือ ชิ้นละครั้งเดียว (แอดมินลบหรือแก้แล้ว = ไม่ทำซ้ำ) */
 function handheldSetup() {
   // v2.25.0 v2.24.0 ใส่รูปไว้ใน ui/img ซึ่งตัวอัปเดตไม่ก๊อปไปที่เซิร์ฟ: ชี้ไปที่ใหม่ (รูปที่แอดมินเปลี่ยนเองไม่แตะ)
@@ -1759,6 +1796,7 @@ function handheldSetup() {
   if (n) { save("items"); console.log(`[${RES}] ${n} hand-held items added`); }
   save("settings");
 }
+const poseName = (c) => (!c ? "มือเปล่า" : (library.anims.find((a) => a.path === c) || {}).name || (c === DEFAULT_HOLD_POSE ? "ยื่นมือ" : c.split(".").pop()));
 function handheldCheck() {
   let mv = ""; try { mv = String(Exports.get("portkey_models", "api").version || ""); } catch { /* ยังไม่เปิด */ }
   const [a, b, c] = mv.split(".").map(Number), fresh = a > 1 || (a === 1 && (b > 0 || c >= 8));
@@ -1766,6 +1804,8 @@ function handheldCheck() {
   return [
     [`Portkey_Bag v${VERSION} · portkey_models ${mv ? `v${mv}` : "ไม่พบ"}${fresh ? " พร้อม" : " ต้องเป็น 1.0.8 พิมพ์ restart portkey_models"}`, fresh],
     [bad.length ? `ไอเท็มที่ถือไม่ได้ (ถูกลบหรือแก้คำสั่ง): ${bad.map((x) => x.label).join(", ")}` : `ไอเท็มถือได้ครบ ${HANDHELD.length} ชิ้น: ${HANDHELD.map((x) => x.label).join(", ")}`, !bad.length],
+    ...HANDHELD.concat(settings.rose && catalog[settings.rose.item] ? [{ id: settings.rose.item, label: catalog[settings.rose.item].label }] : []).flatMap((x) => { const fx = ((catalog[x.id] || {}).cmds || []).flatMap((k) => k.effects).find((e) => e.type === "anim" && e.keep); return fx ? [[x.label, `${poseName(fx.clips[0])} (${fx.still ? "ค้างนิ่ง" : "ขยับ"})`]] : []; })
+      .reduce((l, [name, t]) => { const g = l.find((y) => y[0] === t); if (g) g[1].push(name); else l.push([t, [name]]); return l; }, []).map(([t, l]) => [`ท่า ${t}: ${l.join(", ")}`, true]),   // v2.26.0
     [pic.length ? `ไม่พบรูป: ${pic.map((x) => x.label).join(", ")}` : "รูปไอเท็มครบ", !pic.length],
   ];
 }
@@ -2257,6 +2297,7 @@ function startUp() {
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
   try { roseSetup(); } catch (e) { roseWhy = String(e && e.message); console.error(`[${RES}] rose setup failed: ${roseWhy}`); }
   try { handheldSetup(); } catch (e) { console.error(`[${RES}] handheld setup failed: ${e && e.message}`); }
+  try { handheldPose(); } catch (e) { console.error(`[${RES}] handheld pose failed: ${e && e.message}`); }
   try { pack.setup(); itemMenus.set("pack", pack.menu); } catch (e) { console.error(`[${RES}] pack setup failed: ${e && e.message}`); }
   for (const p of onlinePlayers()) { pushBag(p); packSync(p); }
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);

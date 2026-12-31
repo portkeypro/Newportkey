@@ -397,6 +397,7 @@
         <select data-bag-ef="${i}:prop">${libOptions("props", e.prop || "", "(ไม่ถือของ)")}</select>
         <input type="number" data-bag-ef="${i}:seconds" value="${esc(e.seconds ?? 3)}" min="0.5" max="30" step="0.5" style="width:60px" ${e.keep && e.prop ? "disabled" : ""}><span class="muted">วิ</span>
         <label class="muted" title="ถือของติดมือเดินไปไหนก็ได้ จนกดคีย์ X (ไม่ใช้ช่องวินาที)"><input type="checkbox" data-bag-ef="${i}:keep" ${e.keep ? "checked" : ""}> ถือค้างไว้</label>
+        ${e.keep ? `<select data-bag-ef="${i}:still" title="ขยับ = หัวและแขนเคลื่อนไหวตามท่า · ค้างนิ่ง = หยุดที่ภาพสุดท้ายของท่า"><option value="">ขยับตามท่า</option><option value="1" ${e.still ? "selected" : ""}>ค้างนิ่ง</option></select>` : ""}
         <button class="btn alt" data-bag-tryfx="${i}">▶ ลอง</button>`;
     } else if (NEED_FX[e.type]) {
       const [unit, lo, hi, ready, who] = NEED_FX[e.type];
@@ -1550,6 +1551,7 @@
       return;
     }
     setDraftField(el);
+    if (/^\d+:keep$/.test(el.dataset.bagEf || "")) { A.render(); return; }   // v2.26.0 ช่อง ขยับ/ค้างนิ่ง ขึ้นเมื่อถือค้าง
     if (el.tagName === "SELECT" || el.type === "checkbox") refreshItemPreview();
   }
   function onKeyDown(e) { if (brResumeKey(e)) return true; acKey(e); }

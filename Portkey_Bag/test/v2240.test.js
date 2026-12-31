@@ -47,7 +47,7 @@ const paks = path.join(ROOT, "..", "portkey_models", "paks");
     ok(`${id}: held in the world with textures that are in the pak`, S.objs().length === 2 && tex.length === 2 && tex.every((t) => toc.includes(`${t.split(".").pop()}.uasset`)) && toc.includes(`Portkey/${n}/`) && S.last("pkbag:hold")[1].on && S.R("acct")(S.p).items[id] === 2, tex);
   }
   ok("switching items leaves one in hand", S.objs().length === 2); S.c("pkbag:holdStop", {}); ok("X puts it away", S.objs().length === 0);
-  ok("/fashioncheck: all good", /ครบ 6 ชิ้น/.test(S.say("fashioncheck")) && S.says.length === 3 && S.says.every((x) => x[1]), S.says);
+  ok("/fashioncheck: all good", /ครบ 6 ชิ้น/.test(S.say("fashioncheck")) && S.says.length === 4 && S.says.every((x) => x[1]), S.says);
   S.R("delete catalog.lace_fan; catalog.pocket_watch.label = 'นาฬิกาของฉัน'; library.props = library.props.filter((x) => !x.path.includes('LaceFan'))"); S.flush();
   const T = boot({ dir: S.tmp, models: "1.0.7" });
   ok("restart: deleted item stays deleted, edits kept, nothing doubled", !T.R("catalog.lace_fan") && T.R("catalog.pocket_watch.label") === "นาฬิกาของฉัน" && T.R("library.props").length === 6, T.R("library.props").length);
