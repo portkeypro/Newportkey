@@ -91,8 +91,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     const d = sayQ[0]; if (!d) { sayNow = null; return; }
     if (!d.segs.length) { sayQ.shift(); sayNext(); return; }
     const x = d.segs.shift(), run = sayRun;
-    // v0.12.3 ไม่มีกล่องประโยคของหมวก · ตอนตะโกนยังขึ้นชื่อบ้านตัวใหญ่บนจอ (ไม่มีกรอบ)
-    if (d.show && d.house) { $("who").textContent = ""; $("speech").textContent = ""; const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on", "bare"); }
+    // v0.12.4 ไม่มีตัวหนังสือบนจอระหว่างหมวกพูดหรือตะโกน · ชื่อบ้านขึ้นในม้วนกระดาษอย่างเดียว
     const wait = d.segs.length ? (Number.isFinite(Number(x.after)) ? Number(x.after) : d.gapMs) : 0;   // v0.12.2 แต่ละท่อนเว้นไม่เท่ากัน (หยุดคิด)
     playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, wait));
   }
