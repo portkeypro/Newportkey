@@ -241,3 +241,12 @@ test("หยุดคิด: ท่อนสำคัญเว้นนานก
   const speak = segs.reduce((q, x, i) => q + x.sec * 1000 + (i < segs.length - 1 ? x.after : 0), 0);
   assert.ok(shout.t - say.t >= speak + 1000, "เงียบครุ่นคิดก่อนตะโกน");
 });
+test("ม้วนกระดาษขึ้นพร้อมเสียงตะโกนชื่อบ้าน · นั่งจนตะโกนจบ", () => {
+  const s = load({ voice: SLOTS }), A = s.add(1, "anna");
+  s.m._cfg().sitSec = 3; s.register(A); s.sitNow(A);
+  s.tick(30000);
+  const shout = A.ev("dorm:say")[1], ann = A.ev("dorm:announce")[0];
+  assert.ok(shout && ann); assert.equal(ann.t, shout.t);
+  const len = shout.d.segs.reduce((q, x) => q + x.sec, 0) * 1000;
+  assert.ok(A.ev("dorm:stand")[0].t >= shout.t + len);
+});

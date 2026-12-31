@@ -853,10 +853,10 @@ function hatShout(p, r, test, sh) {
   if (!sh) { hatDone(p, r, test); return; }
   const near = test ? [p] : hearers(p);
   for (const q of near) voicePlay(q, sh, same(q, p) ? { show: true, house: r.house } : {});
-  later(voice.seconds(sh, 0) + 0.2, () => hatDone(p, r, test));   // เสียงประกาศเดิมดังต่อจากเสียงหมวก พร้อมม้วนกระดาษ
+  hatDone(p, r, test, voice.seconds(sh, 0) + 0.5);   // v0.12.4 ม้วนกระดาษ (และริบบิ้นของคนอื่น) ขึ้นพร้อมเสียงตะโกนชื่อบ้าน
 }
 /** ประกาศบ้านแล้ว: บันทึกผล ขึ้นม้วนกระดาษ แล้วนั่งต่อจนครบเวลา */
-function hatDone(p, r, test) {
+function hatDone(p, r, test, minSit = 0) {
   const s = sessions.get(sk(p)), chair = ceremony.chair;
   if (test) send(p, "dorm:announce", { name: roleName(p), house: r.house, houseTh: HOUSE_TH[r.house], mine: true });
   else {
@@ -867,7 +867,7 @@ function hatDone(p, r, test) {
   if (!chair) { clearCeremony(); finishTurn(p); return; }
   ceremony.stage = test ? "test" : "sit";
   const sat = (Date.now() - ceremony.hatAt) / 1000;
-  later(Math.max(3, inRange(cfg.sitSec, 3, 120, 15) - sat), () => { clearCeremony(); if (test) { pushQueue(); pump(); } else finishTurn(p); });
+  later(Math.max(3, minSit, inRange(cfg.sitSec, 3, 120, 15) - sat), () => { clearCeremony(); if (test) { pushQueue(); pump(); } else finishTurn(p); });
 }
 
 /** 🧪 ลองพิธี (แอดมิน): เดิน นั่ง ใส่หมวก พูด ประกาศ ให้ดูคนเดียว · ไม่บันทึกบ้าน ไม่เข้าคิว */
