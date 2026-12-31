@@ -45,6 +45,7 @@ module.exports = function createTables(o) {
   /** เปิด resource: รับช่วงของที่ยังซ่อนค้างจากรอบก่อน แล้วปรับให้ตรงกับที่ควรเป็น */
   function start() {
     if (!api()) return;
+    if (Array.isArray(data.hold)) { for (const k of data.hold) if (KEY_RX.test(String(k)) && !otherHidden(k)) call("show", k); delete data.hold; saveAll(); }   // ปิดกลาง /hallblock
     for (const [k, , , , , , , f] of data.items) {
       if (!otherHidden(k) && call("isHidden", k) === true) gone.add(k);
       if (f && !otherNoF(k) && call("isInteractionDisabled", k) === true) noF.add(k);
@@ -158,8 +159,7 @@ module.exports = function createTables(o) {
       return "คืนโต๊ะแล้ว";
     }),
   };
-  // ---------------- v1.18.0 /hallblock ----------------
-  const ROOM = /floor|wall|stair|column|pillar|ceil|door|window/i, HARM = /trigger|vfx|sound|audio|light|fog|decal|probe|camera|reverb|postprocess/i;
+  // ---------------- /hallblock (server/probe.js) ----------------
   /** กี่ส่วนของก้อนนี้ที่ทับพื้นที่โต๊ะ / ม้านั่ง (0-1) */
   function cover(x, y, ex, ey) {
     const main = data.items.filter((i) => data.kinds[i[1]] && data.kinds[i[1]].group === "main"), G = 7; let n = 0;
@@ -175,50 +175,48 @@ module.exports = function createTables(o) {
     else { if (data.items.length >= MAX_KEYS) return false; data.items.push([key, k, ...n.slice(0, 5).map(Math.round), 0]); }
     return true;
   }
-  /** เก็บสิ่งที่ขวางตรงหน้าเพิ่มเข้าชุดโต๊ะ แล้วหาชิ้นชื่อเดียวกันทั้งห้อง · คืนข้อความให้แอดมิน */
-  function block(player, d) {
-    const hits = (d && Array.isArray(d.hits) ? d.hits : []).filter((h) => h && typeof h === "object").slice(0, 24);
-    if (!isOut()) return ["เก็บโต๊ะก่อน แล้วเดินชนจุดที่ผ่านไม่ได้ พิมพ์ /hallblock"];
-    if (!inHall(player)) return ["ไปยืนในห้องโถงใหญ่ก่อน"];
-    const said = [], around = [], kin = new Set(), vfx = []; let added = 0;
-    for (const h of hits) {
-      const key = String(h.key || ""), label = String(h.label || "").replace(/[^\w\-]/g, "").slice(0, 80) || "?", n = [h.x, h.y, h.z, h.ex, h.ey, h.ez].map((v) => Number(v) || 0);
-      const line = (t) => { if (h.near) around.push(label); else said.push(`${label} (${String(h.type || "?").replace(/[^\w]/g, "").slice(0, 20)} ${Math.round(n[3] / 50)}×${Math.round(n[4] / 50)} ม.) · ${t}`); };
-      const over = () => cover(n[0], n[1], n[3], n[4]) >= 0.7, hide = (t) => { if (!addBlock(key, label, n)) return line("รายการเต็ม"); sync(); if (!gone.has(key)) return line("เกมไม่ยอมซ่อน"); added++; h.near = false; line(t); log("props", player, null, { hallBlock: key }); };
-      if (!key) line(h.ent ? "เป็นของที่เซิร์ฟวางไว้ ไม่ใช่โต๊ะ" : "เกมไม่ให้ซ่อนของชิ้นนี้");
-      else if (!KEY_RX.test(key)) line("อ่านรหัสไม่ได้");
-      else if (gone.has(key) || h.hidden) line("ซ่อนอยู่แล้วแต่ยังขวาง");
-      else if (HARM.test(label)) { if (h.inside || h.near || !/vfx/i.test(label)) line(h.inside ? "เขตเอฟเฟกต์ที่คลุมตัวคุณอยู่ ไม่ใช่ตัวขวาง" : "เขตของเกม ไม่ซ่อนให้"); else vfx.push([key, line, hide]); }
-      else if (ROOM.test(label) || n[5] > 300 || !inZone(n[0], n[1], n[2], Z_DOWN, Z_UP) || ((h.near || h.type === "pack" || n[3] > 1000 || n[4] > 1000) && !over())) line("เป็นส่วนของห้อง ไม่ซ่อนให้");
-      else { hide("เก็บให้แล้ว ลองเดินผ่านดู"); if (gone.has(key)) kin.add(label); }
-    }
-    // ไม่เจอตัวอื่นเลย: เขตเอฟเฟกต์ที่อยู่ตรงหน้า (ไม่ได้คลุมตัว) อาจเป็นตัวขวาง ลองเก็บ คืนพร้อมโต๊ะ
-    for (const [, line, hide] of vfx) if (added) line("เขตเอฟเฟกต์ ไม่น่าใช่ตัวขวาง"); else hide("เขตเอฟเฟกต์ เก็บให้ลองดู");
+  /** v1.19.0 ตัวที่พิสูจน์แล้วว่าขวาง: เก็บเข้าชุดโต๊ะ แล้วหาแบบเดียวกันที่โต๊ะตัวอื่น · คืนจำนวนที่เก็บได้ */
+  function keepFound(player, list) {
+    const kin = new Map(); let n = 0;
+    for (const c of list) if (addBlock(c.key, c.label, c.n)) { n++; const cov = cover(c.n[0], c.n[1], c.n[3], c.n[4]); if (cov >= 0.3) kin.set(c.label, { cov: cov * 0.8, a: Math.max(c.n[3], c.n[4]), b: Math.min(c.n[3], c.n[4]) }); }
+    saveAll(); sync(); n = list.filter((c) => gone.has(c.key)).length;
+    log("props", player, null, { hallBlock: list.map((c) => c.label).join(",").slice(0, 200) });
     if (kin.size) {
       const z = zone(), xs = z.pts.map((q) => q.x), ys = z.pts.map((q) => q.y), tok = `t${++seq}`;
       scans.set(player.id, { tok, at: clock(), rows: new Map(), kin });
-      send(player, "pkprops:tscan", { tok, kin: [...kin], x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: z.minZ - Z_DOWN, z1: z.maxZ + Z_UP });
-      said.push("กำลังหาชิ้นแบบเดียวกันรอบโต๊ะตัวอื่น");
+      send(player, "pkprops:tscan", { tok, kin: [...kin.keys()], x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys), z0: z.minZ - Z_DOWN, z1: z.maxZ + Z_UP });
     }
-    if (added) saveAll();
-    if (!said.length) said.push("ไม่เจอของขวางตรงหน้า หันหน้าเข้าหาจุดที่ผ่านไม่ได้แล้วลองใหม่");
-    const out = said.slice(0, 10), hid = Math.max(0, Math.round(Number(d && d.hid) || 0));
-    if (around.length || hid) out.push(`แถวนี้มี: ${[...new Set(around)].slice(0, 8).join(", ") || "-"} · ซ่อนแล้ว ${hid} ชิ้น`);
-    if (d && d.err) out.push(`เกมแจ้งว่า: ${String(d.err).replace(/[^\w .:\-]/g, "").slice(0, 120)}`);
-    refresh(); return out;
+    refresh(); return n;
   }
-  /** ชิ้นชื่อเดียวกันที่เครื่องแอดมินหาเจอทั้งห้อง: เก็บเฉพาะที่ทับโต๊ะ */
+  /** แบบเดียวกัน = ชื่อเดียวกัน ขนาดใกล้กัน และทับโต๊ะพอๆ กัน */
   function kinDone(player, s) {
-    let n = 0;
-    for (const r of s.rows.values()) if (s.kin.has(r.label) && !gone.has(r.key) && cover(r.n[0], r.n[1], r.n[3], r.n[4]) >= 0.7 && addBlock(r.key, r.label, r.n)) n++;
+    let n = 0; const like = (x, y) => Math.abs(x - y) <= Math.max(50, y * 0.3);
+    for (const r of s.rows.values()) {
+      const k = s.kin.get(r.label); if (!k || gone.has(r.key) || !like(Math.max(r.n[3], r.n[4]), k.a) || !like(Math.min(r.n[3], r.n[4]), k.b)) continue;
+      if (cover(r.n[0], r.n[1], r.n[3], r.n[4]) >= k.cov && addBlock(r.key, r.label, r.n)) n++;
+    }
     if (n) { saveAll(); sync(); log("props", player, null, { hallBlockKin: n }); }
-    toast(player, n ? `เก็บสิ่งกีดขวางแบบเดียวกันเพิ่ม ${n} ชิ้น` : "ไม่มีสิ่งกีดขวางแบบเดียวกันที่อื่น"); refresh();
+    const t = n ? `เก็บตัวขวางแบบเดียวกันที่โต๊ะอื่นเพิ่ม ${n} ชิ้น ลองเดินดูทุกโต๊ะ` : "ไม่เจอตัวขวางแบบเดียวกันที่อื่น ถ้าโต๊ะอื่นยังติด ไปยืนที่โต๊ะนั้นแล้วพิมพ์ /hallblock";
+    toast(player, t); o.say(player, t); refresh();
   }
+  /** รุ่น 1.18.0 เก็บเขตเอฟเฟกต์ไว้ลองดู: เอาออกจากชุด แล้วส่งให้พิสูจน์ใหม่ */
+  function takeVfx() {
+    const vfx = (i) => { const k = data.kinds[i[1]]; return !!k && k.group === "block" && /vfx/i.test(k.label); }, list = data.items.filter(vfx);
+    if (!list.length) return [];
+    const out = list.map((i) => ({ key: i[0], label: data.kinds[i[1]].label, n: [...i.slice(2, 7), 0], cov: 0 }));
+    data.items = data.items.filter((i) => !vfx(i)); saveAll(); sync();
+    return out.filter((c) => !otherHidden(c.key));
+  }
+  const probe = require("./probe.js")({
+    RES, clock, posOf: o.posOf, onlineById: o.onlineById, standUp: o.standUp, say: o.say, send, api, KEY_RX, isOut, inHall, cover, takeVfx, keep: keepFound,
+    inZone: (x, y, z) => inZone(x, y, z, Z_DOWN, Z_UP), floorZ: () => zone().minZ, taken: (k) => gone.has(k) || otherHidden(k),
+    hold: (l) => { if (l.length) data.hold = l; else delete data.hold; saveAll(); },
+  });
   /** บรรทัดของ /hallcheck */
   function check() {
     if (!data.items.length) return "โต๊ะ: ยังไม่ได้ค้นหา";
     const l = picked(), hid = api() ? l.filter((i) => call("isHidden", i[0]) === true).length : 0; seatOff("");
     return `โต๊ะ: ${isOut() ? "เก็บอยู่" : "อยู่ในห้อง"} · เลือกไว้ ${l.length} จาก ${data.items.length} ชิ้น · ซ่อนอยู่ ${hid} ชิ้น · จุดนั่งที่ปิด ${seatOffs.size} ที่`;
   }
-  return { actions, state, why, sync, start, check, scanned, block, bare: () => bare, seatOff, isOut, holds: (k) => gone.has(k), holdsF: (k) => noF.has(k), seatsChanged: () => { seatDirty = true; }, leave: (id) => { scans.delete(id); } };
+  return { actions, state, why, sync, start, check, scanned, probe, bare: () => bare, seatOff, isOut, holds: (k) => gone.has(k), holdsF: (k) => noF.has(k), seatsChanged: () => { seatDirty = true; }, leave: (id) => { scans.delete(id); probe.leave(id); } };
 };

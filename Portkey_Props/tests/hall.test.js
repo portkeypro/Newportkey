@@ -288,14 +288,6 @@ test("เก็บโต๊ะ: อาหารหาย ชนะเวลา�
   w2.act(B, "mealSet", { food: false }); assert.equal(w2.meal, "game"); w2.act(B, "tableOut"); assert.equal(w2.meal, "none"); w2.act(B, "tableBack"); assert.equal(w2.meal, "game");
   w2.act(B, "tablePick", { group: "staff", on: true }); w2.act(B, "tablePick", { group: "main", on: false }); w2.act(B, "tableOut"); assert.equal(w2.meal, "game");
 });
-test("/hallblock: เก็บสิ่งที่ขวางเพิ่ม คืนพร้อมโต๊ะ ค้นหาใหม่ยังอยู่ · กำแพง / ใหญ่เกิน / นอกห้อง / ไม่มีรหัส ไม่ซ่อน · คนทั่วไปใช้ไม่ได้", () => {
-  const w = ready(), A = w.admin, say = (p) => w.ev.chatCommand.forEach((f) => f(p, "/hallblock", "hallblock")), hit = (o) => ({ key: L + "BV1", label: "BlockingVolume", type: "worldStatic", x: 0, y: 100, z: 60, ex: 300, ey: 90, ez: 80, ...o }), back = (p, hits) => w.cl["pkprops:hblock"](p, { hits });
-  say(A); assert.equal(A.sent.at(-1)[0], "pkprops:hblock"); back(A, [hit()]); assert.match(A.chat.at(-1), /เก็บโต๊ะก่อน/); w.act(A, "tableOut"); back(A, []); assert.match(A.chat.at(-1), /ไม่เจอของขวาง/);
-  back(A, [hit(), hit({ key: L + "W", label: "SM_Wall" }), hit({ key: L + "BIG", ex: 5000 }), hit({ key: L + "OUT", x: 9000 }), hit({ key: "", label: "BP_X_C" }), hit({ key: L + "T1" })]);
-  assert.deepEqual(A.chat.slice(-7, -1).map((t) => t.split(" · ").at(-1)), ["เก็บให้แล้ว ลองเดินผ่านดู", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เป็นส่วนของห้อง ไม่ซ่อนให้", "เกมไม่ให้ซ่อนของชิ้นนี้", "ซ่อนอยู่แล้วแต่ยังขวาง"]);
-  assert.ok(w.hid.has(L + "BV1") && !w.hid.has(L + "W")); w.act(A, "tableBack"); assert.equal(w.hid.size, 0); find(w); w.act(A, "tableOut"); assert.ok(w.hid.has(L + "BV1"));
-  const p = w.join(1, "h"); say(p); assert.match(p.chat.at(-1), /สิทธิ์/); back(p, [hit({ key: L + "Z" })]); assert.ok(!w.hid.has(L + "Z"));
-});
 test("/hallblock (เครื่องผู้เล่น): ส่งของที่ขวางตรงหน้า ข้ามพื้น", () => {
   const on = {}, sent = [], table = { levelObject: "H:BV", normal: { x: -1, y: 0, z: 0 }, location: { x: 90, y: 0, z: 40 }, objectType: "worldStatic", actor: { class: "BlockingVolume" } }, floor = { ...table, levelObject: "H:FL", normal: { x: 0, y: 0, z: 1 } };
   vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "block.js"), "utf8"), { console, Events: { on: (e, f) => { on[e] = f; }, emitServer: (e, d) => sent.push([e, plain(d)]) }, LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 95 }), getRotation: () => ({ yaw: 0 }) },
@@ -321,18 +313,6 @@ test("หน้าจอเตรียมห้อง (เครื่องผ
   go({ off: true }); go({ off: true }); assert.equal(out.filter((x) => x.off).length, 1); go({ left: 9 }); fire(700); assert.equal(dead, 0, "เปิดใหม่ก่อนปิดเสร็จ"); go({ off: true }); fire(700); assert.deepEqual([dead, T.size], [1, 0]);
   go({ left: 5 }); fire(250000); assert.deepEqual([made, dead], [2, 2]); go({ off: true }); assert.equal(dead, 2);
 });
-test("/hallblock: เขตเอฟเฟกต์คลุมตัวไม่นับ · เก็บก้อนยาวที่ทับโต๊ะ + พวกเดียวกันทั้งห้อง · ของแถวนั้นแค่บอกชื่อ · vfx ตรงหน้าเก็บเมื่อไม่มีอย่างอื่น", () => {
-  const long = [L + "T9", "SM_HW_GH_Table", "main", 0, -500, 40, 1500, 50, 0], w = ready(), A = w.admin; find(w, [...ITEMS, long]); w.act(A, "tableOut");
-  const hit = (o) => ({ key: L + "BV1", label: "BlockingVolume", type: "worldStatic", x: 0, y: -500, z: 60, ex: 1500, ey: 90, ez: 80, ...o }), back = (d) => { A.chat.length = 0; w.cl["pkprops:hblock"](A, { hits: [], ...d }); return A.chat.map((t) => t.split(" · ").at(-1)); };
-  const vfx = (o) => hit({ key: L + "V", label: "BP_VFX_Trigger_Volume_C", type: "playerOnly", x: 9000, ex: 0, ey: 0, ez: 0, ...o });
-  let t = back({ hits: [vfx({ inside: true }), hit(), hit({ key: L + "N1", label: "SM_Thing", near: true, x: 0, y: 900, ex: 20, ey: 20 }), hit({ key: L + "N2", label: "BP_Coll", near: true, y: 100, ex: 100, ey: 40 })], hid: 3 });
-  assert.match(t[0], /คลุมตัวคุณอยู่/); assert.match(t[1], /เก็บให้แล้ว/); assert.match(t[2], /เก็บให้แล้ว/); assert.match(A.chat.at(-1), /แถวนี้มี: SM_Thing · ซ่อนแล้ว 3 ชิ้น/); assert.ok(w.hid.has(L + "BV1") && w.hid.has(L + "N2") && !w.hid.has(L + "N1") && !w.hid.has(L + "V"));
-  const q = A.sent.filter((x) => x[0] === "pkprops:tscan").at(-1)[1]; assert.deepEqual(q.kin, ["BlockingVolume", "BP_Coll"]);
-  w.cl["pkprops:tscan"](A, JSON.stringify({ tok: q.tok, last: true, items: [[L + "BV2", "BlockingVolume", "block", 0, 100, 60, 300, 90, 0], [L + "BV3", "BlockingVolume", "block", 0, 800, 60, 300, 90, 0], [L + "X", "SM_Other", "block", 0, 100, 60, 10, 10, 0]] }));
-  assert.ok(w.hid.has(L + "BV2") && !w.hid.has(L + "BV3") && !w.hid.has(L + "X")); assert.equal(w.said(A, /แบบเดียวกันเพิ่ม 1 ชิ้น/), 1); assert.ok(w.st().tables.found >= ITEMS.length, "รายการโต๊ะไม่หาย");
-  t = back({ hits: [hit({ key: L + "BV1", hidden: true }), hit({ key: "", ent: "worldObject" }), hit({ key: "", label: "Station" })], err: "boom" }); assert.match(t[0], /ซ่อนอยู่แล้วแต่ยังขวาง/); assert.match(t[1], /เซิร์ฟวางไว้/); assert.match(t[2], /เกมไม่ให้ซ่อน/); assert.match(A.chat.at(-1), /boom/);
-  t = back({ hits: [vfx()] }); assert.match(t[0], /ลองดู/); assert.ok(w.hid.has(L + "V")); w.act(A, "tableBack"); assert.equal(w.hid.size, 0); assert.ok(!w.notes.some((x) => x[0] === "warn"));
-});
 test("/hallblock (เครื่องผู้เล่น): เขตที่คลุมตัวไม่บังตัวอื่น · ชิ้นซ่อนแล้วยังชน = ส่งตัวรวมด้วย · กล่องที่เส้นมองไม่เห็น · อ่านไม่ได้ก็ตอบ", () => {
   const on = {}, sent = [], box = (key, cls, x, e, o) => ({ key, level: "H", actor: key.split(".")[0], class: cls, mesh: null, hidden: false, position: { x, y: 0, z: 60 }, bounds: { center: { x, y: 0, z: 60 }, extent: { x: e, y: 90, z: 80 } }, ...o });
   const all = { "V": box("V", "BP_VFX_Trigger_Volume_C", 0, 900), "H1.c#0": box("H1.c#0", "Kit", 100, 10, { instance: 0, hidden: true, bounds: null }), "H1": box("H1", "BP_Kit_C", 100, 300), "G": box("G", "BP_Ghost_C", 120, 20), "FAR": box("FAR", "BP_Far_C", 900, 20), "HH": box("HH", "SM_Gone", 100, 20, { hidden: true }) };
@@ -343,4 +323,60 @@ test("/hallblock (เครื่องผู้เล่น): เขตที�
   on["pkprops:hblock"]("{}"); const by = Object.fromEntries(sent[0].hits.map((h) => [h.key, h]));
   assert.deepEqual(Object.keys(by).sort(), ["G", "H1", "H1.c#0", "V"]); assert.deepEqual([by.G.label, by.V.label], ["BP_Ghost", "BP_VFX_Trigger_Volume"], "ชื่อตรงกับตอนค้นหาโต๊ะ"); assert.deepEqual([by.H1.type, by.G.near, by["H1.c#0"].hidden, sent[0].hid, sent[0].err], ["pack", true, true, 1, ""]);
   boom = true; on["pkprops:hblock"]("{}"); assert.ok(sent[1].hits.length >= 2 && sent[1].err === "nope");
+});
+
+// ---------------- v1.19.0 /hallblock ลองเดินจริง ----------------
+const LONG = [L + "T9", "SM_HW_GH_Table", "main", 0, -500, 40, 900, 50, 0];
+/** walls = คีย์ที่ขวางจริง ("" = ขวางโดยซ่อนไม่ได้) · ติดอยู่จนกว่าจะซ่อนครบทุกตัว */
+function finder(walls, o = {}) {
+  const w = ready(), A = w.admin; find(w, [...ITEMS, LONG]); w.act(A, "tableOut"); w.walls = walls; w.walks = 0;
+  Object.assign(A, { x: -300, y: -500, z: 95 }); A.stopMoving = () => true;
+  A.moveTo = (x, y, z, opt) => { w.walks++; assert.deepEqual([opt.path, opt.owner, y], ["direct", "Portkey_Props:hallblock", -500]); if (o.noWalk) return false; if (w.walls.every((k) => k && w.hid.has(k))) { A.x = x; A.y = y; } else A.x += 30; return true; };
+  w.cmd = (p = A) => { p.chat.length = 0; w.ev.chatCommand.forEach((f) => f(p, "/hallblock", "hallblock")); };
+  w.reply = (d) => w.cl["pkprops:hblock"](A, JSON.stringify({ yaw: 0, hits: [], hid: 2, err: "", ...d }));
+  w.last = () => A.sent.filter((x) => x[0] === "pkprops:hblock").at(-1)[1];
+  w.seek = (hits, sec = 300) => { w.cmd(); w.reply({}); w.run(15); if (w.last().yaw === 0) w.reply({ hits }); w.run(sec); return A.chat.join("|"); };
+  return w;
+}
+const HB = (key, label, x) => ({ key: key && L + key, label, type: "worldStatic", h: 40, x: 0, y: -500, z: 60, ex: 900, ey: 100, ez: 80, ...x });
+const NOISE = [HB("BIG", "TriggerBox", { ex: 22000, ey: 22000 }), HB("SND", "AkSpatialAudioVolume"), HB("NAV", "MercunaNavOctree", { near: true }), HB("WALL", "SM_HW_Wall"), HB("FL", "SM_Floor"), HB("OUT", "BP_Thing", { x: 9000 }), HB("TALL", "SM_Statue", { ez: 900 }), HB("T1", "SM_HW_GH_Table", { hidden: true })];
+const SUS = ["A", "B", "C", "D", "E"].map((k) => HB(k, "SM_X" + k, { near: true, ex: 50, ey: 50 }));
+test("/hallblock: เจอตัวขวางตัวเดียวในกอง เก็บเข้าชุด คืนตัวอื่น · หาแบบเดียวกันที่โต๊ะอื่น · คืนพร้อมโต๊ะ ค้นหาใหม่ยังอยู่", () => {
+  const w = finder([L + "TB"]), A = w.admin, before = w.hid.size, seen = new Set(), hide = w.level.hide; w.level.hide = (k) => { seen.add(k); return hide(k); };
+  const t = w.seek([...NOISE, ...SUS, HB("TB", "BP_TriggerBox")]); assert.match(t, /เจอตัวขวางแล้ว: BP_TriggerBox · เก็บเข้าชุดโต๊ะ/);
+  assert.ok(w.hid.has(L + "TB")); assert.equal(w.hid.size, before + 1, [...w.hid].join()); assert.ok(w.walks <= 9, String(w.walks)); for (const n of NOISE.slice(0, 7)) assert.ok(!seen.has(n.key), n.label);
+  const q = A.sent.filter((x) => x[0] === "pkprops:tscan").at(-1)[1]; assert.deepEqual(q.kin, ["BP_TriggerBox"]);
+  w.cl["pkprops:tscan"](A, JSON.stringify({ tok: q.tok, last: true, items: [[L + "TB2", "BP_TriggerBox", "block", 0, -480, 60, 880, 110, 0], [L + "DOOR", "BP_TriggerBox", "block", 0, -500, 60, 100, 100, 0], [L + "FAR", "BP_TriggerBox", "block", 0, 700, 60, 900, 100, 0]] }));
+  assert.ok(w.hid.has(L + "TB2") && !w.hid.has(L + "DOOR") && !w.hid.has(L + "FAR")); assert.match(A.chat.at(-1), /เพิ่ม 1 ชิ้น/);
+  w.act(A, "tableBack"); assert.equal(w.hid.size, 0); find(w, [...ITEMS, LONG]); w.act(A, "tableOut"); assert.ok(w.hid.has(L + "TB") && w.hid.has(L + "TB2")); assert.ok(!w.notes.some((x) => x[0] === "warn"));
+});
+test("/hallblock: ขวางสองตัวพร้อมกันเก็บทั้งคู่ · ทุกตำแหน่งในกองหาเจอ", () => {
+  const w = finder([L + "B", L + "D"]), n = w.hid.size; assert.match(w.seek(SUS), /เจอตัวขวางแล้ว/); assert.equal(w.hid.size, n + 2); assert.ok(w.hid.has(L + "B") && w.hid.has(L + "D"));
+  for (const s of SUS) { const v = finder([s.key]), m = v.hid.size; v.seek(SUS); assert.deepEqual([v.hid.size, v.hid.has(s.key)], [m + 1, true], s.key); }
+});
+test("/hallblock: ซ่อนหมดแล้วยังติด = คืนครบ บอกรายละเอียด · ไม่มีตัวให้ลอง · เดินผ่านอยู่แล้ว", () => {
+  const w = finder([""]), n = w.hid.size, t = w.seek([...SUS, HB("T9", "SM_HW_GH_Table", { hidden: true, h: 77 }), HB("", "Station")]); assert.equal(w.hid.size, n);
+  assert.match(t, /ยังเดินไม่ผ่าน/); assert.match(t, /SM_HW_GH_Table .*สูง 77 ซม\.\) · ซ่อนแล้วแต่ยังขวาง/); assert.match(t, /Station .*เกมไม่ให้ซ่อน/); assert.match(t, /ลองซ่อนแล้วไม่ช่วย: SM_XA/);
+  assert.match(finder([""]).seek(NOISE), /ไม่มีตัวไหนตรงหน้าที่ซ่อนได้/); const f = finder([]); assert.match(f.seek([]), /ไม่มีอะไรขวาง/); assert.equal(f.walks, 1);
+});
+test("/hallblock: ชุดรวมหลายชิ้นลองได้เมื่อไม่มีผนัง · เขตเอฟเฟกต์ที่ 1.18.0 เก็บไว้ ถ้าไม่ใช่ตัวขวางคืนให้", () => {
+  const pack = (kit) => HB("KIT", "BP_Kit", { type: "pack", ex: 3000, ey: 3000, kit }); const a = finder([L + "KIT"]); a.seek([pack(["SM_Bench", "SM_HW_GH_Table"])]); assert.ok(a.hid.has(L + "KIT"));
+  for (const k of [["SM_Bench", "SM_Wall_A"], []]) { const b = finder([L + "KIT"]); b.seek([pack(k)]); assert.ok(!b.hid.has(L + "KIT")); }
+  const w = finder([L + "TB"]); w.stop(); const file = path.join(w.data, "hall-tables.json"), d = JSON.parse(fs.readFileSync(file, "utf8")); d.items.push([L + "V", d.kinds.push({ id: "block:BP_VFX_Trigger_Volume", label: "BP_VFX_Trigger_Volume", group: "block", on: true }) - 1, 9000, 0, 60, 0, 0, 0]); fs.writeFileSync(file, JSON.stringify(d));
+  const w2 = world({ root: w.root, now: w.now, hid: w.hid }), A = w2.admin; assert.ok(w2.hid.has(L + "V")); Object.assign(A, { x: -300, y: -500, stopMoving() {}, moveTo: (x) => { A.x = w2.hid.has(L + "TB") ? x : A.x; return true; } });
+  w2.ev.chatCommand.forEach((f) => f(A, "/hallblock", "hallblock")); w2.cl["pkprops:hblock"](A, { yaw: 0 }); w2.run(15); w2.cl["pkprops:hblock"](A, { yaw: 0, hits: [HB("TB", "BP_TriggerBox")] }); w2.run(100); assert.deepEqual([w2.hid.has(L + "TB"), w2.hid.has(L + "V")], [true, false]);
+});
+test("/hallblock: หยุดกลางทางคืนของชั่วคราวเสมอ (ออกเกม / คืนโต๊ะ / ปิด resource / ปิดกะทันหัน) · เงื่อนไขเริ่ม · คนทั่วไปใช้ไม่ได้", () => {
+  const mid = () => { const w = finder([""]); w.n = w.hid.size; w.cmd(); w.reply({}); w.run(15); w.reply({ hits: SUS }); assert.equal(w.hid.size, w.n + 5); return w; };
+  const a = mid(); a.leave(a.admin); assert.equal(a.hid.size, a.n); const b = mid(); b.act(b.admin, "tableBack"); b.run(5); assert.equal(b.hid.size, 0); const c = mid(); c.stop(); assert.equal(c.hid.size, c.n);
+  const d = mid(), file = path.join(d.data, "hall-tables.json"); d.timers.length = 0; const saved = new Set(d.hid); d.stop(); const j = JSON.parse(fs.readFileSync(file, "utf8")); assert.equal(j.hold, undefined); j.hold = SUS.map((s) => s.key); fs.writeFileSync(file, JSON.stringify(j)); assert.equal(world({ root: d.root, now: d.now, hid: saved }).hid.size, d.n, "ปิดกะทันหัน");
+  const e = finder([L + "A"], { noWalk: true }); assert.match(e.seek(SUS), /เดินตอนนี้ไม่ได้/); const f = finder([L + "A"]); f.cmd(); f.run(20); assert.match(f.admin.chat.join(), /เกมไม่ตอบ/); f.cmd(); f.reply({ yaw: null }); assert.match(f.admin.chat.at(-1), /อ่านตำแหน่งไม่ได้/);
+  f.cmd(); f.cmd(); assert.match(f.admin.chat.at(-1), /กำลังหาอยู่/); f.run(20); const p = f.join(1, "h", 0, 0); f.cmd(p); assert.match(p.chat.at(-1), /สิทธิ์/); f.act(f.admin, "tableBack"); f.cmd(); assert.match(f.admin.chat.at(-1), /เก็บโต๊ะก่อน/);
+});
+test("/hallblock (เครื่องผู้เล่น): เห็นหน้าโต๊ะบางและม้านั่งเตี้ย · ใช้ทิศที่เซิร์ฟส่ง · ส่งรายชื่อชิ้นของชุดรวม", () => {
+  const on = {}, sent = [], slab = (k, z0, z1) => ({ k, z0, z1 }), S = [slab("TOP", 70, 76), slab("LOW", 28, 33)], info = (k) => ({ key: k, level: "H", actor: "PK", instance: 1, hidden: true, mesh: `/G/SM_${k}.SM_${k}`, class: "X", position: { x: 0, y: 60, z: 0 } });
+  const all = [{ key: "PK", level: "H", actor: "PK", class: "/G/BP_Kit.BP_Kit_C", mesh: null, hidden: false, bounds: null, position: { x: 0, y: 900, z: 0 }, instanced: [{ mesh: "/G/SM_Wall.SM_Wall" }] }, info("TOP")];
+  const trace = (a, b) => { const ground = (z) => z; if (a.z !== b.z) { const s = S.find((q) => q.k === "TOP"); return a.y >= 40 ? { levelObject: s.k, normal: { x: 0, y: 0, z: 1 }, location: { x: 0, y: a.y, z: ground(s.z1) } } : { levelObject: "FLOOR", normal: { x: 0, y: 0, z: 1 }, location: { x: 0, y: a.y, z: 0 } }; } const s = S.find((q) => a.z >= q.z0 && a.z <= q.z1); return s && a.y < 40 && b.y > 40 ? { levelObject: s.k, normal: { x: 0, y: -1, z: 0 }, location: { x: 0, y: 40, z: a.z } } : null; };
+  vm.runInNewContext(fs.readFileSync(path.join(SRC, "client", "block.js"), "utf8"), { console, LevelObjects: { near: () => all, describe: info }, Events: { on: (e, f) => { on[e] = f; }, emitServer: (e, d) => sent.push(plain(d)) }, LocalPlayer: { getPosition: () => ({ x: 0, y: 0, z: 95 }), getRotation: () => ({ yaw: 0 }) }, World: { lineTrace: trace } });
+  on["pkprops:hblock"](JSON.stringify({ yaw: 90 })); const k = sent[0].hits.map((h) => h.key); assert.ok(k.includes("TOP") && k.includes("LOW") && !k.includes("FLOOR"), k.join()); assert.equal(sent[0].yaw, 90); const pk = sent[0].hits.find((h) => h.key === "PK"); assert.deepEqual([pk.type, pk.kit], ["pack", ["SM_TOP", "SM_Wall"]]);
 });

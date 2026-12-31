@@ -75,7 +75,7 @@ module.exports = function createHall(o) {
   }
   // ---------------- v1.15.0 🪑 เก็บโต๊ะ / คืนโต๊ะ (server/tables.js) ----------------
   const tables = require("./tables.js")({
-    RES, onFood: o.onFood, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
+    RES, onFood: o.onFood, posOf, onlineById, standUp, say: (p, t) => { try { p.sendChat(t); } catch { /* ออกไปแล้ว */ } }, store, save, need, err, log, toast, send, refresh, clock, inHall, inZone, level: level.api, KEY_RX: level.rx, otherHidden: level.hidden, otherNoF: level.noF,
     zone: () => data.zone, seats: () => (data.zone ? level.seats().filter((s) => s.areaId === data.zone.areaId) : []), onSeats: level.onSeats,
     people: () => (data.zone ? online().filter(inHall).length : 0),
     running: () => { const e = data.run && byId(data.run.id); return e ? { name: e.name, need: e.need, tables: !!data.run.tables } : null; },
@@ -83,7 +83,7 @@ module.exports = function createHall(o) {
   });
   // ---------------- v1.17.0 🔥 ล้างนักเรียนที่นั่งค้าง (server/clear.js) ----------------
   if (!data.away || typeof data.away !== "object") data.away = {};
-  const clear = require("./clear.js")({ RES, clock, posOf, online, onlineById, keyOf, toast, send, away: data.away, save: saveAll, ready: loaded, skip: (p) => busy(p) || pins.has(p.id), standUp, inHall });
+  const clear = require("./clear.js")({ RES, clock, posOf, online, onlineById, keyOf, toast, send, away: data.away, save: saveAll, ready: loaded, skip: (p) => busy(p) || pins.has(p.id) || tables.probe.busy(p.id), standUp, inHall });
   const pinSend = (player, p) => send(player, "pkprops:zone", { on: true, pts: p.pts });
   function pinEnd(player, back) { if (!pins.delete(player.id)) return; send(player, "pkprops:zone", { on: false }); release(player, back); }
   function pinOp(player, op) {
@@ -177,6 +177,7 @@ module.exports = function createHall(o) {
     return inside(z.pts, at.x, at.y) || edgeGap(z.pts, at.x, at.y) <= (quiet.has(player.id) ? NPC_OUT : NPC_IN);
   }
   function quietTick(now = clock()) {
+    tables.probe.tick(now);
     clear.tick(now);
     const h = hiding(now), mode = h ? h.npc : "";
     if (!h) { sess = null; clear.cancel(); coming.clear(); } else if (!sess || sess.id !== h.id) { sess = { id: h.id, done: new Set() }; clear.resetCount(); }
@@ -315,9 +316,9 @@ module.exports = function createHall(o) {
   function stop() {
     for (const pid of [...pins.keys()]) { const p = onlineById(pid); if (p) pinEnd(p, false); else pins.delete(pid); }
     if (data.run) { unhang(data.run); delete data.run.prev; }
-    clear.stop(); sess = null; coming.clear();
+    tables.probe.stop(); clear.stop(); sess = null; coming.clear();
     const a = npcApi(); if (a) for (const p of online()) if (quiet.has(p.id)) a.quiet(p, false);
     quiet.clear();
   }
-  return { actions, state, tick, quietTick, coming: (p) => { if (!hiding(clock())) return; coming.set(p.id, clock() + COMING_MS); quietTick(); }, pinOp, inHall, tables, check, start, stop, leave: (id) => { tables.leave(id); clear.leave(id); coming.delete(id); quiet.delete(id); pins.delete(id); told.delete(id); } };
+  return { actions, state, tick, quietTick, coming: (p) => { if (!hiding(clock())) return; coming.set(p.id, clock() + COMING_MS); quietTick(); }, pinOp, inHall, tables, check, findBlock: (p) => (clear.has(p.id) ? "กำลังเตรียมห้องโถงอยู่ รอสักครู่" : busy(p) || pins.has(p.id) ? "จัดวางของอยู่ ทำให้เสร็จก่อน" : tables.probe.start(p)), start, stop, leave: (id) => { tables.leave(id); clear.leave(id); coming.delete(id); quiet.delete(id); pins.delete(id); told.delete(id); } };
 };

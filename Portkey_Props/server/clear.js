@@ -45,7 +45,7 @@ module.exports = function createClear(o) {
     const at = posOf(p), key = keyOf(p); if (!at) return;
     const back = { x: at.x, y: at.y, z: at.z, yaw: at.yaw, areaId: at.areaId, at: now };
     away[key] = back; save(); standUp(p);
-    toast(p, "กำลังเตรียมห้องโถงใหญ่ เสร็จแล้วกลับมายืนที่เดิม");
+    toast(p, "โรงเรียนกำลังเตรียมห้องโถงใหญ่ เสร็จแล้วกลับมายืนที่เดิม");
     cover(p, { step: "note", at: now, t0: now, tries: 0, key, back }, 30);
   }
   function step(p, t, now) {
