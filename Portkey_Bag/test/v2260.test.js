@@ -16,18 +16,18 @@ function boot({ dir, items = {}, anims = [{ id: "c", name: "ยืนถือ�
   const host = { registerPage: () => true, can: () => true, log() {}, notify: (_, t) => says.push(t), say: (_, t) => says.push(t), sidOf: (x) => x.id, findPlayer: () => null, outranks: () => true, pageEvent() {}, release() {}, refreshPage() {}, refreshMenus() {}, sendToAdminUI() {}, registerPerms() {}, menuKey: () => "home" };
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(res, "server"), console: { log() {}, warn() {}, error: (...a) => says.push(a.join(" ")) }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON,
     WorldObject: { create: () => ({ setMaterialParam: () => true, setVirtualWorld() {}, attachTo: () => true }), destroy() {} }, Light: { create: () => ({ attachTo() {}, setVirtualWorld() {} }), destroy() {} },
-    Events: { on: (n, f) => { (ev[n] = ev[n] || []).push(f); }, onClient: (n, f) => { h[n] = f; }, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "portkey_models") return { version: "1.0.9" }; throw new Error("no"); }, register() {} }, PlayerManager: { getAll: () => [p] }, Character: { create: () => ({}), destroy() {} } };
+    Events: { on: (n, f) => { (ev[n] = ev[n] || []).push(f); }, onClient: (n, f) => { h[n] = f; }, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "portkey_models") return { version: "1.0.10" }; throw new Error("no"); }, register() {} }, PlayerManager: { getAll: () => [p] }, Character: { create: () => ({}), destroy() {} } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   const R = (c) => vm.runInContext(c, ctx); R("startUp()");
   return { R, p, out, tmp, act: (n, d) => R("extActions")[n](p, d), fx: (id) => R("catalog")[id].cmds[0].effects[0], lib: (n) => R("library.props").find((x) => x.path === M(n)), hold: (id) => { R("acct")(p).items = { [id]: 1 }; h["pkbag:use"](p, { itemId: id }); }, c: (n, d) => h[n](p, d),
     holds: () => out.filter((x) => x[0] === "pkbag:hold").map((x) => x[1]), flush: () => R("flushAll()"), say: (t) => { says.length = 0; for (const f of ev.chatCommand) f(p, "", t); return says.join("\n"); } };
 }
-const IDS = ["daisy_bouquet", "lace_parasol", "black_umbrella", "lace_fan", "moon_lantern", "pocket_watch"];
+const IDS = ["daisy_bouquet", "lace_parasol", "black_umbrella", "lace_fan", "moon_lantern"];
 { // เซิร์ฟที่ใช้ 2.25.0 มาแล้ว: ร่มแอดมินตั้งท่าเอง พัดบันทึกท่าไว้ในคลังอย่างเดียว
   const A = boot({ items: rose([OFFER]) }); ok("rose still on the offer pose: nothing to copy, tries again later", IDS.every((i) => A.fx(i).clips[0] === OFFER) && !A.R("settings.handheldPose"));
   A.fx("herb_roses").clips = [CUP]; A.fx("lace_parasol").clips = ["/Game/Mine.Mine"]; A.lib("LaceFan").pose = FAN; A.R("save('items'); save('library')"); A.flush();
   const S = boot({ dir: A.tmp });
-  ok("system poses follow the rose", ["daisy_bouquet", "black_umbrella", "moon_lantern", "pocket_watch"].every((i) => String(S.fx(i).clips) === CUP), S.fx("pocket_watch"));
+  ok("system poses follow the rose", ["daisy_bouquet", "black_umbrella", "moon_lantern"].every((i) => String(S.fx(i).clips) === CUP), S.fx("moon_lantern"));
   ok("pose saved with 🎯 earlier wins, admin's own item pose is kept", String(S.fx("lace_fan").clips) === FAN && S.fx("lace_parasol").clips[0] === "/Game/Mine.Mine");
   const t = S.say("fashioncheck"); ok("/fashioncheck names the pose", /ยืนถือแก้วมือเดียว \(ขยับ\): .*ดอกกุหลาบ/.test(t), t);
   S.act("itemSave", { id: "daisy_bouquet", cmds: [{ ...S.R("catalog.daisy_bouquet.cmds[0]"), effects: [{ ...S.fx("daisy_bouquet"), clips: [OFFER] }] }] }); S.flush();

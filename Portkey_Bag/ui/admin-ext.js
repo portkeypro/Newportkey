@@ -849,6 +849,12 @@
     const b = document.querySelector(`#pkb-shrink [data-bag-brhv="${k}"]`);
     if (b) b.textContent = k === "rp" || k === "ry" || k === "rr" ? `${brHold[k]}°` : k === "scale" ? `×${brHold[k]}` : `${brHold[k]}`;
   }
+  /** v2.27.0 ท่าที่ไอเท็มใช้ถือของชิ้นนี้จริง (แบบเดียวกับ itemPose ฝั่งเซิร์ฟ) */
+  function itemPose(path) {
+    const l = new Set();
+    for (const it of Object.values(B().catalog || {})) for (const c of it.cmds || []) for (const e of c.effects || []) if (e.type === "anim" && e.keep && e.prop === path) l.add((e.clips || [])[0] || "none");
+    return l.size === 1 ? [...l][0] : "";
+  }
   function brShow(keepHold) {   // keepHold = เปลี่ยนท่าถือ ไม่เปลี่ยนชิ้น (ค่าที่ปรับไว้ยังอยู่)
     const it = browse.list[browse.i];
     const row = brRow(browse.src, it);
@@ -856,7 +862,7 @@
     if (browse.src === "anims") act("preview", { clips: [it.key], seconds: 30, browse: true, ...(row && row.prop && !row.own ? { prop: row.prop } : {}) });   // จับคู่ของไว้ = ถือให้ดูด้วย
     else if (browse.src === "props") {
       const ent = (B().library.props || []).find((x) => x.path === it.key);
-      if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = (ent && ent.pose) || ""; }
+      if (!keepHold) { brHold = ent && ent.hold ? { ...brHoldDefault(), ...ent.hold } : brHoldDefault(); delete brHold.l2; brPose = itemPose(it.key) || (ent && ent.pose) || ""; }
       act("preview", { prop: it.key, hold: brHoldOut(), seconds: 30, browse: true, freeze: brFreeze, ...(brPose === "none" ? { pose: "none" } : brPose ? { clips: [brPose] } : {}) });
     }
     else brOverlay(it);
@@ -1326,8 +1332,8 @@
     if (d.bagHclose) { lib.holdId = ""; lib.hold = null; updateLibList(A.sub(TAB_LIB)); return true; }
     if (d.bagHsave && lib.hold) { act("libSave", { kind: "props", id: d.bagHsave, hold: lib.hold }); lib.holdId = ""; lib.hold = null; return true; }
     if (d.bagHtry && lib.hold) {
-      const ent = (B().library.props || []).find((x) => x.path === d.bagHtry), pose = (ent && ent.pose) || "";   // ไม่มี = เซิร์ฟใช้ท่าถือเริ่มต้น
-      act("preview", { prop: d.bagHtry, seconds: 10, hold: lib.hold, ...(pose ? { clips: [pose] } : {}) });
+      const ent = (B().library.props || []).find((x) => x.path === d.bagHtry), pose = itemPose(d.bagHtry) || (ent && ent.pose) || "";   // ไม่มี = เซิร์ฟใช้ท่าถือเริ่มต้น
+      act("preview", { prop: d.bagHtry, seconds: 10, hold: lib.hold, ...(pose === "none" ? { pose } : pose ? { clips: [pose] } : {}) });
       showPreview(`🖐️ ${d.name || d.bagHtry}`, 10);
       return true;
     }

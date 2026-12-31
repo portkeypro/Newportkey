@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.3.0 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์)  v0.3.1 — โนม: คำสั่งลองโมเดล การถือและขว้าง · สวนโนมอยู่ใน garden.js
 // /gnome mesh | stand | skin | walk | glide | run [ความเร็ว] | hold | throw | size [เท่า] | off   (เฉพาะแอดมิน)
 // - walk / run = เครื่องผู้เล่นเลื่อนโนมเอง (motion) เปลี่ยนทิศด้วยการสร้างตัวใหม่
 // - glide = เซิร์ฟบอกตำแหน่งตัวเดิม 10 ครั้งต่อวินาที · ไว้เทียบกันว่าแบบไหนลื่นกว่า
@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.3.0";
+const VERSION = "0.3.1";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -24,7 +24,7 @@ const MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_Sor
 const HOLD_POSE = "/Game/Animation/Human/Hu_BM_Inv_Mallowsweet_Offer_anm.Hu_BM_Inv_Mallowsweet_Offer_anm";   // ท่าถือตั้งต้นของ Portkey_Bag
 const HAND_MAT = asset("MI_Gnome");
 const ROOT_MESH = "/Game/Gameplay/Nurturing/Creatures/Meshes/Toys/SM_Sanc_BeastToy_QuidditchQuaffle.SM_Sanc_BeastToy_QuidditchQuaffle";   // ของจิ๋วมองไม่เห็นที่เกาะมือ (ผู้เล่นรับได้เฉพาะของฟิสิกส์)
-const SKIN = { "Diffuse Map": asset("T_Gnome_D"), "Normal Map": asset("T_Gnome_N") };
+const SKIN = { "Diffuse Map": asset("T_Gnome_D"), "Normal Map": asset("T_Gnome_N"), "MROA Map": "/Game/Portkey/Shared/T_Flat_MROA.T_Flat_MROA" };   // v0.3.1 MROA = รูปเงา ไม่เปลี่ยน = เงาของหมวกทาบเป็นรอยดำ
 const MATPATH = /^\/[A-Za-z0-9_\/-]{1,240}\.[A-Za-z0-9_-]{1,100}$/;
 const STILL = ["mesh", "stand", "skin"];
 const MODES = ["mesh", "stand", "skin", "walk", "glide", "run", "hold", "live", "throw", "size", "off"];

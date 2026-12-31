@@ -7,4 +7,4 @@
 - ท่าทาง (AnimSequence) ห้ามใช้ `/Engine/Animation/DefaultAnim*CompressionSettings` เกมไม่มี ต้องใส่ไฟล์ตั้งค่าของเราเองในชุด
 - ไฟล์ละไม่เกิน 100 MB (GitHub)
 
-มีอยู่: `portkeygnome` โนม `/Game/Portkey/Gnome/` (ใช้ใน Portkey_Gnome) · `portkeyrosebouquet` ช่อกุหลาบ `/Game/Portkey/RoseBouquet/` (ใช้ใน Portkey_Bag) · `portkeydaisybouquet` `portkeylaceparasol` `portkeyblackumbrella` `portkeylacefan` `portkeymoonlantern` `portkeypocketwatch` ของถือ · `portkeybackpack` เป้สะพายหลัง (ใช้ใน Portkey_Bag) · เทส: `node portkey_models/test/models.test.js`
+มีอยู่: `portkeygnome` โนม `/Game/Portkey/Gnome/` (ใช้ใน Portkey_Gnome) · `portkeyrosebouquet` ช่อกุหลาบ `/Game/Portkey/RoseBouquet/` (ใช้ใน Portkey_Bag) · `portkeydaisybouquet` `portkeylaceparasol` `portkeyblackumbrella` `portkeylacefan` `portkeymoonlantern` ของถือ · `portkeybackpack` เป้สะพายหลัง (ใช้ใน Portkey_Bag) · `portkeyshared` รูปเงาเรียบ `/Game/Portkey/Shared/T_Flat_MROA` (ใส่ในช่อง "MROA Map" ทุกครั้งที่ใช้วัสดุของหมวกคัดสรร) · เทส: `node portkey_models/test/models.test.js`
