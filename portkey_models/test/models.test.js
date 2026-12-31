@@ -80,6 +80,7 @@ for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", 
   const start = mi.readInt32LE(52) + mi.readInt32LE(56), size = Number(mi.readBigUInt64LE(mi.readInt32LE(44) + 8));   // ข้อมูลเริ่มต่อจากหัวแพ็กเกจ
   assert.strictEqual(start + size, mi.length); assert.ok(mi.subarray(start + size - 24, start + size).every((x) => x === 0), "ท้ายวัสดุไม่มี 20 ไบต์");
 });
+test("ประกาศ exports api ไว้ ไม่งั้นระบบอื่นอ่านเลขเวอร์ชันไม่ได้", () => { assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).mafiahub.exports, ["api"]); });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   for (const f of [...p.mafiahub.serverScripts, ...p.mafiahub.clientScripts]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${p.version}`), f);

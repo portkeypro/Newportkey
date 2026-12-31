@@ -10,7 +10,7 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
   const tmp = dir || fs.mkdtempSync(path.join(os.tmpdir(), "bag2250-")), resDir = path.join(tmp, "resources", "Portkey_Bag"), data = path.join(tmp, "data", "Portkey_Bag");
   if (!dir) {
     fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true }); fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(resDir, "package.json"), "{}");
-    fs.cpSync(path.join(ROOT, "server"), path.join(resDir, "server"), { recursive: true }); fs.cpSync(path.join(ROOT, "ui", "img", "items"), path.join(resDir, "ui", "img", "items"), { recursive: true });
+    fs.cpSync(path.join(ROOT, "server"), path.join(resDir, "server"), { recursive: true }); fs.cpSync(path.join(ROOT, "ui", "shipped"), path.join(resDir, "ui", "shipped"), { recursive: true });
     fs.writeFileSync(path.join(data, "items.json"), JSON.stringify(items));
   }
   const says = [], sent = [], handlers = {}, ev = {}, cev = {}, world = new Map(), lights = new Map(), errs = []; let ids = 100, now = 1e6, moving = false; const ivs = new Map(); let ivN = 0;

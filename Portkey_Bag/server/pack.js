@@ -126,7 +126,7 @@ module.exports = function createPack(d) {
       for (const x of PACKS) {
         if (done[x.id]) continue;
         if (d.catalog[x.id]) console.warn(`[${RES}] item ${x.id} already exists: left as it is`);
-        else if (!d.ensureItem(x.id, { label: x.label, icon: x.icon, image: `img/items/${x.id}.webp`, desc: x.desc, maxStack: 1 })) continue;
+        else if (!d.ensureItem(x.id, { label: x.label, icon: x.icon, image: `shipped/${x.id}.webp`, desc: x.desc, maxStack: 1 })) continue;
         done[x.id] = 1; d.save("settings");
       }
     },

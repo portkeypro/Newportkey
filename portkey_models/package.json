@@ -6,6 +6,7 @@
   "mafiahub": {
     "serverScripts": ["server/main.js"],
     "clientScripts": ["client/main.js"],
+    "exports": ["api"],
     "errorBehavior": "continue"
   }
 }

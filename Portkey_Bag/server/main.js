@@ -394,7 +394,7 @@ let imageList = [];
 let shippedImages = null;
 // v2.20.2 ชื่อของรูปที่มากับ resource (แอดมินตั้งชื่อเองทับได้)
 const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา",
-  "img/items/daisy_bouquet.webp": "ช่อเดซี่", "img/items/lace_parasol.webp": "ร่มลูกไม้", "img/items/black_umbrella.webp": "ร่มสุภาพบุรุษ", "img/items/lace_fan.webp": "พัดลูกไม้", "img/items/moon_lantern.webp": "โคมไฟดาวจันทร์", "img/items/pocket_watch.webp": "นาฬิกาพก", "img/items/travel_pack.webp": "เป้นักเดินทาง" };
+  "shipped/daisy_bouquet.webp": "ช่อเดซี่", "shipped/lace_parasol.webp": "ร่มลูกไม้", "shipped/black_umbrella.webp": "ร่มสุภาพบุรุษ", "shipped/lace_fan.webp": "พัดลูกไม้", "shipped/moon_lantern.webp": "โคมไฟดาวจันทร์", "shipped/pocket_watch.webp": "นาฬิกาพก", "shipped/travel_pack.webp": "เป้นักเดินทาง" };
 function scanImages() {
   const out = [];
   const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || IMG_NAMES[rel] || "" });
@@ -402,6 +402,7 @@ function scanImages() {
   for (const c of IMG_CATS) {
     try { for (const f of fs.readdirSync(path.join(IMG_ROOT, c))) if (IMG_EXT.test(f)) add(c, `img/${c}/${f}`); } catch { /* ไม่มีโฟลเดอร์ */ }
   }
+  try { for (const f of fs.readdirSync(path.join(RES_DIR, "ui", "shipped"))) if (IMG_EXT.test(f)) add("items", `shipped/${f}`); } catch { /* ไม่มีโฟลเดอร์ */ }   // v2.25.0 รูปที่มากับอัปเดต (ตัวอัปเดตไม่แตะ ui/img เพราะเป็นรูปที่แอดมินใส่เอง)
   out.sort((a, b) => a.file.localeCompare(b.file));
   if (!shippedImages) shippedImages = new Set(out.map((x) => x.path));
   for (const x of out) x.isNew = !shippedImages.has(x.path);
@@ -1739,6 +1740,9 @@ function roseUndo() {
 }
 /** v2.24.0 สร้างไอเท็มถือ 6 ชิ้น + ใส่คลังของในมือ ชิ้นละครั้งเดียว (แอดมินลบหรือแก้แล้ว = ไม่ทำซ้ำ) */
 function handheldSetup() {
+  // v2.25.0 v2.24.0 ใส่รูปไว้ใน ui/img ซึ่งตัวอัปเดตไม่ก๊อปไปที่เซิร์ฟ: ชี้ไปที่ใหม่ (รูปที่แอดมินเปลี่ยนเองไม่แตะ)
+  let moved = 0; for (const x of HANDHELD) { const it = catalog[x.id], old = `img/items/${x.id}.webp`; if (it && it.image === old && !imageInLib(old)) { it.image = `shipped/${x.id}.webp`; moved++; } }
+  if (moved) save("items");
   const done = settings.handheld = settings.handheld && typeof settings.handheld === "object" ? settings.handheld : {};
   let n = 0;
   for (const x of HANDHELD) {
@@ -1746,7 +1750,7 @@ function handheldSetup() {
     const prop = ownModel(x.n), isNew = !catalog[x.id];
     if (!library.props.some((e) => e.path === prop)) { library.props.push({ id: `p_${x.id}`, name: x.label, cat: "อื่น ๆ", path: prop, hold: cleanHold({ ...holdOf(ROSE), scale: 1 }) }); save("library"); }   // เริ่มจากค่าของช่อกุหลาบที่ปรับไว้
     if (isNew) {
-      if (!bagApi.ensureItem(x.id, { label: x.label, icon: x.icon, image: `img/items/${x.id}.webp`, desc: x.desc })) continue;
+      if (!bagApi.ensureItem(x.id, { label: x.label, icon: x.icon, image: `shipped/${x.id}.webp`, desc: x.desc })) continue;
       catalog[x.id].cmds = cleanCmds([{ id: "hold", name: "ถือ", consume: 0, effects: [{ type: "anim", clips: [DEFAULT_HOLD_POSE], prop, seconds: 10, keep: true }] }]);
       n++;
     } else console.warn(`[${RES}] item ${x.id} already exists: left as it is`);
@@ -1758,7 +1762,7 @@ function handheldSetup() {
 function handheldCheck() {
   let mv = ""; try { mv = String(Exports.get("portkey_models", "api").version || ""); } catch { /* ยังไม่เปิด */ }
   const [a, b, c] = mv.split(".").map(Number), fresh = a > 1 || (a === 1 && (b > 0 || c >= 8));
-  const bad = HANDHELD.filter((x) => !(catalog[x.id] && (catalog[x.id].cmds || []).some((k) => k.effects.some((e) => e.prop === ownModel(x.n) && e.keep)))), pic = HANDHELD.filter((x) => !imageInLib(`img/items/${x.id}.webp`));
+  const bad = HANDHELD.filter((x) => !(catalog[x.id] && (catalog[x.id].cmds || []).some((k) => k.effects.some((e) => e.prop === ownModel(x.n) && e.keep)))), pic = HANDHELD.filter((x) => !imageInLib(`shipped/${x.id}.webp`));
   return [
     [`Portkey_Bag v${VERSION} · portkey_models ${mv ? `v${mv}` : "ไม่พบ"}${fresh ? " พร้อม" : " ต้องเป็น 1.0.8 พิมพ์ restart portkey_models"}`, fresh],
     [bad.length ? `ไอเท็มที่ถือไม่ได้ (ถูกลบหรือแก้คำสั่ง): ${bad.map((x) => x.label).join(", ")}` : `ไอเท็มถือได้ครบ ${HANDHELD.length} ชิ้น: ${HANDHELD.map((x) => x.label).join(", ")}`, !bad.length],
