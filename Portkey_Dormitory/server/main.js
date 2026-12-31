@@ -37,7 +37,7 @@ const DEFAULTS = {
   hatSpeechSec: 7,               // หมวกพูดกี่วินาทีก่อนประกาศบ้าน (ตอนเสียงยังไม่ครบ ขึ้นเป็นตัวหนังสืออย่างเดียว)
   sitSec: 15,                    // v0.5.0 นั่งเก้าอี้หมวกอย่างน้อยกี่วินาที (เสียงยาวกว่านี้ = นั่งจนพูดจบ)
   hat: null,                     // v0.8.0 หมวกอยู่ตรงไหนของหัว { f, r, u, q, scale } (จัดด้วยเมาส์ในเมนู 🎩 จัดหมวก)
-  voice: { volume: 80, gapMs: 300, thinkMs: 1000, shoutM: 80 },   // v0.12.2 เว้นช้าลง + หยุดคิด · ประกาศได้ยินทั้งโถง (เดิม gapMs 120, shoutM 40)
+  voice: { volume: 80, gapMs: 300, thinkMs: 1000, shoutM: 45 },   // v0.12.2 เว้นช้าลง + หยุดคิด · ประกาศได้ยินทั้งโถง (เดิม gapMs 120, shoutM 40)
     // v0.5.0 เสียงหมวก: ความดัง % · เว้นระหว่างคำ · ประกาศบ้านได้ยินกี่เมตร
   announceSec: 8,                // ข้อความประกาศบ้านค้างกลางจอกี่วินาที
   ribbonSec: 4,                  // v0.3.39 ริบบิ้นประกาศบ้านสำหรับคนอื่น ค้างกี่วินาที
@@ -116,7 +116,7 @@ function loadConfig() {
   if (s.queueTagRangeM === 40) s.queueTagRangeM = DEFAULTS.queueTagRangeM; // v0.3.34 ค่าเริ่มต้นเดิม 40 → 8
   if (s.voice && typeof s.voice === "object") {   // v0.12.2 ค่าเริ่มต้นเดิมของเสียงหมวก → ค่าใหม่ (ถ้าเคยตั้งเป็นค่าอื่นไว้ จะไม่แตะ)
     if (s.voice.gapMs === 120) s.voice.gapMs = DEFAULTS.voice.gapMs;
-    if (s.voice.shoutM === 40) s.voice.shoutM = DEFAULTS.voice.shoutM;
+    if (s.voice.shoutM === 40 || s.voice.shoutM === 80) s.voice.shoutM = DEFAULTS.voice.shoutM;   // v0.12.5 80 → 45 (มีกรอบห้องโถงแล้วใช้กรอบแทน)
   }
   cfg = merged(s);
   // เขียนกลับ เพื่อให้ไฟล์มีทุกค่า (ค่าใหม่ที่เพิ่มในเวอร์ชันถัดไปจะโผล่ให้แก้ได้)
@@ -362,13 +362,24 @@ function voicePlay(p, segs, o = {}) {
   send(p, "dorm:say", { segs: segs.map((s) => ({ ver: s.ver, text: s.text, sec: s.sec, after: s.think ? think : gap })), gapMs: gap, vol: voiceVol(), ...o });
 }
 /** คนที่อยู่ใกล้เก้าอี้พอจะได้ยินประกาศบ้าน (รวมคนที่นั่ง) */
+/** v0.12.5 ขอบเขตห้องโถงใหญ่ที่ปักไว้ในเมนูห้องโถงใหญ่ของ Portkey_Props (v1.12.0+) · ไม่มี Props = null */
+function propsInHall() { try { const a = Exports.get("Portkey_Props", "api"); return a && typeof a.inHall === "function" ? (q) => { try { return !!a.inHall(q); } catch { return false; } } : null; } catch { return null; } }
+const SHOUT_UP_CM = 600;   // v0.12.5 แบบวัดระยะ: นับเฉพาะคนชั้นเดียวกับเก้าอี้ (สูงต่ำไม่เกิน 6 ม.)
 function hearers(p) {
-  const c = chairOf() || posOf(p), m = inRange(cfg.voice.shoutM, 5, 200, 80) * 100;
   const out = [p];
+  // v0.12.5 คนที่นั่งอยู่ในกรอบห้องโถงใหญ่ (Props) = ได้ยินทุกคนที่อยู่ในกรอบ คนนอกกรอบไม่ได้ยิน
+  const inHall = propsInHall();
+  if (inHall && inHall(p)) {
+    for (const q of livePlayers() || []) if (q !== p && !same(q, p) && inHall(q)) out.push(q);
+    return out;
+  }
+  // ยังไม่ได้ปักกรอบ / เก้าอี้อยู่นอกกรอบ = วัดระยะจากเก้าอี้ ชั้นเดียวกัน
+  const c = chairOf() || posOf(p), m = inRange(cfg.voice.shoutM, 5, 200, 45) * 100;
   for (const q of livePlayers() || []) {
     if (q === p || same(q, p)) continue;
     const at = posOf(q);
     if (!c || !at || (c.areaId && at.areaId && c.areaId !== at.areaId)) continue;
+    if (Math.abs(at.z - c.z) > SHOUT_UP_CM) continue;
     if (Math.hypot(at.x - c.x, at.y - c.y, at.z - c.z) <= m) out.push(q);
   }
   return out;
@@ -1484,7 +1495,7 @@ function pageState(p) {
   if (chair) out.points.hat.name = chairs.byId(chair.obj.id).name;
   out.chairOld = !!pointOf("hat") && !out.chairOk;   // จุดจากรุ่นก่อน ต้องวางเก้าอี้ใหม่ 1 ครั้ง
   out.sitSec = inRange(cfg.sitSec, 3, 120, 15);
-  if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), thinkMs: voiceThink(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 80), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
+  if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), thinkMs: voiceThink(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 45), hall: !!propsInHall(), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
   if (perms.view || perms.reset) {
     const onlineKeys = new Map([...online].map((x) => [accKey(x), x]));
     out.counts = activeCounts();

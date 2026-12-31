@@ -36,7 +36,7 @@ function load(opt = {}) {
   const ctx = { require, module: mod, console: { log() {}, warn() {}, error() {} }, __dirname: path.join(res, "server"), process, Buffer, Date: D,
     setTimeout: (f, ms) => { timers.set(++seq, { f, at: now + (ms || 0) }); return seq; }, clearTimeout: (i) => timers.delete(i), setInterval: () => 0, clearInterval() {},
     Events: { on: (n, f) => { (on[n] ||= []).push(f); }, onClient: (n, f) => { onClient[n] = f; } },
-    Exports: { get: (r) => { asked.push(r); return r === "sixski-admin" ? host : null; }, register() {} },
+    Exports: { get: (r) => { asked.push(r); return r === "sixski-admin" ? host : r === "Portkey_Props" && opt.hall ? { inHall: opt.hall } : null; }, register() {} },
     Imports: { get: (n) => (n === "hmp-core" ? { characters: { active: (p) => p.ch || null } } : null) },
     Vector3: class { constructor(x, y, z) { Object.assign(this, { x, y, z }); } },
     Quaternion: class { constructor(w, x, y, z) { Object.assign(this, { w, x, y, z }); } },
@@ -91,8 +91,8 @@ test("เดินไม่ได้เลย และเครื่องผ�
   s.tick(400 + 3000 + 1200 + 4000 + 450 + 15000);
   assert.ok(s.m._records()["acc-anna"]); s.tick(8000); assert.equal(s.m._ceremony().player, B);
 });
-test("เสียงครบ: ประโยคยาวส่งแค่คนที่นั่ง · ชื่อบ้านได้ยินพร้อมกันในระยะ 80 ม. (ทั้งโถง) · นั่งจนพูดจบ", () => {
-  const s = load({ voice: SLOTS }), A = s.add(1, "anna"), near = s.add(2, "near", 1000 + 7900), far = s.add(3, "far", 1000 + 8100);
+test("เสียงครบ: ประโยคยาวส่งแค่คนที่นั่ง · ชื่อบ้านได้ยินพร้อมกันในระยะ 45 ม. (ไม่มีกรอบห้องโถง) · นั่งจนพูดจบ", () => {
+  const s = load({ voice: SLOTS }), A = s.add(1, "anna"), near = s.add(2, "near", 1000 + 4400), far = s.add(3, "far", 1000 + 4600);
   s.m._cfg().sitSec = 3; s.register(A); s.sitNow(A);
   const say = A.ev("dorm:say"); assert.equal(say.length, 1); assert.ok(say[0].d.show); assert.ok(say[0].d.segs.length >= 5);
   assert.equal(A.ev("dorm:hat")[0].d.speech, ""); assert.equal(near.ev("dorm:say").length, 0); assert.equal(near.ev("dorm:hat").length, 0);
@@ -249,4 +249,20 @@ test("ม้วนกระดาษขึ้นพร้อมเสียง�
   assert.ok(shout && ann); assert.equal(ann.t, shout.t);
   const len = shout.d.segs.reduce((q, x) => q + x.sec, 0) * 1000;
   assert.ok(A.ev("dorm:stand")[0].t >= shout.t + len);
+});
+
+test("ตะโกนชื่อบ้าน: มีกรอบห้องโถงใหญ่ (Props) = ได้ยินทุกคนในกรอบ ไม่ว่าไกลแค่ไหน · นอกกรอบไม่ได้ยินแม้อยู่ใกล้", () => {
+  const s = load({ voice: SLOTS, hall: (q) => q.nickname !== "outside" });
+  const A = s.add(1, "anna"), farIn = s.add(2, "farin", 1000 + 15000), outside = s.add(3, "outside", 1000 + 300);
+  s.m._cfg().sitSec = 3; s.register(A); s.sitNow(A);
+  s.tick(30000);
+  assert.equal(farIn.ev("dorm:say").length, 1, "ในกรอบได้ยินแม้ห่าง 150 ม.");
+  assert.equal(outside.ev("dorm:say").length, 0, "นอกกรอบไม่ได้ยินแม้ห่าง 3 ม.");
+});
+test("ตะโกนชื่อบ้าน (ไม่มีกรอบ): คนชั้นอื่นไม่ได้ยิน แม้อยู่ในระยะ", () => {
+  const s = load({ voice: SLOTS });
+  const A = s.add(1, "anna"), up = s.add(2, "up", 1000 + 500); up.position.z = 95 + 900;
+  s.m._cfg().sitSec = 3; s.register(A); s.sitNow(A);
+  s.tick(30000);
+  assert.equal(up.ev("dorm:say").length, 0);
 });
