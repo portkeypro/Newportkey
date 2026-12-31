@@ -102,53 +102,55 @@ function chunksOf(name) {
   });
 }
 const importsOf = (b) => { const a = b.readInt32LE(40), z = b.readInt32LE(44), out = []; for (let p = a; p < z; p += 8) out.push(b.readBigUInt64LE(p)); return out; };
-test("ชุดกั๊ก: ทุกชิ้นตรงกับสารบัญ มีครบทั้งเสื้อ กระโปรง และลาย 4 บ้าน", () => {
-  const c = chunksOf("portkeyvest_p"), names = fs.readFileSync(path.join(root, "paks/portkeyvest_p.utoc"), "latin1");
-  for (const k of ["Upp", "Low"]) for (const f of [`SK_PkVest_${k}.uasset`, `MI_PkVest_${k}.uasset`, k === "Upp" ? "DA_HUM_F_Upp_StuUni03_Bowtoe_RonanAvatar_Master.uasset" : "DA_HUM_F_ArcanePants01_Masterg_RonanAvatar_.uasset", ...["Gryffindor", "Hufflepuff", "Ravenclaw", "Slytherin", "N"].flatMap((h) => [`T_PkVest_${k}_${h}.uasset`, `T_PkVest_${k}_${h}.ubulk`])]) assert.ok(names.includes(f), f);
-  for (const x of c.filter((y) => y.type === 2 && y.b.includes("TextureParameterValues"))) assert.ok(x.b.subarray(-20).every((v) => v === 0), "ท้ายวัสดุไม่มี 20 ไบต์");
-  assert.strictEqual(c.filter((y) => y.type === 2 && y.b.includes("TextureParameterValues")).length, 2);
-});
-test("ชุดกั๊ก: ชุด 052 หญิงชี้ชิ้นส่วนที่เกมรู้จัก · ชิ้นส่วนชี้โมเดลเรา · ลาย 4 บ้านครบ", () => {
-  const ga = "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_052_F", C = "/Game/RiggedObjects/Characters/Human/Clothing/", all = chunksOf("portkeyvest_p").filter((x) => x.type === 2);
-  const pub = (x) => { const out = []; for (let p = x.b.readInt32LE(44); p < x.b.readInt32LE(48); p += 72) out.push(x.b.readBigUInt64LE(p + 56)); return out.filter((v) => v !== 0xffffffffffffffffn); };
-  const over = all.filter((x) => x.b.includes(ga)), own = all.filter((x) => !x.b.includes(ga)); assert.strictEqual(over.length, 1); assert.strictEqual(own.length, 16);
-  // ไฟล์วางทับต้องไม่แยกจากตัวชุด
+const CL = "/Game/RiggedObjects/Characters/Human/Clothing/", VF = `${CL}Upper_F/Jacket_ArcaneVest01/`, VM = `${CL}Upper_M/Jacket_ArcaneVest01/`, GA76 = "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_076_F";
+/** ชื่อทั้งหมดในไฟล์หนึ่งชิ้น */
+const namesOf = (b) => { const out = [], end = b.readInt32LE(24) + b.readInt32LE(28); for (let p = b.readInt32LE(24); p < end;) { const l = b.readUInt16BE(p); out.push(b.toString("latin1", p + 2, p + 2 + l)); p += 2 + l; } return out; };
+const vestPkgs = () => chunksOf("portkeyvest_p").filter((x) => x.type === 2).map((x) => ({ ...x, names: namesOf(x.b) }));
+const pubOf = (b) => { const out = []; for (let p = b.readInt32LE(44); p < b.readInt32LE(48); p += 72) out.push(b.readBigUInt64LE(p + 56)); return out.filter((v) => v !== 0xffffffffffffffffn); };
+test("ชุดกั๊ก: ทับไฟล์เดิมของ 076 ครบสาย ไม่มีไฟล์ชื่อใหม่ และไม่แตะ 052", () => {
+  const all = vestPkgs(), toc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.utoc"), "latin1");
+  const want = [GA76, `${VF}DA_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master_A`, ...["", "_A", "_B"].map((k) => `${VM}SK_HUM_M_Upp_ArcaneVest01_Master${k}`), ...["D", "N", "MROA"].map((k) => `${VM}Textures/T_HUM_M_Upp_ArcaneVest01_${k}`)];
+  assert.strictEqual(all.length, want.length);
+  for (const w of want) { const f = w.split("/").pop(); assert.ok(toc.includes(`${f}.uasset`), f); assert.ok(all.some((x) => x.names.includes(w) && x.names.includes(f)), w); }
+  for (const x of all) assert.ok(!x.names.some((n) => /Portkey|Outfit_052|CasualShirt|StuUni/.test(n)), x.names[0]);
   for (const f of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas") && x !== "portkeyvest_p.ucas")) assert.ok(!fs.readFileSync(path.join(root, "paks", f)).includes("GearAppearances/Outfit/"), f);
-  // ชื่อชิ้นส่วนต้องอยู่ในตารางของเกม (DT_DbAssetMap_CharacterPieceDefinition) พาธใหม่ = ตัวโล่ง
-  const names = { Upp: `${C}Upper_F/Jacket_StuUni03_Bowtie_RonanAvatar/DA_HUM_F_Upp_StuUni03_Bowtoe_RonanAvatar_Master`, Low: `${C}Lower_F/Pants_ArcanePants01_Long_RonanAvatar/DA_HUM_F_ArcanePants01_Masterg_RonanAvatar_` };
-  for (const k of ["Upp", "Low"]) {
-    const da = own.filter((x) => x.b.includes(names[k])), sk = own.filter((x) => x.b.length > 1e6 && x.b.includes(`/Game/Portkey/Vest/SK_PkVest_${k}`)); assert.strictEqual(da.length, 1); assert.strictEqual(sk.length, 1);
-    assert.ok(importsOf(over[0].b).includes(pub(da[0])[0]), k); assert.ok(pub(sk[0]).some((v) => importsOf(da[0].b).includes(v)), k);
-  }
-  assert.ok(!all.some((x) => x.b.includes("/Game/Portkey/Vest/DA_")));
-  const mine = new Set(own.flatMap(pub)); assert.strictEqual(importsOf(over[0].b).filter((v) => mine.has(v)).length, 10);   // 2 ชิ้น + ลาย 8 รูป
-  for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(over[0].b.includes(`EGearHouseID::HOUSE_${h}`), h);
+  assert.strictEqual(chunksOf("portkeyvest_p").filter((x) => x.type === 3).length, 6); // ลาย 3 + โมเดลชาย 3
+  for (const f of fs.readdirSync(path.join(root, "paks"))) assert.ok(fs.statSync(path.join(root, "paks", f)).size < 95e6, `${f} ใหญ่เกินที่ GitHub รับ`);
+});
+test("ชุดกั๊ก: ชุด → ชิ้นส่วน → โมเดล → เนื้อผ้าเดิม ต่อกันครบ · ค่าสีต่างกันทุกบ้าน", () => {
+  const all = vestPkgs(), by = (n) => all.find((x) => pubOf(x.b).length && x.names.includes(n) && x.names.includes(n.split("/").pop()) && !x.names.some((m) => m.startsWith("/Game/Data") && m !== n) && (n === GA76 || !x.names.includes(GA76)));
+  const da = all.find((x) => x.names.includes("CharacterPieceType")), ga = all.find((x) => x.names.includes("OutfitItems")), sk = all.filter((x) => x.names.some((n) => /^SK_HUM_F/.test(n)) && x !== da); assert.ok(by(GA76)); assert.strictEqual(sk.length, 2);
+  assert.ok(importsOf(ga.b).includes(pubOf(da.b)[0])); for (const s of sk) { assert.ok(pubOf(s.b).some((v) => importsOf(da.b).includes(v))); assert.ok(s.names.includes(`${VM}Materials/MI_HUM_M_Upp_ArcaneVest01`)); }
+  // UV scale: ค่าตั้งต้น 1 (กริฟฟินดอร์) + 4 บ้านไม่ซ้ำกัน
+  const i = ga.names.indexOf("UV scale"); assert.ok(i >= 0); const key = Buffer.alloc(8); key.writeUInt32LE(i, 0); const v = []; for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push(ga.b.readFloatLE(p + 8));
+  assert.strictEqual(v.length, 5); assert.strictEqual(v[0], 1); assert.strictEqual(v[1], 1); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.02));
+  for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), h);
 });
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
 function vest(o = {}) {
   const vm = require("vm"), chat = [], sv = {}, cl = {}, spawned = [], gone = [], timers = [];
-  const p = { id: 7, house: "Ravenclaw", gender: "female", gear: { equipped: () => (o.gear === undefined ? { Outfit: { itemId: "Outfit_052_Epic" } } : o.gear) }, emit: (n, d) => { if (!o.silent) cl[n](d); }, ...o.p };
+  const p = { id: 7, house: "Ravenclaw", gender: "female", gear: { equipped: () => (o.gear === undefined ? { Outfit: { itemId: "Outfit_076_Epic" } } : o.gear) }, emit: (n, d) => { if (!o.silent) cl[n](d); }, ...o.p };
   const con = { log() {}, warn() {} };
   vm.runInNewContext(fs.readFileSync(path.join(root, "server/main.js"), "utf8"), { console: con, Date, Exports: { register() {} }, Chat: { sendToPlayer: (_, t, x) => chat.push([t, x.color === 0xe0b04fff]) }, Events: { on: (n, f) => { sv[n] = f; }, onClient: (n, f) => { sv[n] = f; } } });
-  vm.runInNewContext(fs.readFileSync(path.join(root, "client/main.js"), "utf8"), { console: con, Math, Number, setTimeout: (f) => timers.push(f), clearTimeout() {}, LocalPlayer: { getPosition: () => { if (o.noPos) throw new Error("x"); return { x: 0, y: 0, z: 100 }; }, getRotation: () => ({ yaw: 0 }) }, Blueprints: { spawnMesh: (m, ...a) => { spawned.push([m, a]); return (o.load || [11, 12])[spawned.length - 1] || 0; }, destroy: (h) => gone.push(h) }, Events: { on: (n, f) => { cl[n] = f; }, emitServer: (n, d) => sv[n](p, d) } });
+  vm.runInNewContext(fs.readFileSync(path.join(root, "client/main.js"), "utf8"), { console: con, Math, Number, setTimeout: (f) => timers.push(f), clearTimeout() {}, LocalPlayer: { getPosition: () => { if (o.noPos) throw new Error("x"); return { x: 0, y: 0, z: 100 }; }, getRotation: () => ({ yaw: 0 }) }, Blueprints: { spawnMesh: (m, ...a) => { spawned.push([m, a]); return (o.load || [11])[spawned.length - 1] || 0; }, destroy: (h) => gone.push(h) }, Events: { on: (n, f) => { cl[n] = f; }, emitServer: (n, d) => sv[n](p, d) } });
   return { p, sv, chat, spawned, gone, timers, text: () => chat.map((x) => x[0]).join("\n") };
 }
 test("/vestcheck: บอกรุ่น ชุด บ้าน และโมเดลเปิดได้ · ของโชว์หายเองครบ", () => {
   const w = vest(); w.sv.chatCommand(w.p, "/vestcheck", "vestcheck");
-  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_052_Epic OK[\s\S]*Ravenclaw[\s\S]*loaded on your PC/); assert.ok(w.chat.every((x) => x[1]));
-  assert.ok(!/[^\x20-\x7e\n]/.test(w.text()), "แชทในเกมไม่มีฟอนต์ไทย"); assert.strictEqual(w.spawned[0][1][2], 10); w.timers[0](); assert.deepStrictEqual([...w.gone], [11, 12]);
+  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_076_Epic OK[\s\S]*Ravenclaw[\s\S]*Red vest dress = new files OK/); assert.ok(w.chat.every((x) => x[1]));
+  assert.ok(!/[^\x20-\x7e\n]/.test(w.text()), "แชทในเกมไม่มีฟอนต์ไทย"); assert.strictEqual(w.spawned[0][1][2], 10); w.timers[0](); assert.deepStrictEqual([...w.gone], [11]);
   const utoc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.ucas")); for (const [m] of w.spawned) assert.ok(utoc.includes(m.split(".")[0]), m);
 });
 test("/vestcheck: ใส่ชุดอื่น ไม่มีบ้าน ตัวละครชาย โมเดลไม่โหลด หรือเครื่องลองไม่ได้ = บอกตรงจุด", () => {
-  let w = vest({ gear: { Outfit: { itemId: "Outfit_030_Common" } }, p: { house: "Unaffiliated", gender: "male" }, load: [11, 0] }); w.sv.chatCommand(w.p, "", "vestcheck");
-  for (const r of [/wear Outfit 052/, /House: none/, /female characters only/, /skirt NOT loaded/]) assert.match(w.text(), r); assert.doesNotMatch(w.text(), /vest skirt|Files: vest/);
+  let w = vest({ gear: { Outfit: { itemId: "Outfit_030_Common" } }, p: { house: "Unaffiliated", gender: "male" }, load: [0] }); w.sv.chatCommand(w.p, "", "vestcheck");
+  for (const r of [/wear Outfit 076/, /House: none/, /female characters only/, /Files: NOT loaded/]) assert.match(w.text(), r);
   w = vest({ gear: {} }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /Outfit: none/);
   w = vest({ p: { gear: null }, noPos: true }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /could not read it[\s\S]*could not test on your PC/);
 });
 test("/vestcheck: คำสั่งอื่นไม่ทำอะไร · คำตอบที่ไม่ได้ถาม ส่งซ้ำ หรือข้อมูลเพี้ยน ไม่ทำให้พังหรือแชทรก", () => {
-  const w = vest({ silent: true }); w.sv.chatCommand(w.p, "", "other"); w.sv["pkmodels:vest"](w.p, { top: true, low: true }); assert.strictEqual(w.chat.length, 0);
-  w.sv.chatCommand(w.p, "", "vestcheck"); const n = w.chat.length; w.sv["pkmodels:vest"](w.p, "{bad"); w.sv["pkmodels:vest"](w.p, { top: true, low: true }); assert.strictEqual(w.chat.length, n + 1);
-  w.sv.chatCommand(w.p, "", "vestcheck"); const k = w.chat.length; w.sv.playerDisconnected(w.p); w.sv["pkmodels:vest"](w.p, { top: true, low: true }); assert.strictEqual(w.chat.length, k);
+  const w = vest({ silent: true }); w.sv.chatCommand(w.p, "", "other"); w.sv["pkmodels:vest"](w.p, { ok: true }); assert.strictEqual(w.chat.length, 0);
+  w.sv.chatCommand(w.p, "", "vestcheck"); const n = w.chat.length; w.sv["pkmodels:vest"](w.p, "{bad"); w.sv["pkmodels:vest"](w.p, { ok: true }); assert.strictEqual(w.chat.length, n + 1);
+  w.sv.chatCommand(w.p, "", "vestcheck"); const k = w.chat.length; w.sv.playerDisconnected(w.p); w.sv["pkmodels:vest"](w.p, { ok: true }); assert.strictEqual(w.chat.length, k);
 });
 test("ประกาศ exports api ไว้ ไม่งั้นระบบอื่นอ่านเลขเวอร์ชันไม่ได้", () => { assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).mafiahub.exports, ["api"]); });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
