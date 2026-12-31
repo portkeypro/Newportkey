@@ -7,6 +7,7 @@
 // - ตั้งค่าในเมนูแอดมิน sixski-admin (Home) > หน้าสร้างตัวละคร · สิทธิ์ "Portkey_creator.settings" / ".open"
 // - ไฟล์: data\Portkey_creator\settings.json · characters.json
 // - คำสั่งแชตในเกม: /checkcreator · /hairinfo · /แต่งตัวใหม่ <ID>
+// - v1.11.0 ปรับส่วนสูงระหว่างแต่ง: บอกผู้เล่น (pkcreator:rescaled) ให้ใส่ตัวที่แต่งไว้กลับ · ร่างที่บันทึกไม่ตรง = เตือน
 // - v1.9.0 ส่วนสูง 90–110% (player.setScale ทั้งตัว เท้าติดพื้น) เก็บแยกตามตัวละคร
 // - เข้าเกม (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json): มีตัวละคร = เข้าตัวล่าสุดเลย ·
 //   ยังไม่มี = เปิดหน้าของเราให้สร้างตัวละครใหม่ · เกิดที่ห้องนั่งเล่นของบ้านตัวเอง (แอดมินตั้งจุดในเมนู)
@@ -15,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -345,6 +346,15 @@ async function tryLogin(player) {
   console.log(`[${RES}] player ${player.id} (${nameOf(player)}) entered as character ${pick.id} (${pick.name})`);
   return true;
 }
+const genderOf = (v) => (v === "male" || v === "female" ? v : "");
+const GENDER_TH = { male: "ชาย", female: "หญิง" };
+// v1.11.0 ร่างที่เซิร์ฟได้ ไม่ตรงกับที่แต่งไว้ = เตือน (ยังบันทึก เพราะเป็นหน้าตาที่ผู้เล่นเห็นอยู่จริง)
+function checkGender(player, want, look, what) {
+  const got = genderOf(look && look.gender);
+  if (!want || !got || want === got) return "";
+  console.error(`[${RES}] ${what}: body is ${got} but the player made a ${want} character (player ${player.id})`);
+  return `ร่างที่บันทึกเป็น${GENDER_TH[got]} ไม่ตรงกับที่แต่ง (${GENDER_TH[want]}) เปิดแต่งตัวใหม่แล้วเลือกแบบสำเร็จรูปอีกครั้งได้เลย`;
+}
 const pronounOf = (v) => (v === "witch" || v === "wizard" ? v : "");
 const withPronoun = (look, v) => { const p = pronounOf(v); return p && Number(look.version) >= 5 ? { ...look, pronoun: p } : look; };
 // ชื่อแบบเดียวกับ hmp-characters
@@ -552,7 +562,7 @@ function onSave(player, raw) {
     const first = cleanPart(d.first), last = cleanPart(d.last);
     if (!first || !last) return toast(player, "ใส่ชื่อและนามสกุลภาษาอังกฤษก่อนนะ", false);
     if (pendingCreate.has(player.id)) return;
-    pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", profile, height: sess.height, revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
+    pendingCreate.set(player.id, { name: `${first} ${last}`.slice(0, 80), pronoun: pronounOf(d.pronoun), thai: settings.thai ? thai : "", profile, height: sess.height, gender: genderOf(d.gender), revision: Math.max(0, Math.trunc(Number(player.appearanceRevision)) || 0), until: Date.now() + LOOK_WAIT_MS });
     send(player, "pkcreator:commit", { first, last });
     return;
   }
@@ -565,7 +575,7 @@ function onSave(player, raw) {
     }
   }
   if (profile) saveProfile(sess.cid, profile);
-  pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid, pronoun: pronounOf(d.pronoun) });
+  pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid, pronoun: pronounOf(d.pronoun), gender: genderOf(d.gender) });
   send(player, "pkcreator:commit", {});
 }
 async function createCharacter(player, pc, look) {
@@ -595,7 +605,8 @@ function onAppearanceChanged(player, look, revision) {
     if (revision !== undefined && (Math.trunc(Number(revision)) || 0) <= pc.revision) return;
     if (!look || typeof look !== "object" || !look.presets) return;
     pendingCreate.delete(player.id);
-    createCharacter(player, pc, look).then(() => toast(player, "สร้างตัวละครแล้ว ✨")).catch((e) => {
+    const warn = checkGender(player, pc.gender, look, "new character");
+    createCharacter(player, pc, look).then(() => toast(player, warn || "สร้างตัวละครแล้ว ✨", !warn)).catch((e) => {
       fail(`create character for player ${player.id} failed`, e);
       if (sessions.has(player.id)) finish(player, false);
       if (player.connected) fallbackUi(player, `create failed: ${errText(e)}`);
@@ -607,6 +618,7 @@ function onAppearanceChanged(player, look, revision) {
   if (Date.now() > pend.until) { pendingLook.delete(player.id); console.error(`[${RES}] look of player ${player.id} arrived too late, not saved`); return; }
   if (!look || typeof look !== "object") return;
   pendingLook.delete(player.id);
+  const warn = checkGender(player, pend.gender, look, `look of character ${pend.cid}`);
   const c = core();
   if (!c || !c.metadata || typeof c.metadata.setCharacter !== "function") {
     console.error(`[${RES}] hmp-core metadata not found: look of character ${pend.cid} not saved`);
@@ -615,7 +627,7 @@ function onAppearanceChanged(player, look, revision) {
     return;
   }
   Promise.resolve().then(() => c.metadata.setCharacter(Number(pend.cid), "look", withPronoun(look, pend.pronoun)))
-    .then(() => { toast(player, "บันทึกหน้าตาแล้ว ✨"); finish(player, true); })
+    .then(() => { toast(player, warn || "บันทึกหน้าตาแล้ว ✨", !warn); finish(player, true); })
     .catch((e) => { fail(`save look of character ${pend.cid} failed`, e); toast(player, "บันทึกหน้าตาติดตัวละครไม่สำเร็จ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false); finish(player, false); });
 }
 // client commit ไม่ได้ (เช่น Creator ไม่พร้อม)
@@ -858,6 +870,7 @@ Events.onClient("pkcreator:diag", (player, raw) => {
   say(player, `🎥 หน้าต่างพร้อม ${v(d.ready)} · ปุ่มล่าสุด: ${String(d.lastKey || "-").slice(0, 12)} (${String(d.keyAgo || "-").slice(0, 30)}) · กำลังพิมพ์ ${v(d.typing)}`);
   const gap = Number.isFinite(Number(d.spotGap)) && d.spotGap !== null ? `${Number(d.spotGap) > 0 ? "สูงกว่า" : "ต่ำกว่า"}จุดที่ตั้งไว้ ${Math.abs(Number(d.spotGap))} ซม.` : "-";
   say(player, `🎥 วาร์ปถึงจุดสร้างตัวละคร ${v(d.arrived)} · ตัวยืน${gap} · เลิกตรึงเพราะตรึงไม่ได้ ${d.noAnchor ? "ใช่" : "ไม่"}`);
+  say(player, `🧍 จำตัวที่แต่งไว้: ร่าง${GENDER_TH[genderOf(d.kept)] || " -"} · ใส่กลับล่าสุด: ${String(d.restore || "-").slice(0, 60)}`);
   say(player, `🎥 ตั้งกล้อง ${Math.trunc(Number(d.camCalls) || 0)} ครั้ง ${v(d.camOk)} · ความสูง ${Number(d.height) || 0} · ระยะ ${Number(d.dist) || 0} · ตรึงตัว ${v(d.anchorOk)} (มีจุดยืน ${v(d.hasAt)}) · หมุนด้วย: ${String(d.rotate || "-").slice(0, 10)}`);
 });
 // v1.9.0 เลื่อนแถบส่วนสูง
@@ -868,6 +881,7 @@ function onHeight(player, raw) {
   if (pct === null || pct === sess.height) return;
   if (!setHeight(player, pct, "creator slider")) { toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false); return; }
   sess.height = pct;
+  send(player, "pkcreator:rescaled", { pct });   // v1.11.0 ให้ผู้เล่นเช็กว่าหน้าตายังเป็นตัวที่แต่งไว้
 }
 Events.onClient("pkcreator:height", onHeight);
 // v1.9.0 /hairinfo: ชื่อทรงผม / สีที่เลือกอยู่ตามที่เกมเรียก (ดูว่ามาจากมอดไหน) + เลือกสีเองได้ไหม
@@ -918,13 +932,18 @@ function say(p, text) {
   catch { try { p.sendChat(text); } catch (e) { fail(`chat to player ${p && p.id} failed`, e); } }
 }
 const yn = (v) => (v ? "✅" : "❌");
+function bodyText(p) {
+  let look = null;
+  try { look = typeof p.getLook === "function" ? p.getLook() : null; } catch (e) { fail(`read look of player ${p.id} failed`, e); }
+  return GENDER_TH[genderOf(look && look.gender)] || "-";
+}
 function checkLines(p) {
   const cid = learnChar(p);
   const rec = cid ? chars[cid] : null;
   const lines = [
     `Portkey_creator v${VERSION} · Foundations ${yn(!!core())} · เมนูแอดมิน ${yn(registered)}`,
     `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
-    `วันเกิด: ${birthText(rec && rec.profile)} · สัญชาติ: ${(rec && rec.profile && rec.profile.nationality) || "-"}`,
+    `วันเกิด: ${birthText(rec && rec.profile)} · สัญชาติ: ${(rec && rec.profile && rec.profile.nationality) || "-"} · ร่าง: ${bodyText(p)} · หอนอน: ${p.gender === "female" ? "แม่มด" : p.gender === "male" ? "พ่อมด" : "-"}`,
     `ส่วนสูง: ${heightOf(cid)}% ${typeof p.setScale === "function" ? "" : "· ❌ เกมยังไม่รับ (อัปเดต ArcaneMP)"}· ดูชื่อทรงผม / เลือกสีเองได้ไหม: เปิดหน้าแต่งตัวแล้วพิมพ์ /hairinfo`,
     `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];

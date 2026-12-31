@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.9.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.11.0
+// - v1.11.0 จำตัวที่แต่งไว้ล่าสุด: ปรับส่วนสูง / ก่อนบันทึก ถ้าเกมเปลี่ยนตัวละครไป (เช่น กลายเป็นผู้ชาย) ใส่ตัวที่แต่งไว้กลับ
 // - v1.9.0 ส่วนสูง 90–110% (เซิร์ฟย่อขยายตัว) · ปุ่มย้อนกลับ 20 ขั้น · /hairinfo · เอาแถบแต่งหน้าออก
 // - v1.7.0 เลือกสีเอง (สีผม สีคิ้ว สีหนวด)
 // - v1.3.0 ตัวละครใหม่: จดหมายตอบรับเข้าโรงเรียน (ui/letter.html) ขึ้นก่อน · กด ✕ หรือ Esc แล้วค่อยเปิดหน้าสร้างตัวละคร
@@ -191,7 +192,7 @@ function open(cfg) {
   try { id = Web.createView(UI, { focus: true, zIndex: 130 }); } catch (e) { fail("create view failed", e); close(false); Events.emitServer("pkcreator:openFailed", { reason: "createView failed" }); return; }
   sess.view = id;
   uiOpen(true);
-  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; push(); applyCamera(); setTimeout(applyCamera, 500); });
+  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; if (!sess.kept) keepNow(); push(); applyCamera(); setTimeout(applyCamera, 500); });
   Web.on(id, "ck:cam", (raw) => { if (!sess || sess.view !== id) return; const sh = Number(parse(raw).shift); if (Number.isFinite(sh)) { sess.shift = Math.max(-200, Math.min(200, sh)); applyCamera(); } });
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
   Web.on(id, "ck:hex", (raw) => { if (sess && sess.view === id) pickHex(parse(raw)); });
@@ -201,7 +202,10 @@ function open(cfg) {
     const pct = cleanHeight(parse(raw).pct);
     if (pct === null || pct === sess.heightPct) return;
     remember();
+    clearTimeout(sess.keepTimer);
+    if (!sess.kept) keepNow();
     sess.heightPct = pct;
+    sess.rescaleAt = Date.now();
     Events.emitServer("pkcreator:height", { pct });
     push();
   });
@@ -214,13 +218,29 @@ function open(cfg) {
     if (!sess || sess.view !== id || sess.saving) return;
     const d = parse(raw);
     sess.saving = true;
+    // เพิ่งเลือกแบบ (ยังไม่ได้จำ) = รอจำก่อน แล้วค่อยเช็ก
+    if (sess.keepPending) { const s0 = sess; setTimeout(() => { if (sess !== s0) return; saveNow(d); }, KEEP_MS + 100); return; }
+    saveNow(d);
+  });
+  const saveNow = (d) => {
+    if (!sess || sess.view !== id) return;
+    sess.saving = true;
+    // ก่อนบันทึก: หน้าตายังเป็นตัวที่แต่งไว้ไหม (ไม่ตรง = ใส่กลับแล้วรอเกมใส่ให้ก่อน)
+    const fixed = sess.kept ? restoreKept("save") : 0;
+    if (fixed < 0 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "หน้าตาไม่ตรงกับที่แต่งไว้ ลองเลือกแบบใหม่อีกครั้งก่อนบันทึก", ok: false });
+    if (fixed < 0) { sess.saving = false; return; }
+    const go = () => { if (sess && sess.view === id) sendSave(d); };
+    if (fixed > 0) setTimeout(go, 500); else go();
+  };
+  const sendSave = (d) => {
     const c = caps() || {};
     const out = { thai: String(d.thai || "").slice(0, 40), pronoun: String(d.pronoun || "").slice(0, 10), needPronoun: c.pronoun === true };
     if (d.birthMonth != null || d.birthDay != null || d.nationality) Object.assign(out, { birthDay: Number(d.birthDay) || 0, birthMonth: Number(d.birthMonth) || 0, nationality: String(d.nationality || "").slice(0, 40) });
     if (sess.cfg.create) Object.assign(out, { first: String(d.first || "").slice(0, 32), last: String(d.last || "").slice(0, 32) });
+    if (sess.kept && sess.kept.gender) out.gender = sess.kept.gender;
     Events.emitServer("pkcreator:save", out);
     setTimeout(() => { if (sess) sess.saving = false; }, 3000);
-  });
+  };
   Web.on(id, "ck:voice", (raw) => {
     if (!sess || sess.view !== id || hiddenVoice() || typeof Creator.setVoice !== "function") return;
     const d = parse(raw);
@@ -331,7 +351,7 @@ function pick(d) {
   const mark = remember();
   let n = 0;
   try { n = Creator.applyPatch({ [key]: opts[i] }); } catch (e) { fail(`applyPatch ${key} failed`, e); n = 0; }
-  if (n < 1) forget(mark);
+  if (n < 1) forget(mark); else { if (sess.kept) sess.kept.look[key] = opts[i]; if (key === "preset") sess.rescaleAt = 0; keepSoon(); }
   if (n < 1 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "เลือกแบบนี้ไม่ได้", ok: false });
   setTimeout(push, 150);
 }
@@ -345,7 +365,7 @@ function pickHex(d) {
   const mark = remember(`hex:${key}`);   // ลากสีต่อเนื่อง = ย้อนกลับทีเดียว
   let n = 0;
   try { n = Creator.applyPatch({ [key]: value }); } catch (e) { fail(`applyPatch ${key} colour failed`, e); n = 0; }
-  if (n < 1) forget(mark);
+  if (n < 1) forget(mark); else { if (sess.kept) sess.kept.look[key] = value; keepSoon(); }
   if (n < 1 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "ใช้สีนี้ไม่ได้", ok: false });
   clearTimeout(sess.hexTimer);
   sess.hexTimer = setTimeout(push, 250);
@@ -381,25 +401,83 @@ function undo() {
   if (!sess) return;
   const e = sess.undo.pop();
   if (!e) return;
+  const r = applyLook(e.look, "undo");
+  if (sess.kept) sess.kept.look = { ...e.look };
+  if (r.bad) fail(`undo: game did not take ${r.bad} of ${r.tried} categories`);
+  if (e.height !== sess.heightPct && sess.cfg.heightOk !== false) { sess.heightPct = e.height; sess.rescaleAt = Date.now(); Events.emitServer("pkcreator:height", { pct: e.height }); }
+  keepSoon();
+  setTimeout(push, 150);
+}
+// ใส่หน้าตาตามที่จำไว้ (เฉพาะหมวดที่ไม่ตรง) · แบบสำเร็จรูปเปลี่ยนทั้งหน้า: ใส่ก่อน แล้วค่อยเช็กหมวดอื่นใหม่แล้วใส่ทับ
+function applyLook(look, why) {
   const changed = (keys) => {
     let state = null;
     try { state = Creator.getState(); } catch (err) { fail("read Creator state failed", err); }
-    return keys.filter((k) => !state || curOf(state, k) !== e.look[k]);
+    return keys.filter((k) => !state || curOf(state, k) !== look[k]);
   };
   let bad = 0, tried = 0;
   const put = (k) => {
     let n = 0;
     tried++;
-    try { n = Creator.applyPatch({ [k]: e.look[k] }); } catch (err) { fail(`undo ${k} failed`, err); n = 0; }
+    try { n = Creator.applyPatch({ [k]: look[k] }); } catch (err) { fail(`${why}: ${k} failed`, err); n = 0; }
     if (n < 1) bad++;
   };
-  // แบบสำเร็จรูปเปลี่ยนทั้งหน้า: ใส่ก่อน แล้วค่อยเช็กหมวดอื่นใหม่แล้วใส่ทับ
-  const keys = Object.keys(e.look);
+  const keys = Object.keys(look);
   if (keys.includes("preset") && changed(["preset"]).length) put("preset");
   for (const k of changed(keys.filter((x) => x !== "preset"))) put(k);
-  if (bad) fail(`undo: game did not take ${bad} of ${tried} categories`);
-  if (e.height !== sess.heightPct && sess.cfg.heightOk !== false) { sess.heightPct = e.height; Events.emitServer("pkcreator:height", { pct: e.height }); }
-  setTimeout(push, 150);
+  return { tried, bad };
+}
+// ---------------------------------------------------------------------
+// v1.11.0 จำตัวที่แต่งไว้ล่าสุด (ทุกหมวด + ร่างชาย/หญิง) · ปรับส่วนสูงแล้วเกมสร้างตัวใหม่จากหน้าตาเก่าของเซิร์ฟ
+// (ตัวละครใหม่ = ตัวผู้ชายของเกม) = ใส่ตัวที่แต่งไว้กลับ · ก่อนบันทึกเช็กอีกครั้ง
+// ---------------------------------------------------------------------
+const KEEP_MS = 300, RESCALE_QUIET_MS = 2500;
+function genderNow() {
+  try { const l = Creator.exportLook(); return l && (l.gender === "male" || l.gender === "female") ? l.gender : ""; } catch { return ""; }
+}
+function fullLook() { try { const l = Creator.exportLook(); return l && typeof l === "object" ? l : null; } catch { return null; } }
+function keepNow() {
+  if (!sess) return;
+  const snap = snapshot();
+  if (!snap) return;
+  const full = fullLook();
+  sess.kept = { look: snap.look, gender: full && (full.gender === "male" || full.gender === "female") ? full.gender : "", full };
+}
+// จำหลังเกมใส่ให้แล้ว · ช่วงหลังย่อขยายตัวไม่จำ (หน้าตาอาจเป็นตัวที่เกมสร้างใหม่)
+function keepSoon() {
+  if (!sess) return;
+  const s = sess;
+  clearTimeout(s.keepTimer);
+  s.keepPending = true;
+  s.keepTimer = setTimeout(() => { s.keepPending = false; if (sess === s && !(s.rescaleAt && Date.now() - s.rescaleAt < RESCALE_QUIET_MS)) keepNow(); }, KEEP_MS);
+}
+// คืน จำนวนที่ต้องใส่กลับ (0 = ตรงอยู่แล้ว) · -1 = ทำไม่ได้
+function restoreKept(why) {
+  if (!sess || !sess.kept) return 0;
+  let active = false;
+  try { active = Creator.isActive(); } catch { active = false; }
+  if (!active) {
+    fail(`creator session ended after ${why}: starting it again`);
+    let ok = false;
+    try { ok = Creator.begin({ preserveCurrent: true }); } catch (e) { fail("Creator.begin failed", e); }
+    if (!ok) { diag.restore = `${why}: begin failed`; return -1; }
+  }
+  const k = sess.kept;
+  const r = applyLook(k.look, `put look back after ${why}`);
+  let fixed = r.tried;
+  const g = genderNow();
+  if (k.gender && g && g !== k.gender) {
+    // ร่างผิด (เช่น ผู้หญิงกลายเป็นผู้ชาย) แต่ใส่ทีละหมวดไม่หาย = ใส่ทั้งตัวที่จำไว้ ส่วนสูงตามแถบตอนนี้
+    if (typeof Creator.importLook === "function" && k.full) {
+      try { Creator.importLook({ ...k.full, scale: sess.heightPct / 100, scaleMode: "full" }); fixed++; } catch (e) { fail("importLook failed", e); }
+      fixed += applyLook(k.look, `put look back after ${why}`).tried;   // หมวดที่เลือกหลังจำทั้งตัว
+    }
+    const g2 = genderNow();
+    if (g2 && g2 !== k.gender) { fail(`body is ${g2} but the creator look is ${k.gender} after ${why}`); diag.restore = `${why}: body still ${g2}`; return -1; }
+  }
+  if (fixed) { fail(`look changed after ${why}: put the creator look back (${fixed} categories)`); setTimeout(push, 150); }
+  diag.restore = `${why}: ${fixed ? `ใส่กลับ ${fixed}` : "ตรงอยู่แล้ว"}`;
+  return fixed;
 }
 // v1.9.0 /hairinfo: ชื่อทรงผม / สีที่เลือกอยู่ตามที่เกมเรียก (ดูว่ามาจากมอดไหน)
 const INFO_KEYS = ["hairStyle", "hairColour", "facialHair", "facialHairColor", "browShape", "browColour"];
@@ -488,8 +566,14 @@ Events.on("pkcreator:diag", () => {
   const ago = diag.keyAt ? `${Math.round((Date.now() - diag.keyAt) / 1000)} วินาทีก่อน` : "ยังไม่เคยได้รับ";
   Events.emitServer("pkcreator:diag", {
     open: !!sess, ready: !!(sess && sess.ready), lastKey: diag.lastKey, keyAgo: ago, height: sess ? sess.height : null, dist: sess ? sess.dist : null,
-    camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, arrived: diag.arrived, spotGap: diag.spotGap, noAnchor: !!(sess && sess.noAnchor), hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
+    restore: diag.restore || "-", kept: sess && sess.kept ? sess.kept.gender || "?" : "-", camCalls: diag.camCalls, camOk: diag.camOk, anchorOk: diag.anchorOk, rotate: diag.rotate, arrived: diag.arrived, spotGap: diag.spotGap, noAnchor: !!(sess && sess.noAnchor), hasAt: !!(sess && sess.at), typing: !!(sess && sess.typing),
   });
+});
+// เซิร์ฟย่อขยายตัวแล้ว: เช็ก 2 รอบ (เกมอาจสร้างตัวใหม่ช้า)
+Events.on("pkcreator:rescaled", () => {
+  const s = sess;
+  if (!s) return;
+  for (const ms of [500, 1500]) setTimeout(() => { if (sess === s && !s.saving) restoreKept("height change"); }, ms);
 });
 Events.on("pkcreator:hairinfo", () => { Events.emitServer("pkcreator:hairinfo", hairInfo()); });
 Events.on("creatorChanged", () => { if (sess) push(); });

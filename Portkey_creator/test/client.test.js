@@ -397,6 +397,43 @@ test("v1.9.0 ไม่มีแต่งหน้า (marking3) · เลือ�
   await wait(50);
 });
 
+test("v1.11.0 ปรับส่วนสูงแล้วเกมเปลี่ยนเป็นตัวผู้ชาย = ใส่ตัวที่แต่งไว้กลับ · ก่อนบันทึกเช็กอีกครั้ง", async () => {
+  const origSchema = Creator.getSchema, origState = Creator.getState, origPatch = Creator.applyPatch, origExport = Creator.exportLook;
+  const st = { preset: "F1", hairStyle: "HairFemale040", skin: "S1" };
+  let gender = "female";
+  Creator.getSchema = () => ({ categories: { preset: { options: ["M1", "F1"] }, hairStyle: { options: ["HairMale001", "HairFemale040", "HairFemale041"] }, skin: { options: ["S0", "S1"] } } });
+  Creator.getState = () => ({ selections: { ...st } });
+  Creator.applyPatch = (p) => { patches.push(p); for (const [k, v] of Object.entries(p)) { st[k] = v; if (k === "preset") gender = v[0] === "F" ? "female" : "male"; } return 1; };
+  Creator.exportLook = () => ({ version: 5, gender, presets: { ...st }, scale: 1 });
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], create: true, height: 100, heightOk: true }));
+  ui("ck:ready");
+  ui("ck:opt", { key: "hairStyle", index: 2 });
+  await wait(350);
+  // ย่อขยายตัว: เกมสร้างตัวใหม่จากหน้าตาเก่าของเซิร์ฟ (ตัวผู้ชายของเกม)
+  ui("ck:height", { pct: 106 });
+  Object.assign(st, { preset: "M1", hairStyle: "HairMale001" }); gender = "male";
+  handlers.get("pkcreator:rescaled")("{}");
+  await wait(600);
+  assert.deepStrictEqual([st.preset, st.hairStyle, gender], ["F1", "HairFemale041", "female"], "ใส่ตัวที่แต่งไว้กลับ");
+  assert.ok(errors.some((e) => e.includes("put the creator look back")));
+  // เลือกผมใหม่หลังปรับส่วนสูงไม่นาน = จำด้วย ไม่ย้อนกลับ
+  ui("ck:opt", { key: "hairStyle", index: 1 });
+  await wait(1000);
+  assert.strictEqual(st.hairStyle, "HairFemale040");
+  // ก่อนบันทึก: หน้าตาเปลี่ยนไปอีก = ใส่กลับก่อน แล้วค่อยส่งบันทึก
+  Object.assign(st, { preset: "M1", hairStyle: "HairMale001" }); gender = "male";
+  toServer.length = 0;
+  ui("ck:save", { first: "Luna", last: "Love", pronoun: "witch" });
+  assert.ok(!toServer.some((x) => x[0] === "pkcreator:save"), "รอเกมใส่ให้ก่อน");
+  assert.deepStrictEqual([st.preset, st.hairStyle, gender], ["F1", "HairFemale040", "female"]);
+  await wait(600);
+  const sv = toServer.find((x) => x[0] === "pkcreator:save");
+  assert.ok(sv && sv[1].gender === "female");
+  handlers.get("pkcreator:close")("{}");
+  Creator.getSchema = origSchema; Creator.getState = origState; Creator.applyPatch = origPatch; Creator.exportLook = origExport;
+  await wait(50);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

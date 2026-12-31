@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.10.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.11.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -339,6 +339,20 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   assert.ok(chat.some((c) => c[0] === 15 && c[1].includes("ส่วนสูง: 95%")));
+  // v1.11.0 ปรับส่วนสูงแล้วบอกผู้เล่นให้เช็กหน้าตา · ร่างที่บันทึกไม่ตรงกับที่แต่ง = เตือน · /checkcreator บอกร่าง
+  S.openFor(p, null);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 101 }));
+  assert.deepStrictEqual(last(p, "pkcreator:rescaled")[1], { pct: 101 });
+  errors.length = 0;
+  client.get("pkcreator:save")(p, JSON.stringify({ gender: "female" }));
+  handlers.get("playerAppearanceChanged")(p, { gender: "male", presets: {} }, 6);
+  await wait(20);
+  assert.ok(errors.some((e) => e.includes("body is male but the player made a female character")));
+  assert.match(last(p, "pkcreator:toast")[1].msg, /ไม่ตรงกับที่แต่ง/);
+  p.getLook = () => ({ gender: "female" }); p.gender = "female";
+  chat.length = 0;
+  handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 15 && c[1].includes("ร่าง: หญิง") && c[1].includes("หอนอน: แม่มด")));
   // เกมไม่มี setScale = ไม่ให้เลื่อน + ขึ้น error
   const q = mkPlayer(16);
   loaded(q, 1601, Date.now() - 1e9);
