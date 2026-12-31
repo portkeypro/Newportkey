@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.11.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.12.0
+// - v1.12.0 แบบสำเร็จรูปเฉพาะที่แอดมินเลือก · ปรับส่วนสูงแล้วใส่ตัวที่แต่งไว้กลับทั้งตัวทุกครั้ง · ปิดหน้าแล้วแจ้งผลในแชต
 // - v1.11.0 จำตัวที่แต่งไว้ล่าสุด: ปรับส่วนสูง / ก่อนบันทึก ถ้าเกมเปลี่ยนตัวละครไป (เช่น กลายเป็นผู้ชาย) ใส่ตัวที่แต่งไว้กลับ
 // - v1.9.0 ส่วนสูง 90–110% (เซิร์ฟย่อขยายตัว) · ปุ่มย้อนกลับ 20 ขั้น · /hairinfo · เอาแถบแต่งหน้าออก
 // - v1.7.0 เลือกสีเอง (สีผม สีคิ้ว สีหนวด)
@@ -126,6 +127,7 @@ function buildData() {
     const cur = curOf(state, key);
     const index = opts.indexOf(cur);
     const sec = { key, th: c.th, group: c.group, color: COLOR_RE.test(key), count: opts.length, index, emptyFirst: EMPTY_FIRST.has(key) };
+    if (c.group === "preset" && Array.isArray(sess.cfg.presets) && sess.cfg.presets.length) sec.only = sess.cfg.presets.filter((i) => Number.isInteger(i) && i >= 0 && i < opts.length);
     if (hx[key]) { sec.hexPick = true; if (typeof cur === "string" && (HEX_RE.test(cur) || cur === "hair")) sec.hex = cur; }
     if (key === "skin" && opts.length > SKIN_BASE) {
       byId[c.tab].sections.push({ ...sec, to: SKIN_BASE - 1 }, { ...sec, th: "สีผิวมอด", part: "mod", from: SKIN_BASE });
@@ -138,7 +140,7 @@ function buildData() {
     create: !!sess.cfg.create, pronoun: c.pronoun === true, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
-    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, height: sess.heightPct, heightOk: sess.cfg.heightOk !== false, undo: sess.undo.length, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
+    thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, height: sess.heightPct, heightOk: sess.cfg.heightOk !== false, heightLater: !!sess.cfg.heightLater, undo: sess.undo.length, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
   };
 }
 // เพศ (witch/wizard) ที่ติดหน้าตาอยู่ตอนนี้
@@ -226,7 +228,7 @@ function open(cfg) {
     if (!sess || sess.view !== id) return;
     sess.saving = true;
     // ก่อนบันทึก: หน้าตายังเป็นตัวที่แต่งไว้ไหม (ไม่ตรง = ใส่กลับแล้วรอเกมใส่ให้ก่อน)
-    const fixed = sess.kept ? restoreKept("save") : 0;
+    const fixed = sess.kept ? restoreKept("save", !!sess.rescaled) : 0;
     if (fixed < 0 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "หน้าตาไม่ตรงกับที่แต่งไว้ ลองเลือกแบบใหม่อีกครั้งก่อนบันทึก", ok: false });
     if (fixed < 0) { sess.saving = false; return; }
     const go = () => { if (sess && sess.view === id) sendSave(d); };
@@ -254,6 +256,7 @@ function open(cfg) {
 function close(keep) {
   if (!sess) return;
   const s = sess;
+  if (s.rescaled) Events.emitServer("pkcreator:restoreReport", { restore: String(diag.restore || "-").slice(0, 120), kept: (s.kept && s.kept.gender) || "", now: genderNow() });
   sess = null;
   if (!keep) { try { if (Creator.isActive()) Creator.cancel(); } catch (e) { fail("Creator.cancel failed", e); } }
   try { CreatorPreview.restoreCamera(); } catch (e) { fail("restore camera failed", e); }
@@ -345,6 +348,7 @@ function pick(d) {
   const opts = optionsOf(key, cat.options);
   const i = Math.trunc(Number(d.index));
   if (!(i >= 0 && i < opts.length)) return;
+  if (classify(key).group === "preset" && Array.isArray(sess.cfg.presets) && sess.cfg.presets.length && !sess.cfg.presets.includes(i)) return;   // แบบที่แอดมินซ่อน
   let state = null;
   try { state = Creator.getState(); } catch { state = null; }
   if (state && curOf(state, key) === opts[i]) return;
@@ -409,8 +413,9 @@ function undo() {
   setTimeout(push, 150);
 }
 // ใส่หน้าตาตามที่จำไว้ (เฉพาะหมวดที่ไม่ตรง) · แบบสำเร็จรูปเปลี่ยนทั้งหน้า: ใส่ก่อน แล้วค่อยเช็กหมวดอื่นใหม่แล้วใส่ทับ
-function applyLook(look, why) {
+function applyLook(look, why, force) {
   const changed = (keys) => {
+    if (force) return keys;
     let state = null;
     try { state = Creator.getState(); } catch (err) { fail("read Creator state failed", err); }
     return keys.filter((k) => !state || curOf(state, k) !== look[k]);
@@ -432,6 +437,15 @@ function applyLook(look, why) {
 // (ตัวละครใหม่ = ตัวผู้ชายของเกม) = ใส่ตัวที่แต่งไว้กลับ · ก่อนบันทึกเช็กอีกครั้ง
 // ---------------------------------------------------------------------
 const KEEP_MS = 300, RESCALE_QUIET_MS = 2500;
+// หน้าตาทั้งตัวที่จำไว้ + หมวดที่เลือกหลังจำ + ส่วนสูงตามแถบตอนนี้
+function lookFromKept(k) {
+  const full = { ...k.full, presets: { ...((k.full && k.full.presets) || {}) }, scale: sess.heightPct / 100, scaleMode: "full" };
+  for (const [key, v] of Object.entries(k.look)) {
+    if (OUTSIDE[key]) full[OUTSIDE[key]] = v;
+    else full.presets[key] = v;
+  }
+  return full;
+}
 function genderNow() {
   try { const l = Creator.exportLook(); return l && (l.gender === "male" || l.gender === "female") ? l.gender : ""; } catch { return ""; }
 }
@@ -452,7 +466,8 @@ function keepSoon() {
   s.keepTimer = setTimeout(() => { s.keepPending = false; if (sess === s && !(s.rescaleAt && Date.now() - s.rescaleAt < RESCALE_QUIET_MS)) keepNow(); }, KEEP_MS);
 }
 // คืน จำนวนที่ต้องใส่กลับ (0 = ตรงอยู่แล้ว) · -1 = ทำไม่ได้
-function restoreKept(why) {
+// force = ใส่ทั้งตัวเลยไม่ต้องเช็กก่อน (หลังย่อขยายตัว เกมอาจบอกว่าหน้าตาตรง ทั้งที่ตัวบนจอเป็นตัวเก่า)
+function restoreKept(why, force) {
   if (!sess || !sess.kept) return 0;
   let active = false;
   try { active = Creator.isActive(); } catch { active = false; }
@@ -463,20 +478,28 @@ function restoreKept(why) {
     if (!ok) { diag.restore = `${why}: begin failed`; return -1; }
   }
   const k = sess.kept;
-  const r = applyLook(k.look, `put look back after ${why}`);
-  let fixed = r.tried;
+  let fixed = 0;
+  if (force) {
+    if (typeof Creator.importLook === "function" && k.full) {
+      try { Creator.importLook(lookFromKept(k)); fixed++; } catch (e) { fail("importLook failed", e); }
+    }
+    const r0 = applyLook(k.look, `put look back after ${why}`, true);
+    if (r0.bad) fail(`${why}: game did not take ${r0.bad} of ${r0.tried} categories`);
+    fixed += r0.tried;
+  } else fixed = applyLook(k.look, `put look back after ${why}`).tried;
   const g = genderNow();
   if (k.gender && g && g !== k.gender) {
     // ร่างผิด (เช่น ผู้หญิงกลายเป็นผู้ชาย) แต่ใส่ทีละหมวดไม่หาย = ใส่ทั้งตัวที่จำไว้ ส่วนสูงตามแถบตอนนี้
     if (typeof Creator.importLook === "function" && k.full) {
-      try { Creator.importLook({ ...k.full, scale: sess.heightPct / 100, scaleMode: "full" }); fixed++; } catch (e) { fail("importLook failed", e); }
+      try { Creator.importLook(lookFromKept(k)); fixed++; } catch (e) { fail("importLook failed", e); }
       fixed += applyLook(k.look, `put look back after ${why}`).tried;   // หมวดที่เลือกหลังจำทั้งตัว
     }
     const g2 = genderNow();
     if (g2 && g2 !== k.gender) { fail(`body is ${g2} but the creator look is ${k.gender} after ${why}`); diag.restore = `${why}: body still ${g2}`; return -1; }
   }
-  if (fixed) { fail(`look changed after ${why}: put the creator look back (${fixed} categories)`); setTimeout(push, 150); }
-  diag.restore = `${why}: ${fixed ? `ใส่กลับ ${fixed}` : "ตรงอยู่แล้ว"}`;
+  if (fixed && !force) fail(`look changed after ${why}: put the creator look back (${fixed} categories)`);
+  if (fixed) setTimeout(push, 150);
+  diag.restore = `${why}: ${force ? `ใส่ทั้งตัวกลับแล้ว (${fixed})` : fixed ? `ใส่กลับ ${fixed}` : "ตรงอยู่แล้ว"} · ร่างตอนนี้ ${genderNow() || "-"}`;
   return fixed;
 }
 // v1.9.0 /hairinfo: ชื่อทรงผม / สีที่เลือกอยู่ตามที่เกมเรียก (ดูว่ามาจากมอดไหน)
@@ -573,7 +596,9 @@ Events.on("pkcreator:diag", () => {
 Events.on("pkcreator:rescaled", () => {
   const s = sess;
   if (!s) return;
-  for (const ms of [500, 1500]) setTimeout(() => { if (sess === s && !s.saving) restoreKept("height change"); }, ms);
+  s.rescaled = true;
+  // v1.12.0 ใส่ทั้งตัวกลับทุกครั้ง (ไม่เชื่อว่าเกมบอกว่าตรง) 2 รอบ เผื่อเกมสร้างตัวใหม่ช้า
+  for (const ms of [500, 1500]) setTimeout(() => { if (sess === s && !s.saving) restoreKept("height change", true); }, ms);
 });
 Events.on("pkcreator:hairinfo", () => { Events.emitServer("pkcreator:hairinfo", hairInfo()); });
 Events.on("creatorChanged", () => { if (sess) push(); });

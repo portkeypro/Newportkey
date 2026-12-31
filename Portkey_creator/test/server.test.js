@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.11.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.12.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -353,6 +353,28 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   assert.ok(chat.some((c) => c[0] === 15 && c[1].includes("ร่าง: หญิง") && c[1].includes("หอนอน: แม่มด")));
+  // v1.12.0 ปรับส่วนสูงหลังบันทึก: ระหว่างแต่งไม่ย่อขยาย · บันทึกแล้วค่อยย่อขยาย · ปิดกลางคันไม่ทำอะไร
+  S.settings().heightLater = true;
+  scales.length = 0;
+  S.openFor(p, null);
+  assert.strictEqual(last(p, "pkcreator:open")[1].heightLater, true);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 92 }));
+  assert.deepStrictEqual(scales, []);
+  client.get("pkcreator:cancel")(p, "{}");
+  assert.deepStrictEqual(scales, [], "ปิดกลางคัน = ไม่ต้องคืน (ยังไม่ได้ย่อ)");
+  S.openFor(p, null);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 92 }));
+  client.get("pkcreator:save")(p, "{}");
+  handlers.get("playerAppearanceChanged")(p, { presets: {} }, 7);
+  await wait(20);
+  assert.deepStrictEqual(scales, [[0.92, "full"]], "บันทึกแล้วค่อยย่อ");
+  assert.strictEqual(S.heightOf("1501"), 92);
+  S.settings().heightLater = false;
+  // แจ้งผลใส่หน้าตากลับในแชต
+  chat.length = 0; errors.length = 0;
+  client.get("pkcreator:restoreReport")(p, JSON.stringify({ restore: "height change: ใส่ทั้งตัวกลับแล้ว (3)", kept: "female", now: "male" }));
+  assert.ok(chat.some((c) => c[0] === 15 && c[1].includes("ร่างที่แต่ง หญิง") && c[1].includes("ร่างตอนปิด ชาย") && c[1].includes("❌")));
+  assert.ok(errors.some((e) => e.includes("body male after closing")));
   // เกมไม่มี setScale = ไม่ให้เลื่อน + ขึ้น error
   const q = mkPlayer(16);
   loaded(q, 1601, Date.now() - 1e9);
@@ -740,6 +762,29 @@ test("v1.4.0 จุดเกิด: ไม่มีบ้าน / บ้าน�
 
 test("v1.10.0 สร้างตัวละครใหม่ จดลง Log ของเว็บ (ผูกเลขตัวละคร) · แต่งตัวใหม่ไม่จด", () => {
   const n = webLog.filter((x) => x[0] === "charNew"); assert.ok(n.length > 0); assert.ok(n.every((x) => x[1] && x[3].name && /^c\d+$/.test(x[3].who))); assert.ok(!n.some((x) => x[3].who === "c101"));
+});
+
+test("v1.12.0 แบบสำเร็จรูปที่ให้เลือก: ตั้งในเมนูแอดมิน · จัดรูปเลข · ผิดรูป = แจ้ง · ส่งให้ผู้เล่นเป็นเลขเริ่ม 0 · ล้างค่า = ทุกแบบ", () => {
+  assert.strictEqual(S.cleanPresets("31-34,1-5"), "1-5, 31-34");
+  assert.strictEqual(S.cleanPresets("1 2 3 7"), "1-3, 7");
+  assert.strictEqual(S.cleanPresets(""), "");
+  assert.strictEqual(S.cleanPresets("5-1"), null);
+  assert.strictEqual(S.cleanPresets("abc"), null);
+  const admin = players.find((x) => x.id === 1);
+  assert.ok(S.pageAct(admin, "presets", { text: "x" }).error);
+  assert.match(S.pageAct(admin, "presets", { text: "1-5, 31-34" }), /1-5, 31-34/);
+  const p = mkPlayer(17);
+  loaded(p, 1701, Date.now() - 1e9);
+  S.openFor(p, null);
+  assert.deepStrictEqual(last(p, "pkcreator:open")[1].presets, [0, 1, 2, 3, 4, 30, 31, 32, 33]);
+  S.finish(p, false);
+  chat.length = 0;
+  handlers.get("chatCommand")(admin, "/checkcreator", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 1 && c[1].includes("แบบสำเร็จรูปที่ให้เลือก: 1-5, 31-34")));
+  assert.match(S.pageAct(admin, "presets", { text: "" }), /ทุกแบบ/);
+  S.openFor(p, null);
+  assert.strictEqual(last(p, "pkcreator:open")[1].presets, null);
+  S.finish(p, false);
 });
 
 (async () => {

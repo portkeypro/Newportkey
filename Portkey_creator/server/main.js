@@ -7,6 +7,7 @@
 // - ตั้งค่าในเมนูแอดมิน sixski-admin (Home) > หน้าสร้างตัวละคร · สิทธิ์ "Portkey_creator.settings" / ".open"
 // - ไฟล์: data\Portkey_creator\settings.json · characters.json
 // - คำสั่งแชตในเกม: /checkcreator · /hairinfo · /แต่งตัวใหม่ <ID>
+// - v1.12.0 แบบสำเร็จรูปที่ให้เลือก (ตั้งในเมนูแอดมิน เช่น 1-5, 31-34) · ปุ่ม "ปรับส่วนสูงหลังบันทึก" · แจ้งผลใส่หน้าตากลับในแชต
 // - v1.11.0 ปรับส่วนสูงระหว่างแต่ง: บอกผู้เล่น (pkcreator:rescaled) ให้ใส่ตัวที่แต่งไว้กลับ · ร่างที่บันทึกไม่ตรง = เตือน
 // - v1.9.0 ส่วนสูง 90–110% (player.setScale ทั้งตัว เท้าติดพื้น) เก็บแยกตามตัวละคร
 // - เข้าเกม (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json): มีตัวละคร = เข้าตัวล่าสุดเลย ·
@@ -16,7 +17,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -73,7 +74,9 @@ const DEFAULTS = {
   installedAt: 0,         // เวลาที่ติดตั้งครั้งแรก (ตัวละครที่สร้างก่อนหน้านี้ไม่เด้ง)
   login: true,            // เข้าเกม: ข้ามหน้าเลือกตัวละครของ Foundations (เข้าตัวล่าสุด / ไม่มีตัวละคร = หน้าของเรา)
   houseSpawn: true,       // เข้าเกม: เกิดที่ห้องนั่งเล่นของบ้านตัวเอง
-  letter: true,           // v1.3.0 จดหมายตอบรับเข้าโรงเรียนขึ้นก่อนหน้าสร้างตัวละคร (ตัวละครใหม่เท่านั้น)
+  letter: true,
+  presets: "",            // v1.12.0 แบบสำเร็จรูปที่ให้เลือก เช่น "1-5, 31-34" · ว่าง = ทุกแบบ
+  heightLater: false,     // v1.12.0 true = ระหว่างแต่งเปลี่ยนแค่ตัวเลข ย่อขยายตัวหลังบันทึก           // v1.3.0 จดหมายตอบรับเข้าโรงเรียนขึ้นก่อนหน้าสร้างตัวละคร (ตัวละครใหม่เท่านั้น)
   commonRooms: {},        // house -> { x, y, z (พื้น), yaw, name, areaId }
   points: {},             // v1.4.0 POINTS -> { x, y, z (พื้น), yaw, name, areaId }
 };
@@ -89,6 +92,31 @@ function cleanSpot(s) {
   const out = { x: Math.round(x), y: Math.round(y), z: Math.round(z), yaw: Math.round(yaw), name: String(s.name || "").slice(0, 40) };
   if (s.areaId) out.areaId = String(s.areaId).slice(0, 64);
   return out;
+}
+// v1.12.0 "1-5, 31-34" -> ข้อความที่จัดแล้ว · ผิดรูป = null · ว่าง = ""
+const PRESET_MAX = 200;
+function presetNums(text) {
+  const out = new Set();
+  for (const part of String(text || "").split(/[,\s]+/).filter(Boolean)) {
+    const m = /^(\d{1,3})(?:-(\d{1,3}))?$/.exec(part);
+    if (!m) return null;
+    const a = Number(m[1]), b = Number(m[2] || m[1]);
+    if (a < 1 || b < a || b > PRESET_MAX) return null;
+    for (let i = a; i <= b; i++) out.add(i);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+function cleanPresets(text) {
+  const n = presetNums(text);
+  if (!n) return null;
+  const parts = [];
+  for (let i = 0; i < n.length; i++) {
+    let j = i;
+    while (j + 1 < n.length && n[j + 1] === n[j] + 1) j++;
+    parts.push(j > i ? `${n[i]}-${n[j]}` : `${n[i]}`);
+    i = j;
+  }
+  return parts.join(", ");
 }
 function cleanSettings(raw) {
   const s = { ...DEFAULTS, ...(raw && typeof raw === "object" ? raw : {}) };
@@ -107,6 +135,8 @@ function cleanSettings(raw) {
     login: s.login !== false,
     houseSpawn: s.houseSpawn !== false,
     letter: s.letter !== false,
+    presets: cleanPresets(s.presets) || "",
+    heightLater: !!s.heightLater,
     commonRooms: {},
     points: {},
   };
@@ -388,7 +418,8 @@ function openFor(player, by, opts) {
     hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired,
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
     profile: (cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
-    height: heightOf(cid), heightOk: typeof player.setScale === "function",
+    height: heightOf(cid), heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
+    presets: settings.presets ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
   });
   console.log(`[${RES}] opened creator for player ${player.id} (${nameOf(player)}) ${create ? "to create a new character" : `character ${cid}`}${by ? ` by ${nameOf(by)}` : ""}`);
@@ -404,7 +435,8 @@ function finish(player, keep) {
   if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
   // ไม่บันทึก = คืนส่วนสูงเดิม · ตัวละครใหม่ที่สร้างสำเร็จ ส่วนสูงเก็บใน createCharacter แล้ว
-  if (!keep && sess.height !== sess.oldHeight) setHeight(player, sess.oldHeight, "closed without saving");
+  if (!keep && sess.height !== sess.oldHeight && !settings.heightLater) setHeight(player, sess.oldHeight, "closed without saving");
+  if (keep && sess.cid && settings.heightLater && sess.height !== sess.oldHeight) setHeight(player, sess.height, "saved");
   if (sess.world !== null) backToMain(player, "closed the creator");
   if (sess.warp && sess.back) moveTo(player, sess.back);
   else lastClose.set(player.id, { at: Date.now(), here: sess.here });   // แต่งตรงที่ยืน: ผู้เล่นขอพากลับได้ถ้าตกแมป (pkcreator:fell)
@@ -653,7 +685,7 @@ function onSkip(player) {
   }
   // ข้าม = ไม่เอาที่ปรับในหน้านี้ รวมส่วนสูง
   const sess = sessions.get(player.id);
-  if (sess.height !== sess.oldHeight) { setHeight(player, sess.oldHeight, "skipped"); sess.height = sess.oldHeight; }
+  if (sess.height !== sess.oldHeight) { if (!settings.heightLater) setHeight(player, sess.oldHeight, "skipped"); sess.height = sess.oldHeight; }
   finish(player, true);
 }
 // client เปิดหน้าไม่ได้
@@ -695,11 +727,11 @@ function pageState(p) {
     rooms: HOUSES.map((h) => ({ house: h, spot: settings.commonRooms[h] || null })),
     points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null })), join: joinState,
     foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
-    s: { login: settings.login, houseSpawn: settings.houseSpawn, letter: settings.letter, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
+    s: { login: settings.login, houseSpawn: settings.houseSpawn, letter: settings.letter, presets: settings.presets, heightLater: settings.heightLater, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
     groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length, players,
   };
 }
-const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "houseSpawn", "letter"];
+const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "houseSpawn", "letter", "heightLater"];
 function pageAct(p, type, data) {
   const d = data && typeof data === "object" ? data : {};
   if (type === "openFor") {
@@ -724,6 +756,12 @@ function pageAct(p, type, data) {
     if (!GROUP_IDS.includes(g)) return { error: "ไม่รู้จักหมวดนี้" };
     settings.hidden = settings.hidden.includes(g) ? settings.hidden.filter((x) => x !== g) : [...settings.hidden, g];
     saveSettings(); return null;
+  }
+  if (type === "presets") {
+    const t = cleanPresets(d.text);
+    if (t === null) return { error: "พิมพ์เลขแบบเป็น 1-5, 31-34 (เลข 1–200 คั่นด้วยจุลภาค)" };
+    settings.presets = t; saveSettings();
+    return t ? `ให้เลือกแบบสำเร็จรูป ${t}` : "ให้เลือกแบบสำเร็จรูปทุกแบบ";
   }
   if (type === "hour") {
     const h = Math.trunc(Number(d.hour));
@@ -760,8 +798,8 @@ function pageAct(p, type, data) {
     return moveTo(p, settings.spot) ? "วาร์ปไปจุดสร้างตัวละครแล้ว" : { error: "วาร์ปไม่ได้" };
   }
   if (type === "reset") {
-    settings = cleanSettings({ installedAt: settings.installedAt, spot: settings.spot, points: settings.points });
-    saveSettings(); return "กลับเป็นค่าเริ่มต้นแล้ว (จุดสร้างตัวละครและจุดเกิดยังอยู่)";
+    settings = cleanSettings({ installedAt: settings.installedAt, spot: settings.spot, points: settings.points, presets: settings.presets });
+    saveSettings(); return "กลับเป็นค่าเริ่มต้นแล้ว (จุดสร้างตัวละคร จุดเกิด และแบบสำเร็จรูปที่ให้เลือกยังอยู่)";
   }
   return { error: "ไม่รู้จักคำสั่งนี้" };
 }
@@ -879,11 +917,21 @@ function onHeight(player, raw) {
   if (!sess) return;
   const pct = cleanHeight(parse(raw).pct);
   if (pct === null || pct === sess.height) return;
+  if (settings.heightLater) { sess.height = pct; return; }   // ย่อขยายตัวหลังบันทึก (finish)
   if (!setHeight(player, pct, "creator slider")) { toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false); return; }
   sess.height = pct;
   send(player, "pkcreator:rescaled", { pct });   // v1.11.0 ให้ผู้เล่นเช็กว่าหน้าตายังเป็นตัวที่แต่งไว้
 }
 Events.onClient("pkcreator:height", onHeight);
+// v1.12.0 ปิดหน้าแล้วแจ้งผลใส่หน้าตากลับหลังปรับส่วนสูง (ผู้เล่นพิมพ์แชตระหว่างแต่งตัวไม่ได้)
+Events.onClient("pkcreator:restoreReport", (player, raw) => {
+  if (!player) return;
+  const d = parse(raw);
+  const kept = GENDER_TH[genderOf(d.kept)] || "-", now = GENDER_TH[genderOf(d.now)] || "-";
+  const bad = genderOf(d.kept) && genderOf(d.now) && d.kept !== d.now;
+  if (bad) console.error(`[${RES}] player ${player.id}: body ${d.now} after closing, creator look was ${d.kept} (${String(d.restore || "-").slice(0, 120)})`);
+  say(player, `🧍 ผลใส่หน้าตากลับหลังปรับส่วนสูง: ${String(d.restore || "-").slice(0, 120)} · ร่างที่แต่ง ${kept} · ร่างตอนปิด ${now} ${bad ? "❌" : "✅"}`);
+});
 // v1.9.0 /hairinfo: ชื่อทรงผม / สีที่เลือกอยู่ตามที่เกมเรียก (ดูว่ามาจากมอดไหน) + เลือกสีเองได้ไหม
 const INFO_TH = { hairStyle: "ทรงผม", hairColour: "สีผม", facialHair: "หนวดเครา", facialHairColor: "สีหนวด", browShape: "ทรงคิ้ว", browColour: "สีคิ้ว" };
 function hairLines(d) {
@@ -951,7 +999,7 @@ function checkLines(p) {
     lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
     const fo = foundationsSelectorOff(), so = spawnSelectorOff();
     lines.push(`[แอดมิน] ข้ามหน้าเลือกตัวละคร ${yn(settings.login && fo)}${settings.login && !fo ? " (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json)" : ""} · ข้ามหน้าเลือกจุดเกิด ${yn(so)}${so ? "" : " (ต้องตั้ง showSelector: false ใน data\\hmp-spawn.json)"}`);
-    lines.push(`[แอดมิน] จดหมายตอบรับก่อนสร้างตัวละคร ${yn(settings.letter)}`);
+    lines.push(`[แอดมิน] จดหมายตอบรับก่อนสร้างตัวละคร ${yn(settings.letter)} · แบบสำเร็จรูปที่ให้เลือก: ${settings.presets || "ทุกแบบ"} · ปรับส่วนสูงหลังบันทึก ${yn(settings.heightLater)}`);
     lines.push(`[แอดมิน] เกิดที่ห้องนั่งเล่น ${yn(settings.houseSpawn)} · ตั้งจุดแล้ว: ${HOUSES.map((h) => `${h} ${yn(!!settings.commonRooms[h])}`).join(" ")}`);
     lines.push(`[แอดมิน] จุดเกิด: ${POINTS.map((k) => `${POINT_TH[k]} ${yn(!!settings.points[k])}`).join(" · ")} · เกมรับจุดเข้าเซิร์ฟ ${joinState.ok ? "✅" : `❌ ${joinState.why}`}`);
     lines.push(`[แอดมิน] แยกมิติ ${yn(settings.isolate)} · ปรับเวลาเอง ${yn(settings.selfTime)} · คำอ่านไทย ${yn(settings.thai)}${settings.thaiRequired ? " (บังคับ)" : ""} · ปิดหมวด: ${settings.hidden.join(", ") || "-"} · กำลังแต่ง ${sessions.size} คน`);
@@ -1008,4 +1056,4 @@ applyJoinSpawn();   // v1.4.0 จุดเข้าเซิร์ฟ   // resta
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot };

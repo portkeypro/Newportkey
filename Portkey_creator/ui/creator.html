@@ -269,10 +269,11 @@ function secHtml(sec) {
   const from = sec.from || 0, to = sec.to == null ? sec.count - 1 : sec.to, ranged = sec.from != null || sec.to != null;
   const inRange = sec.index >= from && sec.index <= to;
   const picked = ranged ? (inRange ? label(sec, sec.index) : "-") : sec.index >= 0 ? label(sec, sec.index) : sec.hex === "hair" ? "ตามสีผม" : sec.hex ? `สีที่เลือกเอง ${sec.hex.toUpperCase()}` : "ค่าที่ตั้งเอง";
-  const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${to - from + 1}</span></div>`;
+  const th = `<div class="th"><span>${esc(sec.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${Array.isArray(sec.only) && sec.only.length ? sec.only.length : to - from + 1}</span></div>`;
   if (useDots(sec)) return `<div class="sec">${th}${dotsHtml(sec)}</div>`;
   let items = "";
   for (let i = from; i <= to; i++) {
+    if (Array.isArray(sec.only) && sec.only.length && !sec.only.includes(i)) continue;   // v1.12.0 แบบที่แอดมินเปิดให้เลือก
     const src = imgFor(sec, i), hex = hexFor(sec, i);
     const img = src ? `<img src="${src}" alt="">` : "";
     const name = sec.group === "preset" ? roman(i + 1) : label(sec, i);
@@ -315,7 +316,7 @@ function profileHtml() {
   if (D.heightOk) {
     const hv = Math.max(90, Math.min(110, Number(D.height) || 100));
     const dots = dotsHtml({ key: "__height", count: 21, index: hv - 90, emptyFirst: false }).replace(/<span class="cnt">[^<]*<\/span>/, `<span class="cnt">${hv}%</span>`);
-    h += `<div class="sec"><div class="th"><span>ส่วนสูง</span><span class="v">90–110% · ปกติ 100%</span></div>${dots}<div class="hint">ทั้งตัวย่อ / ขยายพร้อมกัน เท้าติดพื้น · คนอื่นเห็นด้วย</div></div>`;
+    h += `<div class="sec"><div class="th"><span>ส่วนสูง</span><span class="v">90–110% · ปกติ 100%</span></div>${dots}<div class="hint">${D.heightLater ? "ตัวจะสูง / เตี้ยลงหลังกดบันทึก" : "ทั้งตัวย่อ / ขยายพร้อมกัน เท้าติดพื้น"} · คนอื่นเห็นด้วย</div></div>`;
   }
   return h;
 }

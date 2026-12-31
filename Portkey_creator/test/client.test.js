@@ -400,6 +400,8 @@ test("v1.9.0 ไม่มีแต่งหน้า (marking3) · เลือ�
 test("v1.11.0 ปรับส่วนสูงแล้วเกมเปลี่ยนเป็นตัวผู้ชาย = ใส่ตัวที่แต่งไว้กลับ · ก่อนบันทึกเช็กอีกครั้ง", async () => {
   const origSchema = Creator.getSchema, origState = Creator.getState, origPatch = Creator.applyPatch, origExport = Creator.exportLook;
   const st = { preset: "F1", hairStyle: "HairFemale040", skin: "S1" };
+  const imported = [];
+  Creator.importLook = (l) => { imported.push(l); gender = l.gender; Object.assign(st, l.presets); };
   let gender = "female";
   Creator.getSchema = () => ({ categories: { preset: { options: ["M1", "F1"] }, hairStyle: { options: ["HairMale001", "HairFemale040", "HairFemale041"] }, skin: { options: ["S0", "S1"] } } });
   Creator.getState = () => ({ selections: { ...st } });
@@ -415,7 +417,7 @@ test("v1.11.0 ปรับส่วนสูงแล้วเกมเปลี
   handlers.get("pkcreator:rescaled")("{}");
   await wait(600);
   assert.deepStrictEqual([st.preset, st.hairStyle, gender], ["F1", "HairFemale041", "female"], "ใส่ตัวที่แต่งไว้กลับ");
-  assert.ok(errors.some((e) => e.includes("put the creator look back")));
+  assert.ok(imported.length >= 1 && imported[0].gender === "female" && imported[0].scale === 1.06 && imported[0].presets.hairStyle === "HairFemale041", "v1.12.0 ใส่ทั้งตัวกลับ ส่วนสูงตามแถบ");
   // เลือกผมใหม่หลังปรับส่วนสูงไม่นาน = จำด้วย ไม่ย้อนกลับ
   ui("ck:opt", { key: "hairStyle", index: 1 });
   await wait(1000);
@@ -430,8 +432,42 @@ test("v1.11.0 ปรับส่วนสูงแล้วเกมเปลี
   const sv = toServer.find((x) => x[0] === "pkcreator:save");
   assert.ok(sv && sv[1].gender === "female");
   handlers.get("pkcreator:close")("{}");
-  Creator.getSchema = origSchema; Creator.getState = origState; Creator.applyPatch = origPatch; Creator.exportLook = origExport;
+  assert.ok(toServer.some((x) => x[0] === "pkcreator:restoreReport" && x[1].kept === "female"), "ปิดหน้าแล้วแจ้งผล");
+  Creator.getSchema = origSchema; Creator.getState = origState; Creator.applyPatch = origPatch; Creator.exportLook = origExport; delete Creator.importLook;
   await wait(50);
+});
+
+test("v1.12.0 เกมบอกว่าหน้าตาตรง แต่ตัวบนจอเป็นตัวเก่า = ยังใส่ทั้งตัวกลับ · แบบสำเร็จรูปเฉพาะที่แอดมินเลือก", async () => {
+  const origSchema = Creator.getSchema, origState = Creator.getState, origPatch = Creator.applyPatch, origExport = Creator.exportLook;
+  const st = { preset: "P0", hairStyle: "H1" };
+  const imported = [];
+  Creator.getSchema = () => ({ categories: { preset: { options: ["P0", "P1", "P2", "P3", "P4", "P5"] }, hairStyle: { options: ["H0", "H1"] } } });
+  Creator.getState = () => ({ selections: { ...st } });
+  Creator.applyPatch = (p) => { patches.push(p); Object.assign(st, p); return 1; };
+  Creator.exportLook = () => ({ version: 5, gender: "female", presets: { ...st } });
+  Creator.importLook = (l) => { imported.push(l); };
+  handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Harry", height: 100, heightOk: true, presets: [0, 4, 5] }));
+  ui("ck:ready");
+  const d = lastView("ck:data")[2];
+  const pre = d.tabs.find((t) => t.id === "preset").sections[0];
+  assert.deepStrictEqual(pre.only, [0, 4, 5]);
+  patches.length = 0;
+  ui("ck:opt", { key: "preset", index: 2 });
+  assert.strictEqual(patches.length, 0, "แบบที่ซ่อนเลือกไม่ได้");
+  ui("ck:opt", { key: "preset", index: 5 });
+  assert.deepStrictEqual(patches.pop(), { preset: "P5" });
+  await wait(350);
+  ui("ck:height", { pct: 103 });
+  handlers.get("pkcreator:rescaled")("{}");
+  await wait(600);
+  assert.strictEqual(imported.length, 1, "ใส่ทั้งตัวแม้เกมบอกว่าตรง");
+  assert.strictEqual(imported[0].presets.preset, "P5");
+  patches.length = 0;
+  ui("ck:save", { pronoun: "witch" });
+  assert.strictEqual(imported.length, 2, "ก่อนบันทึกใส่ทั้งตัวอีกรอบ");
+  handlers.get("pkcreator:close")("{}");
+  Creator.getSchema = origSchema; Creator.getState = origState; Creator.applyPatch = origPatch; Creator.exportLook = origExport; delete Creator.importLook;
+  await wait(1100);
 });
 
 (async () => {
