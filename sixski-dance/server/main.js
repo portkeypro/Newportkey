@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-dance (ฝั่งเซิร์ฟเวอร์)  v1.4.0 — 💃 ห้องเต้นตามจังหวะ
+// sixski-dance (ฝั่งเซิร์ฟเวอร์)  v1.4.1 — 💃 ห้องเต้นตามจังหวะ
 // - /dance เปิดหน้าต่างห้อง · สร้างห้อง · หัวห้อง 👑 ชวนคนใกล้ ๆ (สูงสุด 8 คน แอดมินตั้งได้) · หัวห้องเลือกเพลงและกดเริ่ม
 // - เริ่มพร้อมกันทั้งห้อง นับ 3 2 1 · แต่ละรอบ (2 ห้อง × 4 จังหวะ) กดลูกศรตามลำดับ แล้วกด Space ตรง "4" ตัวที่สอง
 // - กดโดน = ทุกคนที่โดนเต้นท่าเดียวกัน (ท่าของเกม เรียงตามที่แอดมินตั้ง) · พลาด = ยืนนิ่งรอบนั้น · คอมโบต่อเนื่อง
@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dance";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "dance";
 
@@ -75,21 +75,28 @@ const DEFAULT_SETTINGS = {
 // v1.4.0 เพลงที่มากับระบบ: เพิ่มเข้ารายการให้เองครั้งเดียว (จำใน settings.bundled) · แอดมินลบหรือแก้แล้วไม่ใส่กลับ
 // ไฟล์เพลงปรับความเร็วให้คงที่แล้ว ค่าเวลาจึงใช้กับไฟล์ชุดนี้เท่านั้น
 const BUNDLED_SONGS = [
-  { id: "march-legasu-f", file: "march-legasu-f.mp3", name: "มาร์ชเลกาซู (หญิง)", bpm: 136, phase: 0.381, start: 9.205, beatEnd: 213.91, end: 222.5 },
-  { id: "march-legasu-m", file: "march-legasu-m.mp3", name: "มาร์ชเลกาซู (ชาย)", bpm: 133, phase: 0.228, start: 9.25, beatEnd: 204.14, end: 213 },
+  { id: "march-legasu-f", file: "march-legasu-f.mp3", name: "มาร์ชเลกาซู (หญิง)", bpm: 136, phase: 0.423, start: 9.247, beatEnd: 213.95, end: 222.5 },
+  { id: "march-legasu-m", file: "march-legasu-m.mp3", name: "มาร์ชเลกาซู (ชาย)", bpm: 133, phase: 0.289, start: 9.311, beatEnd: 204.2, end: 213 },
 ];
+// v1.4.1 ไฟล์เพลงเปลี่ยน เวลาจึงเลื่อน · เซิร์ฟที่ยังใช้ค่าของ v1.4.0 อยู่ อัปเดตให้เอง (แอดมินแก้เองแล้วไม่แตะ)
+const TIME_KEYS = ["bpm", "phase", "start", "beatEnd", "end"];
+const V140_TIMES = { "march-legasu-f": [136, 0.381, 9.205, 213.91, 222.5], "march-legasu-m": [133, 0.228, 9.25, 204.14, 213] };
 const settings = { ...JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), ...readJson(FILES.settings, {}) };
 for (const k of ["pts", "win"]) settings[k] = { ...DEFAULT_SETTINGS[k], ...(settings[k] || {}) };
 let movesFixed = 0;
 if (!Array.isArray(settings.moves) || !settings.moves.length || isOldDefault(settings.moves) || isV11Default(settings.moves)) settings.moves = DEFAULT_MOVES.map((m) => ({ ...m }));
 else settings.moves = settings.moves.filter((m) => m && m.clip).map((m) => { const clip = fixClip(m.clip); if (clip !== m.clip) movesFixed++; return { name: String(m.name || "ท่าเต้น"), clip, rate: cleanRate(m.rate) }; });
 if (!Array.isArray(settings.songs)) settings.songs = DEFAULT_SETTINGS.songs.slice();
-let songsAdded = 0;
+let songsAdded = 0, songsRetimed = 0;
 if (!Array.isArray(settings.bundled)) settings.bundled = [];
 for (const b of BUNDLED_SONGS) {
   if (settings.bundled.includes(b.id)) continue;
   settings.bundled.push(b.id);
   if (!settings.songs.some((s) => s && (s.id === b.id || s.file === b.file))) { settings.songs.push({ ...b }); songsAdded++; }
+}
+for (const s of settings.songs) {
+  const old = s && V140_TIMES[s.id], b = old && BUNDLED_SONGS.find((x) => x.id === s.id);
+  if (b && s.file === b.file && TIME_KEYS.every((k, i) => Number(s[k]) === old[i])) { for (const k of TIME_KEYS) s[k] = b[k]; songsRetimed++; }
 }
 const scores = readJson(FILES.scores, {}); // acc -> { name, total, plays, best: { songId: n }, at }
 const timers = {};
@@ -475,6 +482,7 @@ function startUp() {
   const files = songFiles();
   for (const s of settings.songs) if (!files.includes(s.file)) console.warn(`[${RES}] song file missing: ui/songs/${s.file} (${s.name})`);
   console.log(`[${RES}] v${VERSION} ready · ${playableSongs().length} songs · ${settings.moves.length} moves · room max ${maxRoom()}`);
+  if (songsRetimed) { console.log(`[${RES}] updated timing of ${songsRetimed} bundled song(s)`); save("settings"); }
   if (songsAdded) { console.log(`[${RES}] added ${songsAdded} bundled song(s)`); save("settings"); }
   if (movesFixed) { console.log(`[${RES}] fixed ${movesFixed} dance move path(s) (DancingShoes moved to Stations/Silver/Hamlets)`); save("settings"); }
 }
