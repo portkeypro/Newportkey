@@ -4,7 +4,8 @@
 // - เกมไม่บอกว่ากระดูกหันทางไหน: ติดของจิ๋ว 4 ชิ้นให้เครื่องผู้เล่นวัดเอง (client/pack.js) แล้วค่อยวางเป้ตามทิศของตัวคน
 //   ค่าที่วัดใช้กับคนนั้นคนเดียวจนออกเกม ไม่จดรวม (กันค่าปลอมจากเครื่องผู้เล่น)
 // - ใครสะพายอะไรอยู่ จดในบัญชีกระเป๋า (acct.pack) เข้าใหม่ใส่ให้เอง · ค่าปรับของแอดมินแยกหญิง/ชาย (settings.packAdjust)
-// v2.29.0 กระเป๋าสะพายข้าง = 2 ชิ้น: สายเกาะหลัง ตัวกระเป๋าเกาะสะโพก (ไม่พบสะโพก = เกาะหลังทั้งคู่) · สะพายได้ทีละใบ · ค่าปรับแยกจากเป้
+// v2.29.0 กระเป๋าสะพายข้าง = 2 ชิ้น (สาย + ตัวกระเป๋า) · สะพายได้ทีละใบ · ค่าปรับแยกจากเป้
+// v2.29.1 สายกับตัวกระเป๋าเกาะจุดเดียวกันเสมอ (เดิมหลัง/สะโพก เดินแล้วบิดคนละทาง สายหลุดจากห่วง) · จุดเลือกได้ settings.packOn: เอว / หลัง / สะโพก · ไม่พบจุด = หลัง
 // =====================================================================
 const PACKS = [{ id: "travel_pack", n: "Backpack", label: "เป้นักเดินทาง", icon: "🎒", desc: "เป้หนังสีน้ำตาลเข้ม หัวเข็มขัดทองเหลือง มีม้วนแผนที่มัดอยู่ด้านบน พร้อมออกผจญภัย", off: "ถอดเป้" },
   { id: "book_satchel", n: "SatchelStrap", bag: "BookSatchel", label: "กระเป๋าตำราเวท", icon: "👜", desc: "กระเป๋าหนังสะพายข้าง ใส่ตำราเวทกับม้วนกระดาษหนังได้พอดี คู่ใจนักเรียนทุกบ้าน", off: "ถอดกระเป๋า" }];
@@ -16,6 +17,8 @@ const LIMIT = { up: 60, out: 60, side: 60, tilt: 180, turn: 180, lean: 180, bup:
 const WORDS = { up: ["up", 1], down: ["up", -1], out: ["out", 1], in: ["out", -1], right: ["side", 1], left: ["side", -1], tilt: ["tilt", 1], turn: ["turn", 1], lean: ["lean", 1] };
 /** /pack bag <คำ> <จำนวน>: เลื่อนเฉพาะตัวกระเป๋าข้าง สายอยู่ที่เดิม */
 const BAG_WORDS = { up: ["bup", 1], down: ["bup", -1], out: ["bout", 1], in: ["bout", -1], back: ["bback", 1], front: ["bback", -1] };
+/** จุดเกาะของกระเป๋าข้าง (/pack on) */
+const SPOTS = { waist: "เอว", back: "หลัง", hip: "สะโพก" };
 const RAD = Math.PI / 180;
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 /** ก้ม/หัน/ตะแคงของเกม → 3 แกน และกลับ (สูตรเดียวกับ client/holdgizmo.js) */
@@ -57,7 +60,7 @@ const GUESS = [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
 
 module.exports = function createPack(d) {
   const { RES, WorldObject, KIT_MESH, HAT_MAT, paint } = d;
-  const on = new Map();   // player.id -> { p, pack, area, keys, bone, neck, k, hip, k2, hipAt, how, why } (ชั่วคราว · ที่จดถาวรคือ acct.pack)
+  const on = new Map();   // player.id -> { p, pack, area, keys, bone, neck, k, low, k2, lowAt, how, why } (ชั่วคราว · ที่จดถาวรคือ acct.pack)
   let seq = 0;
   const packOf = (id) => PACKS.find((x) => x.id === id) || null;
   const model = (n) => { const f = (k) => `/Game/Portkey/${n}/${k}.${k}`; return { path: f(`SK_${n}`), mat: f(`MI_${n}`), skin: { "Diffuse Map": f(`T_${n}_D`), "Normal Map": f(`T_${n}_N`) } }; };
@@ -65,6 +68,8 @@ module.exports = function createPack(d) {
   /** ค่าปรับของเป้จดที่ชื่อเพศ (แบบเดิม) · ใบอื่นจดแยก "รหัส:เพศ" */
   const adjKey = (x, sex) => (x.bag ? `${x.id}:${sex}` : sex);
   const adjustOf = (x, sex) => ({ ...ZERO, ...(x.bag ? { size: 100 } : {}), ...((d.settings.packAdjust || {})[adjKey(x, sex)] || {}) });
+  /** กระเป๋าข้างเกาะจุดไหน (เป้ = หลังเสมอ) */
+  const spotOf = (x) => { const v = x.bag && (d.settings.packOn || {})[x.id]; return !x.bag ? "back" : ownWord(SPOTS, v) ? v : "waist"; };
   const drop = (s) => { for (const k of s.keys.splice(0)) { try { WorldObject.destroy(k); } catch { /* หายไปแล้ว */ } } };
   const unprop = (p) => { for (const k of ["pkbag_pack", "pkbag_pack2"]) { try { p.clearProp(k); } catch { /* ออกไปแล้ว */ } } };
   /** เอาออกจากหลัง (ไม่ลบที่จดไว้) */
@@ -90,11 +95,11 @@ module.exports = function createPack(d) {
     }
     return ids;
   }
-  /** ชิ้นที่ต้องวาง: [โมเดล, อยู่ที่สะโพกไหม, ตำแหน่งในกรอบกระดูก] */
-  function parts(s, hip) {
-    const x = s.pack, adj = adjustOf(x, sexOf(s.p)), b = bodyAt(x, s.neck, adj), k = s.k || GUESS, out = [[model(x.n), false, toBone(k, b.at, b.m, b.size)]];
-    if (x.bag) { const g = bagAt(b, adj); out.push([model(x.bag), hip, hip ? toBone(s.k2, g.at.map((v, i) => v - s.hipAt[i]), g.m, g.size) : toBone(k, g.at, g.m, g.size)]); }
-    return out;
+  /** ชิ้นที่ต้องวาง: [โมเดล, ตำแหน่งในกรอบกระดูก] · ทุกชิ้นเกาะกระดูกเดียวกัน (low = เอว/สะโพก) จึงไม่แยกจากกันตอนเดิน */
+  function parts(s, low) {
+    const x = s.pack, adj = adjustOf(x, sexOf(s.p)), b = bodyAt(x, s.neck, adj), k = low ? s.k2 : s.k || GUESS, from = low ? s.lowAt : [0, 0, 0];
+    const put = (n, g) => [model(n), toBone(k, g.at.map((v, i) => v - from[i]), g.m, g.size)];
+    return x.bag ? [put(x.n, b), put(x.bag, bagAt(b, adj))] : [put(x.n, b)];
   }
   /** วางจริง: วัดทิศได้แล้ว = ตัวในโลก · ไม่ได้ = ติดแบบของในมือ */
   function dress(s) {
@@ -102,23 +107,24 @@ module.exports = function createPack(d) {
     drop(s); s.area = d.areaOf(s.p).area;
     if (s.k) {
       try {
-        const back = root(s, s.bone, "back"), hip = s.k2 ? root(s, s.hip, "hip") : null;
-        for (const [md, low, t] of parts(s, !!hip)) {
+        const base = root(s, s.k2 ? s.low : s.bone, "base");
+        for (const [md, t] of parts(s, !!s.k2)) {
           const o = make(s, "item", md.path, { scale: t.size, material: HAT_MAT });
           paint(o, md.skin);
-          if (o.attachTo(low ? hip : back, t.pos, anglesOf(t.m)) === false) throw new Error("attach to root refused");
+          if (o.attachTo(base, t.pos, anglesOf(t.m)) === false) throw new Error("attach to root refused");
         }
         s.how = "world"; return;
       } catch (e) { s.why = String(e && e.message); console.warn(`[${RES}] pack: ${s.why}`); }
     }
     drop(s);
-    try { for (const [i, [md, , t]] of parts(s, false).entries()) s.p.equipProp(md.path, { key: i ? "pkbag_pack2" : "pkbag_pack", socket: s.bone, materials: { 0: md.mat }, offset: { ...t.pos, ...propAngles(t.m, d.rot()), scale: t.size } }); s.how = "prop"; }
+    try { for (const [i, [md, t]] of parts(s, false).entries()) s.p.equipProp(md.path, { key: i ? "pkbag_pack2" : "pkbag_pack", socket: s.bone, materials: { 0: md.mat }, offset: { ...t.pos, ...propAngles(t.m, d.rot()), scale: t.size } }); s.how = "prop"; }
     catch (e) { unprop(s.p); s.how = ""; s.why = String(e && e.message); console.warn(`[${RES}] pack prop: ${s.why}`); }
   }
   /** เริ่มสะพาย: ถามเครื่องผู้เล่นก่อนว่ามีกระดูกหลังชื่ออะไร */
   function show(p, pack) {
-    hide(p.id); on.set(p.id, { p, pack, area: "", keys: [], bone: "", neck: 20, k: null, hip: "", k2: null, hipAt: null, how: "", why: "waiting" });
-    d.send(p, "pkbag:pack", { on: true, ...(pack.bag ? { hip: true } : {}) });
+    const at = spotOf(pack);
+    hide(p.id); on.set(p.id, { p, pack, area: "", keys: [], bone: "", neck: 20, k: null, low: "", k2: null, lowAt: null, how: "", why: "waiting" });
+    d.send(p, "pkbag:pack", { on: true, ...(at !== "back" ? { at } : {}) });
   }
   /** ให้ตรงกับที่จดไว้ (เข้าเกม / ของหมด) */
   function sync(p) {
@@ -136,18 +142,18 @@ module.exports = function createPack(d) {
     const s = on.get(p.id); if (!s || !m || s.bone) return;
     if (typeof m.bone !== "string" || !/^[A-Za-z][\w ]{1,39}$/.test(m.bone)) { s.why = "nobone"; return; }
     s.bone = m.bone; const n = Number(m.neck); s.neck = Number.isFinite(n) ? Math.min(60, Math.max(-10, n)) : 20;
-    s.hip = s.pack.bag && typeof m.hip === "string" && /^[A-Za-z][\w ]{1,39}$/.test(m.hip) ? m.hip : "";
+    s.low = spotOf(s.pack) !== "back" && typeof m.low === "string" && /^[A-Za-z][\w ]{1,39}$/.test(m.low) ? m.low : "";
     try {
       drop(s); s.area = d.areaOf(p).area;
-      const ids = kit(s, s.bone, "back"); let hip = null;
-      if (s.hip) { try { hip = kit(s, s.hip, "hip"); } catch (e) { s.hip = ""; console.warn(`[${RES}] hip kit: ${e && e.message}`); } }
-      s.why = "measuring"; d.send(p, "pkbag:packKit", { ids, ...(hip ? { hip } : {}) });
+      const ids = kit(s, s.bone, "back"); let low = null;
+      if (s.low) { try { low = kit(s, s.low, "low"); } catch (e) { s.low = ""; console.warn(`[${RES}] ${spotOf(s.pack)} kit: ${e && e.message}`); } }
+      s.why = "measuring"; d.send(p, "pkbag:packKit", { ids, ...(low ? { low } : {}) });
     } catch (e) { s.why = String(e && e.message); console.warn(`[${RES}] pack kit: ${s.why}`); dress(s); }
   });
   d.onClient("pkbag:packFrame", (p, m) => {
     const s = on.get(p.id); if (!s || !m || !s.bone || s.k || s.how) return;
     if (okFrame(m.k)) { s.k = m.k; s.why = ""; } else s.why = /^[a-z]{2,12}$/.test(String(m.why)) ? m.why : "odd";
-    if (s.k && s.hip && okFrame(m.k2) && okAt(m.hipAt)) { s.k2 = m.k2; s.hipAt = m.hipAt; }
+    if (s.k && s.low && okFrame(m.k2) && okAt(m.lowAt)) { s.k2 = m.k2; s.lowAt = m.lowAt; }
     dress(s);
   });
   const WHY = { waiting: "รอเครื่องผู้เล่นตอบ", nobone: "ไม่พบกระดูกหลังในเกม", measuring: "กำลังวัดทิศ (ยืนนิ่งสักครู่)", missing: "ของจิ๋วไม่มาถึงเครื่อง", far: "เกาะหลังไม่ได้ ของจิ๋วไปอยู่ที่อื่น", odd: "วัดทิศแล้วค่าเพี้ยน", still: "ของจิ๋วไม่หมุนตามตัว" };
@@ -172,8 +178,8 @@ module.exports = function createPack(d) {
     stop() { for (const id of [...on.keys()]) hide(id); },
     check(p) {
       let mv = ""; try { mv = d.modelsVersion(); } catch { /* ยังไม่เปิด */ }
-      const v = (t) => t.split(".").map(Number).reduce((n, x) => n * 1000 + (x || 0), 0), fresh = !!mv && v(mv) >= v(NEED_MODELS), s = on.get(p.id), gone = PACKS.filter((x) => !d.catalog[x.id]), hip = s && s.pack.bag ? (s.k2 ? ` · ตัวกระเป๋าเกาะสะโพก (${s.hip})` : " · ไม่พบจุดสะโพก ตัวกระเป๋าเกาะหลังแทน") : "";
-      const state = !s ? "ยังไม่ได้สะพาย (คลิกขวาที่เป้หรือกระเป๋าตำราเวท > สะพาย)" : s.how === "world" ? `สะพาย${s.pack.label}อยู่ · จุด ${s.bone}${hip} · แบบคนอื่นเห็นสี` : s.how === "prop" ? `สะพาย${s.pack.label}อยู่ · จุด ${s.bone} · แบบสำรอง คนอื่นอาจเห็นเป็นสีเทา · ${WHY[s.why] || s.why}` : `ยังไม่ขึ้น: ${WHY[s.why] || s.why}`;
+      const v = (t) => t.split(".").map(Number).reduce((n, x) => n * 1000 + (x || 0), 0), fresh = !!mv && v(mv) >= v(NEED_MODELS), s = on.get(p.id), gone = PACKS.filter((x) => !d.catalog[x.id]), spot = s && spotOf(s.pack), where = !s ? "" : spot === "back" ? `หลัง (${s.bone})` : s.k2 ? `${SPOTS[spot]} (${s.low})` : `หลัง (${s.bone}) แทน เพราะไม่พบจุด${SPOTS[spot]}`;
+      const state = !s ? "ยังไม่ได้สะพาย (คลิกขวาที่เป้หรือกระเป๋าตำราเวท > สะพาย)" : s.how === "world" ? `สะพาย${s.pack.label}อยู่ · เกาะ${where} · แบบคนอื่นเห็นสี` : s.how === "prop" ? `สะพาย${s.pack.label}อยู่ · จุด ${s.bone} · แบบสำรอง คนอื่นอาจเห็นเป็นสีเทา · ${WHY[s.why] || s.why}` : `ยังไม่ขึ้น: ${WHY[s.why] || s.why}`;
       return [
         [`Portkey_Bag v${d.VERSION} · portkey_models ${mv ? `v${mv}` : "ไม่พบ"}${fresh ? " พร้อม" : ` ต้องเป็น ${NEED_MODELS} พิมพ์ restart portkey_models`}`, fresh],
         [gone.length ? `ไม่มีไอเท็ม ${gone.map((x) => x.label).join(", ")} (ถูกลบ)` : `ไอเท็มครบ: ${PACKS.map((x) => d.catalog[x.id].label).join(", ")}`, !gone.length],
@@ -184,10 +190,17 @@ module.exports = function createPack(d) {
     adjust(p, args) {
       const x = mine(p), only = String(args[0] || "").toLowerCase() === "bag", l = only ? args.slice(1) : args, words = only ? (x.bag ? BAG_WORDS : {}) : WORDS;
       const w = String(l[0] || "").toLowerCase(), n = Number(l[1]), sex = sexOf(p), key = adjKey(x, sex), all = d.settings.packAdjust = d.settings.packAdjust && typeof d.settings.packAdjust === "object" ? d.settings.packAdjust : {}, a = adjustOf(x, sex);
+      if (w === "on" && !only && x.bag) {
+        const to = String(l[1] || "").toLowerCase();
+        if (!ownWord(SPOTS, to)) return [[`${x.label}เกาะ${SPOTS[spotOf(x)]}อยู่ · เปลี่ยน: /pack on waist (เอว) · /pack on back (หลัง) · /pack on hip (สะโพก)`, true]];
+        d.settings.packOn = { ...(d.settings.packOn && typeof d.settings.packOn === "object" ? d.settings.packOn : {}), [x.id]: to }; d.save("settings");
+        for (const s of [...on.values()]) if (s.pack === x) show(s.p, x);   // จุดใหม่ต้องวัดทิศใหม่
+        return [[`บันทึกแล้ว ${x.label}เกาะ${SPOTS[to]} ใช้กับทุกคน · ยืนนิ่ง 2-3 วินาทีให้ขึ้นใหม่ แล้วลองเดินดู`, true]];
+      }
       if (w === "reset" && !only) delete all[key];
       else if (w === "size" && !only && Number.isFinite(n) && n >= 30 && n <= 200) all[key] = { ...a, size: n };
       else if (ownWord(words, w) && Number.isFinite(n)) { const [f, sg] = words[w], lim = LIMIT[f]; let v = a[f] + sg * n; if (lim === 180) v = ((v + 180) % 360 + 360) % 360 - 180; all[key] = { ...a, [f]: Math.round(Math.max(-lim, Math.min(lim, v)) * 10) / 10 }; }
-      else return [[`ปรับ${x.label}: /pack up 2 · down · in (เข้าหาหลัง) · out · left · right (ซม.) · turn 90 · tilt 10 · lean 5 (องศา) · size ${a.size} (%) · reset`, true], ...(x.bag ? [["เลื่อนเฉพาะตัวกระเป๋า: /pack bag up 2 · down · in (ชิดตัว) · out · back · front", true]] : []), [adjText(x, sex), true]];
+      else return [[`ปรับ${x.label}: /pack up 2 · down · in (เข้าหาหลัง) · out · left · right (ซม.) · turn 90 · tilt 10 · lean 5 (องศา) · size ${a.size} (%) · reset`, true], ...(x.bag ? [["เลื่อนเฉพาะตัวกระเป๋า: /pack bag up 2 · down · in (ชิดตัว) · out · back · front", true], [`เปลี่ยนจุดเกาะ (ตอนนี้${SPOTS[spotOf(x)]}): /pack on waist · back · hip`, true]] : []), [adjText(x, sex), true]];
       d.save("settings");
       for (const s of on.values()) if (s.how && s.pack === x && sexOf(s.p) === sex) dress(s);
       return [[`บันทึกแล้ว ${adjText(x, sex)}`, true]];

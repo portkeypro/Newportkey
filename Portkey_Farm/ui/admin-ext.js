@@ -408,6 +408,7 @@
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
             <div class="row"><span class="muted">เวลาที่ปลูกได้</span><button class="pill ${!d.night ? "on" : ""}" data-fp-night="0">ทั้งวัน</button><button class="pill ${d.night ? "on" : ""}" data-fp-night="1">🌙 กลางคืน 18:00-06:00</button></div>
+            <div class="row"><span class="muted">✍️ ลากเส้นรูนก่อนปลูก</span><button class="pill ${!d.noRune ? "on" : ""}" data-fp-norune="0">ตามหน้าตั้งค่า</button><button class="pill ${d.noRune ? "on" : ""}" data-fp-norune="1">ไม่ต้องลาก</button></div>
             <div class="row"><span class="muted">💧 ต้องรดน้ำ</span><button class="pill ${!(d.water && d.water.on) ? "on" : ""}" data-fp-water="0">ไม่ต้อง</button><button class="pill ${d.water && d.water.on ? "on" : ""}" data-fp-water="1">ต้องรด</button>${d.water && d.water.on ? `ทุก <input type="number" min="1" max="600" data-fp-tw="every" value="${esc(d.water.every)}" style="width:52px"> นาที · ให้เวลารด <input type="number" min="1" max="600" data-fp-tw="win" value="${esc(d.water.win)}" style="width:52px"> นาที` : ""}</div>
             ${d.water && d.water.on ? `<div class="row"><span class="muted">เจ้าของรดได้ด้วยกด F ที่กระถาง หรือร่ายคาถา Aguamenti ใส่ต้น · ไม่รดภายในเวลา = ต้นตาย (ทั้งต้นที่โตอยู่และสุกแล้ว) · ออกเกม = รดไม่ได้</span></div>` : ""}
           </div>
@@ -855,10 +856,32 @@
         return `<div class="ob"><h3>💧 คาถา Aguamenti <small>· ร่ายใส่ต้นที่ขึ้น 💧 เพื่อรดน้ำ</small></h3><div class="mflex">
         <div class="mkv w"><span class="k">สร้างคาถา</span><span class="olab"><button class="pill ${q.on ? "on" : ""}" data-fp-aqt="on:1">เปิด</button><button class="pill ${!q.on ? "on" : ""}" data-fp-aqt="on:0">ปิด</button></span></div>
         <div class="mkv w"><span class="k">ให้คาถา</span><span class="olab"><button class="pill ${q.giveAll ? "on" : ""}" data-fp-aqt="giveAll:1">ทุกคน</button><button class="pill ${!q.giveAll ? "on" : ""}" data-fp-aqt="giveAll:0">แอดมินให้เองในหน้าสกิล</button></span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">ใครรดน้ำได้</span><span class="olab"><button class="pill ${q.who !== "all" ? "on" : ""}" data-fp-aqw="owner">เฉพาะคนปลูก</button><button class="pill ${q.who === "all" ? "on" : ""}" data-fp-aqw="all">ทุกคน</button></span></div>
         <div class="mkv w"><span class="k">ยิงได้ไกล</span><span class="olab"><input type="number" min="3" max="40" class="oin" data-fp-aq="rangeM" value="${esc(q.rangeM)}"> ม.</span></div>
         <div class="mkv w"><span class="k">ร่ายซ้ำได้ทุก</span><span class="olab"><input type="number" min="0" max="60" step="0.5" class="oin" data-fp-aq="cd" value="${esc(q.cd)}"> วินาที</span></div>
         <div class="mkv w" style="flex:1 1 100%"><span class="k">เอฟเฟกต์น้ำ</span><input class="oin" style="flex:1;min-width:320px" data-fp-aq="fx" value="${esc(q.fx)}" placeholder="${esc(f.waterAuto || "เว้นว่าง = หาเอฟเฟกต์น้ำให้เอง")}"></div></div>
-        <div class="omut">ใช้กับพืชที่ตั้ง "💧 ต้องรดน้ำ" ในหน้าพืช · คาถาอยู่ในหมวดใช้งานทั่วไปของหน้าสกิล (ต้องมี Portkey_Skills 1.20.0+) · ผู้เล่นต้องลากคาถาลงแถบเอง · เปลี่ยนเอฟเฟกต์แล้วออกเกมเข้าใหม่ถึงเห็น</div></div>`; })()}`;
+        <div class="omut">ใช้กับพืชที่ตั้ง "💧 ต้องรดน้ำ" ในหน้าพืช · คาถาอยู่ในหมวดใช้งานทั่วไปของหน้าสกิล (ต้องมี Portkey_Skills 1.20.0+) · ผู้เล่นต้องลากคาถาลงแถบเอง · เปลี่ยนเอฟเฟกต์แล้วออกเกมเข้าใหม่ถึงเห็น</div></div>`; })()}${nightBoxes(s)}`;
+  }
+  // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน
+  const RUNE_PATS = [["arc", "⌒ โค้ง"], ["s", "S"], ["zig", "ซิกแซก"], ["loop", "◯ วง"], ["v", "V"], ["wave", "〰️ คลื่น"]];
+  const RUNE_TOLS = [[100, "ง่ายมาก"], [70, "ง่าย"], [50, "ปกติ"]];
+  function nightBoxes(s) {
+    const r = { on: true, tol: 70, pats: RUNE_PATS.map((x) => x[0]), ...(s.rune || {}) }, g = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50, ...(s.gnome || {}) };
+    const num = (k, v, lo, hi, step, unit) => `<span class="olab"><input type="number" min="${lo}" max="${hi}" step="${step}" class="oin" data-fp-gn="${k}" value="${esc(v)}"> ${unit}</span>`;
+    return `<div class="ob"><h3>✍️ ลากเส้นรูนก่อนปลูก <small>· กิมมิคเฉยๆ ไม่มีโบนัส ไม่จับเวลา · ลากผ่านแล้วต้นลงกระถางพร้อมบัว/ฝนตามที่ตั้งไว้</small></h3><div class="mflex">
+        <div class="mkv w"><span class="k">ลากเส้นก่อนปลูก</span><span class="olab"><button class="pill ${r.on ? "on" : ""}" data-fp-rut="on:1">เปิด</button><button class="pill ${!r.on ? "on" : ""}" data-fp-rut="on:0">ปิด</button></span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">ความกว้างเส้น</span><span class="olab">${RUNE_TOLS.map(([v, l]) => `<button class="pill ${Number(r.tol) === v ? "on" : ""}" data-fp-rutol="${v}">${l}</button>`).join("")}</span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">ลายที่สุ่มได้</span><span class="olab">${RUNE_PATS.map(([k, l]) => `<button class="pill ${(r.pats || []).includes(k) ? "on" : ""}" data-fp-rupat="${k}">${l}</button>`).join("")}</span></div></div>
+        <div class="omut">ผู้เล่นกดเริ่มปลูก → ลากเมาส์ตามเส้นจุดสีทองจากดาว ✦ จนสุดเส้น · ปล่อยกลางทาง/หลุดเส้น = ลองใหม่ได้ไม่จำกัด · Esc = ยกเลิก เมล็ดไม่หาย · ปิดเฉพาะบางพืชได้ในหน้าพืช</div></div>
+      <div class="ob"><h3>🐾 โนมมากินพืชกลางคืน <small>· ต้องมี Portkey_Gnome 0.4.0+ · ใช้โมเดลโนมตัวเดียวกับสวนโนม</small></h3><div class="mflex">
+        <div class="mkv w"><span class="k">โนมบุกแปลง</span><span class="olab"><button class="pill ${g.on ? "on" : ""}" data-fp-gnt="on:1">เปิด</button><button class="pill ${!g.on ? "on" : ""}" data-fp-gnt="on:0">ปิด</button></span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">ใครไล่ได้</span><span class="olab"><button class="pill ${g.who !== "all" ? "on" : ""}" data-fp-gnt="who:owner">เฉพาะเจ้าของต้น</button><button class="pill ${g.who === "all" ? "on" : ""}" data-fp-gnt="who:all">ทุกคน</button></span></div>
+        <div class="mkv w"><span class="k">ลุ้นทุก</span>${num("everyMin", g.everyMin, 0.5, 120, 0.5, "นาที")}</div>
+        <div class="mkv w"><span class="k">โอกาสโนมมา</span>${num("chance", g.chance, 0, 100, 1, "% ต่อกระถาง")}</div>
+        <div class="mkv w"><span class="k">เวลาไล่</span>${num("sec", g.sec, 10, 600, 5, "วินาที")}</div>
+        <div class="mkv w"><span class="k">ต้องขว้างให้ห่างกระถาง</span>${num("safeM", g.safeM, 1, 30, 0.5, "เมตร")}</div>
+        <div class="mkv w"><span class="k">ไล่ไม่ทัน ผลผลิตหาย</span>${num("eatPct", g.eatPct, 0, 100, 5, "%")}</div></div>
+        <div class="omut">เฉพาะกลางคืน (18:00-06:00 ในเกม) กับกระถางที่ปลูกพืชกลางคืน · โนมโผล่ข้างกระถาง เจ้าของได้ข้อความเตือน · กด F จับ แล้วคลิกซ้ายขว้างให้ไกลพอ = โนมวิ่งหนี · ไม่มีของตก เก็บเข้ากระเป๋าไม่ได้ · ต้นละครั้ง · ลองได้ทันทีด้วยคำสั่ง <b>/gnomeraid</b> ข้างกระถาง</div></div>`;
   }
   const animName = (path) => { const x = ((F().library || {}).anims || []).find((y) => y.path === path); return x ? x.name : shortName(path); };
   function settingsPage() {
@@ -1147,7 +1170,7 @@
     if (d.fpCopyfrom && typeDraft && copySrc) {
       const src = (F().types || []).find((t) => t.id === copySrc); if (!src) return true;
       const cp = JSON.parse(JSON.stringify(src));
-      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "night", "water", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
+      for (const k of ["stages", "yields", "seedReturnPct", "maxPerPlayer", "fxSets", "plantSets", "label", "fxDef", "evOff", "hvMsg", "hvAnim", "noSteal", "noRune", "night", "water", "harvestClip", "yieldImage", "pickImage"]) if (cp[k] !== undefined) typeDraft[k] = cp[k];
       typeUnits.splice(0, typeUnits.length, ...typeDraft.stages.map((s) => unitOf(s.sec))); A.toast(`คัดลอกจาก ${src.name} แล้ว · กด 💾 บันทึกเพื่อใช้`); rerender(); return true;
     }
     if (d.fpSeeddef && typeDraft) { typeDraft.seed = defSeed(typeDraft); rerender(); return true; }
@@ -1339,6 +1362,7 @@
       else { fxMine.add(typeDraft.id); typeDraft.fxDef = false; }
       rerender(); return true;
     }
+    if (d.fpNorune !== undefined && typeDraft) { typeDraft.noRune = d.fpNorune === "1"; rerender(); return true; }   // v3.15.0 ✍️
     if (d.fpNight !== undefined && typeDraft) { typeDraft.night = d.fpNight === "1"; rerender(); return true; }
     if (d.fpWater !== undefined && typeDraft) { typeDraft.water = { every: 5, win: 3, ...(typeDraft.water || {}), on: d.fpWater === "1" }; rerender(); return true; }   // v3.11.0
     if (d.fpNosteal !== undefined && typeDraft) { typeDraft.noSteal = d.fpNosteal === "1"; A.render(); return true; }
@@ -1376,6 +1400,15 @@
     if (d.fpRst && setDraft) { const [k, v] = d.fpRst.split(":"); if (k === "style") setDraft.can = { ...setDraft.can, style: v }; else setDraft.can = { ...setDraft.can, rain: { ...(setDraft.can.rain || {}), [k]: v } }; A.render(); return true; }   // v3.13.0
     if (d.fpGft && setDraft) { const [k, v] = d.fpGft.split(":"); setDraft.gfert = { ...(setDraft.gfert || {}), [k]: v === "1" }; A.render(); return true; }   // v3.13.0
     if (d.fpTryrain && setDraft) { tryRain({ ...setDraft.can, style: "rain" }, setDraft.gfert && setDraft.gfert.on ? setDraft.gfert : null, "🌧️ ลองฝนของเกม"); return true; }   // v3.13.0 · v3.13.1 ย่อจอ
+    if (d.fpAqw && setDraft) { setDraft.aqua = { ...(setDraft.aqua || {}), who: d.fpAqw === "all" ? "all" : "owner" }; A.render(); return true; }   // v3.15.0 ใครรดน้ำได้
+    if (d.fpRut && setDraft) { const [k, v] = d.fpRut.split(":"); setDraft.rune = { ...(setDraft.rune || {}), [k]: v === "1" }; A.render(); return true; }   // v3.15.0 ✍️
+    if (d.fpRutol && setDraft) { setDraft.rune = { ...(setDraft.rune || {}), tol: Number(d.fpRutol) }; A.render(); return true; }
+    if (d.fpRupat && setDraft) {
+      const all = RUNE_PATS.map((x) => x[0]), cur = Array.isArray((setDraft.rune || {}).pats) ? setDraft.rune.pats : all;
+      const next = cur.includes(d.fpRupat) ? cur.filter((x) => x !== d.fpRupat) : [...cur, d.fpRupat];
+      setDraft.rune = { ...(setDraft.rune || {}), pats: next.length ? next : cur }; A.render(); return true;
+    }
+    if (d.fpGnt && setDraft) { const [k, v] = d.fpGnt.split(":"); setDraft.gnome = { ...(setDraft.gnome || {}), [k]: k === "on" ? v === "1" : v }; A.render(); return true; }   // v3.15.0 🐾
     if (d.fpAqt && setDraft) { const [k, v] = d.fpAqt.split(":"); setDraft.aqua = { ...(setDraft.aqua || {}), [k]: v === "1" }; A.render(); return true; }   // v3.11.0
     if (d.fpLbls && setDraft) { setDraft.label.scale = Number(d.fpLbls); A.render(); return true; }
     if (d.fpPrs && setDraft) { setDraft.prompt.scale = Number(d.fpPrs); A.render(); return true; }
@@ -1494,6 +1527,7 @@
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
       if (ds.fpRn) { const str = ["plant", "clip"].includes(ds.fpRn); setDraft.can = { ...setDraft.can, rain: { ...(setDraft.can.rain || {}), [ds.fpRn]: str ? String(v).trim() : Number(v) } }; return; }   // v3.13.0
       if (ds.fpGf) { setDraft.gfert = { ...(setDraft.gfert || {}), [ds.fpGf]: ds.fpGf === "id" ? String(v).trim() : Number(v) }; return; }   // v3.13.0
+      if (ds.fpGn) { setDraft.gnome = { ...(setDraft.gnome || {}), [ds.fpGn]: Number(v) }; return; }   // v3.15.0 🐾
       if (ds.fpAq) { setDraft.aqua = { ...(setDraft.aqua || {}), [ds.fpAq]: ds.fpAq === "fx" ? String(v).trim() : Number(v) }; return; }   // v3.11.0
       if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง
         const cp = (setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) });

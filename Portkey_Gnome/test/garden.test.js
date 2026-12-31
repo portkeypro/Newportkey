@@ -162,6 +162,49 @@ test("เปิดเซิร์ฟใหม่สวนยังอยู่ �
   const file = Object.keys(w.files)[0], x = world({ files: { [file]: '{"list":[null,{"id":"a"},{"id":"b","pts":[{"x":1}],"holes":5}]}' } }); assert.deepStrictEqual(x.errors, []); assert.strictEqual(x.state(null).list.length, 0);
 });
 
+// ---------------- v0.4.0 โนมบุกแปลง (Portkey_Farm สั่งผ่าน api.raid) ----------------
+function raidAt(w, o = {}) {
+  const log = { chase: [], eat: 0 };
+  const r = w.S.api.raid({ x: 5000, y: 5000, z: 0, area: "Overland", face: { x: 5070, y: 5000 }, sec: 30, safeCm: 400, deny: "ไล่โนมได้เฉพาะเจ้าของต้น",
+    who: o.who || (() => true), onChase: (p) => log.chase.push(p.name), onEat: () => { log.eat++; }, ...o.extra });
+  return { r, log };
+}
+const raidGnome = (w) => w.live().find((x) => Math.abs(x.x - 5000) < 5 && Math.abs(x.y - 5000) < 5);
+test("v0.4.0 โนมบุกแปลง: โผล่ข้างกระถาง หันหน้าเข้ากระถาง · api มี raid/raidEnd · ไม่ต้องมีสวน", () => {
+  const w = world(); w.join("a", 9000, 9000);
+  assert.strictEqual(typeof w.S.api.raid, "function"); assert.strictEqual(typeof w.S.api.raidEnd, "function");
+  const { r } = raidAt(w); assert.ok(r.id, JSON.stringify(r));
+  const g = raidGnome(w); assert.ok(g, "มีโนมที่ข้างกระถาง"); assert.ok(Math.abs(((g.yaw + 90) % 360 + 360) % 360) < 1, String(g.yaw));
+  assert.ok(w.S.api.raid({ x: "a" }).error); assert.strictEqual(w.S.api.raidEnd(r.id), true); w.wait(300); assert.ok(!raidGnome(w)); assert.deepStrictEqual(w.errors, []);
+});
+test("v0.4.0 ไม่ไล่ภายในเวลา = onEat ครั้งเดียว โนมหายไป", () => {
+  const w = world(); w.join("a", 9000, 9000); const { log } = raidAt(w);
+  w.wait(29000); assert.strictEqual(log.eat, 0); w.wait(2000); assert.strictEqual(log.eat, 1); assert.ok(!raidGnome(w)); w.wait(5000); assert.strictEqual(log.eat, 1);
+});
+test("v0.4.0 คนที่ไม่ได้รับอนุญาต: กด F แล้วบอกเหตุผล ไม่ได้จับ", () => {
+  const w = world(), p = w.join("a", 5060, 5000); const { log } = raidAt(w, { who: (q) => q.name === "owner" });
+  w.wait(400); assert.ok(p.swallow.has("f"), "ขึ้นปุ่ม F"); p.press("f"); w.wait(200);
+  assert.ok(!p.props.pkgn_hold); assert.ok(w.said(/เฉพาะเจ้าของต้น/)); assert.deepStrictEqual(log.chase, []);
+});
+test("v0.4.0 จับแล้วขว้างไกลพอ = onChase (ไม่มีของตก) · เก็บเข้ากระเป๋าไม่ได้ · ใกล้ไป = กลับไปกินต่อ", () => {
+  const w = world(), p = w.join("a", 5060, 5000); const { log } = raidAt(w);
+  w.wait(400); p.press("f"); w.wait(200); assert.ok(p.props.pkgn_hold, "ถืออยู่"); assert.ok(!raidGnome(w));
+  p.press("g"); w.wait(200); assert.ok(p.props.pkgn_hold, "กด G ไม่เก็บ"); assert.deepStrictEqual(w.given, []);
+  w.wait(40000); assert.strictEqual(log.eat, 0, "ถือไว้ เวลาหยุดนับ");
+  p.go(9020, 5000); p.body = 180; p.keys.mouse1(); w.wait(8000);   // ขว้างราว 40 เมตรกลับมาตกข้างกระถาง
+  assert.ok(w.said(/ยังใกล้กระถางเกินไป/), JSON.stringify(w.toasts.slice(-2))); assert.ok(raidGnome(w), "กลับมายืนที่เดิม"); assert.deepStrictEqual(log.chase, []);
+  p.go(5060, 5000); w.wait(400); p.press("f"); w.wait(200); assert.ok(p.props.pkgn_hold);
+  p.go(5000, 5000); p.body = 180; p.keys.mouse1(); w.wait(8000);
+  assert.ok(w.said(/โนมวิ่งหนีไปแล้ว/), JSON.stringify(w.toasts.slice(-3))); assert.deepStrictEqual(log.chase, ["a"]); assert.deepStrictEqual(w.given, []);
+  w.wait(40000); assert.strictEqual(log.eat, 0); assert.deepStrictEqual(w.errors, []);
+});
+test("v0.4.0 คนถือออกเกม = โนมกลับไปกินต่อ แล้วกินตามเวลาที่เหลือ", () => {
+  const w = world(), p = w.join("a", 5060, 5000); const { log } = raidAt(w);
+  w.wait(400); p.press("f"); w.wait(200); assert.ok(p.props.pkgn_hold);
+  w.players.splice(w.players.indexOf(p), 1); w.fire("playerDisconnect", p); w.wait(600); assert.ok(raidGnome(w), "กลับมา");
+  w.wait(32000); assert.strictEqual(log.eat, 1);
+});
+
 let ok = 0;
 for (const [n, f] of T) { try { f(); ok++; console.log("✓", n); } catch (e) { console.log("✗", n, "\n ", String(e && e.stack).split("\n").slice(0, 8).join("\n  ")); } }
 console.log(`${ok}/${T.length}`); process.exit(ok === T.length ? 0 : 1);

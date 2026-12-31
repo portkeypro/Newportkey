@@ -98,6 +98,54 @@ module.exports = function createGarden(o) {
   const mounds = new Map();  // garden.id -> [key]
   const near = new Map();    // player.id -> id โนมที่ขึ้นป้าย F อยู่
   let seq = 0;
+
+  // ---------------- v0.4.0 โนมบุกแปลง (Portkey_Farm สั่งผ่าน api.raid) ----------------
+  // ยืนกินข้างกระถาง · กด F จับ (เฉพาะคนที่ who อนุญาต) · ขว้างให้ห่างกระถาง safeCm = ไล่สำเร็จ (onChase) · ไม่ทันเวลา = onEat
+  // ไม่มีของตก · เก็บเข้ากระเป๋า (G) ไม่ได้ · ถือไว้ = เวลาหยุดนับ · คนถือออกเกม/ปล่อย = กลับไปกินต่อ
+  const RAID_MAX = 40;
+  const raids = new Map();   // id -> { id, x, y, z, home, pot, area, heading, obj, until, left, safeCm, who, deny, onChase, onEat, held, by }
+  let raidSeq = 900000;
+  const safe = (fn, ...a) => { try { return typeof fn === "function" ? fn(...a) : undefined; } catch (e) { console.warn(`[${RES}] raid callback: ${e && e.message}`); return undefined; } };
+  function raidShow(r) { const was = r.obj; r.obj = put(r, r.area, r.heading, { animation: ANIM.stand }); if (was) setTimeout(() => drop(was), 100); return !!r.obj; }
+  function raid(o) {
+    o = o || {};
+    if (![o.x, o.y, o.z].every((v) => fin(Number(v)))) return { error: "ตำแหน่งไม่ถูกต้อง" };
+    if (raids.size >= RAID_MAX) return { error: `มีโนมบุกแปลงพร้อมกันได้ไม่เกิน ${RAID_MAX} ตัว` };
+    const x = Number(o.x), y = Number(o.y), z = Number(o.z), f = o.face && fin(Number(o.face.x)) && fin(Number(o.face.y)) ? { x: Number(o.face.x), y: Number(o.face.y) } : null;
+    const r = { id: ++raidSeq, x, y, z, home: { x, y, z }, pot: f || { x, y }, area: String(o.area || "Overland"), heading: f ? headingOf({ x, y }, f) : rand(0, 360), obj: null,
+      until: Date.now() + clampInt(o.sec, [5, 600], 60) * 1000, left: 0, safeCm: clampInt(o.safeCm, [100, 3000], 400),
+      who: o.who, deny: String(o.deny || "ไล่โนมตัวนี้ไม่ได้").slice(0, 80), onChase: o.onChase, onEat: o.onEat, held: false, by: null };
+    if (!raidShow(r)) return { error: lastErr() || "สร้างโนมไม่ได้" };
+    raids.set(r.id, r); return { id: r.id };
+  }
+  function raidEnd(id) { const r = raids.get(Number(id)); if (!r) return false; raids.delete(r.id); if (r.obj) drop(r.obj); r.obj = null; return true; }
+  const raidAllowed = (r, p) => (typeof r.who === "function" ? !!safe(r.who, p) : true);
+  function raidBack(r, now) { r.held = false; r.by = null; Object.assign(r, r.home); r.until = now + Math.max(r.left, 5000); raidShow(r); }
+  function raidTick(now) {
+    for (const r of [...raids.values()]) {
+      if (r.held) { if (!r.by || !busy(r.by) || !online().some((x) => x.id === r.by.id)) raidBack(r, now); continue; }
+      if (now >= r.until) { raids.delete(r.id); if (r.obj) drop(r.obj); r.obj = null; safe(r.onEat); }
+    }
+  }
+  function raidGrab(p, r, at) {
+    if (r.held || at.areaId !== r.area || dist(at, r) > GRAB_MAX_CM || Math.abs(at.z - FEET - r.z) > 300) return;
+    if (!raidAllowed(r, p)) { toast(p, r.deny, false); return; }
+    if (!carry(p, { raid: r.id, bag: false })) return;
+    r.held = true; r.by = p; r.left = Math.max(0, r.until - Date.now()); if (r.obj) drop(r.obj); r.obj = null;
+    wail(p, "own"); work(p, 30); tell(p, 0);
+  }
+  function raidLand(p, wild, at, metres, area, heading) {
+    const r = raids.get(wild.raid), m = metres.toFixed(1); if (!r) return;
+    if (area === r.area && dist(at, r.pot) < r.safeCm) {
+      toast(p, `ขว้างไป ${m} เมตร ยังใกล้กระถางเกินไป โนมวิ่งกลับไปกินต่อ`, false);
+      return raidBack(r, Date.now());
+    }
+    raids.delete(r.id);
+    const obj = put({ x: at.x, y: at.y, z: at.z }, area, heading, { animation: ANIM.run, motion: { speed: RUN * sizeOf(), heading, followGround: true } });
+    if (obj) loose.set(obj.key, { g: obj, timer: setTimeout(() => { loose.delete(obj.key); drop(obj); }, 3000) });
+    toast(p, `ขว้างไป ${m} เมตร โนมวิ่งหนีไปแล้ว`);
+    safe(r.onChase, p);
+  }
   const middle = (g) => { const xs = g.pts.map((p) => p.x), ys = g.pts.map((p) => p.y), c = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }; return { ...c, r: Math.max(...g.pts.map((p) => dist(p, c))) }; };
   const respawn = (g, now) => now + rand(g.respMin, g.respMax) * 1000;
 
@@ -175,7 +223,7 @@ module.exports = function createGarden(o) {
   function tell(p, id, g) { if ((near.get(p.id) || 0) === id) return; if (id) near.set(p.id, id); else near.delete(p.id); send(p, "pkgn:near", { id, bag: !!(g && g.bag) }); }
   function tick(now = Date.now()) {
     wailing(now);
-    const people = data.list.some((g) => g.on) ? online().map((p) => ({ p, at: posOf(p) })).filter((x) => x.at) : [], seen = new Map();
+    const people = data.list.some((g) => g.on) || raids.size ? online().map((p) => ({ p, at: posOf(p) })).filter((x) => x.at) : [], seen = new Map();
     for (const g of data.list) {
       if (!g.on) { clear(g.id); continue; }
       const c = middle(g), here = people.filter((x) => x.at.areaId === g.area && dist(x.at, c) < c.r + NEAR_CM);
@@ -192,6 +240,11 @@ module.exports = function createGarden(o) {
         if (busy(p) || pins.has(p.id)) continue;
         for (const n of r.list) { const d = dist(at, n); if (d < GRAB_CM && Math.abs(at.z - FEET - n.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: n.id, g }); }
       }
+    }
+    raidTick(now);   // v0.4.0 โนมบุกแปลง
+    for (const { p, at } of people) {
+      if (busy(p) || pins.has(p.id)) continue;
+      for (const r of raids.values()) { if (r.held || at.areaId !== r.area) continue; const d = dist(at, r); if (d < GRAB_CM && Math.abs(at.z - FEET - r.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: r.id, g: null }); }
     }
     for (const { p } of people) { const s = seen.get(p.id); tell(p, s ? s.id : 0, s && s.g); }
   }
@@ -210,6 +263,7 @@ module.exports = function createGarden(o) {
   }
   function grab(p, raw) {
     const id = Number(parse(raw).id), at = posOf(p); if (!at || busy(p) || pins.has(p.id)) return;
+    if (raids.has(id)) return raidGrab(p, raids.get(id), at);   // v0.4.0
     for (const g of data.list) {
       const r = runs.get(g.id), n = r && r.list.find((x) => x.id === id); if (!n) continue;
       settle(g, n, Date.now());
@@ -244,9 +298,10 @@ module.exports = function createGarden(o) {
     }
   }
   /** หลุดมือลอยออกไปแล้ว: ร้องต่อแล้วค่อย ๆ เบาลง */
-  const flown = (p, wild, f, obj) => { hush(p, true); const g = wild ? byId(wild.garden) : { cry: "own" }; if (g) cry(p, g.cry, false, { ...f, obj }); };
+  const flown = (p, wild, f, obj) => { hush(p, true); const g = wild && !wild.raid ? byId(wild.garden) : { cry: "own" }; if (g) cry(p, g.cry, false, { ...f, obj }); };
   /** โนมที่ขว้างตกพื้นแล้ว */
   function land(p, wild, at, metres, area, heading) {
+    if (wild && wild.raid) return raidLand(p, wild, at, metres, area, heading);   // v0.4.0
     const g = byId(wild.garden), n = { id: ++seq, x: at.x, y: at.y, z: at.z, heading, obj: null, scared: 0, gone: true }, m = metres.toFixed(1);
     if (g && g.on && g.area === area && inside(g.pts, at.x, at.y)) {
       toast(p, `ขว้างไป ${m} เมตร ยังไม่พ้นสวน โนมวิ่งกลับลงรู`, false);
@@ -412,6 +467,7 @@ module.exports = function createGarden(o) {
       const r = runs.get(g.id), c = middle(g), d = at && at.areaId === g.area ? Math.max(0, Math.round((dist(at, c) - c.r) / 100)) : -1, m = g.map ? `${Math.round((100 * g.map.h.filter((v) => v !== null).length) / g.map.h.length)}%` : "none";
       out.push(`#${i + 1} ${g.on ? "ON" : "OFF"} - corners ${g.pts.length}, holes ${g.holes.length}, ground map ${m} - ${d < 0 ? "other map" : inside(g.pts, at.x, at.y) ? "you are INSIDE" : `about ${d} m away`} - gnomes ${r ? `${r.list.length} out, ${r.next.length} waiting, target ${r.target}` : "asleep (nobody near)"}`);
     });
+    out.push(`Farm raids: ${raids.size} gnome(s) at pots${[...raids.values()].some((r) => r.held) ? " (one is held)" : ""}`);   // v0.4.0
     if (lastErr()) out.push(`Last error: ${lastErr()}`);
     return out;
   }
@@ -435,9 +491,10 @@ module.exports = function createGarden(o) {
     for (const p of online()) if (pins.has(p.id)) pinEnd(p, false);
     for (const id of [...runs.keys()]) clear(id); for (const id of [...mounds.keys()]) unmound(id);
     for (const x of loose.values()) { clearTimeout(x.timer); drop(x.g); } loose.clear();
+    for (const id of [...raids.keys()]) raidEnd(id);
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, economy, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, economy, raid, raidEnd, raidCount: () => raids.size, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

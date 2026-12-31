@@ -23,7 +23,7 @@ const note = (d) => { if (!noteOn()) return false; try { Events.emit("portkey:no
 function notify(text, ok) { if (note({ text: String(text), ok })) return; try { Game.notify(text); } catch { /* HUD ยังไม่พร้อม */ } }
 Events.on("portkey:uiOpen", (open) => { if (!selfUi) otherUi = !!open; });
 Events.on("portkey:adminOpen", (open) => { adminUi = !!open; });
-const uiBlocked = () => otherUi || adminUi || !!picker;
+const uiBlocked = () => otherUi || adminUi || !!picker || !!rune;   // v3.15.0 กำลังลากเส้นรูน
 
 // กด H หรือหมดสติ (sixski-hud) = ซ่อนของบนจอของระบบนี้ด้วย
 let hudHid = false;
@@ -314,6 +314,27 @@ const pickWarn = (raw) => {
 };
 Events.on("pkfarm:pickWarn", pickWarn);
 Events.on("pkfarm:compostWarn", pickWarn);
+// v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก: เซิร์ฟเช็กของครบแล้วส่งลายมา · ลากผ่าน = ปลูก · Esc = ยกเลิก (ของไม่หาย)
+const RUNE = `fw://resources/${RES}/ui/rune.html`;
+let rune = null;   // { id, data }
+function closeRune() {
+  if (!rune) return;
+  try { Web.destroyView(rune.id); } catch { /* ปิดไปแล้ว */ }
+  rune = null;
+  uiFlag(false);
+}
+Events.on("pkfarm:rune", (raw) => {
+  const d = parse(raw) || {};
+  if (picker) { if (picker.wait) { clearTimeout(picker.wait); picker.wait = null; } closePicker(); }
+  closeRune();
+  let id;
+  try { id = Web.createView(RUNE, { focus: true, zIndex: 125 }); } catch (e) { notify(`[${RES}] เปิดหน้าลากเส้นไม่ได้`); Events.emitServer("pkfarm:runeCancel", {}); return; }
+  rune = { id, data: d };
+  uiFlag(true);
+  Web.on(id, "rune:ready", () => { if (rune && rune.id === id) { Web.emit(id, "rune:dark", { on: dark }); Web.emit(id, "rune:init", rune.data); } });
+  Web.on(id, "rune:ok", () => { const tok = rune && rune.id === id ? rune.data.tok : ""; closeRune(); if (tok) Events.emitServer("pkfarm:runeOk", { tok }); });
+  Web.on(id, "rune:cancel", () => { if (rune && rune.id === id) { closeRune(); Events.emitServer("pkfarm:runeCancel", {}); } });
+});
 Events.on("pkfarm:picker", (raw) => openPicker(raw));
 Events.on("pkfarm:compost", (raw) => openPicker(raw));
 function openPicker(raw) {
