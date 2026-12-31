@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.12.0";
+const VERSION = "0.12.1";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -338,7 +338,7 @@ const hat3d = hats.createHat({ WorldObject: typeof WorldObject === "undefined" ?
 const hatPose = () => hats.cleanPose(cfg.hat) || { ...hats.DEFAULT };
 const hatOnHead = { on: (chair, head) => hat3d.show(hats.place(hats.headOf(chair, head), chair.yaw, hatPose()), chair.areaId), off: () => hat3d.hide() };
 const rite = createRite({ hat: hatOnHead, setTimeout, clearTimeout, Fx: typeof Fx === "undefined" ? null : Fx, posOf, nameOf, send, warn: warnLine, teleport: (p, pt) => teleportTo(p, pt), pass: (p, on) => chair3d.pass(p, on) });
-const voice = createVoice({ dir: path.join(DATA_DIR, "voice"), traits: Object.fromEntries(Object.entries(TRAITS).map(([k, v]) => [k, v[0]])), houses: HOUSE_TH, warn: warnLine });
+const voice = createVoice({ dir: path.join(DATA_DIR, "voice"), defaultDir: path.join(RES_DIR, "voice-default"), traits: Object.fromEntries(Object.entries(TRAITS).map(([k, v]) => [k, v[0]])), houses: HOUSE_TH, warn: warnLine });
 const inRange = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def; };
 const voiceGap = () => inRange(cfg.voice.gapMs, 0, 2000, 120);
 const voiceVol = () => inRange(cfg.voice.volume, 0, 100, 80) / 100;
