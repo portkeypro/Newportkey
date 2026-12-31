@@ -1,4 +1,4 @@
-# sixski-dance v1.3.0 — 💃 ห้องเต้นตามจังหวะ
+# sixski-dance v1.4.0 — 💃 ห้องเต้นตามจังหวะ
 
 ## ใช้งาน
 - ผู้เล่นพิมพ์ `/dance` → สร้างห้อง → ชวนคนใกล้ ๆ → หัวห้องเลือกเพลง → ▶ เริ่มเต้น
@@ -8,8 +8,11 @@
 
 ## ติดตั้ง
 - ต้องมี sixski-admin (หน้าแอดมินอยู่ที่ ADMIN › กิจกรรม › ห้องเต้น)
-- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.3.0 ready · 1 songs · 4 moves · room max 8`
+- `ensure sixski-dance` · console ต้องขึ้น `[sixski-dance] v1.4.0 ready · 3 songs · 4 moves · room max 8`
 - ข้อมูลอยู่ที่ `data\sixski-dance\` (settings.json · scores.json) ไม่อยู่ใน git
+
+## เพลงที่มากับระบบ
+- ร่ายมนตร์เลกาซู · มาร์ชเลกาซู (หญิง) · มาร์ชเลกาซู (ชาย) · เพลงใหม่ขึ้นในรายการเองครั้งแรกที่เปิด แอดมินแก้หรือลบได้ (ลบแล้วไม่ใส่กลับ)
 
 ## เพิ่มเพลง
 1. ใส่ไฟล์ .mp3 ใน `sixski-dance\ui\songs\` ของ repo แล้ว commit (update-all ลบไฟล์ที่ไม่ได้อยู่ใน repo ทิ้ง)
