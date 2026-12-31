@@ -358,7 +358,7 @@ t("admin: add / edit / move / remove a line; bad code refused; non-clothes shop 
   eq(last(p, "pkclo:ui").items.map((x) => x.id), ["Head_010_Common"], "open shop window refreshed");
   const st = w.page("clothes").state(admin);
   eq(st.shops.map((x) => [x.id, x.lines.length]), [["s1", 1]]);
-  eq(st.gear.Outfit, ["Outfit_001_Basic", "Outfit_014_Common", "Outfit_022_Common", "Vest1_Common"], "gear list from Portkey_Dormitory");
+  eq(st.gear.Outfit, ["Outfit_001_Basic", "Outfit_014_Common", "Outfit_022_Common", "Outfit_076_Legendary", "Outfit_030_Common", "Outfit_031_Basic", "Vest1_Common"], "gear list from Portkey_Dormitory");
 });
 t("admin: no permission → refused", async () => {
   const { act } = setup({ perms: () => false });
@@ -377,13 +377,14 @@ t("admin try-on before selling: worn on the admin, ending puts the old piece bac
   yes(!admin.inv.has("Back_003_Common"), "trial piece removed from the admin");
   eq(admin.worn.Head, "Head_010_Common");
 });
-t("admin try-on that does not show → hidden in the shared list (Portkey_Dormitory)", async () => {
+t("admin try-on that does not show → says so, not hidden by itself (v1.12.0); hidden only when the admin hides it", async () => {
   const { w } = setup();
   const a2 = w.mkP(5, { name: "Admin2", invisible: ["Face_004_Common"] });
   w.page("clothes").act(a2, "tryOn", { id: "Face_004_Common" }); await flush();
-  eq(w.hidden.M, ["Face_004_Common"]);
-  yes(w.toasts.some((x) => /ซ่อนจากรายการชาย/.test(x[1])), JSON.stringify(w.toasts));
+  eq(w.hidden.M, []);
+  yes(w.toasts.some((x) => /ลองใส่ Face_004_Common ไม่ได้/.test(x[1])), JSON.stringify(w.toasts));
   yes(!a2.inv.has("Face_004_Common"), "removed again");
+  w.page("clothes").act(a2, "gearHide", { id: "Face_004_Common", g: "M" });
   eq(w.page("clothes").state(a2).hidden.M, ["Face_004_Common"]);
 });
 t("admin points: create here, rename, range, delete; settings: bad key refused", async () => {
@@ -897,6 +898,89 @@ t("v1.7.1 /weartest: admin only; shows a mod code as a cosmetic (keeps the code'
   chat(w, admin, "/weartest off", ["off"]); eq(admin.cos, {}); yes(/taken off/.test(said(admin)));
   const old = w.mkP(5, { name: "Admin2", noCosmetic: true });
   chat(w, old, "/weartest SkullMask_Common", ["SkullMask_Common"]); yes(/update ArcaneMP/.test(said(old)));
+});
+
+// ---------------- v1.12.0 ชุดกั๊ก: หน้าตา 076 ผ่านชุดตัวแทน ----------------
+const VEST = "Outfit_076_Legendary", REFUSE = { noNative: [VEST] };
+const vestSaid = (w, pl) => w.chat.filter((x) => x[0] === pl.id).map((x) => x[1]).join("\n");
+const vestSet = (o = {}) => { const x = setup({ lines: { s1: [{ id: VEST, name: "ชุดกั๊ก", price: 500, houses: [] }] }, ...o }); x.adm = x.w.mkP(8, { name: "Admin8", ...REFUSE, ...(o.adm || {}) }); return x; };
+const READY = { "settings.json": { lookHosts: { [VEST]: "Outfit_030_Common" } } };
+const shows = (p, h = "Outfit_030_Common") => { eq([p.worn.Outfit, p.ov.Outfit], [h, VEST]); eq(p.inv.get(h), 1, "one piece only"); yes(!p.inv.has(VEST), "real 076 not held"); };
+
+t("v1.12.0 /vesttest: admin only; real 076 refused by the game → finds a stand-in, wears it, off puts the old outfit back", async () => {
+  const { w, p, adm } = vestSet();
+  chat(w, p, "/vesttest", []); await flush(); yes(/admins only/.test(vestSaid(w, p)));
+  adm.inv.set("Outfit_022_Common", 1); adm.worn.Outfit = "Outfit_022_Common"; adm.setCosmetic("pkclo_test", { gear: VEST });
+  chat(w, adm, "/vesttest", []); await flush(80);
+  const text = vestSaid(w, adm);
+  yes(/real 076: NATIVE_APPLY_FAILED/.test(text) && /stand-in Outfit_014_Common: OK/.test(text) && /vesttest: OK, worn through Outfit_014_Common/.test(text), text);
+  shows(adm, "Outfit_014_Common"); eq(w.C().owned(adm), []);
+  chat(w, adm, "/vesttest off", ["off"]); await flush();
+  eq(adm.worn.Outfit, "Outfit_022_Common"); yes(!adm.inv.has("Outfit_014_Common"), "stand-in removed");
+  chat(w, adm, "/vesttest reset", ["reset"]); await flush(); yes(/reset is not allowed/.test(vestSaid(w, adm)), "on sale = no reset");
+});
+t("v1.12.0 stand-in is never a piece in use (sold, owned, worn, hidden, starter); refused ones are skipped", async () => {
+  const { w, adm } = vestSet({ lines: { s1: [{ id: "Outfit_014_Common", name: "x", price: 1, houses: [] }] }, data: { "players.json": { "c:77": { name: "Z", owned: ["Outfit_022_Common"], trial: null } } }, adm: { noNative: [VEST, "Outfit_030_Common"] } });
+  chat(w, adm, "/vesttest", []); await flush(80);
+  const text = vestSaid(w, adm);
+  yes(!/Outfit_0(01|14|22)_/.test(text), text); yes(/stand-in Outfit_030_Common: NATIVE_APPLY_FAILED/.test(text) && /worn through Outfit_031_Basic/.test(text), text);
+});
+t("v1.12.0 the game does not show the look → FAILED, nothing kept, shop refuses to sell or list it (no money taken)", async () => {
+  const { w, p, adm, act, open, cli } = vestSet({ adm: { noOverride: true } });
+  adm.inv.set("Outfit_022_Common", 1); adm.worn.Outfit = "Outfit_022_Common";
+  chat(w, adm, "/vesttest", []); await flush(80);
+  yes(/LOOK_NOT_SHOWN/.test(vestSaid(w, adm)) && /FAILED, the game refused every way/.test(vestSaid(w, adm)), vestSaid(w, adm));
+  eq([...adm.inv.keys()], ["Outfit_022_Common"]); eq(adm.worn.Outfit, "Outfit_022_Common");
+  yes(/ลองใส่/.test(act("lineSave", { shop: "s1", id: VEST, price: 5 }).error));
+  open(); cli("pkclo:buy", p, { id: VEST }); await flush();
+  eq(w.C().owned(p), []); eq(w.B().money(p), 1000);
+});
+t("v1.12.0 real 076 accepted by the game = used directly", async () => {
+  const { w, admin } = vestSet();
+  chat(w, admin, "/vesttest", []); await flush(80);
+  yes(/real 076: OK/.test(vestSaid(w, admin))); eq(admin.worn.Outfit, VEST);
+});
+t("v1.12.0 admin menu 👁 finds the stand-in by itself; an old hide does not hide the vest; stand-in cannot be sold", async () => {
+  const { w, adm } = vestSet(); w.hidden.F.push(VEST);
+  eq(w.page("clothes").state(adm).hidden.F, []);
+  const a = (ty, d) => w.page("clothes").act(adm, ty, d);
+  a("tryOn", { id: VEST }); await flush(80); shows(adm, "Outfit_014_Common");
+  yes(!(a("lineSave", { shop: "s1", id: VEST, name: "ชุดกั๊ก", price: 500 }) || {}).error);
+  yes(/ตัวแทน/.test(a("lineSave", { shop: "s1", id: "Outfit_014_Common", price: 5 }).error));
+  a("tryEnd", {}); await flush(); yes(!adm.inv.has("Outfit_014_Common"));
+});
+t("v1.12.0 player: try, close = old outfit back; buy = one vest in the wardrobe under its own name; swap and wear again keeps the look", async () => {
+  const { w, open, cli } = vestSet({ data: READY });
+  const g = w.mkP(9, { name: "Luna", gender: "female", house: "Ravenclaw", at: { x: 50, y: 0, z: 95 }, ...REFUSE }); w.bag.run("acct")(g).money = 1000;
+  g.inv.set("Outfit_022_Common", 1); g.worn.Outfit = "Outfit_022_Common";
+  open(g); cli("pkclo:try", g, { id: VEST }); await flush(); shows(g);
+  cli("pkclo:closed", g); await flush(); eq(g.worn.Outfit, "Outfit_022_Common"); yes(!g.inv.has("Outfit_030_Common"));
+  open(g); cli("pkclo:buy", g, { id: VEST }); await flush(); eq(w.C().owned(g), [VEST]); eq(w.B().money(g), 500);
+  const run = (c) => w.clo.run(c);
+  const items = run("wardrobeItems")(g).filter((x) => x.slot === "Outfit").map((x) => x.id).sort();
+  eq(items, ["Outfit_022_Common", VEST], "no stand-in in the wardrobe");
+  await run("wear")(g, VEST); shows(g); run("snapLook")(g);
+  await run("wear")(g, "Outfit_022_Common"); eq(g.worn.Outfit, "Outfit_022_Common");
+  await run("wear")(g, VEST); shows(g);
+  await run("wear")(g, VEST); shows(g);
+});
+t("v1.12.0 rejoin: the game brings the stand-in back without the look → the vest look is put back (character, not player id)", async () => {
+  const { w } = vestSet({ data: { ...READY, "players.json": { "c:55": { name: "L", owned: [VEST], trial: null, look: { Outfit: VEST } } } } });
+  const a = w.mkP(31, { cid: 55, ...REFUSE }); a.inv.set("Outfit_030_Common", 1); a.worn.Outfit = "Outfit_030_Common";
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: a }, character: { id: 55 } }); await flush(80);
+  shows(a);
+  w.fire("Portkey_Clothes", "chatCommand", a, "/clothescheck", "clothescheck"); yes(/Vest \(076 look\): ready, worn through Outfit_030_Common · owned · wearing ✅/.test(vestSaid(w, a)), vestSaid(w, a));
+  const b = w.mkP(32, { cid: 56, ...REFUSE }); eq(w.C().owned(b), []);
+});
+t("v1.12.0 left the game while trying the vest: stand-in removed on next load; F4 off / on keeps the look", async () => {
+  const { w } = vestSet({ data: { ...READY, "players.json": { "c:55": { name: "L", owned: [], trial: { id: VEST, had: false } }, "c:56": { name: "M", owned: [VEST], trial: null, look: { Outfit: VEST } } } } });
+  const a = w.mkP(31, { cid: 55, ...REFUSE }); a.inv.set("Outfit_030_Common", 1); a.worn.Outfit = "Outfit_030_Common";
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: a }, character: { id: 55 } }); await flush(80);
+  yes(!a.inv.has("Outfit_030_Common"));
+  const b = w.mkP(32, { cid: 56, ...REFUSE });
+  w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: b }, character: { id: 56 } }); await flush(80); shows(b);
+  w.clo.client["pkclo:off"](b, { slot: "Outfit" }); await flush(); eq(b.worn.Outfit, undefined);
+  w.clo.client["pkclo:on"](b, { slot: "Outfit" }); await flush(); shows(b);
 });
 
 // ---------------- v1.8.1 ถอดชุดแล้วเกมใส่ชุดตั้งต้นให้เอง (Outfit_001_Common) ----------------
