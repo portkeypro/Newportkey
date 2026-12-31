@@ -9,7 +9,7 @@ function boot({ items = {}, library, dir, models = "1.0.8", perms = true, refuse
   if (!dir) {
     fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
     fs.writeFileSync(path.join(resDir, "package.json"), "{}");
-    fs.cpSync(path.join(ROOT, "ui", "img", "items"), path.join(resDir, "ui", "img", "items"), { recursive: true });
+    fs.cpSync(path.join(ROOT, "ui", "shipped"), path.join(resDir, "ui", "shipped"), { recursive: true });
     fs.writeFileSync(path.join(data, "items.json"), JSON.stringify(items));
     if (library) fs.writeFileSync(path.join(data, "library.json"), JSON.stringify(library));
   }
@@ -57,5 +57,10 @@ const paks = path.join(ROOT, "..", "portkey_models", "paks");
   const S = boot({ items: { pocket_watch: { label: "ของแอดมิน", cmds: [], category: "other", weight: 1, maxStack: 1, desc: "" } } });
   ok("an item that already uses the id is left alone", S.R("catalog.pocket_watch.label") === "ของแอดมิน" && S.R("catalog.pocket_watch.cmds").length === 0 && S.R("catalog.lace_fan.cmds").length === 1);
   const V = boot({ perms: false }); ok("players without the permission get nothing", V.say("fashioncheck") === "");
+}
+{ // v2.25.0 เซิร์ฟที่ได้ 2.24.0 ไปแล้ว รูปชี้ไปที่ ui/img ซึ่งไม่มีไฟล์
+  const S = boot(); S.R("catalog.lace_fan.image = 'img/items/lace_fan.webp'; catalog.moon_lantern.image = 'img/items/mine.webp'; save('items')"); S.flush(); const T = boot({ dir: S.tmp });
+  ok("old picture path is moved, admin's own picture is kept", T.R("catalog.lace_fan.image") === "shipped/lace_fan.webp" && T.R("catalog.moon_lantern.image") === "img/items/mine.webp" && T.R("imageInLib")("shipped/lace_fan.webp"));
+  ok("updater skips every folder named img: shipped pictures are not in one", fs.readFileSync(path.join(ROOT, "..", "update-all.ps1"), "utf8").includes('"Portkey_Bag" = @("img")') && !fs.existsSync(path.join(ROOT, "ui", "img", "items", "lace_fan.webp")));
 }
 console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

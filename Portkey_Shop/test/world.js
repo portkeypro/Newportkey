@@ -10,6 +10,7 @@ function world(opts = {}) {
   const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}"); if (fs.existsSync(path.join(SHOP, "..", name, "server", "economy.js"))) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(path.join(SHOP, "..", name, "server", "economy.js"), path.join(d, "server", "economy.js")); fs.mkdirSync(path.join(tmp, "data", name), { recursive: true }); fs.writeFileSync(path.join(tmp, "data", name, "before-economy.json"), JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null })); } return d; };   // economy.js: เทสชุดนี้ใช้ค่าเดิม
   const bagDir = mkRes("Portkey_Bag"), shopDir = mkRes("Portkey_Shop");
   fs.copyFileSync(path.join(BAG, "defaults", "items.json"), path.join(bagDir, "defaults", "items.json"));
+  fs.mkdirSync(path.join(bagDir, "server"), { recursive: true }); fs.copyFileSync(path.join(BAG, "server", "pack.js"), path.join(bagDir, "server", "pack.js"));
   const put = (res, data) => { if (!data) return; const d = path.join(tmp, "data", res); fs.mkdirSync(d, { recursive: true }); for (const [f, v] of Object.entries(data)) fs.writeFileSync(path.join(d, f), JSON.stringify(v)); };
   put("Portkey_Bag", opts.bagData); put("Portkey_Shop", opts.shopData);
   const players = [], adminLog = [], toasts = [], pages = [], perms = [], held = [], released = [], refreshed = [], chars = { made: [], gone: [] };

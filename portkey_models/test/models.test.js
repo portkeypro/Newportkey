@@ -62,7 +62,7 @@ test("โนม: โมเดลใช้วัสดุ MI_Gnome ในตั�
   const imp = at + u.readInt32LE(at + 40), exp = at + u.readInt32LE(at + 44), last = u.readBigUInt64LE(exp - 8), slot = -((exp - imp) / 8), data = at + u.readInt32LE(at + 52) + u.readInt32LE(at + 56);
   assert.strictEqual(last, hash, "โมเดลไม่ได้ชี้ไปที่ MI_Gnome"); assert.strictEqual(u.readInt32LE(data + 2070), slot, "ช่องวัสดุว่าง");
 });
-for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", "LaceFan", "MoonLantern", "PocketWatch"]) test(`${N}: ทุกชิ้นตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่ม`, () => {
+for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", "LaceFan", "MoonLantern", "PocketWatch", "Backpack"]) test(`${N}: ทุกชิ้นตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่ม`, () => {
   const t = fs.readFileSync(path.join(root, `paks/portkey${N.toLowerCase()}.utoc`)), u = fs.readFileSync(path.join(root, `paks/portkey${N.toLowerCase()}.ucas`)), names = t.toString("latin1");
   for (const f of [`SK_${N}`, `MI_${N}`, `T_${N}_D`, `T_${N}_N`, `SK_${N}_Skeleton`]) assert.ok(names.includes(`${f}.uasset`), f);
   const n = t.readUInt32LE(24), bs = t.readUInt32LE(44), at = 144 + 12 * n, bl = at + 10 * n, meta = t.length - 33 * n, got = [];
@@ -80,6 +80,7 @@ for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", 
   const start = mi.readInt32LE(52) + mi.readInt32LE(56), size = Number(mi.readBigUInt64LE(mi.readInt32LE(44) + 8));   // ข้อมูลเริ่มต่อจากหัวแพ็กเกจ
   assert.strictEqual(start + size, mi.length); assert.ok(mi.subarray(start + size - 24, start + size).every((x) => x === 0), "ท้ายวัสดุไม่มี 20 ไบต์");
 });
+test("ประกาศ exports api ไว้ ไม่งั้นระบบอื่นอ่านเลขเวอร์ชันไม่ได้", () => { assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).mafiahub.exports, ["api"]); });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {
   const p = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   for (const f of [...p.mafiahub.serverScripts, ...p.mafiahub.clientScripts]) assert.ok(fs.readFileSync(path.join(root, f), "utf8").includes(`v${p.version}`), f);

@@ -1,5 +1,5 @@
-// portkey_models v1.0.8 — ที่เก็บไฟล์โมเดล (paks) ไม่มีระบบอื่น
-const VERSION = "1.0.8";
+// portkey_models v1.0.9 — ที่เก็บไฟล์โมเดล (paks) ไม่มีระบบอื่น
+const VERSION = "1.0.9";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 console.log(`[portkey_models] v${VERSION} ready`);

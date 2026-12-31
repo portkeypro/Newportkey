@@ -14,6 +14,7 @@ for (const f of ["items.json", "library.json"]) fs.copyFileSync(path.join(BAG, "
 
 fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
 fs.copyFileSync(path.join(BAG, "server", "economy.js"), path.join(resDir, "server", "economy.js"));
+fs.copyFileSync(path.join(BAG, "server", "pack.js"), path.join(resDir, "server", "pack.js"));
 
 const exportsMap = {}, bagClient = new Map(), letClient = new Map(), letOn = new Map();
 const players = [];
