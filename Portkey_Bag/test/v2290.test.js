@@ -13,32 +13,43 @@ const joined = (S) => { const ends = [[-21.4, -15, -28.6], [-21.4, 15, -28.6]].m
   ok("item with its picture", fs.existsSync(path.join(ROOT, "ui", S.R("catalog.book_satchel.image"))) && S.R("catalog.book_satchel.maxStack") === 1);
   S.use("travel_pack", "x:pack:wear"); S.run(); ok("backpack on first", !!S.item());
   S.use("book_satchel", "x:pack:wear"); S.run(); const g = S.find("BookSatchel"), st = S.find("SatchelStrap");
-  ok("satchel replaces the backpack, helpers cleaned up", g && st && !S.item() && S.world.size === 4 && S.acct().pack === "book_satchel" && S.acct().items.travel_pack === 1 && !S.busy(), [S.world.size, S.errs]);
+  ok("satchel replaces the backpack, helpers cleaned up", g && st && !S.item() && S.world.size === 3 && S.acct().pack === "book_satchel" && S.acct().items.travel_pack === 1 && !S.busy(), [S.world.size, S.errs]);
   ok("coloured, flat shading map", [g, st].every((o) => o.params["MROA Map"].includes("T_Flat_MROA")) && g.params["Diffuse Map"].includes("T_BookSatchel_D") && st.params["Diffuse Map"].includes("T_SatchelStrap_D"));
-  ok("bag rides the hip bone, strap the back bone", g.to[0].to[1] === "Hips" && st.to[0].to[1] === "Spine2");
+  ok("bag and strap ride the same waist bone", g.to[0] === st.to[0] && g.to[0].to[1] === "Spine");
   const b = S.pose(g), hip = add(b.at, neg(S.bonePos.Hips));
   ok("bag hangs at the left hip, upright, front faces away from the leg", dot(hip, S.right) < -14 && Math.abs(dot(hip, S.fwd)) < 4 && hip[2] < 0 && hip[2] > -25 && near(b.m[2], [0, 0, 1], 0.01) && near(b.m[1], neg(S.right), 0.01), hip);
   ok("strap crosses to the right shoulder", (() => { const v = add(at(S, "SatchelStrap", [9, 0, 25.8]), neg(S.bonePos.Neck)); return dot(v, S.right) > 5 && Math.abs(v[2]) < 6; })());
   ok("strap ends meet the bag rings", joined(S));
-  S.say("pack", "size", "90"); S.say("pack", "tilt", "8"); S.say("pack", "up", "3"); ok("/pack: still joined after size, tilt and up", joined(S) && S.find("BookSatchel").o.scale === 0.9 && S.world.size === 4);
+  S.say("pack", "size", "90"); S.say("pack", "tilt", "8"); S.say("pack", "up", "3"); ok("/pack: still joined after size, tilt and up", joined(S) && S.find("BookSatchel").o.scale === 0.9 && S.world.size === 3);
   const y0 = dot(S.pose(S.find("BookSatchel")).at, S.fwd), s0 = S.pose(S.find("SatchelStrap")).at; S.say("pack", "bag", "back", "4");
   ok("/pack bag moves only the bag", Math.abs(y0 - dot(S.pose(S.find("BookSatchel")).at, S.fwd) - 4) < 0.1 && near(S.pose(S.find("SatchelStrap")).at, s0, 0.01));
   ok("/pack bag refuses nonsense", /เลื่อนเฉพาะ/.test(S.say("pack", "bag", "size", "50")) && /เลื่อนเฉพาะ/.test(S.say("pack", "bag", "constructor", "5")) && /เลื่อนเฉพาะ/.test(S.say("pack", "bag", "reset")) && S.R("settings.packAdjust")["book_satchel:female"].bback === 4);
+  // ---- เดิน: เอว หลัง สะโพก บิดคนละทาง ----
+  S.say("pack", "bag", "back", "-4"); ok("bag offset undone: joined again", joined(S));
+  const before = S.pose(S.find("BookSatchel")).at, keep = { ...S.T }; const walk = () => { S.T.bone = axes(60, 60, -5); S.T.hip = axes(-50, 100, 30); S.T.waist = axes(45, -20, 40); S.bonePos.Spine2 = add(S.bonePos.Spine2, [4, 3, -2]); }, still = () => { S.T.bone = keep.bone; S.T.hip = keep.hip; S.T.waist = keep.waist; S.bonePos.Spine2 = add(S.bonePos.Spine2, [-4, -3, 2]); };
+  walk(); ok("walking: strap never leaves the bag", joined(S) && !near(S.pose(S.find("BookSatchel")).at, before, 1)); still();
+  for (const [to, bn, th] of [["hip", "Hips", "สะโพก"], ["back", "Spine2", "หลัง"], ["waist", "Spine", "เอว"]]) {
+    S.say("pack", "on", to); S.run(); const g2 = S.find("BookSatchel"), same = near(S.pose(g2).at, before, 1); walk();
+    ok(`/pack on ${to}: moved there, same place standing, joined while walking, /packcheck says so`, g2.to[0].to[1] === bn && S.find("SatchelStrap").to[0] === g2.to[0] && same && joined(S) && S.world.size === 3 && S.say("packcheck").includes(`เกาะ${th} (${bn})`), [g2.to[0].to[1], same, S.world.size, S.says]); still();
+  }
+  ok("/pack on nonsense changes nothing", /เกาะเอวอยู่/.test(S.say("pack", "on", "constructor")) && /เกาะเอวอยู่/.test(S.say("pack", "on")) && S.R("settings.packOn").book_satchel === "waist");
+  S.say("pack", "on", "hip"); S.run();
   ok("backpack keeps its own values", !S.R("settings.packAdjust.female"));
   ok("/packcheck names the bag and the hip", /กระเป๋าตำราเวทอยู่.*เกาะสะโพก \(Hips\)/.test(S.say("packcheck")) && S.says.every((x) => x[1]), S.says);
   ok("menu: take off", S.R("bagView")(S.p).items.find((x) => x.id === "book_satchel").cmds.some((c) => c.name === "ถอดกระเป๋า"));
-  S.p.area = "Hogwarts"; S.R("pack.follow()"); ok("another area: both pieces follow", S.find("BookSatchel").vw === "Hogwarts" && S.find("SatchelStrap").vw === "Hogwarts" && S.world.size === 4);
-  S.p.area = "Overland"; S.flush(); const B = boot({ dir: S.tmp }); B.fire("loadingFinished", B.p); B.run(); ok("rejoin: back by itself with saved values", B.world.size === 4 && B.find("BookSatchel").o.scale === 0.9, B.world.size);
+  S.p.area = "Hogwarts"; S.R("pack.follow()"); ok("another area: both pieces follow", S.find("BookSatchel").vw === "Hogwarts" && S.find("SatchelStrap").vw === "Hogwarts" && S.world.size === 3);
+  S.p.area = "Overland"; S.flush(); const B = boot({ dir: S.tmp }); B.fire("loadingFinished", B.p); B.run(); ok("rejoin: back by itself with saved values", B.world.size === 3 && B.find("BookSatchel").o.scale === 0.9 && B.find("BookSatchel").to[0].to[1] === "Hips", B.world.size);
   B.use("book_satchel", "x:pack:wear"); ok("take off leaves nothing", B.world.size === 0 && !B.acct().pack);
   B.use("book_satchel", ""); B.run(); B.handlers["pkbag:drop"](B.p, { itemId: "book_satchel", qty: 1 }); ok("throwing it away takes it off", B.world.size === 0);
 }
-for (const [name, o] of [["no hip bone", { noHip: true }], ["hip attach refused", { refuse: "Hips" }]]) {
+for (const [name, o] of [["no waist bone", { noWaist: true }], ["waist attach refused", { refuse: "Spine" }]]) {
   const S = boot(o); S.give({ book_satchel: 1 }); S.use("book_satchel", ""); S.run(100);
-  ok(`${name}: both pieces on the back bone, still joined, /packcheck says so`, S.find("BookSatchel") && S.world.size === 3 && S.find("BookSatchel").to[0].to[1] === "Spine2" && joined(S) && /เกาะหลังแทน/.test(S.say("packcheck")), [S.world.size, S.errs]);
+  ok(`${name}: both pieces on the back bone, still joined, /packcheck says so`, S.find("BookSatchel") && S.world.size === 3 && S.find("BookSatchel").to[0].to[1] === "Spine2" && joined(S) && /เกาะหลัง \(Spine2\) แทน/.test(S.say("packcheck")), [S.world.size, S.errs]);
 }
 {
+  const T = boot(); T.give({ travel_pack: 1 }); T.use("travel_pack", "x:pack:wear"); T.run(); ok("backpack: always the back, /pack on is not for it", T.item().to[0].to[1] === "Spine2" && !/บันทึก/.test(T.say("pack", "on", "hip")) && !T.R("settings.packOn"));
   const F = boot({ stuck: "origin" }); F.give({ book_satchel: 1 }); F.use("book_satchel", ""); F.run(80); ok("cannot measure: two props", !!F.p.props.pkbag_pack && !!F.p.props.pkbag_pack2 && F.world.size === 0); F.use("book_satchel", ""); ok("both props come off", !F.p.props.pkbag_pack && !F.p.props.pkbag_pack2);
-  const S = boot(); S.give({ book_satchel: 1 }); S.use("book_satchel", ""); S.run(1); S.handlers["pkbag:packFrame"](S.p, { k: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], k2: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], hipAt: [1e9, 0, 0] }); ok("faked hip distance is not used", S.find("BookSatchel").to[0].to[1] === "Spine2");
+  const S = boot(); S.give({ book_satchel: 1 }); S.use("book_satchel", ""); S.run(1); S.handlers["pkbag:packFrame"](S.p, { k: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], k2: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], lowAt: [1e9, 0, 0] }); ok("faked waist distance is not used", S.find("BookSatchel").to[0].to[1] === "Spine2");
 }
 { // ---- กระเป๋าถือ ----
   const P = "/Game/Portkey/DoctorBag/SK_DoctorBag.SK_DoctorBag", S = boot(); S.give({ doctor_bag: 1, velvet_bag: 1, lace_fan: 1 });
