@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.4.0: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.4.1: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -164,7 +164,7 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.4\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.4\.1/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
 
@@ -214,7 +214,7 @@ t("bundled songs: fresh server has 3 songs, legasu still first, right rounds", (
   const w = world({ march: true }); const a = w.mkP(1, "A"); w.act(a, { type: "create" });
   const s = w.last(a, "pkdance:win"); eq(s.room.song, "legasu"); eq(s.songs.map((x) => x.name), ["ร่ายมนตร์เลกาซู", "มาร์ชเลกาซู (หญิง)", "มาร์ชเลกาซู (ชาย)"]);
   eq(w.pageState(a).songs.map((x) => x.rounds), [19, 58, 54]); eq(w.pageState(a).files, []);
-  ok(w.logs.some((l) => /v1\.4\.0 ready · 3 songs/.test(l)), w.logs.join("\n"));
+  ok(w.logs.some((l) => /v1\.4\.1 ready · 3 songs/.test(l)), w.logs.join("\n"));
 });
 t("bundled songs: existing settings keep edits, songs added once and saved", () => {
   const w = world({ march: true, settings: { songs: [LEG], maxRoom: 5 }, scores: { a1: { name: "A", total: 70, plays: 1, best: { legasu: 70 } } } }); w.advance(2000);
@@ -229,11 +229,19 @@ t("bundled songs: deleted by admin stays deleted after restart; edits kept", () 
 t("march: host picks it, plays 58 rounds to the end, last round scores, best saved", () => {
   const w = world({ march: true }); const { a, b } = room3(w); w.act(a, { type: "song", id: "march-legasu-f" }); w.act(a, { type: "start" });
   const g = w.last(b, "pkdance:begin"); eq(g.rounds, 58); eq(g.song.src, "songs/march-legasu-f.mp3"); eq(g.seqs[57].length, 8);
-  const beat = 60 / 136; w.advance(4000 + (9.205 + 57 * 8 * beat + 7 * beat) * 1000); w.res(a, 57, "pf"); eq(w.last(a, "pkdance:board").find((x) => x.name === "A").score, 11);
+  const beat = 60 / 136; w.advance(4000 + (9.247 + 57 * 8 * beat + 7 * beat) * 1000); w.res(a, 57, "pf"); eq(w.last(a, "pkdance:board").find((x) => x.name === "A").score, 11);
   eq(w.last(a, "pkdance:end"), undefined); w.advance(20000); eq(w.last(a, "pkdance:end").mine.cnt.ms, 57);
   eq(w.last(a, "pkdance:state").room.state, "lobby");
 });
 t("bundled song files are in the repo and times fit inside the mp3", () => {
-  for (const [f, end] of [["march-legasu-f.mp3", 222.5], ["march-legasu-m.mp3", 213]]) { const n = fs.statSync(path.join(__dirname, "..", "ui", "songs", f)).size; ok(n * 8 / 192000 >= end, `${f} ${n}`); }
+  for (const [f, end] of [["march-legasu-f.mp3", 222.5], ["march-legasu-m.mp3", 213]]) { const n = fs.statSync(path.join(__dirname, "..", "ui", "songs", f)).size; ok(n * 8 / 96000 >= end && n < 3e6, `${f} ${n}`);
+    let h = fs.readFileSync(path.join(__dirname, "..", "ui", "songs", f)); if (h.toString("latin1", 0, 3) === "ID3") h = h.subarray(10 + ((h[6] << 21) | (h[7] << 14) | (h[8] << 7) | h[9])); ok(h[0] === 0xff && (h[1] & 0xfe) === 0xfa && ((h[2] >> 2) & 3) === 0, "MPEG1 layer3 44.1 kHz"); }
+});
+t("v1.4.1 retimes songs still on v1.4.0 numbers, once, keeps names; admin-edited times untouched", () => {
+  const f = { id: "march-legasu-f", file: "march-legasu-f.mp3", name: "ชื่อใหม่", bpm: 136, phase: 0.381, start: 9.205, beatEnd: 213.91, end: 222.5 }, m = { id: "march-legasu-m", file: "march-legasu-m.mp3", name: "M", bpm: 133, phase: 0.228, start: 9.4, beatEnd: 204.14, end: 213 };
+  const w = world({ march: true, settings: { songs: [LEG, f, m], bundled: ["march-legasu-f", "march-legasu-m"] } }); w.advance(2000); const j = readSet(w);
+  eq(j.songs.length, 3); eq([j.songs[1].name, j.songs[1].phase, j.songs[1].start, j.songs[1].beatEnd], ["ชื่อใหม่", 0.423, 9.247, 213.95]); eq(j.songs[2], m); eq(j.songs[0], LEG);
+  ok(w.logs.some((l) => /updated timing of 1 bundled/.test(l))); eq(w.pageState(w.mkP(1, "A")).songs.map((x) => x.rounds), [19, 58, 54]);
+  ok(!world({ march: true, settings: j }).logs.some((l) => /updated timing/.test(l)));
 });
 console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
