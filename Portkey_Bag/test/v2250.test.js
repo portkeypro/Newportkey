@@ -43,13 +43,13 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
 { // ---- สะพาย: วัดทิศจากกระดูกที่หันเพี้ยน แล้วเป้ต้องอยู่หลังคนพอดี ----
   const S = boot(); S.give({ travel_pack: 1 });
   ok("item made once with its picture", S.R("catalog.travel_pack").maxStack === 1 && fs.existsSync(path.join(ROOT, "ui", S.R("catalog.travel_pack.image"))));
-  ok("menu says wear", S.cmds()[0] === "สะพาย", S.cmds());
+  ok("menu says wear", S.cmds().filter((x) => !x.includes("เปิดกระเป๋า"))[0] === "สะพาย", S.cmds());
   S.use("travel_pack", "x:pack:wear"); S.run();
   const o = S.item(), w = o && S.pose(o), d = w && add(w.at, S.bonePos.Spine2.map((v) => -v)), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
   ok("worn as a coloured world object, helpers cleaned up", o && S.world.size === 2 && Object.values(o.params).join().includes("T_Backpack_D") && !S.busy(), [S.world.size, S.errs]);
   ok("sits 11 cm behind the back, centred, straps level with the neck", d && Math.abs(dot(d, S.fwd) + 11) < 0.3 && Math.abs(dot(d, S.right)) < 0.3 && Math.abs(d[2] + 20.2 * 0.85 - 27) < 0.3, d);
   ok("upright, outer side faces away from the body", w && near(w.m[2], [0, 0, 1], 0.01) && near(w.m[1], S.fwd.map((v) => -v), 0.01) && near(w.m[0], S.right, 0.01), w);
-  ok("menu now says take off · item kept", S.cmds()[0] === "ถอดเป้" && S.acct().items.travel_pack === 1);
+  ok("menu now says take off · item kept", S.cmds().filter((x) => !x.includes("เปิดกระเป๋า"))[0] === "ถอดเป้" && S.acct().items.travel_pack === 1);
   ok("/packcheck: all good", S.say("packcheck").includes("คนอื่นเห็นสี") && S.says.every((x) => x[1]), S.says);
   S.say("pack", "up", "3"); S.say("pack", "in", "2"); S.say("pack", "turn", "90"); S.say("pack", "size", "100");
   const a = S.pose(S.item()), e = add(a.at, S.bonePos.Spine2.map((v) => -v));
@@ -69,7 +69,7 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
   ok("rejoin: pack is back by itself, one of it", B.world.size === 2 && !!B.item() && B.R("catalog.travel_pack").label === "เป้นักเดินทาง", B.errs);
   B.fire("loadingFinished", B.p); ok("loading twice does not double it", B.world.size === 2);
   B.fire("playerDisconnect", B.p); ok("leaving cleans the world, still remembered", B.world.size === 0 && B.acct().pack === "travel_pack");
-  B.fire("loadingFinished", B.p); B.run(); B.use("travel_pack", "x:pack:wear"); ok("take off", B.world.size === 0 && !B.acct().pack && B.sent.pop() && B.cmds()[0] === "สะพาย");
+  B.fire("loadingFinished", B.p); B.run(); B.use("travel_pack", "x:pack:wear"); ok("take off", B.world.size === 0 && !B.acct().pack && B.sent.pop() && B.cmds().filter((x) => !x.includes("เปิดกระเป๋า"))[0] === "สะพาย");
   B.use("travel_pack", ""); B.run(); B.handlers["pkbag:drop"](B.p, { itemId: "travel_pack", qty: 1 }); ok("throwing it away takes it off", B.world.size === 0 && !B.acct().pack);
   B.R("delete catalog.travel_pack; save('items')"); B.flush(); const D = boot({ dir: S.tmp }); ok("deleted by admin stays deleted", !D.R("catalog.travel_pack") && /ถูกลบ/.test(D.say("packcheck")));
 }

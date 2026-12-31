@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.27.0";
+const VERSION = "2.28.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -373,14 +373,86 @@ function addItem(a, id, n) {
 }
 function takeItem(a, id, n) {
   if (!okItemId(id) || !ownKey(a.items, id) || !(a.items[id] >= n)) return false; // v2.6.2
+  if (a.items[id] - n <= 0 && storeCount(a, id) > 0) return false;   // v2.28.0 กระเป๋าที่ยังมีของอยู่ ออกจากกระเป๋าหลักไม่ได้
   a.items[id] -= n;
   if (a.items[id] <= 0) {
     delete a.items[id];
+    if (a.store && ownKey(a.store, id)) delete a.store[id];   // v2.28.0 กระเป๋าว่างที่ออกไปแล้ว ไม่ต้องจด
     a.fav = a.fav.filter((x) => x !== id);
     a.hot = a.hot.map((x) => (x === id ? null : x));
   }
   save("players");
   return true;
+}
+
+// ---------------------------------------------------------------------
+// v2.28.0 กระเป๋าแยกเก็บของ: ไอเท็มที่ตั้งความจุ (bagCap > 0) = กระเป๋า
+// ของข้างในจดที่ a.store[รหัสกระเป๋า] = { รหัสไอเท็ม: จำนวน } (ผูกกับตัวละคร) · ไม่นับน้ำหนักกระเป๋าหลัก
+// ของในกระเป๋าแยกใช้ไม่ได้ (ระบบอื่นนับแค่ a.items) จนกว่าจะย้ายกลับ
+// ---------------------------------------------------------------------
+const MAX_BAG_CAP = 10000, BAG_OPEN = "bag:open";
+function bagCap(id) { return okItemId(id) && ownKey(catalog, id) ? clampInt(catalog[id].bagCap, 0, MAX_BAG_CAP, 0) : 0; }
+function storeOf(a, bag, make) {
+  if (!a.store || typeof a.store !== "object" || Array.isArray(a.store)) { if (!make) return null; a.store = {}; }
+  if (!okItemId(bag)) return null;
+  if (!ownKey(a.store, bag) || !a.store[bag] || typeof a.store[bag] !== "object") { if (!make) return null; a.store[bag] = {}; }
+  return a.store[bag];
+}
+function storeWeight(st) { return st ? Object.entries(st).reduce((t, [id, n]) => t + n * itemWeight(id), 0) : 0; }
+function storeCount(a, bag) { const st = storeOf(a, bag); return st ? Object.values(st).reduce((t, n) => t + (Number(n) || 0), 0) : 0; }
+const subOpen = new Map();   // player.id -> รหัสกระเป๋าแยกที่เปิดอยู่ (เปิดได้ทีละใบ)
+/** ข้อมูลหน้าต่างกระเป๋าแยกที่เปิดอยู่ (null = ไม่ได้เปิด / กระเป๋าหายไปแล้ว) */
+function subView(player, a) {
+  const bag = subOpen.get(player.id);
+  if (!bag) return null;
+  const cap = bagCap(bag);
+  if (!cap || !(a.items[bag] > 0)) { subOpen.delete(player.id); return null; }
+  const d = catalog[bag], st = storeOf(a, bag) || {};
+  const items = Object.entries(st).filter(([, n]) => n > 0).map(([id, n]) => {
+    const x = catalog[id] || {};
+    return { id, count: n, label: x.label || id, icon: x.icon || "📦", image: x.image || "", desc: x.desc || "", weight: itemWeight(id), max: Number(x.maxStack) || 10 };
+  });
+  const cells = Math.ceil(Math.max(10, Math.min(30, Math.ceil(cap / 5)), items.length) / 5) * 5;
+  return { id: bag, label: d.label || bag, icon: d.icon || "🎒", image: d.image || "", cap, weight: storeWeight(st), cells, items };
+}
+/** ย้ายของ dir "in" = กระเป๋าหลัก → กระเป๋าแยก · "out" = กลับกระเป๋าหลัก · คืนข้อความผิด หรือ null ถ้าสำเร็จ */
+function storeMove(a, bag, id, n, dir) {
+  const cap = bagCap(bag);
+  if (!cap) return "ไอเท็มนี้ไม่ใช่กระเป๋าเก็บของ";
+  if (!(a.items[bag] > 0)) return "ไม่มีกระเป๋าใบนี้แล้ว";
+  if (typeof id !== "string" || id.startsWith("v:")) return "บัตรนักเรียน สมุดเวทมนตร์ และไม้กายสิทธิ์ ใส่ในกระเป๋าแยกไม่ได้";
+  if (!okItemId(id) || !ownKey(catalog, id)) return "ไม่มีไอเท็มนี้";
+  if (!(n >= 1)) return "ใส่จำนวนอย่างน้อย 1";
+  const def = catalog[id], bl = catalog[bag].label || bag;
+  if (dir === "in") {
+    if (bagCap(id)) return "ใส่กระเป๋าไว้ในกระเป๋าไม่ได้";
+    const have = a.items[id] || 0;
+    if (have < n) return `มี ${def.label} อยู่แค่ ${have}`;
+    const st = storeOf(a, bag, true), inBag = st[id] || 0, max = Math.max(1, Number(def.maxStack) || 10);
+    if (inBag + n > max) return `${def.label} เต็มสแตคใน${bl} (สแตคละ ${max} มีอยู่ ${inBag})`;
+    const w = itemWeight(id), used = storeWeight(st);
+    if (w > 0 && used + w * n > cap) return `${bl}เต็ม ใส่ ${def.label} ได้อีกแค่ ${Math.max(0, Math.floor((cap - used) / w))} ชิ้น (${used} / ${cap})`;
+    if (!takeItem(a, id, n)) return "ย้ายไม่ได้";
+    st[id] = inBag + n;
+  } else {
+    const st = storeOf(a, bag), inBag = st ? st[id] || 0 : 0;
+    if (inBag < n) return `ใน${bl}มี ${def.label} อยู่แค่ ${inBag}`;
+    const r = canAdd(a, id, n);
+    if (!r.ok) return `ย้ายกลับไม่ได้: ${r.msg}`;
+    st[id] = inBag - n;
+    if (st[id] <= 0) delete st[id];
+    a.items[id] = (a.items[id] || 0) + n;
+  }
+  save("players");
+  return null;
+}
+/** v2.28.0 ตั้งเป้นักเดินทางเป็นกระเป๋าเก็บของครั้งแรกครั้งเดียว (แอดมินแก้ทีหลังได้) */
+function storeSetup() {
+  if (settings.storeInit || !catalog.travel_pack) return;
+  Object.assign(catalog.travel_pack, { bagCap: 100, weight: 1, maxStack: 1 });
+  settings.storeInit = true;
+  save("items"); save("settings");
+  console.log(`[${RES}] v2.28.0 travel_pack is a storage bag now (capacity 100, weight 1)`);
 }
 
 // ---------------------------------------------------------------------
@@ -540,10 +612,12 @@ function bagView(player) {
       return {
         id, count: n, label: d.label || id, icon: d.icon || "📦", image: d.image || "", desc: d.desc || "",
         weight: itemWeight(id), max: Number(d.maxStack) || 10, category: cat ? cat.id : "",
-        cmds: catalog[id] ? [...dynamicCmds(player, id), ...cmdsFor(id).map((c) => ({ key: c.key, name: c.name }))] : [],
+        cmds: catalog[id] ? [...(bagCap(id) ? [{ key: BAG_OPEN, name: "👜 เปิดกระเป๋า" }] : []), ...dynamicCmds(player, id), ...cmdsFor(id).map((c) => ({ key: c.key, name: c.name }))] : [],
         usable: !!catalog[id] && (cmdsFor(id).length > 0 || dynamicCmds(player, id).length > 0), fav: a.fav.includes(id), hot: a.hot.indexOf(id),
+        bag: bagCap(id) > 0, stored: bagCap(id) ? storeCount(a, id) : 0,
       };
     }).concat(virtualView(player).map((x) => ({ ...x, fav: a.fav.includes(x.id), pinned: isPinned(x.id) }))),
+    subBag: subView(player, a),   // v2.28.0 หน้าต่างกระเป๋าแยก
   };
 }
 // เรียงตามที่ผู้เล่นจัดไว้ + ใส่เลขช่อง (slot) ให้แต่ละไอเท็ม
@@ -794,6 +868,12 @@ function runCmd(player, itemId, key) {
   const a = acct(player);
   const def = catalog[itemId];
   if (!def) return msg(player, "ไอเท็มนี้ใช้ไม่ได้แล้ว", false);
+  if (key === BAG_OPEN) {   // v2.28.0 เปิดหน้าต่างกระเป๋าแยก (เปิดใบใหม่ = ใบเดิมปิด)
+    if (!bagCap(itemId) || !(a.items[itemId] > 0)) return msg(player, "เปิดกระเป๋าใบนี้ไม่ได้", false);
+    subOpen.set(player.id, itemId);
+    refreshBag(player);
+    return true;
+  }
   if (key && key.startsWith("x:")) {
     const parts = key.split(":"), id = parts[1], sub = parts.slice(2).join(":");
     const m = itemMenus.get(id);
@@ -1361,6 +1441,8 @@ const extActions = {
     if (p.desc !== undefined) it.desc = String(p.desc || "").slice(0, 400);
     if (p.weight !== undefined) it.weight = intWeight(Number(p.weight) || 0);   // v2.1.0 เลขเต็ม
     if (p.maxStack !== undefined) it.maxStack = clampInt(p.maxStack, 1, 9999, 10);
+    if (p.bagCap !== undefined) it.bagCap = clampInt(p.bagCap, 0, MAX_BAG_CAP, 0);   // v2.28.0 ความจุกระเป๋าแยก
+    if (it.bagCap > 0) it.maxStack = 1;   // กระเป๋า = ทีละใบ
     if (p.category !== undefined && catById(p.category)) it.category = p.category;
     if (p.cmds !== undefined) it.cmds = cleanCmds(p.cmds);
     save("items");
@@ -1872,6 +1954,14 @@ Events.on("chatCommand", (player, message, command, args) => {
   if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) chat(player, t, good); }
   if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) chat(player, t, good);
   if (c === "lamp" && can(player, "catalog")) for (const [t, good] of lampSet(Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) chat(player, t, good);
+  if (c === "bagstore") {   // v2.28.0 เช็กกระเป๋าแยกของตัวเอง
+    const ac = acct(player), bags = Object.keys(ac.items).filter((id) => bagCap(id) > 0);
+    chat(player, `[Portkey_Bag v${VERSION}] กระเป๋าแยก: ${bags.length ? `${bags.length} ใบ` : "ยังไม่มี"} · เป้นักเดินทาง ${catalog.travel_pack ? `ความจุ ${bagCap("travel_pack")} หนัก ${itemWeight("travel_pack")}` : "ไม่มีในคลังไอเท็ม"}`, bags.length > 0 || bagCap("travel_pack") > 0);
+    for (const id of bags) {
+      const st = storeOf(ac, id) || {}, list = Object.entries(st).filter(([, n]) => n > 0).map(([x, n]) => `${catalog[x]?.label || x} x${n}`);
+      chat(player, `${catalog[id].label}: ${storeWeight(st)} / ${bagCap(id)} · ${list.length ? list.join(", ") : "ว่าง"}`, true);
+    }
+  }
   if (c === "packcheck" && can(player, "catalog")) for (const [t, good] of pack.check(player)) chat(player, t, good);
   if (c === "pack" && can(player, "library")) for (const [t, good] of pack.adjust(player, Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) chat(player, t, good);
 });
@@ -1885,7 +1975,18 @@ onClient("pkbag:holdcheck", (player, d) => {
 // ---------------------------------------------------------------------
 onClient("pkbag:hello", (player) => { acct(player); pushBag(player); });
 onClient("pkbag:open", (player) => { openBags.add(player.id); openBag(player); });
-onClient("pkbag:closed", (player) => { openBags.delete(player.id); });
+onClient("pkbag:closed", (player) => { openBags.delete(player.id); subOpen.delete(player.id); });
+// v2.28.0 ย้ายของระหว่างกระเป๋าหลักกับกระเป๋าแยก { bag, itemId, qty, dir: "in" | "out" }
+onClient("pkbag:store", (player, p) => {
+  if (!p) return;
+  const a = acct(player), bag = String(p.bag || ""), id = String(p.itemId || ""), n = clampInt(p.qty, 0, 1e6, 0), dir = p.dir === "out" ? "out" : "in";
+  const why = storeMove(a, bag, id, n, dir);
+  if (why) { msg(player, why, false); return refreshBag(player); }
+  const label = catalog[id].label || id, bl = catalog[bag].label || bag;
+  msg(player, dir === "in" ? `ย้าย ${label} x${n} ไป${bl}` : `ย้าย ${label} x${n} กลับกระเป๋าหลัก`);
+  refreshBag(player);
+});
+onClient("pkbag:subClose", (player) => { if (subOpen.delete(player.id)) refreshBag(player); });
 
 // ใช้คำสั่งคลิกขวา { itemId, cmd: "i:use" } (ไม่ส่ง cmd = คำสั่งแรก)
 onClient("pkbag:holdStop", (player) => { holdStop(player); });   // v2.10.0 กด X เลิกถือ
@@ -1926,6 +2027,7 @@ onClient("pkbag:drop", (player, p) => {
   if (catalog[p.itemId] && catalog[p.itemId].noDrop) return msg(player, `${catalog[p.itemId].label} ทิ้งไม่ได้`, false);
   const a = acct(player);
   const n = Math.max(1, Math.trunc(Number(p.qty) || 1));
+  if ((a.items[p.itemId] || 0) >= n && (a.items[p.itemId] - n) <= 0 && storeCount(a, p.itemId) > 0) return msg(player, "เอาของออกจากกระเป๋าใบนี้ให้หมดก่อนถึงจะทิ้งได้", false);   // v2.28.0
   if (!takeItem(a, p.itemId, n)) return msg(player, "จำนวนไม่พอ", false);
   const label = catalog[p.itemId]?.label || p.itemId;
   log("drop", player, null, { itemId: p.itemId, label, qty: n });
@@ -1944,9 +2046,10 @@ onClient("pkbag:give", (player, p) => {
   const a = acct(player), b = acct(t.player);
   const n = Math.max(1, Math.trunc(Number(p.qty) || 1));
   if ((a.items[p.itemId] || 0) < n) return msg(player, "จำนวนไม่พอ", false);
+  if (a.items[p.itemId] - n <= 0 && storeCount(a, p.itemId) > 0) return msg(player, "เอาของออกจากกระเป๋าใบนี้ให้หมดก่อนถึงจะให้คนอื่นได้", false);   // v2.28.0
   const r = canAdd(b, p.itemId, n);
   if (!r.ok) return msg(player, `ให้ไม่ได้: ${t.name} ${r.full === "weight" ? "กระเป๋าเต็ม" : r.msg}`, false);
-  takeItem(a, p.itemId, n);
+  if (!takeItem(a, p.itemId, n)) return msg(player, "จำนวนไม่พอ", false);
   addItem(b, p.itemId, n);
   const label = catalog[p.itemId]?.label || p.itemId;
   log("give", player, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: p.itemId, label, qty: n });
@@ -2129,6 +2232,23 @@ const bagApi = {
         if (n) { a.items[next] = (a.items[next] || 0) + n; moved += n; }
         if (Array.isArray(a.fav)) a.fav = a.fav.filter((x) => x !== old);
         if (Array.isArray(a.hot)) a.hot = a.hot.map((x) => (x === old ? null : x));
+      }
+      // v2.28.0 ของในกระเป๋าแยกก็เปลี่ยนรหัสด้วย · กระเป๋าที่ถูกเลิกใช้ ย้ายของข้างในไปไว้ใบใหม่
+      if (a.store && typeof a.store === "object") {
+        for (const st of Object.values(a.store)) {
+          if (!st || typeof st !== "object") continue;
+          for (const [old, next] of pairs) {
+            if (!ownKey(st, old)) continue;
+            const n = Math.max(0, Math.trunc(Number(st[old]) || 0)); delete st[old];
+            if (n) { st[next] = (st[next] || 0) + n; moved += n; }
+          }
+        }
+        for (const [old, next] of pairs) {
+          if (!ownKey(a.store, old)) continue;
+          const st = a.store[old]; delete a.store[old];
+          const to = storeOf(a, next, true);
+          for (const [id, n] of Object.entries(st || {})) to[id] = (to[id] || 0) + n;
+        }
       }
     }
     Object.assign(retired, Object.fromEntries(pairs));
@@ -2356,6 +2476,7 @@ function startUp() {
   try { watchGone(); } catch (e) { console.error(`[${RES}] pocket watch cleanup failed: ${e && e.message}`); }
   try { handheldPose(); } catch (e) { console.error(`[${RES}] handheld pose failed: ${e && e.message}`); }
   try { pack.setup(); itemMenus.set("pack", pack.menu); } catch (e) { console.error(`[${RES}] pack setup failed: ${e && e.message}`); }
+  try { storeSetup(); } catch (e) { console.error(`[${RES}] storage bag setup failed: ${e && e.message}`); }
   for (const p of onlinePlayers()) { pushBag(p); packSync(p); }
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);
   econ.start();
@@ -2368,7 +2489,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); kitDrop(player.id); camOn.delete(player.id); holding.delete(player.id); rideOff(player.id); pack.hide(player.id); clearPropTimer(player);
+  openBags.delete(player.id); subOpen.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); kitDrop(player.id); camOn.delete(player.id); holding.delete(player.id); rideOff(player.id); pack.hide(player.id); clearPropTimer(player);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
