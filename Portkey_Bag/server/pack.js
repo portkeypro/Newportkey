@@ -6,7 +6,7 @@
 // - ใครสะพายอะไรอยู่ จดในบัญชีกระเป๋า (acct.pack) เข้าใหม่ใส่ให้เอง · ค่าปรับของแอดมินแยกหญิง/ชาย (settings.packAdjust)
 // =====================================================================
 const PACKS = [{ id: "travel_pack", n: "Backpack", label: "เป้นักเดินทาง", icon: "🎒", desc: "เป้หนังสีน้ำตาลเข้ม หัวเข็มขัดทองเหลือง มีม้วนแผนที่มัดอยู่ด้านบน พร้อมออกผจญภัย" }];
-const NEED_MODELS = "1.0.9", KIT_CM = 45, STRAP_TOP = 20.2;   // ยอดสายบ่าสูงจากกลางเป้กี่ ซม. (ขนาด 100%)
+const NEED_MODELS = "1.0.10", KIT_CM = 45, STRAP_TOP = 20.2;   // ยอดสายบ่าสูงจากกลางเป้กี่ ซม. (ขนาด 100%)
 const ZERO = { up: 0, out: 0, side: 0, tilt: 0, turn: 0, lean: 0, size: 85 };
 const LIMIT = { up: 60, out: 60, side: 60, tilt: 180, turn: 180, lean: 180 };
 /** คำสั่ง /pack <คำ> <จำนวน> -> [ช่อง, เครื่องหมาย] */
@@ -42,7 +42,7 @@ const okFrame = (k) => Array.isArray(k) && k.length === 3 && k.every((r) => Arra
 const GUESS = [[0, 1, 0], [0, 0, 1], [1, 0, 0]];
 
 module.exports = function createPack(d) {
-  const { RES, WorldObject, KIT_MESH, HAT_MAT } = d;
+  const { RES, WorldObject, KIT_MESH, HAT_MAT, paint } = d;
   const on = new Map();   // player.id -> { p, pack, area, keys, bone, neck, k, how, why } (ชั่วคราว · ที่จดถาวรคือ acct.pack)
   let seq = 0;
   const packOf = (id) => PACKS.find((x) => x.id === id) || null;
@@ -73,7 +73,7 @@ module.exports = function createPack(d) {
     if (s.k) {
       try {
         const r = root(s), o = make(s, "item", md.path, { scale: t.size, material: HAT_MAT });
-        for (const [n, tex] of Object.entries(md.skin)) if (o.setMaterialParam(0, n, tex) === false) throw new Error(`${n} refused`);
+        paint(o, md.skin);
         if (o.attachTo(r, t.pos, anglesOf(t.m)) === false) throw new Error("attach to root refused");
         s.how = "world"; return;
       } catch (e) { s.why = String(e && e.message); console.warn(`[${RES}] pack: ${s.why}`); }

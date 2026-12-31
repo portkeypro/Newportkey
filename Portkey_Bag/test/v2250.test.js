@@ -6,7 +6,7 @@ const RAD = Math.PI / 180, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * 
 const axes = (p, y, r) => { const [cp, sp, cy, sy, cr, sr] = [Math.cos(p * RAD), Math.sin(p * RAD), Math.cos(y * RAD), Math.sin(y * RAD), Math.cos(r * RAD), Math.sin(r * RAD)]; return [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]]; };
 const out = (m, v) => [0, 1, 2].map((i) => m[0][i] * v[0] + m[1][i] * v[1] + m[2][i] * v[2]), add = (a, b) => a.map((v, i) => v + b[i]), near = (a, b, e = 0.6) => a.every((v, i) => Math.abs(v - b[i]) < e);
 /** โลกจำลอง: ผู้เล่น 1 คน กระดูกหลังหันทางไหนก็ได้ */
-function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70, gender = "female", models = "1.0.9", perms = true } = {}) {
+function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70, gender = "female", models = "1.0.10", perms = true } = {}) {
   const tmp = dir || fs.mkdtempSync(path.join(os.tmpdir(), "bag2250-")), resDir = path.join(tmp, "resources", "Portkey_Bag"), data = path.join(tmp, "data", "Portkey_Bag");
   if (!dir) {
     fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true }); fs.mkdirSync(data, { recursive: true }); fs.writeFileSync(path.join(resDir, "package.json"), "{}");
@@ -61,7 +61,7 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
   S.give({ travel_pack: 1, moon_lantern: 1 }); S.use("moon_lantern", "i:hold");
   const l = [...S.lights.values()][0], lan = [...S.world.values()].find((x) => x.mesh.includes("MoonLantern"));
   ok("lantern and pack together", S.world.size === 4 && !!S.item());
-  ok("lantern shines: warm, 5 m, no shadow, rides the lantern in the same area", l && l.kind === "point" && l.o.temperature === 2000 && l.o.radius === 500 && l.o.shadows === false && l.to[0] === lan && l.to[1].z < -10 && l.vw === "Hogwarts", l && l.o);
+  ok("lantern shines: warm, 5 m, no shadow, floats in front of the holder in the same area", l && l.kind === "point" && l.o.temperature === 2000 && l.o.radius === 500 && l.o.shadows === false && l.to[0] === S.p && l.to[1].x > 40 && l.o.intensity === 1 && l.o.specular === 0 && !!lan && l.vw === "Hogwarts", l && l.o);
   S.p.area = "Overland"; S.R("rideFollow()"); ok("area change: still one light", S.lights.size === 1);
   S.handlers["pkbag:holdStop"](S.p, {}); ok("X: light off, pack stays", S.lights.size === 0 && S.world.size === 2 && !!S.item());
   // เข้าใหม่
@@ -89,7 +89,7 @@ function boot({ dir, items = {}, refuse = "", bones = true, stuck = "", yaw = 70
   S.R("pack.sync")(S.p); S.acct().pack = "travel_pack"; S.R("packSync")(S.p); S.run(1); S.handlers["pkbag:packFrame"](S.p, { k: [[9, 0, 0], [0, 1, 0], [0, 0, 1]] }); ok("bad frame: never used, falls back", !S.item() && !!S.p.props.pkbag_pack);
   ok("wearing needs the item", (() => { const Q = boot(); Q.use("travel_pack", "x:pack:wear"); Q.R("pack.menu.run")(Q.p, "travel_pack"); return !Q.acct().pack; })());
   const V = boot({ perms: false }); ok("no permission: commands stay silent", V.say("packcheck") === "" && V.say("pack", "up", "5") === "" && !V.R("settings.packAdjust"));
-  const O = boot({ models: "1.0.8" }); ok("/packcheck: old models named", /ต้องเป็น 1.0.9/.test(O.say("packcheck")) && !O.says[0][1]);
+  const O = boot({ models: "1.0.9" }); ok("/packcheck: old models named", /ต้องเป็น 1.0.10/.test(O.say("packcheck")) && !O.says[0][1]);
   const L = boot({ refuse: "light" }); L.give({ moon_lantern: 1 }); L.use("moon_lantern", "i:hold"); ok("no light: lantern is still held", L.world.size === 2 && L.lights.size === 0);
 }
 { // ---- เครื่องผู้เล่น: แขนค้างตอนเดิน ----
