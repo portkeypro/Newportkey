@@ -1,4 +1,4 @@
-// portkey_models v1.0.14 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
+// portkey_models v1.0.15 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
 const VEST = ["Upp", "Low"].map((k) => `/Game/Portkey/Vest/SK_PkVest_${k}.SK_PkVest_${k}`);
 let shown = [], timer = null;
 function clear() { if (timer) clearTimeout(timer); timer = null; for (const h of shown) { try { Blueprints.destroy(h); } catch { /* หายไปแล้ว */ } } shown = []; }
