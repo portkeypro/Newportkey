@@ -13,6 +13,8 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #queue b{font-size:22px;color:#e0b04f}
 #center{position:fixed;left:50%;top:16%;transform:translateX(-50%);width:820px;max-width:calc(100vw - 32px);display:none;flex-direction:column;align-items:center;gap:10px;text-align:center;padding:26px 32px;border:1px solid #5a4a22;border-radius:18px;background:rgba(15,20,36,.9);box-shadow:0 24px 60px rgba(0,0,0,.55)}
 #center.on{display:flex}
+#center.bare{background:none;border:0;box-shadow:none}
+#center.bare #house{text-shadow:0 2px 6px rgba(0,0,0,.85),0 0 18px rgba(0,0,0,.6)}
 #who{font-size:15px;font-weight:600;color:#e0b04f}
 #speech{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-size:22px;line-height:1.6;color:#d6cfba}
 #house{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;font-size:56px;line-height:1.2;display:none}
@@ -65,11 +67,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
   });
   on("h:hat", (d) => {
     clearTimeout(hide);
-    $("who").textContent = d.mine ? "หมวกคัดสรรกำลังพิจารณาคุณ" : `หมวกคัดสรรกำลังพิจารณา ${d.name || ""}`;
-    $("speech").textContent = d.speech || "";
-    $("house").classList.remove("on");
-    $("center").classList.add("on");
-    hide = setTimeout(() => $("center").classList.remove("on"), 60000);   // กันค้าง ถ้าประกาศไม่มา
+    $("center").classList.remove("on");   // v0.12.3 ไม่มีกล่องคำพูดของหมวกแล้ว ฟังจากเสียงอย่างเดียว
   });
   // ---------- v0.5.0 เสียงหมวก: เล่นต่อกันทีละท่อน ตัวหนังสือขึ้นตรงกับเสียง ----------
   const clips = new Map();            // รหัสไฟล์ -> ที่อยู่ในหน้านี้
@@ -93,8 +91,8 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     const d = sayQ[0]; if (!d) { sayNow = null; return; }
     if (!d.segs.length) { sayQ.shift(); sayNext(); return; }
     const x = d.segs.shift(), run = sayRun;
-    if (d.show && d.house) { const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on"); }
-    else if (d.show) { $("speech").textContent += x.text; $("center").classList.add("on"); }
+    // v0.12.3 ไม่มีกล่องประโยคของหมวก · ตอนตะโกนยังขึ้นชื่อบ้านตัวใหญ่บนจอ (ไม่มีกรอบ)
+    if (d.show && d.house) { $("who").textContent = ""; $("speech").textContent = ""; const h = $("house"); h.textContent = x.text; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on"); $("center").classList.add("on", "bare"); }
     const wait = d.segs.length ? (Number.isFinite(Number(x.after)) ? Number(x.after) : d.gapMs) : 0;   // v0.12.2 แต่ละท่อนเว้นไม่เท่ากัน (หยุดคิด)
     playOne(x, d.vol, () => setTimeout(() => { if (run === sayRun) sayNext(); }, wait));
   }
@@ -184,7 +182,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
     if (d.ribbon) { ribShow(d); return; }   // v0.3.39 คนอื่น: ริบบิ้นด้านบน
     $("who").textContent = d.mine ? "บ้านของคุณคือ" : `${d.name || ""} ได้อยู่บ้าน`;
     const h = $("house"); h.textContent = d.text || d.houseTh || ""; h.style.color = COLORS[d.house] || "#e0b04f"; h.classList.add("on");
-    $("center").classList.add("on");
+    $("center").classList.remove("bare"); $("center").classList.add("on");
     hide = setTimeout(() => $("center").classList.remove("on"), (Number(d.holdSec) || 8) * 1000);
   });
   send("h:ready");
