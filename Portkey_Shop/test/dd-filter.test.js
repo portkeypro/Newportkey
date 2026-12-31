@@ -6,7 +6,7 @@ const { world } = require("./world");
 const REPO = path.join(__dirname, "..", "..");
 
 const ITEMS = { rice: { label: "กะหรี่ปั๊บ", icon: "🥟", weight: 1, maxStack: 50 }, toast: { label: "ฮันนี่โทสต์", icon: "🍞", weight: 1, maxStack: 50 }, beer: { label: "บัตเตอร์เบียร์", icon: "🍺", weight: 1, maxStack: 50 } };
-const W = world({ bagData: { "items.json": ITEMS, "settings.json": { handheld: { daisy_bouquet: 1, lace_parasol: 1, black_umbrella: 1, lace_fan: 1, moon_lantern: 1, pocket_watch: 1 } } }, shopData: { "shops.json": { list: [{ id: "s1", name: "ร้านขนม", npc: "AlbieWeekes", x: 0, y: 0, z: 0,
+const W = world({ bagData: { "items.json": ITEMS, "settings.json": { handheld: { daisy_bouquet: 1, lace_parasol: 1, black_umbrella: 1, lace_fan: 1, moon_lantern: 1, pocket_watch: 1 }, packs: { travel_pack: 1 } } }, shopData: { "shops.json": { list: [{ id: "s1", name: "ร้านขนม", npc: "AlbieWeekes", x: 0, y: 0, z: 0,
   stock: [{ itemId: "rice", price: 10, limited: false, qty: 0 }, { itemId: "rice", price: 10, limited: false, qty: 0 }], buy: [{ itemId: "rice", price: 5, dayLimit: 0 }], signCfg: { text: "ร้านขนม" } }] } } });
 const admin = W.mkP(7);
 const PAGE = W.pages.find((x) => x.id === "shop");

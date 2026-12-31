@@ -1,0 +1,65 @@
+// =====================================================================
+// Portkey_Bag v2.25.0 (ฝั่งผู้เล่น): หากระดูกหลัง และวัดว่ามันหันทางไหน ให้เซิร์ฟวางเป้ได้ตรง (server/pack.js)
+// =====================================================================
+(() => {
+  // ชื่อกระดูกของแต่ละโครงตัวไม่เหมือนกัน ลองไปทีละชื่อ
+  const BACK = ["spine_03", "Spine3", "Spine2", "spine_02", "Spine1", "Spine_03", "Spine_02", "Bip01_Spine2", "Bip01_Spine1", "Chest", "UpperChest", "spine_01", "Spine", "Bip01_Spine"];
+  const NECK = ["neck_01", "Neck", "Neck1", "Neck_01", "Bip01_Neck"];
+  const ARM = [["upperarm_l", "LeftArm", "LeftUpArm", "L_UpperArm", "UpperArm_L", "clavicle_l", "LeftShoulder"], ["upperarm_r", "RightArm", "RightUpArm", "R_UpperArm", "UpperArm_R", "clavicle_r", "RightShoulder"]];
+  const KIT_CM = 45, TICK = 200, BONE_MS = 60000, LIVE_MS = 10000, STILL_MS = 45000, RAD = Math.PI / 180;
+  const quiet = (fn) => { try { return fn(); } catch { return undefined; } };
+  const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
+  const vec = (p) => (p && Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z) ? [p.x, p.y, p.z] : null);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], size = (a) => Math.hypot(a[0], a[1], a[2]), unit = (a) => { const l = size(a) || 1; return a.map((v) => v / l); };
+  const bone = (n) => vec(quiet(() => LocalPlayer.getBonePosition(n))), first = (list) => list.find((n) => bone(n)) || "";
+  let timer = null, back = "";
+  const stop = () => { if (timer !== null) { clearInterval(timer); timer = null; } };
+  const every = (fn) => { stop(); timer = setInterval(fn, TICK); };
+
+  Events.on("pkbag:pack", (raw) => {
+    stop(); back = ""; if (!parse(raw).on) return;
+    const from = Date.now();
+    every(() => {
+      const n = first(BACK);
+      if (!n) { if (Date.now() - from > BONE_MS) { stop(); Events.emitServer("pkbag:packBone", {}); } return; }
+      stop(); back = n; const a = bone(n), b = bone(first(NECK) || "-");
+      Events.emitServer("pkbag:packBone", { bone: n, ...(b ? { neck: Math.round((b[2] - a[2]) * 10) / 10 } : {}) });
+    });
+  });
+
+  /** ทิศตัวคน [หน้า, ขวา, บน] ในโลก: จากแนวไหล่ · ไม่มี = ทิศที่ตัวละครหัน */
+  function body() {
+    const l = bone(first(ARM[0]) || "-"), r = bone(first(ARM[1]) || "-"); let right = null;
+    if (l && r && Math.hypot(r[0] - l[0], r[1] - l[1]) > 8) right = unit([r[0] - l[0], r[1] - l[1], 0]);
+    else { const q = quiet(() => LocalPlayer.getRotation()); if (!q || !Number.isFinite(q.yaw)) return null; right = [-Math.sin(q.yaw * RAD), Math.cos(q.yaw * RAD), 0]; }
+    return [[right[1], -right[0], 0], right, [0, 0, 1]];
+  }
+  /** แกนของกระดูกจากของจิ๋ว 4 ชิ้น หรือบอกว่าติดอะไร */
+  function frame(ids) {
+    const p = ids.map((id) => { const s = quiet(() => World.worldObjectState(id)); return s && s.actorLive ? vec(s.actorPosition) : null; }), at = bone(back);
+    if (p.some((v) => !v) || !at) return "missing";
+    if (size(sub(p[0], at)) > 15) return "far";
+    const m = [1, 2, 3].map((i) => sub(p[i], p[0]));
+    if (m.some((v) => Math.abs(size(v) - KIT_CM) > 5)) return "odd";
+    const u = m.map(unit), x = [u[0][1] * u[1][2] - u[0][2] * u[1][1], u[0][2] * u[1][0] - u[0][0] * u[1][2], u[0][0] * u[1][1] - u[0][1] * u[1][0]];
+    if (Math.abs(dot(u[0], u[1])) > 0.05 || dot(x, u[2]) < 0.95) return "odd";
+    if (u[0][0] > 0.9994 && u[1][1] > 0.9994) return "still";   // ตรงกับแกนโลกเป๊ะ = ไม่ได้หมุนตามตัว
+    return u;
+  }
+  Events.on("pkbag:packKit", (raw) => {
+    const ids = parse(raw).ids; if (!back || !Array.isArray(ids) || ids.length !== 4) return;
+    const from = Date.now(); let last = null, calm = 0, why = "missing";
+    const end = (d) => { stop(); Events.emitServer("pkbag:packFrame", d); };
+    every(() => {
+      const age = Date.now() - from, at = vec(quiet(() => LocalPlayer.getPosition())), u = frame(ids);
+      const moved = !at || !last || size(sub(at, last)) > 1; last = at;
+      if (typeof u === "string") { why = u; calm = 0; if (age > LIVE_MS) end({ why }); return; }
+      calm = moved ? 0 : calm + 1;
+      if (calm < 4 && age < STILL_MS) return;   // ยืนนิ่งก่อน หลังตรงถึงจะวัดแม่น · วิ่งไม่หยุดเลย = วัดเท่าที่ได้
+      const b = body(); if (!b) return;
+      const k = b.map((v) => u.map((a) => Math.round(dot(a, v) * 1e4) / 1e4));
+      end({ k });
+    });
+  });
+  Events.on("resourceStop", (n) => { if (n === "Portkey_Bag") stop(); });
+})();

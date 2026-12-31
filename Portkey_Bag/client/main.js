@@ -38,14 +38,21 @@ function stopAnim() {
   if (hold) setTimeout(holdPose, 150);   // v2.10.0 ท่าอื่นจบ = กลับไปท่าถือ
 }
 // ---------------------------------------------------------------------
-// v2.10.0 ถือของค้าง: ของติดมือ เดินได้ (v2.10.2 หยุดท่าถือตอนกดเดิน) · กด X เลิกถือ · ป้ายเล็กกลางล่างจอ
+// v2.10.0 ถือของค้าง: ของติดมือ เดินได้ · กด X เลิกถือ · ป้ายเล็กกลางล่างจอ
+// v2.25.0 ท่าถือเล่นเฉพาะช่วงบน แขนค้างไว้ตลอดตอนเดิน/วิ่ง · เล่นแบบนี้ไม่ได้ = แบบเดิม (v2.10.2 หยุดท่าตอนกดเดิน)
 // ---------------------------------------------------------------------
 let hold = null;            // { label, icon, image, clips }
 let holdView = null;
 let holdPosed = false;      // v2.10.2 กำลังเล่นท่าถืออยู่ (ท่าทั้งตัว = ตัวเกมล็อกไม่ให้เดิน)
 let holdStill = 0, holdTimer = null;
+let holdUpper = false, holdCast = null;   // v2.25.0 ท่าช่วงบน · ตัวจับเวลากลับท่าถือหลังร่ายเวท
 function holdPose() {
   if (!hold || animating) return;
+  for (const clip of hold.clips || []) {
+    try { if (LocalPlayer.playClip(clip, { loop: false, hold: true, upperBody: true })) { holdPosed = holdUpper = true; holdStill = 0; return; } } catch { /* ลองแบบเต็มตัว */ }
+  }
+  holdUpper = false;
+  if (holdMoving()) return;
   for (const clip of hold.clips || []) {
     try { if (LocalPlayer.playClip(clip, { loop: true })) { holdPosed = true; holdStill = 0; return; } } catch { /* ลองท่าถัดไป */ }
   }
@@ -59,7 +66,8 @@ function holdMoving() {
 }
 function holdTick() {
   if (!hold) return holdWatch(false);
-  if (animating) { holdPosed = false; holdStill = 0; return; }   // ท่ากิน/ดื่มเล่นอยู่ จบแล้ว stopAnim พากลับท่าถือเอง
+  if (animating) { holdPosed = holdUpper = false; holdStill = 0; return; }   // ท่ากิน/ดื่มเล่นอยู่ จบแล้ว stopAnim พากลับท่าถือเอง
+  if (holdUpper) return;   // แขนค้างอยู่ เดินได้เลย
   if (holdMoving()) {
     holdStill = 0;
     if (holdPosed) { holdPosed = false; try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ } }
@@ -71,7 +79,8 @@ function holdTick() {
 }
 function holdWatch(on) {
   if (holdTimer !== null) { clearInterval(holdTimer); holdTimer = null; }
-  holdPosed = false; holdStill = 0;
+  if (holdCast !== null) { clearTimeout(holdCast); holdCast = null; }
+  holdPosed = holdUpper = false; holdStill = 0;
   if (on) holdTimer = setInterval(holdTick, HOLD_TICK);
 }
 function holdChip(on) {
@@ -103,6 +112,13 @@ Events.on("pkbag:hold", (raw) => {
   holdChip(true);
   holdWatch(true);
   setTimeout(holdPose, 250);
+});
+// v2.25.0 ร่ายเวท = เกมเลิกท่าถือเพราะต้องใช้แขน · หยุดร่าย 1.5 วินาทีแล้วกลับมาถือเอง
+const HOLD_CAST_MS = 1500;
+Events.on("localSpellCast", () => {
+  if (!hold || !holdUpper) return;
+  if (holdCast !== null) clearTimeout(holdCast);
+  holdCast = setTimeout(() => { holdCast = null; holdPose(); }, HOLD_CAST_MS);
 });
 function onHoldKey() { if (hold && !view && !adminOpen && !shopOpen) Events.emitServer("pkbag:holdStop", {}); }
 function playAnim(clips, seconds, keep, freeze) {   // v2.5.1 freeze = เล่นรอบเดียวแล้วค้างท่าสุดท้าย (แบบฟาร์ม)   // v1.9.0 keep = ค้างท่าไว้จนกว่าจะสั่งหยุด (ไล่ดูในจอเกม)
