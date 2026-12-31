@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1903,7 +1903,7 @@ Events.onClient("pkprops:tscan", (player, raw) => { let d = raw; if (typeof raw 
 Events.onClient("pkprops:hblock", (player, raw) => {
   if (need(player, "propsEvents")) return;
   let d = raw; if (typeof raw === "string") { try { d = JSON.parse(raw); } catch { return; } }
-  for (const t of hall.tables.block(player, d)) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
+  hall.tables.probe.answer(player, d);
 });
 // ใช้ผงฟลูระหว่างซ่อน NPC: ซ่อนไว้ก่อน 1 นาที เผื่อปลายทางคือห้องโถง (เตาของ sixski-warp บอกแค่ว่าเกมรับแล้ว ไม่บอกปลายทาง)
 Events.on("playerFastTravelRequest", (player) => { if (player) hall.coming(player); });
@@ -1911,7 +1911,7 @@ Events.on("playerFastTravelCompleted", (player, id, status) => { if (player && s
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() !== "hallblock") return;
   const e = need(player, "propsEvents"); if (e) { try { player.sendChat(e.error); } catch { /* ออกไปแล้ว */ } return; }
-  send(player, "pkprops:hblock", {});
+  const t = hall.findBlock(player); if (t) { try { player.sendChat(t); } catch { /* ออกไปแล้ว */ } }
 });
 Events.on("playerDisconnect", (player) => { if (player) { hall.leave(player.id); lastPage.delete(player.id); } });
 Events.on("chatCommand", (player, message, command) => {

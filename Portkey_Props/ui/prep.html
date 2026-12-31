@@ -7,7 +7,7 @@
 <style>
   @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; user-select: none; }
-  #s { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: #1b190b; color: #f2f0e7; font: 600 20px "Pridi", "Segoe UI", Tahoma, sans-serif; text-align: center; opacity: 0; transition: opacity .6s; }
+  #s { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 12px; padding-left: 8vw; background: linear-gradient(90deg, rgba(20,16,8,.72), rgba(20,16,8,.35) 55%, rgba(20,16,8,0)), url("img/prep.jpg") center/cover #1b190b; color: #f2f0e7; font: 600 20px "Pridi", "Segoe UI", Tahoma, sans-serif; opacity: 0; transition: opacity .6s; }
   #s.on { opacity: 1; }
   h1 { margin: 0; font-size: 40px; font-weight: 600; color: #d1aa6c; }
   p { margin: 0; }
@@ -16,14 +16,14 @@
 </head>
 <body>
 <div id="s">
-  <h1>กำลังเตรียมห้องโถงใหญ่</h1>
-  <p>คุณยังอยู่ในเกม เสร็จแล้วจะกลับมายืนที่เดิม</p>
+  <h1>โรงเรียนกำลังเตรียมห้องโถงใหญ่</h1>
+  <p>คุณกำลังถูกเวทมนตร์ปิดตาอยู่</p>
   <div id="n"></div>
 </div>
 <script>
   const $ = (id) => document.getElementById(id);
   let left = null, timer = null;
-  const draw = () => { $("n").textContent = left > 0 ? `เหลือประมาณ ${left} วินาที` : "อีกนิดเดียว"; };
+  const draw = () => { $("n").textContent = left > 0 ? `กรุณาอดใจรอในอีก ${left} วินาที` : "กรุณาอดใจรออีกสักครู่"; };
   function set(d) {
     if (typeof d === "string") { try { d = JSON.parse(d); } catch { return; } }
     if (!d || d.off) { $("s").classList.remove("on"); return; }
