@@ -4,7 +4,7 @@ const ROOT = path.join(__dirname, "..");
 let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info === undefined ? "" : JSON.stringify(info)); } };
 const ROSE = "/Game/Portkey/RoseBouquet/SK_RoseBouquet.SK_RoseBouquet";
 /** dir = เปิดเซิร์ฟซ้ำบนข้อมูลเดิม */
-function boot({ items = {}, library, dir, models = "1.0.10", perms = true, refuse = "" } = {}) {
+function boot({ items = {}, library, dir, models = "1.0.11", perms = true, refuse = "" } = {}) {
   const tmp = dir || fs.mkdtempSync(path.join(os.tmpdir(), "bag2240-")), resDir = path.join(tmp, "resources", "Portkey_Bag"), data = path.join(tmp, "data", "Portkey_Bag");
   if (!dir) {
     fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true }); fs.mkdirSync(data, { recursive: true });
@@ -33,7 +33,7 @@ function boot({ items = {}, library, dir, models = "1.0.10", perms = true, refus
   return { R, p, out, ev, world, says, errs, tmp, data, flush: () => R("flushAll()"), tick: () => R("rideFollow()"), c: (n, d) => handlers[n](p, d), say: (t) => { says.length = 0; ev.chatCommand(p, "", t); return says.map((x) => x[0]).join("\n"); },
     file: (n) => JSON.parse(fs.readFileSync(path.join(data, n), "utf8")), objs: () => [...world.values()], last: (n) => out.filter((x) => x[0] === n).pop(), have: (id) => { R("acct")(p).items = { [id]: 2 }; } };
 }
-const IDS = { daisy_bouquet: "DaisyBouquet", lace_parasol: "LaceParasol", black_umbrella: "BlackUmbrella", lace_fan: "LaceFan", moon_lantern: "MoonLantern" };
+const IDS = { daisy_bouquet: "DaisyBouquet", lace_parasol: "LaceParasol", black_umbrella: "BlackUmbrella", lace_fan: "LaceFan", moon_lantern: "MoonLantern", doctor_bag: "DoctorBag", velvet_bag: "VelvetBag" };
 const paks = path.join(ROOT, "..", "portkey_models", "paks");
 {
   const S = boot({ library: { anims: [], props: [{ id: "x", name: "ช่อกุหลาบ", cat: "", path: ROSE, hold: { hand: "l", rp: 30, oz: -4, scale: 1.5 } }] } });
@@ -47,11 +47,12 @@ const paks = path.join(ROOT, "..", "portkey_models", "paks");
     ok(`${id}: held in the world with textures that are in the pak`, S.objs().length === 2 && tex.length === 3 && tex[2] === "/Game/Portkey/Shared/T_Flat_MROA.T_Flat_MROA" && tex.slice(0, 2).every((t) => toc.includes(`${t.split(".").pop()}.uasset`)) && toc.includes(`Portkey/${n}/`) && S.last("pkbag:hold")[1].on && S.R("acct")(S.p).items[id] === 2, tex);
   }
   ok("switching items leaves one in hand", S.objs().length === 2); S.c("pkbag:holdStop", {}); ok("X puts it away", S.objs().length === 0);
-  ok("/fashioncheck: all good", /ครบ 5 ชิ้น/.test(S.say("fashioncheck")) && S.says.length === 5 && S.says.every((x) => x[1]), S.says);
+  S.R("for (const p of HANG) hangSet(p, true)");   // มุมกระเป๋าถือตั้งแล้ว (เทสใน v2290)
+  ok("/fashioncheck: all good", /ครบ 7 ชิ้น/.test(S.say("fashioncheck")) && S.says.length === 8 && S.says.every((x) => x[1]), S.says);
   S.R("delete catalog.lace_fan; catalog.black_umbrella.label = 'นาฬิกาของฉัน'; library.props = library.props.filter((x) => !x.path.includes('LaceFan'))"); S.flush();
-  const T = boot({ dir: S.tmp, models: "1.0.9" });
-  ok("restart: deleted item stays deleted, edits kept, nothing doubled", !T.R("catalog.lace_fan") && T.R("catalog.black_umbrella.label") === "นาฬิกาของฉัน" && T.R("library.props").length === 5, T.R("library.props").length);
-  ok("/fashioncheck: names the missing item and the old models", /พัดลูกไม้/.test(T.say("fashioncheck")) && /ต้องเป็น 1.0.10/.test(T.says[0][0]) && !T.says[0][1]);
+  const T = boot({ dir: S.tmp, models: "1.0.10" });
+  ok("restart: deleted item stays deleted, edits kept, nothing doubled", !T.R("catalog.lace_fan") && T.R("catalog.black_umbrella.label") === "นาฬิกาของฉัน" && T.R("library.props").length === 7, T.R("library.props").length);
+  ok("/fashioncheck: names the missing item and the old models", /พัดลูกไม้/.test(T.say("fashioncheck")) && /ต้องเป็น 1.0.11/.test(T.says[0][0]) && !T.says[0][1]);
 }
 {
   const S = boot({ items: { lace_fan: { label: "ของแอดมิน", cmds: [], category: "other", weight: 1, maxStack: 1, desc: "" } } });
