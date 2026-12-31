@@ -40,3 +40,8 @@ test("v1.17.0 สิ่งกีดขวางที่มองไม่เห
     v("ok", 0, 0, [820, 100, 80]), v("room", 0, 0, [2900, 1400, 80]), v("side", 0, 500, [800, 400, 80]), v("trig", 0, 0, [300, 50, 80], "TriggerBox"), v("fac2", 2000, 0, [100, 50, 80]), act("wallmesh", "SM_HW_Pillar", 0, 0, 40, [30, 30, 80])]);
   assert.deepEqual(r.rows.filter((x) => x[2] === "block").map((x) => x[0]), ["H:ok"]);
 });
+
+test("v1.18.0 หาชิ้นชื่อเดียวกัน (kin): ส่งเฉพาะชื่อที่ขอ ทั้งมีกล่องและไม่มี", () => {
+  const r = run([act("a", null, 0, 0, 60, [300, 90, 80], { class: "/G/BP_Coll.BP_Coll_C" }), act("t", "SM_HW_GH_Table", 0, 0, 40, [300, 50, 40]), inst("b", 0, "SM_Hull", 0, 50, 20)], { box: { kin: ["BP_Coll", "SM_Hull"] } });
+  assert.deepEqual(r.rows.map((x) => [x[0], x[1], x[2]]), [["H:a", "BP_Coll", "block"], ["H:b.c#0", "SM_Hull", "block"]]);
+});

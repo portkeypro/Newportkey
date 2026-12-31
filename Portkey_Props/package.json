@@ -1,6 +1,6 @@
 {
   "name": "Portkey_Props",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "author": "Portkey",
   "description": "พร็อพ: เสกของจากเกม จัดวางด้วยเมาส์ · จุดนั่ง + ท่านั่ง (คลิกขวานั่ง) · 🎩 จุดพิธี (กด F เดินไปนั่ง + หมวกบนหัว) · หน้า 🪑 พร็อพ ในเมนู ADMIN (ต้องมี sixski-admin v1.8.0+)",
   "mafiahub": {
@@ -14,7 +14,8 @@
       "client/rites.js",
       "client/hall.js",
       "client/tables.js",
-      "client/block.js"
+      "client/block.js",
+      "client/prep.js"
     ],
     "files": [
       "ui/**"

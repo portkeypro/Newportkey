@@ -50,6 +50,8 @@
     }
     return out;
   }
+  /** v1.18.0 ชิ้นที่ชื่อตรงกับตัวที่ /hallblock เพิ่งเก็บ (เซิร์ฟคัดเฉพาะที่ทับโต๊ะอีกที) */
+  const same = (all, kin) => all.filter((i) => i.key && kin.has(label(i)) && (i.bounds || i.position)).map((i) => { const b = i.bounds && i.bounds.center && i.bounds.extent ? i.bounds : null, c = b ? b.center : i.position; return c && [i.key, label(i), "block", c.x, c.y, c.z, b ? b.extent.x : 0, b ? b.extent.y : 0, 0]; }).filter(Boolean);
   function scan(d) {
     const me = ++job, found = new Map(), zc = (d.z0 + d.z1) / 2, hz = (d.z1 - d.z0) / 2;
     const half = Math.max(d.x1 - d.x0, d.y1 - d.y0) / 2 + 50, todo = [[(d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2, half]];
@@ -58,7 +60,7 @@
     const done = () => {
       let rows = [], f = new Set();
       try { for (const p of LevelObjects.interactions({ radius: Math.min(20000, half * 1.5 + hz), center: { x: todo0[0], y: todo0[1], z: zc }, limit: 500 })) if (p.key) f.add(p.key); } catch { /* เกมรุ่นเก่า */ }
-      try { rows = sort([...found.values()], f); } catch (e) { bad = String((e && e.message) || e); }
+      try { rows = Array.isArray(d.kin) ? same([...found.values()], new Set(d.kin)) : sort([...found.values()], f); } catch (e) { bad = String((e && e.message) || e); }
       const push = (at) => {
         if (me !== job) return;
         const last = at + CHUNK >= rows.length;
