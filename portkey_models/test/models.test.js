@@ -124,6 +124,8 @@ test("ชุดกั๊ก: ชุด → ชิ้นส่วน → โม�
   // UV scale: ค่าตั้งต้น 1 (กริฟฟินดอร์) + 4 บ้านไม่ซ้ำกัน
   const i = ga.names.indexOf("UV scale"); assert.ok(i >= 0); const key = Buffer.alloc(8); key.writeUInt32LE(i, 0); const v = []; for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push(ga.b.readFloatLE(p + 8));
   assert.strictEqual(v.length, 5); assert.strictEqual(v[0], 1); assert.strictEqual(v[1], 1); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.02));
+  // รองเท้ารวมในโมเดลชุดแล้ว ช่องรองเท้าเดิมต้องไม่มี ไม่งั้นซ้อนสองคู่ · เหลือ เสื้อ + ถุงเท้า
+  const has = (n) => { const j = ga.names.indexOf(n), k = Buffer.alloc(8); k.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(k, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Socks") && !has("Shoes") && !has("Lower"));
   for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), h);
 });
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
@@ -137,7 +139,7 @@ function vest(o = {}) {
 }
 test("/vestcheck: บอกรุ่น ชุด บ้าน และโมเดลเปิดได้ · ของโชว์หายเองครบ", () => {
   const w = vest(); w.sv.chatCommand(w.p, "/vestcheck", "vestcheck");
-  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_076_Epic OK[\s\S]*Ravenclaw[\s\S]*Red vest dress = new files OK/); assert.ok(w.chat.every((x) => x[1]));
+  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_076_Epic OK[\s\S]*Ravenclaw[\s\S]*Red vest dress with black strap shoes = new files OK/); assert.ok(w.chat.every((x) => x[1]));
   assert.ok(!/[^\x20-\x7e\n]/.test(w.text()), "แชทในเกมไม่มีฟอนต์ไทย"); assert.strictEqual(w.spawned[0][1][2], 10); w.timers[0](); assert.deepStrictEqual([...w.gone], [11]);
   const utoc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.ucas")); for (const [m] of w.spawned) assert.ok(utoc.includes(m.split(".")[0]), m);
 });
@@ -146,6 +148,11 @@ test("/vestcheck: ใส่ชุดอื่น ไม่มีบ้าน ต
   for (const r of [/wear Outfit 076/, /House: none/, /female characters only/, /Files: NOT loaded/]) assert.match(w.text(), r);
   w = vest({ gear: {} }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /Outfit: none/);
   w = vest({ p: { gear: null }, noPos: true }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /could not read it[\s\S]*could not test on your PC/);
+});
+test("/vestcheck: ใส่ผ่านชุดตัวแทนที่โชว์หน้าตา 076 = OK · ตัวแทนที่ไม่ได้ใส่อยู่ไม่นับ", () => {
+  const gear = { Outfit: { itemId: "Outfit_030_Common" } }, row = (equipped) => ({ inventory: { list: () => [null, { itemId: "Outfit_030_Common", equipped, appearanceOverride: "Outfit_076_Legendary" }] } });
+  let w = vest({ gear, p: row(true) }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /Outfit_076_Legendary OK/);
+  w = vest({ gear, p: row(false) }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /wear Outfit 076/);
 });
 test("/vestcheck: คำสั่งอื่นไม่ทำอะไร · คำตอบที่ไม่ได้ถาม ส่งซ้ำ หรือข้อมูลเพี้ยน ไม่ทำให้พังหรือแชทรก", () => {
   const w = vest({ silent: true }); w.sv.chatCommand(w.p, "", "other"); w.sv["pkmodels:vest"](w.p, { ok: true }); assert.strictEqual(w.chat.length, 0);
