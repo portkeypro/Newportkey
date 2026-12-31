@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.29.0";
+const VERSION = "2.30.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -467,7 +467,8 @@ let shippedImages = null;
 // v2.20.2 ชื่อของรูปที่มากับ resource (แอดมินตั้งชื่อเองทับได้)
 const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา",
   "shipped/daisy_bouquet.webp": "ช่อเดซี่", "shipped/lace_parasol.webp": "ร่มลูกไม้", "shipped/black_umbrella.webp": "ร่มสุภาพบุรุษ", "shipped/lace_fan.webp": "พัดลูกไม้", "shipped/moon_lantern.webp": "โคมไฟดาวจันทร์", "shipped/travel_pack.webp": "เป้นักเดินทาง",
-  "shipped/book_satchel.webp": "กระเป๋าตำราเวท", "shipped/doctor_bag.webp": "กระเป๋าหนังทรงหมอ", "shipped/velvet_bag.webp": "กระเป๋ากำมะหยี่ดาว" };
+  "shipped/book_satchel.webp": "กระเป๋าตำราเวท", "shipped/doctor_bag.webp": "กระเป๋าหนังทรงหมอ", "shipped/velvet_bag.webp": "กระเป๋ากำมะหยี่ดาว",
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`shipped/withered_leaf_${String(i + 1).padStart(2, "0")}.webp`, `ใบเหี่ยว ${i + 1}`])) };   // v2.30.0 รูปใบเหี่ยว 12 แบบ
 function scanImages() {
   const out = [];
   const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || IMG_NAMES[rel] || "" });
@@ -1932,6 +1933,16 @@ function handheldPose() {
   if (n) save("items");
   if (rose && own(rose.clips)) { settings.handheldPose = 1; save("settings"); }
 }
+/** v2.30.0 ไอเท็มใบเหี่ยว (ฟาร์มสร้างให้ ใช้อีโมจิ 🍂) ยังไม่มีรูป = ใส่รูปใบเหี่ยวแบบที่ 1 ให้ (ครั้งเดียว · แอดมินเปลี่ยนรูปแล้ว = ไม่แตะ) */
+const LEAF_ITEM = "herb_withered_leaf", LEAF_IMG = "shipped/withered_leaf_01.webp";
+function leafImageSetup() {
+  const done = settings.leafImg = settings.leafImg === true;
+  if (done) return;
+  const it = catalog[LEAF_ITEM];
+  if (!it) return;   // ยังไม่มีไอเท็ม: รอฟาร์มสร้าง (ฟาร์ม 3.15.0 ใส่รูปให้ตอนสร้าง)
+  if (!it.image) { it.image = LEAF_IMG; save("items"); log("catalog", null, null, { item: LEAF_ITEM, image: LEAF_IMG, by: "update" }); }
+  settings.leafImg = true; save("settings");
+}
 /** v2.24.0 สร้างไอเท็มถือ 6 ชิ้น + ใส่คลังของในมือ ชิ้นละครั้งเดียว (แอดมินลบหรือแก้แล้ว = ไม่ทำซ้ำ) */
 function handheldSetup() {
   // v2.25.0 v2.24.0 ใส่รูปไว้ใน ui/img ซึ่งตัวอัปเดตไม่ก๊อปไปที่เซิร์ฟ: ชี้ไปที่ใหม่ (รูปที่แอดมินเปลี่ยนเองไม่แตะ)
@@ -2518,6 +2529,7 @@ function startUp() {
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
   try { roseSetup(); } catch (e) { roseWhy = String(e && e.message); console.error(`[${RES}] rose setup failed: ${roseWhy}`); }
   try { handheldSetup(); } catch (e) { console.error(`[${RES}] handheld setup failed: ${e && e.message}`); }
+  try { leafImageSetup(); } catch (e) { console.error(`[${RES}] leaf image failed: ${e && e.message}`); }   // v2.30.0
   try { watchGone(); } catch (e) { console.error(`[${RES}] pocket watch cleanup failed: ${e && e.message}`); }
   try { handheldPose(); } catch (e) { console.error(`[${RES}] handheld pose failed: ${e && e.message}`); }
   try { pack.setup(); itemMenus.set("pack", pack.menu); } catch (e) { console.error(`[${RES}] pack setup failed: ${e && e.message}`); }

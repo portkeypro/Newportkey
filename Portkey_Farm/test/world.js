@@ -33,6 +33,7 @@ function world(opts = {}) {
   if (!opts.noHost) exportsMap["sixski-admin"] = host;
   if (!opts.noHud) exportsMap["sixski-hud"] = hud;
   if (opts.skills) exportsMap["Portkey_Skills"] = opts.skills;
+  if (opts.gnome) exportsMap["Portkey_Gnome"] = opts.gnome;   // v3.15.0 🐾
   const logs = [];
   const timers = [];
   const run = (name, file, dir) => {
@@ -55,6 +56,7 @@ function world(opts = {}) {
   bag.run("startUp()");
   const farm = run("Portkey_Farm", path.join(FARM, "server", "main.js"), farmDir);
   farm.run("startUp()");
+  if (!opts.rune) farm.run("settings.rune.on = false");   // v3.15.0 เทสเก่าปลูกทันที (เทสลากเส้นส่ง rune: true)
   const mkP = (id, nick, at = { x: 0, y: 0, z: 0 }, acc) => {
     const out = [];
     const p = { id, nickname: nick || "P" + id, accountId: acc || "acc" + id, location: () => ({ ...at, yaw: 0, areaId: "Overland" }), position: { ...at }, emit: (e, d) => out.push([e, JSON.parse(d)]), clearProp() {}, playAnimation() {}, stopAnimation() {} };

@@ -151,6 +151,16 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     ok("เพิ่มสูตร = แถวใหม่ + ช่องของที่ต้องใส่ + ปุ่มบันทึกขึ้น", (await page.$$("[data-fp-cprdel]")).length === 1 && (await page.$$("[data-fp-cpi]")).length >= 2 && !(await page.$eval(".msave", (e) => e.classList.contains("clean"))));
     await page.click("[data-fp-cpiadd='0']"); await page.waitForTimeout(40);
     ok("เพิ่มของในสูตร", (await page.$$("[data-fp-cpidel]")).length === 2);
+    // v3.15.0 ✍️ ลากเส้นรูน · 🐾 โนม · 💧 ใครรดน้ำ (อยู่ในแท็บเดียวกัน)
+    const txt15 = await page.textContent("#pkf-page");
+    ok("v3.15.0 เห็นกล่องลากเส้นรูน + โนม + ใครรดน้ำได้", /ลากเส้นรูนก่อนปลูก/.test(txt15) && /โนมมากินพืชกลางคืน/.test(txt15) && /ใครรดน้ำได้/.test(txt15));
+    if (process.env.SHOT) { const el = await page.$("[data-fp-aqw]"); await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + "/admin-night.png" }); }
+    await page.click("[data-fp-aqw='all']"); await page.click("[data-fp-rut='on:0']"); await page.click("[data-fp-rupat='zig']"); await page.click("[data-fp-rutol='100']"); await page.click("[data-fp-gnt='who:all']");
+    await page.fill("[data-fp-gn='chance']", "40"); await page.dispatchEvent("[data-fp-gn='chance']", "input"); await page.dispatchEvent("[data-fp-gn='chance']", "change"); await page.waitForTimeout(40);
+    await page.evaluate(() => { window.acts = []; }); await page.click("[data-fp-setsave]"); await page.waitForTimeout(60);
+    const allActs = await page.evaluate(() => window.acts); const sv = allActs.find((x) => x[1] === "settingsSave");
+    const d15 = sv && sv[2];
+    ok("v3.15.0 กดบันทึก = ส่งค่าลากเส้น/โนม/ใครรดน้ำไปด้วย", !!d15 && d15.aqua.who === "all" && d15.rune.on === false && !d15.rune.pats.includes("zig") && d15.rune.tol === 100 && d15.gnome.who === "all" && d15.gnome.chance === 40, JSON.stringify(d15 && { a: d15.aqua, r: d15.rune, g: d15.gnome }));
   } else ok("มีแท็บถังหมักปุ๋ย", false);
   // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag
   await page.evaluate(() => { window.acts = []; window.PKAdmin.act("bag.imagesRescan", {}); window.PKAdmin.act("farm.settingsSave", { a: 1 }); });

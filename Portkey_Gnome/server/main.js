@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.3.1";
+const VERSION = "0.4.0";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -330,7 +330,7 @@ const createEconomy = (() => {
 })();
 const econ = createEconomy({ res: RES, name: "gnome", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host, ...garden.economy });
 /** ให้ Portkey_Bag / Portkey_Shop รู้ว่าถุงเงินคือไอเท็มไหน */
-Exports.register("api", { version: VERSION, economy: () => econ.view() });
+Exports.register("api", { version: VERSION, economy: () => econ.view(), raid: (o) => garden.raid(o), raidEnd: (id) => garden.raidEnd(id) });   // v0.4.0 raid = Portkey_Farm ให้โนมโผล่กินพืชกลางคืน
 
 let bagSeen = null;
 function linkBag() { const b = bag(); if (b && b !== bagSeen) { try { garden.ensureItem(b); } catch (e) { console.error(`[${RES}] item failed: ${e && e.message}`); } } bagSeen = b; }

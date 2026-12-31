@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.14.0";   // v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
+const VERSION = "3.15.0";   // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -266,7 +266,7 @@ const BIN_MODEL = "/Game/Gameplay/Sanctuary/Blueprints/Props/BP_Sanc_DungCompost
 // v3.10.0 ป้ายถัง: ความสูงป้าย/ปุ่ม (ซม. จากฐานถัง) · ขนาดตอนยืนใกล้/ไกล · ระยะที่ป้ายขึ้น · ตั้งให้ทับป้ายของเกมพอดี
 const BIN_LABEL = { zCm: 120, promptZ: 100, near: 0.85, far: 1, rangeM: 10 };
 const RECIPE_MAX = 20, ING_MAX = 4;
-const AQUA_DEFAULT = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2 };   // v3.11.0 คาถา Aguamenti
+const AQUA_DEFAULT = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2, who: "owner" };   // v3.15.0 who = ใครรดน้ำได้ (owner = คนปลูก · all = ทุกคน)   // v3.11.0 คาถา Aguamenti
 const COMPOST_DEFAULT = { text: "หมักปุ๋ย", model: BIN_MODEL, perPlayer: 1, recipes: [], label: BIN_LABEL };
 const itemIdOk = (v) => /^[A-Za-z0-9_\-:.]{1,60}$/.test(String(v || ""));
 function cleanRecipe(r) {
@@ -312,6 +312,12 @@ const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "wh
 const RAIN_SIZES = ["Small_Plant", "Medium_Plant", "Large_Plant"];
 const RAIN_DEFAULT = { size: "Small_Plant", f: 0, r: 0, u: 0, sec: 4, plant: "Mandrake", clip: CAST_CLIP, clipSec: 3 };
 const GFERT_DEFAULT = { on: false, id: "MooncalfDungFertilizer", sec: 7 };
+// v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก (กิมมิค ไม่มีโบนัส ไม่จับเวลา) · tol = ความกว้างเส้นที่ยังนับว่าโดน (px ที่จอสูง 1080) · pats = ลายที่สุ่มได้
+const RUNE_PATS = ["arc", "s", "zig", "loop", "v", "wave"];
+const RUNE_DEFAULT = { on: true, tol: 70, pats: RUNE_PATS };
+// v3.15.0 🐾 โนมมากินพืชกลางคืน (ต้องมี Portkey_Gnome 0.4.0+) · ตอนกลางคืน ทุก everyMin นาที กระถางที่มีพืชกลางคืนมีโอกาส chance% ·
+//   ไล่ภายใน sec วินาที (กด F จับ คลิกซ้ายขว้างให้ห่างกระถาง safeM เมตร) · ไม่ทัน = ผลผลิตหาย eatPct% (ต้นละครั้ง) · who = ใครไล่ได้
+const GNOME_DEFAULT = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50 };
 function cleanRain(r) {
   const q = { ...RAIN_DEFAULT, ...(r && typeof r === "object" ? r : {}) };
   const nb = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : d; };
@@ -421,11 +427,19 @@ function cleanSettings(p, prev) {
   }
   {   // v3.11.0 คาถา Aguamenti (รดน้ำ): on = สร้างคาถา · giveAll = ให้ทุกคน (ผ่าน Portkey_Skills) · fx = น้ำที่ยิงออกไป ("" = หาเอง) · rangeM = ยิงได้ไกล
     const q = { ...AQUA_DEFAULT, ...(s.aqua || {}), ...(p.aqua || {}) };
-    s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd) };
+    s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd), who: q.who === "all" ? "all" : "owner" };
   }
   {   // v3.13.0 🧪 เอฟเฟกต์ใส่ปุ๋ยของเกม ตอนปลูกพร้อมปุ๋ย (ใช้ขนาด/ตำแหน่งของ "ฝนของเกม" ในบัวของกระถางนั้น)
     const g = { ...GFERT_DEFAULT, ...(s.gfert || {}), ...(p.gfert || {}) };
     s.gfert = { on: !!g.on, id: String(g.id || "").replace(/[^A-Za-z0-9_]/g, "").slice(0, 80) || GFERT_DEFAULT.id, sec: num(g.sec, 2, 20, GFERT_DEFAULT.sec) };
+  }
+  {   // v3.15.0 ✍️ ลากเส้นรูน · 🐾 โนมมากินพืชกลางคืน
+    const r = { ...RUNE_DEFAULT, ...(s.rune || {}), ...(p.rune || {}) };
+    const pats = [...new Set((Array.isArray(r.pats) ? r.pats : []).filter((x) => RUNE_PATS.includes(x)))];
+    s.rune = { on: r.on !== false, tol: int(r.tol, 30, 140, RUNE_DEFAULT.tol), pats: pats.length ? pats : RUNE_PATS.slice() };
+    const g = { ...GNOME_DEFAULT, ...(s.gnome || {}), ...(p.gnome || {}) };
+    s.gnome = { on: g.on !== false, who: g.who === "all" ? "all" : "owner", everyMin: num(g.everyMin, 0.5, 120, GNOME_DEFAULT.everyMin), chance: int(g.chance, 0, 100, GNOME_DEFAULT.chance),
+      sec: int(g.sec, 10, 600, GNOME_DEFAULT.sec), safeM: num(g.safeM, 1, 30, GNOME_DEFAULT.safeM), eatPct: int(g.eatPct, 0, 100, GNOME_DEFAULT.eatPct) };
   }
   for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
   return s;
@@ -477,8 +491,9 @@ function cleanType(p, prev) {
   if (p.night !== undefined) t.night = !!p.night;                                   // v3.9.0 ปลูกได้เฉพาะกลางคืน 18:00-06:00 (เวลาในเกม)
   if (p.water !== undefined) t.water = cleanWater(p.water);                          // v3.11.0 ต้องรดน้ำเป็นระยะ ไม่รดทัน = ต้นตาย
   if (!t.water || typeof t.water !== "object") t.water = { on: !!t.night, every: 5, win: 3 };   // พืชกลางคืน = เปิดให้เอง
+  if (p.noRune !== undefined) t.noRune = !!p.noRune;                               // v3.15.0 ✍️ พืชนี้ไม่ต้องลากเส้นรูน
   if (p.noSteal !== undefined) t.noSteal = !!p.noSteal;                            // v2.3.4 ไม่แจ้งถูกขโมยสำหรับพืชนี้
-  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, night: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
+  for (const [k, v] of Object.entries({ evOff: false, fxDef: false, hvMsg: "", hvAnim: "", noSteal: false, noRune: false, night: false, enabled: true, size: "m", seed: "", seedImage: "", pickImage: "", yieldImage: "", stages: [{ model: "", scale: 1, sec: 300 }, { model: "", scale: 1, sec: 0 }], yields: [], seedReturnPct: 30, maxPerPlayer: 10, harvestClip: "", fxSets: { anim: "", snd: "", fx: "", hand: "", obj: "", st: "", combo: "" }, plantSets: { anim: "", snd: "", done: "", hand: "", obj: "", combo: "" }, label: { frame: "", image: "" }, gameKey: "" })) if (t[k] === undefined) t[k] = clone(v);
   return t;
 }
 const typeById = (id) => typesData.list.find((t) => t.id === id) || null;
@@ -495,11 +510,90 @@ function thirstDeath(p) {
   if (pl) send(pl, "pkfarm:steal", { msg, pos: stealPos(settings.harvest.steal) });
   else if (p.owner) { const box = (stealBox.byOwner[p.owner] = stealBox.byOwner[p.owner] || []); box.push({ msg, at: Date.now() }); if (box.length > 20) box.splice(0, box.length - 20); save("steal"); }
 }
+// ---------------------------------------------------------------------
+// v3.15.0 🐾 โนมมากินพืชกลางคืน (ใช้โนมของ Portkey_Gnome 0.4.0+ · api.raid)
+// โนมโผล่ข้างกระถาง → ไล่ภายในเวลา (กด F จับ คลิกซ้ายขว้างให้ห่างกระถาง) · ไม่ทัน = ผลผลิตหาย eatPct% (ต้นละครั้ง)
+// ไม่มีของตก · เก็บโนมเข้ากระเป๋า (G) ไม่ได้ · เจ้าของออกเกม = ไม่มีใครไล่ (ถ้าตั้งไล่ได้เฉพาะเจ้าของ)
+// ---------------------------------------------------------------------
+const gnomeApi = () => { try { const g = Exports.get("Portkey_Gnome", "api"); return g && typeof g.raid === "function" ? g : null; } catch { return null; } };
+const raidsByPot = new Map();   // point.id -> { id, until, owner, name }
+const raidNext = new Map();     // point.id -> เวลาที่ลุ้นรอบถัดไป
+const RAID_SPOT_CM = 70, RAID_LOST_MS = 5 * 60000;
+const raidable = (pt) => plantsAt(pt).filter((p) => { const t = typeById(p.type); return t && t.night && !p.gnomeAte && !p.dead; });
+const gnomeWho = (owner) => (pl) => settings.gnome.who === "all" || (!!owner && acctKey(pl) === owner) || anyPerm(pl, "farmRemove");
+function tellOwner(owner, msg) {
+  const pl = owner ? onlinePlayers().find((x) => acctKey(x) === owner) : null;
+  if (pl) send(pl, "pkfarm:steal", { msg, pos: stealPos(settings.harvest.steal) });
+  return pl;
+}
+/** ให้โนมโผล่ที่กระถางนี้ · คืน "" = สำเร็จ หรือเหตุผล */
+function raidStart(pt) {
+  const g = gnomeApi(); if (!g) return "ไม่มี Portkey_Gnome 0.4.0+";
+  if (raidsByPot.has(pt.id)) return "กระถางนี้มีโนมอยู่แล้ว";
+  const list = raidable(pt); if (!list.length) return "กระถางนี้ไม่มีพืชกลางคืนให้โนมกิน";
+  const b = basePose(pt); if (!b) return "หาตำแหน่งกระถางไม่เจอ";
+  const owner = list[0].owner || "", t = typeById(list[0].type), nm = t ? t.name : "ต้นไม้", gs = settings.gnome, a = Math.random() * Math.PI * 2;
+  let res = null;
+  try {
+    res = g.raid({ x: b.x + Math.cos(a) * RAID_SPOT_CM, y: b.y + Math.sin(a) * RAID_SPOT_CM, z: b.z, area: b.areaId || "Overland", face: { x: b.x, y: b.y },
+      sec: gs.sec, safeCm: Math.round(gs.safeM * 100), who: gnomeWho(owner), deny: "ไล่โนมได้เฉพาะเจ้าของต้น",
+      onChase: (pl) => raidEnd(pt.id, "chase", pl), onEat: () => raidEnd(pt.id, "eat") });
+  } catch (e) { return String((e && e.message) || e); }
+  if (!res || res.error || !res.id) return (res && res.error) || "โนมโผล่ไม่ได้";
+  raidsByPot.set(pt.id, { id: res.id, until: Date.now() + gs.sec * 1000, owner, name: nm });
+  tellOwner(owner, `🐾 มีโนมมากิน${nm}ที่ ${pt.name} รีบไปไล่ภายใน ${gs.sec} วินาที (กด F จับ แล้วคลิกซ้ายขว้างให้ไกลกระถาง)`);
+  log("farmGnome", null, null, { point: pt.name, plant: nm, act: "start" });
+  return "";
+}
+function raidEnd(ptId, why, pl) {
+  const r = raidsByPot.get(ptId); if (!r) return;
+  raidsByPot.delete(ptId);
+  raidNext.set(ptId, Date.now() + settings.gnome.everyMin * 60000);
+  const pt = pointById(ptId);
+  if (why === "chase") {
+    if (pl) { toast(pl, `🐾 ไล่โนมไปแล้ว ${r.name}ปลอดภัย`, true); workFor(pl, 30); }
+    if (pl && acctKey(pl) !== r.owner) tellOwner(r.owner, `🐾 ${nameOf(pl)} ช่วยไล่โนมที่ ${pt ? pt.name : "กระถาง"} ให้แล้ว`);
+    log("farmGnome", pl || null, null, { point: pt ? pt.name : ptId, plant: r.name, act: "chase" });
+  }
+  if (why === "eat" && pt) {
+    const pct = settings.gnome.eatPct, list = raidable(pt);
+    for (const p of list) { p.gnomeAte = true; p.gnomeMul = Math.max(0, 1 - pct / 100); }
+    if (list.length) { save("plants"); pushAll(); tellOwner(r.owner, `🐾 โนมกิน${r.name}ที่ ${pt.name} ไป ${pct}% ตอนเก็บจะได้ผลผลิตน้อยลง`); }
+    log("farmGnome", null, null, { point: pt.name, plant: r.name, act: "eat", pct });
+  }
+  if (why === "gone") { try { const g = gnomeApi(); if (g && typeof g.raidEnd === "function") g.raidEnd(r.id); } catch { /* ไม่เป็นไร */ } }
+}
+function gnomeTick(now) {
+  for (const [ptId, r] of [...raidsByPot]) {   // ต้นถูกเก็บ / ตายไปแล้ว หรือไม่ได้ข่าวจากโนมนานเกิน = เลิก
+    const pt = pointById(ptId);
+    if (!pt || !raidable(pt).length || now > r.until + RAID_LOST_MS) raidEnd(ptId, "gone");
+  }
+  const gs = settings.gnome;
+  if (!gs.on || !gs.chance || !isNight() || !gnomeApi()) return;
+  for (const pt of pointsData.list) {
+    if (raidsByPot.has(pt.id) || !raidable(pt).length) continue;
+    const due = raidNext.get(pt.id);
+    if (!due) { raidNext.set(pt.id, now + gs.everyMin * 60000); continue; }
+    if (now < due) continue;
+    raidNext.set(pt.id, now + gs.everyMin * 60000);
+    if (Math.random() * 100 < gs.chance) raidStart(pt);
+  }
+}
+/** แอดมิน /gnomeraid: ให้โนมโผล่ที่กระถางใกล้ตัวทันที (ไม่ต้องรอกลางคืน ไม่ต้องลุ้นโอกาส) */
+function gnomeRaidCmd(player) {
+  if (!can(player, "farmPoints")) return farmSay(player, "🐾 ใช้ได้เฉพาะแอดมินฟาร์ม", false);
+  const at = posOf(player); if (!at) return farmSay(player, "🐾 อ่านตำแหน่งไม่ได้", false);
+  let best = null, bd = 1000;
+  for (const pt of pointsData.list) { const b = basePose(pt); if (!b || (b.areaId || "Overland") !== (at.areaId || "Overland")) continue; const d = Math.hypot(b.x - at.x, b.y - at.y); if (d < bd) { bd = d; best = pt; } }
+  if (!best) return farmSay(player, "🐾 ไม่มีกระถางในระยะ 10 เมตร", false);
+  const e = raidStart(best);
+  farmSay(player, e ? `🐾 ${best.name}: ${e}` : `🐾 โนมโผล่ที่ ${best.name} แล้ว · ไล่ภายใน ${settings.gnome.sec} วินาที`, !e);
+}
 /** รดน้ำต้นที่ถึงรอบของคนนี้ในกระถาง · คืนจำนวนต้นที่รด หรือข้อความเหตุผล */
 function waterPot(player, potId, now) {
   const me = acctKey(player), inside = plantsData.list.filter((p) => p.point && p.point.id === potId && waterOf(typeById(p.type)));
   if (!inside.length) return "ต้นในกระถางนี้ไม่ต้องรดน้ำ";
-  const mine = inside.filter((p) => p.owner === me);
+  const mine = settings.aqua.who === "all" ? inside : inside.filter((p) => p.owner === me);   // v3.15.0 ใครรดน้ำได้
   if (!mine.length) return "รดน้ำได้เฉพาะคนที่ปลูก";
   const due = mine.filter((p) => thirsty(p, now));
   if (!due.length) { const next = Math.min(...mine.map((p) => p.wDue || Infinity)); return `ยังไม่ต้องรดน้ำ · อีก ${Math.max(1, Math.ceil((next - now) / 60000))} นาที`; }
@@ -538,7 +632,7 @@ function giveAqua(player) {
 /** ร่ายคาถาใส่ต้น: ใช้จุดที่เกมบอกว่าเล็งโดน ถ้าไม่มี ใช้แนวที่เล็ง (ตั้งแต่ปลายไม้ ไปตามทิศกล้อง) */
 function aquaTarget(player, cast, now) {
   const me = acctKey(player), range = settings.aqua.rangeM * 100;
-  const cand = plantsData.list.filter((p) => p.owner === me && p.point && thirsty(p, now));
+  const all = settings.aqua.who === "all", cand = plantsData.list.filter((p) => (all || p.owner === me) && p.point && thirsty(p, now));
   if (!cand.length) return null;
   const w = (cast && cast.wand) || posOf(player) || { x: 0, y: 0, z: 0 };
   const pt = cast && cast.target && cast.target.point;
@@ -1099,7 +1193,8 @@ function pickerData(player, pt, mana) {
   const fertOn = (settings.ferts || []).some((f) => f.itemId);
   return { id: pt.id, name: pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn, seeds, ui: { scale: settings.pickScale || 100, side: settings.pickSide || "right" } };
 }
-onClient("pkfarm:plant", (player, d) => {
+onClient("pkfarm:plant", (player, d) => doPlant(player, d, false));
+function doPlant(player, d, runeOk) {
   if (!bag() || !d) return;
   const r = checkPoint(player, String(d.id || ""));
   if (!r.pt) return toast(player, r.msg, false);
@@ -1115,6 +1210,7 @@ onClient("pkfarm:plant", (player, d) => {
   if (plan.n < 1) return toast(player, plan.why || "ปลูกไม่ได้", false);
   const n = plan.n, manaUse = n * plan.cost;
   if (mana !== null && mana < manaUse) return send(player, "pkfarm:pickWarn", { text: "คุณมีมานาไม่พอ\nไม่สามารถปลูกได้" });
+  if (!runeOk && runeNeed(t)) return runeStart(player, r.pt, t, fert);   // v3.15.0 ✍️ ลากเส้นรูนก่อน (ยังไม่หักเมล็ด/ปุ๋ย/มานา)
   if (!bag().take(player, t.seed, n)) return toast(player, "เมล็ดไม่พอแล้ว", false);
   if (fert && !bag().take(player, fert.itemId, n)) { bag().give(player, t.seed, n); return toast(player, "ปุ๋ยไม่พอแล้ว", false); }
   if (mana !== null && !takeMana(player, manaUse)) { bag().give(player, t.seed, n); if (fert) bag().give(player, fert.itemId, n); return toast(player, "มานาไม่พอแล้ว", false); }
@@ -1144,7 +1240,26 @@ onClient("pkfarm:plant", (player, d) => {
   workFor(player, 60);
   log("farmPlant", player, null, { plant: t.name, type: t.id, point: r.pt.name, n, fert: fert ? fert.itemId : "", mana: mana !== null ? manaUse : 0 });
   pushAll();
+}
+// v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก: กดเริ่มปลูก = เปิดหน้าลากเส้น (ยังไม่หักอะไร) · ลากผ่าน = ปลูกจริง (เช็กของซ้ำอีกรอบ) · Esc = ยกเลิก ของไม่หาย
+const runes = new Map();   // player.id -> { tok, id, type, fert, at }
+const RUNE_TTL_MS = 5 * 60000;
+const runeNeed = (t) => !!(settings.rune && settings.rune.on && t && !t.noRune);
+function runeStart(player, pt, t, fert) {
+  const pats = (settings.rune.pats || []).length ? settings.rune.pats : RUNE_PATS, pat = pats[Math.floor(Math.random() * pats.length)];
+  const tok = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  runes.set(player.id, { tok, id: pt.id, type: t.id, fert: fert ? fert.itemId : "", at: Date.now() });
+  send(player, "pkfarm:rune", { tok, pat, tol: settings.rune.tol, name: t.name, pot: pt.name });
+}
+onClient("pkfarm:runeOk", (player, d) => {
+  d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
+  const r = runes.get(player.id);
+  if (!r || r.tok !== String(d.tok || "")) return;
+  runes.delete(player.id);
+  if (Date.now() - r.at > RUNE_TTL_MS) return toast(player, "ลากเส้นนานเกินไป กดปลูกใหม่อีกครั้ง", false);
+  doPlant(player, { id: r.id, type: r.type, fert: r.fert }, true);
 });
+onClient("pkfarm:runeCancel", (player) => { runes.delete(player.id); clearPickGhosts(player); });
 
 // ---------------------------------------------------------------------
 // เก็บเกี่ยว: กด F ค้างที่กระถาง เก็บทุกต้นพร้อมกัน (ใครก็เก็บได้)
@@ -1447,7 +1562,9 @@ onClient("pkfarm:harvest", (player, d) => {
     const ab = plantAb(p), mult = num(ab.yield || 1, 0.1, 10, 1), seedPct = Math.min(100, (Number(t.seedReturnPct) || 0) + (Number(ab.seed) || 0));
     for (const y of t.yields || []) {
       if (yieldPct(y) < 100 && Math.random() * 100 >= yieldPct(y)) continue;   // v3.5.0 ดรอปยาก: ไม่ออกรอบนี้
-      const n = Math.round(randInt(y.min, y.max) * mult); if (n > 0) sum.set(y.itemId, (sum.get(y.itemId) || 0) + n);
+      let n = Math.round(randInt(y.min, y.max) * mult);
+      if (p.gnomeAte) n = Math.floor(n * (Number.isFinite(p.gnomeMul) ? p.gnomeMul : 0.5));   // v3.15.0 🐾 โนมกินไปแล้ว
+      if (n > 0) sum.set(y.itemId, (sum.get(y.itemId) || 0) + n);
     }
     if (t.seed && seedPct > 0 && Math.random() * 100 < seedPct) { sum.set(t.seed, (sum.get(t.seed) || 0) + 1); seedIds.add(t.seed); }
   }
@@ -1643,6 +1760,10 @@ Events.on("chatCommand", (player, message, command) => {
     }
     admin().say(player, `🪣 ถังหมักปุ๋ย ${(binData.list || []).length} ถัง · สูตร ${(cp.recipes || []).filter(recipeReady).length} · ${near} · ของคุณ: ${mine.join(" · ") || "-"}`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
+  try {   // v3.15.0 🐾 โนม · ✍️ ลากเส้นรูน · 💧 ใครรดน้ำ
+    const gs = settings.gnome;
+    admin().say(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"}`, true);
+  } catch (e) { console.warn(`[${RES}] farmcheck gnome: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
 });
@@ -1717,6 +1838,7 @@ function panelData(player) {
 Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").toLowerCase();
   if (c === "seedtest") return seedTest(player);
+  if (c === "gnomeraid") return gnomeRaidCmd(player);   // v3.15.0 🐾
   if (c === "pottable") return potSet(player, String(message || "").trim().split(/\s+/).pop());
 });
 // v2.8.2 รับเฉพาะโต๊ะปลูก: ชื่อหรือโมเดลต้องเป็นโต๊ะปลูก (มีคำว่า Potting หรือเป็นโมเดลในรายการปลูก)
@@ -1752,7 +1874,7 @@ onClient("pkfarm:aimRes", (player, raw) => {
   farmSay(player, `🪴 ตั้งโต๊ะปลูกแล้ว: ${name} (รวม ${potData.list.length} โต๊ะ)`, true);
 });
 onClient("pkfarm:panelReq", (player) => { if (bagOk()) send(player, "pkfarm:panel", panelData(player)); });
-Events.on("playerDisconnect", (player) => { harvesting.delete(player.id); });
+Events.on("playerDisconnect", (player) => { harvesting.delete(player.id); runes.delete(player.id); });
 // v2.4.1 บอกคลังเอฟเฟกต์ว่าฟาร์มใช้ชุดไหนอยู่ที่ไหน (ขึ้นในบรรทัด "ใช้อยู่ที่")
 function registerFxUsage() {
   const e = effects(); if (!e || typeof e.registerUsage !== "function") return false;
@@ -3543,6 +3665,7 @@ function tick() {
     if (r.changed) { showPlant(p); dirty = true; if (fab.stage && !p.dead) fxOnce(fab.stage, at, 1, 3); }   // v2.6.6 🌟 ประกายตอนโตขึ้นขั้น
     if (fab.glow && !p.dead) fxOnce(fab.glow, at, 1, 6);   // 💡 เรืองแสงค้าง (ขึ้นใหม่ทุก 5 วิ จนเก็บ)
   }
+  try { gnomeTick(now); } catch (e) { console.warn(`[${RES}] gnome: ${e && e.message}`); }   // v3.15.0 🐾
   defineAqua(false);   // v3.11.0 เพิ่งหาเอฟเฟกต์น้ำเจอ (คลังเอฟเฟกต์โหลดทีหลัง) = อัปเดตคาถา
   // v3.8.0 ถังหมักเสร็จ = ส่งข้อมูลใหม่ (ปุ่มเก็บขึ้น)
   for (const b of binData.list || []) { const r = binReady(b, now); if (b.job && b._ready !== r) { b._ready = r; dirty = true; } }
@@ -3626,7 +3749,7 @@ function ecoApply() {
   const notes = [], b = bag(), crops = [], seeds = [];
   const items = b.items(), had = items.find((i) => String(i.label).includes(LEAF_WORD));
   const leaf = had ? had.id : LEAF_ID;
-  if (!had) b.ensureItem(LEAF_ID, { label: LEAF_WORD, icon: "🍂", category: "farm", maxStack: 99, desc: "ได้ตอนเก็บพืช · ใช้หมักปุ๋ยวิเศษที่ถังหมักปุ๋ย" });
+  if (!had) b.ensureItem(LEAF_ID, { label: LEAF_WORD, icon: "🍂", image: "shipped/withered_leaf_01.webp", category: "farm", maxStack: 99, desc: "ได้ตอนเก็บพืช · ใช้หมักปุ๋ยวิเศษที่ถังหมักปุ๋ย" });
   let plants = 0;
   for (const x of ECO_PLANTS) {
     const t = ecoType(x);
