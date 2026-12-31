@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -1703,6 +1703,7 @@ const MEAL_DEFAULT = {
   first: 2, every: 3, max: 3,          // ชิ้นแรกครบกี่นาที · ชิ้นต่อไปทุกกี่นาที · มื้อละไม่เกินกี่ชิ้น
   items: ["rice", "water"],            // id ไอเทมที่สุ่ม
   food: true, idle: "none",            // v1.17.0 อาหารบนโต๊ะขึ้นตามเวลามื้อ · นอกมื้อ: none = โต๊ะกับผ้าคลุม, prep = จานกับแก้วเปล่า
+  seatHide: true,                      // v1.20.0 นอกเวลามื้อ ไม่มี NPC ในห้องโถง (ใช้ได้เมื่อเปิดอาหารตามเวลามื้อ)
   times: { breakfast: [420, 540], dinner: [1080, 1200] },   // v1.13.0 เวลาในเกม [เริ่ม, จบ] นาทีของวัน (จบน้อยกว่าเริ่ม = ข้ามเที่ยงคืน)
 };
 if (!settings.meal || typeof settings.meal !== "object") settings.meal = {};
@@ -1746,6 +1747,11 @@ function foodSync(off) {
     if (!off || hall.tables.bare()) want = hall.tables.bare() ? "none" : mealCfg.food !== false && m !== null ? Object.keys(MEAL_NAME).find((k) => mealIn(mealCfg.times[k], m)) || (mealCfg.idle === "prep" ? "prep" : "none") : "";
     if (want) { if (now !== want) W.setMeal(want); foodSet = want; } else { if (foodSet && now === foodSet) W.setMeal("game"); foodSet = ""; }
   } catch (e) { console.warn(`[${RES}] hall food: ${e.message}`); }
+}
+/** v1.20.0 ตอนนี้ต้องซ่อน NPC ในห้องโถงเพราะไม่ใช่เวลามื้อไหม · อ่านเวลาไม่ได้ = ไม่ซ่อน */
+function offMeal() {
+  if (mealCfg.food === false || mealCfg.seatHide === false) return false;
+  const m = gameMin(); return m !== null && !Object.keys(MEAL_NAME).some((k) => mealIn(mealCfg.times[k], m));
 }
 const isMealSeat = (s) => !!s && s.group === "table" && !s.noMeal && !riteSeatOf(s.id);
 // ของที่ยังมีในกระเป๋าจริง (แอดมินลบไอเทมไปแล้ว = ข้าม)
@@ -1802,7 +1808,7 @@ function mealState(player, opts) {
   const all = b && typeof b.items === "function" ? b.items() : [], byId = new Map(all.map((x) => [x.id, x]));
   const slim = (x) => ({ id: x.id, label: x.label, icon: x.icon, image: x.image || "", cat: x.category });
   return {
-    on: mealCfg.on !== false, food: mealCfg.food !== false, idle: mealCfg.idle === "prep" ? "prep" : "none", first: mealCfg.first, every: mealCfg.every, max: mealCfg.max,
+    on: mealCfg.on !== false, food: mealCfg.food !== false, idle: mealCfg.idle === "prep" ? "prep" : "none", seatHide: mealCfg.seatHide !== false, npcNeeds: hall.npcNeeds(), first: mealCfg.first, every: mealCfg.every, max: mealCfg.max,
     times: Object.keys(MEAL_NAME).map((k) => ({ id: k, name: MEAL_NAME[k], from: hhmm(mealCfg.times[k][0]), to: hhmm(mealCfg.times[k][1]), long: Math.round((mealLen(mealCfg.times[k]) / MEAL_GAME_PER_REAL) * 10) / 10 })),
     seats: seatsData.list.filter(isMealSeat).length,
     now: m === null ? "" : hhmm(m), open: MEAL_NAME[mealNow(m)] || "", bag: !!b, book: !!apiOf("Portkey_Book"),
@@ -1846,6 +1852,7 @@ const mealActions = {
     }
     if (p.on !== undefined) mealCfg.on = !!p.on;
     if (p.food !== undefined) mealCfg.food = !!p.food;
+    if (p.seatHide !== undefined) mealCfg.seatHide = !!p.seatHide;
     if (p.idle !== undefined) mealCfg.idle = p.idle === "prep" ? "prep" : "none";
     if (p.first !== undefined) mealCfg.first = num(p.first, 0.5, 60, 2);
     if (p.every !== undefined) mealCfg.every = num(p.every, 0.5, 60, 3);
@@ -1892,6 +1899,7 @@ const hall = require(path.join(RES_DIR, "server", "hall.js"))({
     seats: () => seatsData.list.filter((s) => !s.propId && !riteSeatOf(s.id)).map((s) => ({ ...seatWorld(s), id: s.id })),
     onSeats: () => { for (const [pid, v] of [...sitting]) if (!v.lock && hall.tables.seatOff(v.seatId)) { const p = onlineById(pid); if (p) standUp(p, "tables"); } schedulePushSeats(); },
   },
+  offMeal, audio: () => (typeof Audio === "undefined" ? null : Audio),
   world: () => (typeof World === "undefined" ? null : World),
   busy: (player) => edits.has(player.id) || scenes.has(player.id),
 });
