@@ -1,5 +1,5 @@
-// portkey_models v1.0.12 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck
-const VERSION = "1.0.12";
+// portkey_models v1.0.13 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck
+const VERSION = "1.0.13";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
