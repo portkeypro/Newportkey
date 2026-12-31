@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.22.0";
+const VERSION = "2.23.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -569,7 +569,7 @@ const propTimers = new Map();
 function clearPropTimer(player) { const t = propTimers.get(player.id); if (t) { clearTimeout(t); propTimers.delete(player.id); } }
 function holdStop(player) {
   if (!holding.delete(player.id)) return false;
-  try { player.clearProp(); } catch { /* ออกไปแล้ว */ }
+  bare(player);
   send(player, "pkbag:hold", { on: false });
   return true;
 }
@@ -886,11 +886,11 @@ function runCmd(player, itemId, key) {
   if (anim && anim.prop) {
     clearPropTimer(player);
     if (!keep && holding.has(player.id)) { holding.delete(player.id); send(player, "pkbag:hold", { on: false }); }
-    try { equipWith(player, anim.prop, holdOf(anim.prop)); } catch { /* ไม่เป็นไร */ }
+    try { carry(player, anim.prop, holdOf(anim.prop)); } catch { /* ไม่เป็นไร */ }
     if (keep) {   // v2.10.0 ถือค้าง: ไม่มีเวลาหมด เดินได้ · กด X เลิกถือ
       holding.set(player.id, { itemId, label: def.label, watch: !(cmd.consume > 0) });
       send(player, "pkbag:hold", { on: true, label: def.label, icon: def.icon || "", image: imgUrl(def.image), clips: anim.clips });
-    } else propTimers.set(player.id, setTimeout(() => { propTimers.delete(player.id); try { player.clearProp(); } catch { /* ออกไปแล้ว */ } }, anim.seconds * 1000 + 300));
+    } else propTimers.set(player.id, setTimeout(() => { propTimers.delete(player.id); bare(player); }, anim.seconds * 1000 + 300));
   }
   log("use", player, null, { itemId, label: def.label, cmd: cmd.name, consume: cmd.consume, ...(won.length ? { got: won.join(", ") } : {}) });
   if (cmd.closeBag) openBags.delete(player.id);
@@ -1040,7 +1040,62 @@ const holdOf = (path) => { const e = (library.props || []).find((x) => x.path ==
 // v2.5.0 ส่งตำแหน่ง/องศา/ขนาดรวมใน offset ช่องเดียว (แบบ Portkey_Fishing / หมวกของ Portkey_Props ที่หมุนได้จริงในเกม)
 //        เดิมส่งองศาแยกในช่อง rotation เกมไม่อ่าน ของเลยไม่หมุน
 // เกมไม่รับ offset: ถือแบบมือ + ขนาดอย่างเดียว
+// v2.23.0 โมเดลของเราเอง (ไฟล์อยู่ใน portkey_models): สีของชุดนี้ต้องสั่งใส่เอง
+const ROSE = "/Game/Portkey/RoseBouquet/SK_RoseBouquet.SK_RoseBouquet";
+const MODELS = { [ROSE]: { mat: "/Game/Portkey/RoseBouquet/MI_RoseBouquet.MI_RoseBouquet",
+  skin: { "Diffuse Map": "/Game/Portkey/RoseBouquet/T_RoseBouquet_D.T_RoseBouquet_D", "Normal Map": "/Game/Portkey/RoseBouquet/T_RoseBouquet_N.T_RoseBouquet_N" } } };
+const HAT_MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";   // วัสดุของเกมที่เปลี่ยนรูปได้
+/** ของที่ถือแบบเป็นตัวในโลกเกาะมือ (แบบโนมของ Portkey_Gnome v0.2.4): ของในมือแบบ equipProp คนอื่นเห็นโมเดลเราเป็นสีเทา */
+const rides = new Map(); let rideSeq = 0;   // player.id -> { p, prop, h, area, keys }
+const areaOf = (pl) => { const at = pl.location(); return { x: at.x, y: at.y, z: at.z, area: String(at.areaId || "Overland") }; };
+function rideOff(id) { const r = rides.get(id); if (!r) return; rides.delete(id); for (const k of r.keys) { try { WorldObject.destroy(k); } catch { /* หายไปแล้ว */ } } }
+/** ถอดของในมือทุกแบบ */
+function bare(pl) { rideOff(pl.id); try { pl.clearProp(); } catch { /* ออกไปแล้ว */ } }
+/** องศาที่บันทึกไว้นับแบบของในมือ แปลงเป็นแบบของในโลก · รหัสและสูตรเดียวกับ ROTS ใน client/holdgizmo.js */
+function worldAngles(h, rot) {
+  const sign = { a: [-1, -1, -1], p: [-1, 1, -1], y: [1, -1, 1] }[rot] || [1, 1, 1];
+  if (rot !== "b") return { pitch: h.rp * sign[0], yaw: h.ry * sign[1], roll: h.rr * sign[2] };
+  const R = Math.PI / 180, cp = Math.cos(h.rp * R), sp = Math.sin(h.rp * R), cy = Math.cos(h.ry * R), sy = Math.sin(h.ry * R), cr = Math.cos(h.rr * R), sr = Math.sin(h.rr * R);
+  const m = [[cp * cy, cp * sy, sp], [sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp], [-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp]];
+  const [x, y, z] = [0, 1, 2].map((i) => m.map((a) => a[i])), yaw = Math.atan2(x[1], x[0]), side = [-Math.sin(yaw), Math.cos(yaw)];
+  return { pitch: Math.atan2(x[2], Math.hypot(x[0], x[1])) / R, yaw: yaw / R, roll: Math.atan2(z[0] * side[0] + z[1] * side[1], y[0] * side[0] + y[1] * side[1]) / R };
+}
+function ride(pl, prop, h) {
+  rideOff(pl.id);
+  const at = areaOf(pl), keys = [], base = `${RES}-hold-${++rideSeq}`;
+  rides.set(pl.id, { p: pl, prop, h, area: at.area, keys });
+  const make = (n, mesh, more) => {
+    keys.push(`${base}-${n}`);
+    const o = WorldObject.create(`${base}-${n}`, mesh, { x: at.x, y: at.y, z: at.z, yaw: 0, collision: false, streamRange: 15000, ...more });
+    if (!o) throw new Error("create gave nothing");
+    if (at.area !== "Overland" && typeof o.setVirtualWorld === "function") o.setVirtualWorld(0, at.area);
+    return o;
+  };
+  try {
+    const root = make("root", KIT_MESH, { scale: 0.01, physics: true, massKg: 0.1 }), o = make("item", prop, { scale: h.scale || 1, material: HAT_MAT });
+    for (const [n, tex] of Object.entries(MODELS[prop].skin)) if (o.setMaterialParam(0, n, tex) === false) throw new Error(`${n} refused`);
+    if (root.attachTo(pl, HOLD_SOCKET[h.hand]) === false) throw new Error("attach to hand refused");
+    if (o.attachTo(root, { x: h.ox, y: h.oy, z: h.oz }, worldAngles(h, bagApi.holdRot())) === false) throw new Error("attach to root refused");
+  } catch (e) { rideOff(pl.id); throw e; }
+}
+/** ผู้เล่นถือไอเท็มจริง: โมเดลของเรา = ตัวในโลกเกาะมือ · ไม่ได้ หรือของในเกม = ของในมือแบบเดิม */
+function carry(pl, prop, hold) {
+  const h = cleanHold(hold);
+  if (MODELS[prop] && h.hand !== "b") {
+    try { ride(pl, prop, h); try { pl.clearProp(); } catch { /* ไม่มีของเดิม */ } return; }
+    catch (e) { console.warn(`[${RES}] hand object failed, using a prop: ${e && e.message}`); }
+  }
+  equipWith(pl, prop, h);
+}
+/** ย้ายแผนที่: ของในโลกไม่ตามไปเอง สร้างใหม่ที่แผนที่นั้น */
+function rideFollow() {
+  for (const r of [...rides.values()]) {
+    try { if (areaOf(r.p).area !== r.area) carry(r.p, r.prop, r.h); } catch { /* กำลังโหลด รอบหน้าลองใหม่ */ }
+  }
+}
+setInterval(rideFollow, 2000);
 function equipWith(pl, prop, hold) {
+  rideOff(pl.id);
   const h = cleanHold(hold);
   if (h.hand === "b") {   // v1.9.0 🙌 สองมือ: ขวาก่อน แล้วซ้าย (ถ้าเกมถือได้ทีละชิ้น ชิ้นซ้ายจะแทนที่ชิ้นขวา)
     equipOne(pl, prop, h, "r");
@@ -1050,7 +1105,7 @@ function equipWith(pl, prop, hold) {
   equipOne(pl, prop, h, h.hand);
 }
 function equipOne(pl, prop, h, hand) {
-  const base = { socket: HOLD_SOCKET[hand] };
+  const base = { socket: HOLD_SOCKET[hand], ...(MODELS[prop] ? { materials: { 0: MODELS[prop].mat } } : {}) };
   const scale = h.scale || 1;
   if (h.ox || h.oy || h.oz || h.rp || h.ry || h.rr || scale !== 1) {
     try { pl.equipProp(prop, { ...base, offset: { x: h.ox || 0, y: h.oy || 0, z: h.oz || 0, pitch: h.rp || 0, yaw: h.ry || 0, roll: h.rr || 0, scale } }); return; } catch { /* ใช้แบบพื้นฐาน */ }
@@ -1061,7 +1116,7 @@ function equipOne(pl, prop, h, hand) {
 
 // v2.15.0 🎯 ถือข้างเดียวสำหรับแกนลาก (สองมือ = จับที่มือขวา)
 function equipSide(pl, prop, hold, hand) {
-  try { pl.clearProp(); } catch { /* ไม่เป็นไร */ }
+  bare(pl);
   equipOne(pl, prop, hold, hand === "l" ? "l" : "r");
 }
 const gizmos = new Map();   // player.id -> { prop } กำลังปรับด้วยแกนลาก (ชั่วคราว ไม่ผูกตัวละคร)
@@ -1364,19 +1419,19 @@ const extActions = {
     if (prop && !clips.length) { const pose = (poseOk(p.pose) && p.pose) || poseOf(prop) || DEFAULT_HOLD_POSE; if (pose !== NO_POSE && isGamePath(pose)) clips.push(pose); }   // v1.9.0 ของในมือ = อยู่ในท่าถือเสมอ · v2.4.0 ไม่มีท่า = ท่าตั้งต้น
     // v2.4.0 ลากแถบปรับการถือในแผงไล่ดู: ถือใหม่อย่างเดียว ไม่เริ่มท่าใหม่ (ท่าไม่กระตุก)
     if (prop && p.reequip && browsing.has(actor.id)) {
-      try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
+      bare(actor);
       try { equipWith(actor, prop, p.hold || holdOf(prop)); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); }
       return null;
     }
     const browse = !!p.browse;   // v1.9.0 ไล่ดูในจอเกม: ค้างไว้จนกว่าจะสั่งหยุด
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
-    try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
+    bare(actor);
     if (prop) { try { equipWith(actor, prop, p.hold || holdOf(prop)); } catch (e) { return err(`ถือของนี้ไม่ได้: ${e.message}`); } }
     // v2.5.1 ⏸ ค้างท่า (freeze) = ท่าถือเล่นรอบเดียวแล้วค้าง
     if (clips.length) send(actor, "pkbag:preview", { clips, seconds, keep: browse, ...(prop && p.freeze ? { freeze: true } : {}) }); else send(actor, "pkbag:previewStop", {});
     if (browse && !camOn.has(actor.id)) { camOn.add(actor.id); send(actor, "pkbag:cam", { on: true }); }   // v2.5.0 กล้องหันหน้าตัวละคร
     if (browse) browsing.add(actor.id);   // v2.0.0 ปุ่ม ← → ↑ กดที่หน้าเมนู ADMIN (เมนูหดอยู่ ไม่ได้ปิด) ไม่ต้องผูกปุ่มในเกม
-    else previewTimers.set(actor.id, setTimeout(() => { previewTimers.delete(actor.id); try { actor.clearProp(); } catch { /* ไม่เป็นไร */ } }, seconds * 1000 + 300));
+    else previewTimers.set(actor.id, setTimeout(() => { previewTimers.delete(actor.id); bare(actor); }, seconds * 1000 + 300));
     return null;
   },
   // v1.9.0 ไล่ดูรูปในจอเกม (ไม่ต้องเล่นท่า แค่เปิดปุ่ม ← → ↑)
@@ -1387,7 +1442,7 @@ const extActions = {
   },
   previewStop(actor) {
     clearTimeout(previewTimers.get(actor.id)); previewTimers.delete(actor.id);
-    try { actor.clearProp(); } catch { /* ไม่เป็นไร */ }
+    bare(actor);
     kitDrop(actor.id); if (gizmos.delete(actor.id)) send(actor, "pkbag:gizmo", { on: false });
     send(actor, "pkbag:previewStop", {});
     if (browsing.delete(actor.id)) send(actor, "pkbag:browse", { on: false });
@@ -1607,10 +1662,64 @@ onClient("pkbag:gizmoDone", (player, d) => {
   } else if (d.failed) out.failed = true;
   try { admin().sendToAdminUI(player, "bag.gizmo", out); admin().refreshMenus(); } catch { /* ปิดเมนูไปแล้ว */ }
 });
+// ---------------------------------------------------------------------
+// v2.23.0 ช่อกุหลาบ: ใส่โมเดลเข้าคลังของในมือ + ผูกกับไอเท็ม "ดอกกุหลาบ" ที่มีอยู่ (ครั้งเดียว สำรองคำสั่งเดิมไว้ก่อน)
+// ---------------------------------------------------------------------
+const ROSE_FILE = path.join(DATA_DIR, "before-rose.json");
+let roseWhy = "";
+function roseItem() {
+  let l = Object.entries(catalog).filter(([, it]) => it && String(it.label || "").trim() === "ดอกกุหลาบ");
+  if (l.length > 1) l = l.filter(([, it]) => String(it.desc || "").includes("คนพิเศษ"));
+  return l.length === 1 ? l[0][0] : (roseWhy = l.length ? "มีไอเท็มชื่อ ดอกกุหลาบ หลายชิ้น" : "ไม่พบไอเท็มชื่อ ดอกกุหลาบ ชิ้นเดียวที่แน่ใจ", "");
+}
+function roseSetup() {
+  if (settings.rose) return;   // ใส่แล้ว หรือแอดมินคืนค่าเดิมแล้ว = ไม่ทำซ้ำ
+  const id = roseItem(), old = id ? catalog[id].cmds || [] : [], only = (c) => c.effects.every((e) => e.type === "anim" || e.type === "msg");
+  // คำสั่งถือ/เล่นท่าที่มีอยู่ (หรือคำสั่งเปล่า) = เปลี่ยนเป็นถือช่อนี้ · คำสั่งที่มีผลอื่น (เพิ่มเลือด ให้ของ) ไม่แตะ
+  const at = old.findIndex((c) => only(c) && (!c.effects.length || c.effects.some((e) => e.type === "anim"))), was = at >= 0 ? old[at].effects.find((e) => e.type === "anim") : null;
+  if (!library.props.some((x) => x.path === ROSE)) {
+    const h = holdOf((was && was.prop) || "");   // ดอกเดิมเคยปรับองศาไว้ = เริ่มจากมือและองศานั้น
+    library.props.push({ id: "p_rosebouquet", name: "ช่อกุหลาบ", cat: "อื่น ๆ", path: ROSE, hold: cleanHold({ hand: h.hand === "l" ? "l" : "r", rp: h.rp, ry: h.ry, rr: h.rr }) });
+    save("library");
+  }
+  if (!id) return;
+  if (old.some((c) => c.effects.some((e) => e.prop === ROSE))) { settings.rose = { item: id, status: "on" }; save("settings"); return; }   // ผูกไว้แล้ว: ไม่ทับไฟล์สำรอง
+  if (at < 0 && old.length >= MAX_CMDS) { roseWhy = "ไอเท็มมีคำสั่งเต็มแล้ว"; return; }
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(ROSE_FILE, JSON.stringify({ at: new Date().toISOString(), itemId: id, cmds: old }, null, 1)); }
+  catch (e) { roseWhy = `สำรองค่าเดิมไม่ได้ (${e && e.message})`; console.error(`[${RES}] rose: backup failed, nothing changed: ${e && e.message}`); return; }
+  const fx = { type: "anim", clips: was && was.keep && was.clips.length ? was.clips : [DEFAULT_HOLD_POSE], prop: ROSE, seconds: 10, keep: true };
+  const cmd = at >= 0 ? { ...old[at], name: "ถือ", consume: 0, effects: [fx, ...old[at].effects.filter((e) => e.type === "msg")] } : { id: "rosehold", name: "ถือ", consume: 0, cooldown: 0, closeBag: true, effects: [fx] };
+  catalog[id].cmds = cleanCmds(at >= 0 ? old.map((c, i) => (i === at ? cmd : c)) : [cmd, ...old]);
+  settings.rose = { item: id, status: "on" };
+  save("items"); save("settings");
+  console.log(`[${RES}] rose bouquet set on item ${id}`);
+}
+function roseCheck() {
+  const st = settings.rose, it = st && catalog[st.item], on = !!it && (it.cmds || []).some((c) => (c.effects || []).some((e) => e.type === "anim" && e.prop === ROSE && e.keep));
+  let mv = ""; try { mv = String(Exports.get("portkey_models", "api").version || ""); } catch { /* รุ่นเก่า หรือยังไม่เปิด */ }
+  const h = holdOf(ROSE), ent = library.props.some((x) => x.path === ROSE);
+  return [
+    [`Portkey_Bag v${VERSION} · portkey_models ${mv ? `v${mv} พร้อม` : "ยังไม่ใช่รุ่นที่มีช่อกุหลาบ พิมพ์ restart portkey_models"}`, !!mv],
+    st && st.status === "undone" ? ["ไอเท็มดอกกุหลาบ: คืนค่าเดิมแล้ว", true] : on ? [`ไอเท็ม ${it.label}: คลิกขวา > ถือ ได้แล้ว`, true] : [`ไอเท็มดอกกุหลาบ: ยังไม่ได้ใส่ช่อ${st ? " (คำสั่งถูกแก้ทีหลัง)" : ` (${roseWhy})`}`, false],
+    [`คลังของในมือ: ${ent ? `มี ช่อกุหลาบ · มือ${h.hand === "l" ? "ซ้าย" : h.hand === "b" ? "สองข้าง" : "ขวา"} ขนาด ${h.scale}` : "ไม่มี ช่อกุหลาบ"} · ถืออยู่ตอนนี้ ${[...rides.values()].filter((r) => r.prop === ROSE).length} คน`, ent],
+  ];
+}
+function roseUndo() {
+  if (!settings.rose || settings.rose.status !== "on") return [["ไม่มีอะไรให้คืนค่า", false]];
+  const b = readJson(ROSE_FILE, null), it = b && catalog[b.itemId];
+  if (!it || !Array.isArray(b.cmds)) return [["คืนค่าไม่ได้: ไม่พบไฟล์สำรองหรือไอเท็ม", false]];
+  it.cmds = cleanCmds(b.cmds); settings.rose.status = "undone";
+  save("items"); save("settings");
+  for (const p of allOnline()) { const h = holding.get(p.id); if (h && h.itemId === b.itemId) holdStop(p); }
+  try { admin().refreshMenus(); } catch { /* เมนูยังไม่พร้อม */ }
+  return [["คืนคำสั่งเดิมของดอกกุหลาบแล้ว", true]];
+}
 const KIT_TXT = { ok: "ได้", nokit: "ไม่ได้ (เซิร์ฟสร้างของจิ๋วไม่ได้)", missing: "ไม่ได้ (ของจิ๋วไม่มาถึงเครื่อง)", far: "ไม่ได้ (ของจิ๋วไม่ติดมือ)", odd: "ไม่ได้ (ระยะเพี้ยน)", still: "ไม่ได้ (ไม่หมุนตามมือ)", differs: "ไม่ตรงกับที่คลิก ใช้ที่คลิก" };
 // /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
 Events.on("chatCommand", (player, message, command) => {
-  if (String(command || "").replace(/^\//, "").toLowerCase() === "holdcheck") send(player, "pkbag:holdcheck", {});
+  const c = String(command || "").replace(/^\//, "").toLowerCase();
+  if (c === "holdcheck") send(player, "pkbag:holdcheck", {});
+  if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) chat(player, t, good); }
 });
 onClient("pkbag:holdcheck", (player, d) => {
   d = d || {};
@@ -2076,6 +2185,7 @@ function startUp() {
   loadGameList("anims");
   loadGameList("props");
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
+  try { roseSetup(); } catch (e) { roseWhy = String(e && e.message); console.error(`[${RES}] rose setup failed: ${roseWhy}`); }
   for (const p of onlinePlayers()) pushBag(p);
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);
   econ.start();
@@ -2088,11 +2198,11 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 
 Events.on("playerDisconnect", (player) => {
-  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); kitDrop(player.id); camOn.delete(player.id); holding.delete(player.id); clearPropTimer(player);
+  openBags.delete(player.id); browsing.delete(player.id); gizmos.delete(player.id); kitDrop(player.id); camOn.delete(player.id); holding.delete(player.id); rideOff(player.id); clearPropTimer(player);
 });
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  econ.stop(); flushAll(); for (const id of [...kits.keys()]) kitDrop(id);
+  econ.stop(); flushAll(); for (const id of [...kits.keys()]) kitDrop(id); for (const id of [...rides.keys()]) rideOff(id);
   try { admin() && admin().unregisterExtension("bag"); } catch { /* ไม่เป็นไร */ }
   started = false;
 });
