@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.23.0";
+const VERSION = "2.24.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -393,7 +393,8 @@ for (const c of IMG_CATS) { try { fs.mkdirSync(path.join(IMG_ROOT, c), { recursi
 let imageList = [];
 let shippedImages = null;
 // v2.20.2 ชื่อของรูปที่มากับ resource (แอดมินตั้งชื่อเองทับได้)
-const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา" };
+const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา",
+  "img/items/daisy_bouquet.webp": "ช่อเดซี่", "img/items/lace_parasol.webp": "ร่มลูกไม้", "img/items/black_umbrella.webp": "ร่มสุภาพบุรุษ", "img/items/lace_fan.webp": "พัดลูกไม้", "img/items/moon_lantern.webp": "โคมไฟดาวจันทร์", "img/items/pocket_watch.webp": "นาฬิกาพก" };
 function scanImages() {
   const out = [];
   const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || IMG_NAMES[rel] || "" });
@@ -1041,9 +1042,17 @@ const holdOf = (path) => { const e = (library.props || []).find((x) => x.path ==
 //        เดิมส่งองศาแยกในช่อง rotation เกมไม่อ่าน ของเลยไม่หมุน
 // เกมไม่รับ offset: ถือแบบมือ + ขนาดอย่างเดียว
 // v2.23.0 โมเดลของเราเอง (ไฟล์อยู่ใน portkey_models): สีของชุดนี้ต้องสั่งใส่เอง
-const ROSE = "/Game/Portkey/RoseBouquet/SK_RoseBouquet.SK_RoseBouquet";
-const MODELS = { [ROSE]: { mat: "/Game/Portkey/RoseBouquet/MI_RoseBouquet.MI_RoseBouquet",
-  skin: { "Diffuse Map": "/Game/Portkey/RoseBouquet/T_RoseBouquet_D.T_RoseBouquet_D", "Normal Map": "/Game/Portkey/RoseBouquet/T_RoseBouquet_N.T_RoseBouquet_N" } } };
+const ownModel = (n) => `/Game/Portkey/${n}/SK_${n}.SK_${n}`, ROSE = ownModel("RoseBouquet");
+/** v2.24.0 ไอเท็มถือที่สร้างให้ · จุดจับและทิศตั้งของทุกโมเดลตรงกับช่อกุหลาบ ค่าการถือจึงใช้ร่วมกันได้ */
+const HANDHELD = [
+  { id: "daisy_bouquet", n: "DaisyBouquet", label: "ช่อเดซี่", icon: "🌼", desc: "ช่อดอกเดซี่ขาวผูกโบว์ฟ้า สดใสเหมือนเช้าวันแรกของฤดูใบไม้ผลิ" },
+  { id: "lace_parasol", n: "LaceParasol", label: "ร่มลูกไม้", icon: "🌂", desc: "ร่มลูกไม้สีครีมผูกโบว์ ของคู่ใจยามเดินเล่นริมทะเลสาบ" },
+  { id: "black_umbrella", n: "BlackUmbrella", label: "ร่มสุภาพบุรุษ", icon: "☂️", desc: "ร่มผ้าดำขอบเงิน ด้ามไม้วอลนัตโค้ง เรียบหรูทุกสภาพอากาศ" },
+  { id: "lace_fan", n: "LaceFan", label: "พัดลูกไม้", icon: "🪭", desc: "พัดผ้าสีน้ำเงินเข้มปักลายทอง ห้อยพู่ เหมาะกับค่ำคืนงานเต้นรำ" },
+  { id: "moon_lantern", n: "MoonLantern", label: "โคมไฟดาวจันทร์", icon: "🏮", desc: "โคมทองเหลืองฉลุลายดาวและพระจันทร์ มีเทียนอยู่ข้างใน" },
+  { id: "pocket_watch", n: "PocketWatch", label: "นาฬิกาพก", icon: "⌚", desc: "นาฬิกาพกสีทอง หน้าปัดท้องฟ้ายามค่ำคืน พร้อมสายโซ่" },
+];
+const MODELS = Object.fromEntries(["RoseBouquet", ...HANDHELD.map((x) => x.n)].map((n) => { const f = (k) => `/Game/Portkey/${n}/${k}.${k}`; return [ownModel(n), { mat: f(`MI_${n}`), skin: { "Diffuse Map": f(`T_${n}_D`), "Normal Map": f(`T_${n}_N`) } }]; }));
 const HAT_MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";   // วัสดุของเกมที่เปลี่ยนรูปได้
 /** ของที่ถือแบบเป็นตัวในโลกเกาะมือ (แบบโนมของ Portkey_Gnome v0.2.4): ของในมือแบบ equipProp คนอื่นเห็นโมเดลเราเป็นสีเทา */
 const rides = new Map(); let rideSeq = 0;   // player.id -> { p, prop, h, area, keys }
@@ -1714,12 +1723,41 @@ function roseUndo() {
   try { admin().refreshMenus(); } catch { /* เมนูยังไม่พร้อม */ }
   return [["คืนคำสั่งเดิมของดอกกุหลาบแล้ว", true]];
 }
+/** v2.24.0 สร้างไอเท็มถือ 6 ชิ้น + ใส่คลังของในมือ ชิ้นละครั้งเดียว (แอดมินลบหรือแก้แล้ว = ไม่ทำซ้ำ) */
+function handheldSetup() {
+  const done = settings.handheld = settings.handheld && typeof settings.handheld === "object" ? settings.handheld : {};
+  let n = 0;
+  for (const x of HANDHELD) {
+    if (ownKey(done, x.id)) continue;
+    const prop = ownModel(x.n), isNew = !catalog[x.id];
+    if (!library.props.some((e) => e.path === prop)) { library.props.push({ id: `p_${x.id}`, name: x.label, cat: "อื่น ๆ", path: prop, hold: cleanHold({ ...holdOf(ROSE), scale: 1 }) }); save("library"); }   // เริ่มจากค่าของช่อกุหลาบที่ปรับไว้
+    if (isNew) {
+      if (!bagApi.ensureItem(x.id, { label: x.label, icon: x.icon, image: `img/items/${x.id}.webp`, desc: x.desc })) continue;
+      catalog[x.id].cmds = cleanCmds([{ id: "hold", name: "ถือ", consume: 0, effects: [{ type: "anim", clips: [DEFAULT_HOLD_POSE], prop, seconds: 10, keep: true }] }]);
+      n++;
+    } else console.warn(`[${RES}] item ${x.id} already exists: left as it is`);
+    done[x.id] = 1;
+  }
+  if (n) { save("items"); console.log(`[${RES}] ${n} hand-held items added`); }
+  save("settings");
+}
+function handheldCheck() {
+  let mv = ""; try { mv = String(Exports.get("portkey_models", "api").version || ""); } catch { /* ยังไม่เปิด */ }
+  const [a, b, c] = mv.split(".").map(Number), fresh = a > 1 || (a === 1 && (b > 0 || c >= 8));
+  const bad = HANDHELD.filter((x) => !(catalog[x.id] && (catalog[x.id].cmds || []).some((k) => k.effects.some((e) => e.prop === ownModel(x.n) && e.keep)))), pic = HANDHELD.filter((x) => !imageInLib(`img/items/${x.id}.webp`));
+  return [
+    [`Portkey_Bag v${VERSION} · portkey_models ${mv ? `v${mv}` : "ไม่พบ"}${fresh ? " พร้อม" : " ต้องเป็น 1.0.8 พิมพ์ restart portkey_models"}`, fresh],
+    [bad.length ? `ไอเท็มที่ถือไม่ได้ (ถูกลบหรือแก้คำสั่ง): ${bad.map((x) => x.label).join(", ")}` : `ไอเท็มถือได้ครบ ${HANDHELD.length} ชิ้น: ${HANDHELD.map((x) => x.label).join(", ")}`, !bad.length],
+    [pic.length ? `ไม่พบรูป: ${pic.map((x) => x.label).join(", ")}` : "รูปไอเท็มครบ", !pic.length],
+  ];
+}
 const KIT_TXT = { ok: "ได้", nokit: "ไม่ได้ (เซิร์ฟสร้างของจิ๋วไม่ได้)", missing: "ไม่ได้ (ของจิ๋วไม่มาถึงเครื่อง)", far: "ไม่ได้ (ของจิ๋วไม่ติดมือ)", odd: "ไม่ได้ (ระยะเพี้ยน)", still: "ไม่ได้ (ไม่หมุนตามมือ)", differs: "ไม่ตรงกับที่คลิก ใช้ที่คลิก" };
 // /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
 Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").replace(/^\//, "").toLowerCase();
   if (c === "holdcheck") send(player, "pkbag:holdcheck", {});
   if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) chat(player, t, good); }
+  if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) chat(player, t, good);
 });
 onClient("pkbag:holdcheck", (player, d) => {
   d = d || {};
@@ -2186,6 +2224,7 @@ function startUp() {
   loadGameList("props");
   if (!registerWithAdmin()) { let n = 0; const t = setInterval(() => { if (registerWithAdmin() || ++n > 30) clearInterval(t); }, 2000); }
   try { roseSetup(); } catch (e) { roseWhy = String(e && e.message); console.error(`[${RES}] rose setup failed: ${roseWhy}`); }
+  try { handheldSetup(); } catch (e) { console.error(`[${RES}] handheld setup failed: ${e && e.message}`); }
   for (const p of onlinePlayers()) pushBag(p);
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);
   econ.start();

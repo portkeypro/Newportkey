@@ -12,7 +12,7 @@ const ITEMS = {
   tea: { label: "ชา", icon: "🍵", category: "drink", weight: 1, maxStack: 50 },
   rock: { label: "หิน", icon: "🪨", category: "other", weight: 1, maxStack: 50 },
 };
-const W = world({ bagData: { "items.json": ITEMS }, shopData: { "shops.json": { list: [{ id: "s1", name: "ร้านขนม", npc: "AlbieWeekes", x: 0, y: 0, z: 0,
+const W = world({ bagData: { "items.json": ITEMS, "settings.json": { handheld: { daisy_bouquet: 1, lace_parasol: 1, black_umbrella: 1, lace_fan: 1, moon_lantern: 1, pocket_watch: 1 } } }, shopData: { "shops.json": { list: [{ id: "s1", name: "ร้านขนม", npc: "AlbieWeekes", x: 0, y: 0, z: 0,
   stock: [{ itemId: "rice", price: 10, limited: false, qty: 0 }], buy: [{ itemId: "beer", price: 5, dayLimit: 0 }], signCfg: { text: "ร้านขนม" } },
   { id: "s2", name: "ร้านสอง", npc: "AlbieWeekes", x: 9, y: 0, z: 0, stock: [], buy: [], signCfg: { text: "ร้านสอง" } }] } } });
 const admin = W.mkP(7);
