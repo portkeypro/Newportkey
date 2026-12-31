@@ -357,3 +357,39 @@ test("v0.4.1 ชุดจากม็อด: รู้ช่องเองจ�
   const f = JSON.parse(fs.readFileSync(path.join(b.root, "data", "Portkey_Dormitory", "modslots.json"), "utf8"));
   assert.equal(f.Cape_Z_Common, "Head"); assert.equal(f["bad id"], undefined); assert.equal(f.Wand_X, undefined);
 });
+
+// v0.12.5 ชุดค้างเป็นชุดนอนบนเครื่องผู้เล่น
+test("ได้บ้าน: รอเกมเปลี่ยนชุดก่อน แล้วใส่ชุดนักเรียน · อีกรอบถอดแล้วใส่ใหม่", async () => {
+  const { m, runTimers } = loadServer();
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, worn } = gearPlayer("neville");
+  const log = []; const eq = p.gear.equip, un = p.gear.unequip;
+  p.gear.equip = (id, o, cb) => { log.push("eq:" + id); eq(id, o, cb); };
+  p.gear.unequip = (slot, cb) => { log.push("un:" + slot); un(slot, cb); };
+  worn.Outfit = { itemId: "Outfit_001_Basic" };
+  m._online().add(p);
+  m._records()["acc-neville"] = { name: "neville", house: "Gryffindor", at: 1 };
+  m.outfitAfterHouse(p, "Gryffindor");
+  await flush(); await flush();
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic", "ยังไม่ใส่ทันที รอเกมเปลี่ยนชุดก่อน");
+  await settle(runTimers);
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Gryf");
+  assert.equal(worn.Back.itemId, "Back_002_Gryf");
+  const last = log.slice(-4);
+  assert.deepEqual(last, ["un:Outfit", "eq:Outfit_001_Gryf", "un:Back", "eq:Back_002_Gryf"], "รอบสองถอดแล้วใส่ใหม่ทุกชิ้น");
+});
+test("แอดมิน: ปุ่มใส่ชุดบ้านใหม่ ถอดชุดนอนแล้วใส่ชุดนักเรียน · ออฟไลน์/ไม่มีบ้าน ไม่ทำ", async () => {
+  const { m } = loadServer();
+  m._outfits().School.M = { Outfit: "Outfit_001_Gryf", Back: "Back_002_Gryf" };
+  const { p, worn } = gearPlayer("ron");
+  worn.Outfit = { itemId: "Outfit_001_Basic" };
+  m._records()["acc-ron"] = { name: "ron", house: "Gryffindor", at: 1 };
+  const admin = { id: 9, nickname: "boss", emit() {}, sendChat() {} };
+  const r0 = m.ADMIN.rewear(admin, { key: "acc-ron" });
+  assert.ok(r0 && r0.error, "ไม่มีสิทธิ์หรือออฟไลน์ = ไม่ทำ");
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Basic");
+  m._online().add(p);
+  const n = await m.rewearSchool(p, true);
+  assert.equal(n, 2);
+  assert.equal(worn.Outfit.itemId, "Outfit_001_Gryf");
+});

@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.12.4";
+const VERSION = "0.12.5";
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -976,7 +976,7 @@ function publishHouse(p, s) {
   saveRecords();
   { const cid = characterIdOf(p); if (cid) records[accKey(p)].cid = cid; }
   hostLog("sorted", p, null, { house: r.house, at: now });   // v0.12.0 Log ของเว็บ
-  houseSet(p, r.house, "Dormitory: หมวกคัดสรร").finally(() => outfitOnSorted(p, r.house));   // v0.3.28 ตั้งบ้านในเกมก่อน แล้วใส่ชุด (สีตามบ้าน)
+  houseSet(p, r.house, "Dormitory: หมวกคัดสรร").finally(() => outfitAfterHouse(p, r.house));   // v0.3.28 ตั้งบ้านในเกมก่อน แล้วใส่ชุด (สีตามบ้าน)
   for (const [name, fn] of sortedListeners) { try { fn(p, r.house); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   console.log(`[${RES}] 🎩 ${who} -> ${r.house} (${HOUSES.map((h) => `${h[0]}${r.scores[h]}`).join(" ")}, rule=${r.rule})`);
   const text = String(cfg.hatLines.announce).replace("{house}", HOUSE_TH[r.house]);
@@ -1279,6 +1279,32 @@ function outfitOnSorted(p, house) {
     if (ids.length) say(p, `ได้รับชุดประจำบ้าน${HOUSE_TH[house]}แล้ว`);
   }));
 }
+/** v0.12.5 ตั้งบ้านแล้ว เกมบนเครื่องผู้เล่นสร้างชุดตามบ้านใหม่ · ถ้าเราใส่ชุดพร้อมกัน เครื่องผู้เล่นอาจทับชุดเรา (เห็นชุดนอน) หรือแครช
+ *  → รอให้เกมเปลี่ยนชุดเสร็จก่อน แล้วใส่ชุดนักเรียน · อีกรอบหลังจากนั้นถอดแล้วใส่ใหม่ ให้เครื่องผู้เล่นได้รับคำสั่งใหม่แน่ๆ */
+const SORT_WEAR_MS = [1500, 7500];
+function outfitAfterHouse(p, house) {
+  setTimeout(() => { if (online.has(p) && currentHouse(p) === house) outfitOnSorted(p, house); }, SORT_WEAR_MS[0]);
+  setTimeout(() => { if (online.has(p) && currentHouse(p) === house) rewearSchool(p, false); }, SORT_WEAR_MS[1]);
+}
+/** v0.12.5 ถอดแล้วใส่ชุดนักเรียนใหม่ทุกชิ้น (ไม่ใส่ทับเฉยๆ) · fx = เล่นเอฟเฟกต์และแจ้งผู้เล่น · คืนจำนวนชิ้นที่ใส่ */
+function rewearSchool(p, fx) {
+  if (!p || p.fake || !online.has(p)) return Promise.resolve(0);
+  const ids = setIds(SCHOOL, genderOf(p));
+  if (!ids.length) return Promise.resolve(0);
+  return queued(p, async () => {
+    if (fx) playWarpFx(posOf(p), "robe");
+    const key = accKey(p), r = records[key]; let n = 0;
+    for (const id of ids) {
+      const slot = slotOf(id);
+      try { if (wornId(p, slot)) await unequipP(p, slot); } catch (e) { console.warn(`[${RES}] ถอดช่อง ${slot} ของ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+      try { const gave = await wear(p, id); n++; if (gave && r) { r.gave = [...new Set([...(Array.isArray(r.gave) ? r.gave : []), id])]; saveRecords(); } }
+      catch (e) { console.warn(`[${RES}] ใส่ ${id} ให้ ${nameOf(p)} ไม่ได้: ${errText(e)}`); }
+    }
+    if (n) clothesNoteLook(p);
+    if (fx && n && r && HOUSES.includes(r.house)) say(p, `แอดมินใส่ชุดประจำบ้าน${HOUSE_TH[r.house]}ให้ใหม่แล้ว`);
+    return n;
+  });
+}
 const RESET_WEAR_DELAY_MS = 1500;   // v0.3.35 ล้างบ้านแล้วรอเกมเปลี่ยนชุดเสร็จก่อนใส่ชุดไม่มีบ้าน
 const JOIN_FILL_MS = [2500, 8000];  // v0.3.35 หลังตั้งบ้านตอนเข้าเกม เติมชุดช่องที่ว่าง 2 รอบ (เกมอาจถอดผ้าคลุมช้า)
 /** v0.3.35 เข้าเกมใหม่: hmp-houses ตั้งบ้าน เกมสร้างชุดตามบ้านใหม่ ผ้าคลุมที่เราใส่ไว้หลุด
@@ -1570,7 +1596,7 @@ function moveHouse(key, to) {
   saveRecords();
   const t = [...online].find((x) => accKey(x) === key);
   if (!t) return;
-  houseSet(t, to, "Dormitory: แอดมินย้ายบ้าน").finally(() => outfitOnSorted(t, to));
+  houseSet(t, to, "Dormitory: แอดมินย้ายบ้าน").finally(() => outfitAfterHouse(t, to));
   for (const [name, fn] of sortedListeners) { try { fn(t, to); } catch (e) { console.warn(`[${RES}] onSorted ${name} failed: ${e && e.message}`); } }
   say(t, `แอดมินย้ายคุณไปอยู่บ้าน${HOUSE_TH[to]}แล้ว`);
 }
@@ -1713,6 +1739,19 @@ const ADMIN = {
     giveHouse(t, to);
     hostLog("dormGive", a, roleName(t), { to });
     return `ให้ ${roleName(t)} อยู่บ้าน${HOUSE_TH[to]}แล้ว`;
+  },
+  // v0.12.5 ใส่ชุดบ้านใหม่ให้คนเดียว (ชุดค้างเป็นชุดนอนบนเครื่องผู้เล่น)
+  rewear(a, d) {   // sixski-admin ไม่รอ Promise → ตอบทันที แล้วใส่ชุดตามหลัง
+    if (!can(a, "outfit")) return err("คุณไม่มีสิทธิ์ตั้งชุดประจำบ้าน");
+    const key = String(d.key || ""), r = records[key];
+    if (!r || !HOUSES.includes(r.house)) return err("คนนี้ยังไม่มีบ้าน");
+    const t = [...online].find((x) => accKey(x) === key);
+    if (!t) return err(`${r.name} ต้องออนไลน์อยู่`);
+    if (!gearReady(t)) return err(`ชุดของ ${r.name} ยังโหลดไม่เสร็จ ลองใหม่อีกครั้ง`);
+    if (!setIds(SCHOOL, genderOf(t)).length) return err("ยังไม่ได้ตั้งชุดนักเรียน ดูแท็บ 🧥 ชุดประจำบ้าน");
+    rewearSchool(t, true).then((n) => { if (!n) say(a, `ใส่ชุดให้ ${r.name} ไม่ได้ ดู console เซิร์ฟ`); }).catch(() => {});
+    hostLog("dormRewear", a, String(r.name || ""), { house: r.house });
+    return `กำลังใส่ชุดประจำบ้านให้ ${r.name} ใหม่ (ถอดแล้วใส่ทุกชิ้น)`;
   },
   // v0.5.0 ย้ายบ้าน (เดิมอยู่ในเมนูพร็อพ)
   move(a, d) {
@@ -2121,5 +2160,5 @@ Events.on("resourceStop", (name) => {
 
 // ให้ชุดทดสอบเรียกใช้ตรรกะได้ (ในเกมไม่มีผล)
 if (typeof module === "object" && module && module.exports) {
-  module.exports = { api, _slotOf: (id) => slotOf(id), testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, ADMIN, pageState, distToPoint, startTurn, tryRite, sample, _voice: () => voice, _rite: () => rite, _tuning: () => tuning, _cfg: () => cfg, _bank: () => BANK };
+  module.exports = { api, _slotOf: (id) => slotOf(id), testingList, cancelTest, publishHouse, sweepGhosts, adoptLive, _ceremony: () => ceremony, _sessions: () => sessions, fillOnJoin, _groups: () => groups, groupCreate, groupInvite, inviteAnswer, groupSign, groupLeave, groupDrop, groupVote, leaveQueue, outfitStarterOnJoin, _starter: () => starterGiven, _queue: () => queue, outfitOnSorted, outfitAfterHouse, rewearSchool, outfitOnReset, outfitOnJoin, resetRecord, _trySnapOf: trySnapOf, _tryRestore: tryRestore, _wear: wear, _outfits: () => outfits, _records: () => records, _online: () => online, _pending: () => outfitPending, _gameGear: () => gameGear(), _houseSyncNow: houseSyncNow, confFor, syncTags, teleportTo, HOUSES, TRAITS, buildQuiz, emptyTally, applyAnswer, decideHouse, topTraits, isOpen, toMin, gameMinutes, hatSpeech, loadBank, loadConfig, ADMIN, pageState, distToPoint, startTurn, tryRite, sample, _voice: () => voice, _rite: () => rite, _tuning: () => tuning, _cfg: () => cfg, _bank: () => BANK };
 }
