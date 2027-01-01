@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.13\.0/);
+  assert.match(text, /Portkey_Mic v1\.13\.1/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -310,7 +310,7 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "soft");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.13.0");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.13.1");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
@@ -373,7 +373,7 @@ test("v1.7.0 เซิร์ฟอ่านคลังเอฟเฟกต์�
   global.Fx.catalog = realCat; S.resetFxCache();
 });
 test("v1.10.0 /miccheck บอกฐานควันลงพื้น + เตือนเครื่องยังใช้รุ่นเก่า", () => {
-  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.13.0" }).join("\n");
+  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.13.1" }).join("\n");
   assert.match(t, /ฐานควันลงพื้น ✅/); assert.doesNotMatch(t, /รุ่นเก่า|ยังใช้ v/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, ground: "guess" }).join("\n"), /หาพื้นไม่เจอ ใช้ค่าประมาณ/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, cv: "1.9.0" }).join("\n"), /เครื่องคุณยังใช้ v1\.9\.0 \(ออกเกมแล้วเข้าใหม่\)/);
@@ -424,5 +424,12 @@ test("v1.11.0/v1.12.1 ความดัง: ค่าเริ่มต้น 4
   assert.strictEqual(S.players.c77.vol, undefined); assert.strictEqual(last(C2, "pkmic:state").volume, 3);
   assert.match(S.clientLines({ vol: 2.5 }).join("\n"), /ความดังเสียงคนอื่น: 2\.5 เท่า/);
   S.ADMIN.volume(A, { volume: 4 });
+});
+test("v1.13.1 /miccheck ความดัง: เซิร์ฟตั้ง vs เกมใช้อยู่ · ไม่ตรง = เตือน · โดนทับกี่ครั้ง", () => {
+  const ok = S.clientLines({ vol: 4, volWant: 4, volFixes: 0 }).join("\n");
+  assert.match(ok, /เซิร์ฟตั้ง 4 เท่า · เกมใช้อยู่ 4 เท่า ✅/); assert.doesNotMatch(ok, /โดนทับ/);
+  const bad = S.clientLines({ vol: 0.4, volWant: 4, volFixes: 2 }).join("\n");
+  assert.match(bad, /เกมใช้อยู่ 0\.4 เท่า ⚠ ไม่ตรง/); assert.match(bad, /โดนทับแล้วตั้งกลับ 2 ครั้ง/);
+  assert.match(S.clientLines({ vol: 2.5 }).join("\n"), /ความดังเสียงคนอื่น: 2\.5 เท่า/, "เครื่องรุ่นเก่า (ไม่ส่ง volWant) ยังอ่านได้");
 });
 console.info(`\n${pass} passed`);
