@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -86,7 +86,6 @@ const BOOK_KEY = "pktr_book", BOOK = SM("Gameplay/InventoryObjects/QuestItems/Me
 const MOBS = { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" };
 
 const DEFAULTS = {
-  prices: { normal: 100, mid: 250, rare: 600 },
   grades: {
     common: { weight: 75, min: 60, max: 120, items: [] }, rare: { weight: 25, min: 200, max: 350, items: [] },
     epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] },
@@ -126,11 +125,10 @@ function cleanGrade(g, d) {
     items: (Array.isArray(g.items) ? g.items : []).filter((x) => x && ITEM_RX.test(String(x.id || ""))).slice(0, 20).map((x) => ({ id: String(x.id), n: int(x.n, 1, 999, 1), chance: num(x.chance, 0, 100, 10) })) };
 }
 function cleanConfig(c) {
-  c = obj(c); const D = DEFAULTS, pr = obj(c.prices), gr = obj(c.grades), cu = obj(c.curfew), sc = obj(c.scramble), li = obj(c.lid), mo = obj(c.mobs), mw = obj(c.mapWaitMin);
+  c = obj(c); const D = DEFAULTS, gr = obj(c.grades), cu = obj(c.curfew), sc = obj(c.scramble), li = obj(c.lid), mo = obj(c.mobs), mw = obj(c.mapWaitMin);
   const uniq = (l) => { const seen = new Set(); return l.filter((x) => x && !seen.has(x.id) && seen.add(x.id)); };
   return {
     spots: uniq((Array.isArray(c.spots) ? c.spots : []).map(cleanSpot)), zones: uniq((Array.isArray(c.zones) ? c.zones : []).map(cleanZone)),
-    prices: { normal: int(pr.normal, 0, 1e7, D.prices.normal), mid: int(pr.mid, 0, 1e7, D.prices.mid), rare: int(pr.rare, 0, 1e7, D.prices.rare) },
     grades: Object.fromEntries(Object.keys(GRADES).map((g) => [g, cleanGrade(gr[g], D.grades[g])])),
     trapPct: num(c.trapPct, 0, 100, D.trapPct), biteDmgPct: num(c.biteDmgPct, 0, 90, D.biteDmgPct), poisonPct: num(c.poisonPct, 0, 50, D.poisonPct),
     poisonSec: int(c.poisonSec, 3, 300, D.poisonSec), poisonRangeM: num(c.poisonRangeM, 1, 30, D.poisonRangeM),
@@ -761,10 +759,6 @@ Events.on("chatCommand", (p, message, command, args) => {
 // ---------------------------------------------------------------------
 const err = (m) => ({ error: m });
 const newId = (list, c) => { let n = 1; while (list.some((x) => x.id === `${c}${n}`)) n++; return `${c}${n}`; };
-function shopsView() {
-  const S = shopApi(); if (!S || typeof S.shops !== "function") return null;
-  try { return S.shops().filter((s) => s.kind !== "clothes").map((s) => ({ id: s.id, name: s.name, sell: Object.fromEntries(Object.entries(TYPES).map(([k, T]) => { const x = (s.stock || []).find((y) => y.itemId === T.item); return [k, x ? x.price : null]; })) })); } catch (e) { warnOnce("shops", `read shops failed: ${e && e.message}`); return null; }
-}
 function pageState(p) {
   const at = posOf(p), d = (o) => (at && sameArea(at, o) ? Math.round(flat(at, o) / 100) : null);
   const { spots, zones, ...rest } = config, e = edits.get(p.id), n = nearSpot(p);
@@ -774,7 +768,7 @@ function pageState(p) {
     near: n ? n.id : "", edit: e ? { id: e.id, dirty: e.dirty } : null,
     version: VERSION, currency: currency(), bag: !!bag(), curfewNow: curfewLeft(), ...rest,
     spots: spots.map((s) => ({ id: s.id, name: s.name, clue: s.clue, type: s.type, kind: s.kind, on: s.on, d: d(s), busy: [...hunts.values()].some((h) => h.spot.id === s.id) })),
-    zones: zones.map((z) => ({ id: z.id, name: z.name, r: z.r, d: d(z) })), items, shops: shopsView(),
+    zones: zones.map((z) => ({ id: z.id, name: z.name, r: z.r, d: d(z) })), items,
     types: Object.entries(TYPES).map(([k, T]) => [k, T.label]), kinds: Object.entries(KINDS).map(([k, K]) => [k, K.label]), gradeNames: Object.entries(GRADES).map(([k, l]) => [k, l, typeOfGrade(k)]),
     hunting: [...hunts.values()].map((h) => ({ name: charOf(h.p, nameOf(h.p)), sub: subOf(h.p), spot: h.spot.name, type: h.type })), carrying: [...carries.values()].map((c) => ({ name: charOf(c.p, nameOf(c.p)), sub: subOf(c.p), grade: GRADES[c.grade] })),
   };
@@ -854,19 +848,6 @@ const ADMIN = {
     return `${itemLabel(id)} x${x.n} โอกาส ${x.chance}%`;
   },
   itemDel(p, d) { const g = GRADES[d.grade] && config.grades[d.grade]; if (!g) return err("ไม่พบระดับนี้"); g.items = g.items.filter((x) => x.id !== d.id); return "เอาออกแล้ว"; },
-  price(p, d) {
-    if (!TYPES[d.type]) return err("ไม่พบแผนที่แบบนี้");
-    config.prices[d.type] = int(d.price, 0, 1e7, config.prices[d.type]);
-    // ร้านที่ขายอยู่แล้ว เปลี่ยนราคาตาม
-    let n = 0; for (const s of shopsView() || []) if (s.sell[d.type] !== null) { shopApi().setShopItem(s.id, TYPES[d.type].item, config.prices[d.type], nameOf(p)); n++; }
-    return `${TYPES[d.type].label} ราคา ${config.prices[d.type]}${n ? ` (เปลี่ยนใน ${n} ร้านแล้ว)` : ""}`;
-  },
-  sell(p, d) {
-    const S = shopApi(); if (!S) return err("Portkey_Shop ไม่ทำงาน"); if (!TYPES[d.type]) return err("ไม่พบแผนที่แบบนี้");
-    if (!registerBag()) return err("Portkey_Bag ไม่ทำงาน");
-    if (!S.setShopItem(String(d.shop || ""), TYPES[d.type].item, d.on ? config.prices[d.type] : null, nameOf(p))) return err("ใส่ในร้านนี้ไม่ได้");
-    return d.on ? `วางขาย${TYPES[d.type].label}แล้ว` : `เอา${TYPES[d.type].label}ออกจากร้านแล้ว`;
-  },
   settings(p, d) {
     for (const [k, [lo, hi]] of Object.entries(SETTINGS)) if (d[k] !== undefined) config[k] = num(d[k], lo, hi, config[k]);
     if (d.openWith === "f" || d.openWith === "spell") config.openWith = d.openWith;
@@ -945,9 +926,9 @@ const createEconomy = (() => {
 const saveStrict = () => { clearTimeout(timers.config); timers.config = null; writeJson("config", config); };
 const econ = createEconomy({ res: RES, name: "treasure", dir: DATA_DIR, on: (n, f) => Events.on(n, f), host,
   ready: () => (unreadable.has("config") ? "config.json cannot be read" : !registerBag() ? "Portkey_Bag is not running" : ""),
-  before: () => JSON.parse(JSON.stringify({ prices: config.prices, curfew: config.curfew })),
-  apply() { Object.assign(config.prices, { normal: 50, mid: 250, rare: 600 }); Object.assign(config.curfew, { from: 22, to: 6 }); saveStrict(); refreshPage(); return { notes: ["map prices 50 / 250 / 600", "curfew 22:00-06:00"], data: { maps: Object.values(TYPES).map((T) => T.item) } }; },
-  undo(b) { Object.assign(config.prices, b.prices); Object.assign(config.curfew, b.curfew); saveStrict(); refreshPage(); } });
+  before: () => ({ curfew: { ...config.curfew } }),
+  apply() { Object.assign(config.curfew, { from: 22, to: 6 }); saveStrict(); refreshPage(); return { notes: ["curfew 22:00-06:00"], data: { maps: Object.values(TYPES).map((T) => T.item) } }; },
+  undo(b) { Object.assign(config.curfew, b.curfew); saveStrict(); refreshPage(); } });
 Exports.register("api", {
   version: VERSION,
   /** v1.9.0 ค่าเศรษฐกิจที่ใส่ให้แล้ว -> { status, data } */

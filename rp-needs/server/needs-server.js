@@ -22,8 +22,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   const chatMode = cfg.hudMode === 'chat';
   // v1.4.0: resource อื่น (เช่น sixski-hud) ปิด HUD ของ rp-needs ได้ชั่วคราว กันแสดงซ้ำ (ไม่บันทึกลง config)
   let hudSuppressed = false;
-  // v1.6.0: resource อื่น (sixski-hud) ขอปิดการหมดสติของ rp-needs ชั่วคราว: ค่าค้างที่ 0 ได้ แล้ว resource นั้นจัดการเอง (ลดเลือดจนล้ม) · ไม่บันทึกลง config
-  let faintBy = '';
   const push = (st) => { if (!chatMode && !hudSuppressed) bridge.toClient(st.player, 'rp-needs:update', core.snapshot(st.needs)); };
 
   function statusLine(needs) {
@@ -46,12 +44,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     const shouldSlow = core.anyAt(next, cfg, 'crit') || core.anyAt(next, cfg, 'out');
     if (shouldSlow !== st.slow) { st.slow = shouldSlow; bridge.setSlow(st.player, shouldSlow); }
 
-    if (core.anyAt(next, cfg, 'out') && !faintBy) {
-      bridge.chat(st.player, 'คุณหมดสติ... ตื่นขึ้นมาที่ห้องพยาบาล');
-      for (const s of core.STATS) if (st.needs[s] <= 0) st.needs[s] = cfg.faint.resetTo;
-      st.resting = false;
-      bridge.faint(st.player, cfg.faint.infirmary);
-    }
+    // v1.10.0 ค่าหมด = ค้างที่ 0 · การล้มและฟื้นที่โรงพยาบาลอยู่ที่ sixski-hud ที่เดียว
     push(st);
   }
 
@@ -187,7 +180,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   function getConfig() {
     return {
       decayPerMinute: { ...cfg.decayPerMinute }, activity: { ...cfg.activity }, warnAt: cfg.warnAt, critAt: cfg.critAt,
-      faint: { resetTo: cfg.faint.resetTo, infirmary: cfg.faint.infirmary || null, suppressedBy: faintBy || null },
       pauseWhileOffline: !!cfg.pauseWhileOffline, freeConsume: !!cfg.freeConsume,
       items: Object.entries(cfg.items || {}).map(([id, it]) => ({ id, label: it.label || id, icon: it.icon || '', food: +it.food || 0, water: +it.water || 0, energy: +it.energy || 0 })),
     };
@@ -200,13 +192,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     if (patch.warnAt !== undefined) { const v = num(patch.warnAt, 1, 99); if (v != null) cfg.warnAt = v; }
     if (patch.critAt !== undefined) { const v = num(patch.critAt, 0, 98); if (v != null) cfg.critAt = v; }
     if (cfg.critAt >= cfg.warnAt) cfg.critAt = Math.max(0, cfg.warnAt - 1);
-    if (patch.faint) {
-      if (patch.faint.resetTo !== undefined) { const v = num(patch.faint.resetTo, 1, 100); if (v != null) cfg.faint.resetTo = v; }
-      if (patch.faint.infirmary !== undefined) {
-        const p = patch.faint.infirmary;
-        cfg.faint.infirmary = p && [p.x, p.y, p.z].every((n) => Number.isFinite(Number(n))) ? { x: +p.x, y: +p.y, z: +p.z } : null;
-      }
-    }
     if (patch.pauseWhileOffline !== undefined) cfg.pauseWhileOffline = !!patch.pauseWhileOffline;
     if (patch.freeConsume !== undefined) cfg.freeConsume = !!patch.freeConsume;
     if (Array.isArray(patch.items)) {
@@ -225,14 +210,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   api.getConfig = getConfig;
   api.setHudSuppressed = (on) => { hudSuppressed = !!on; if (hudSuppressed) for (const st of online.values()) bridge.toClient(st.player, 'rp-needs:hide', { hidden: true }); return true; };
   api.setConfig = setConfig;
-  api.setFaintSuppressed = (on, by) => {
-    const next = on ? String(by || 'other').slice(0, 40) : '';
-    if (next !== faintBy) console.log('[rp-needs] faint ' + (next ? 'OFF - handled by ' + next : 'ON again'));
-    faintBy = next;
-    return true;
-  };
-  api.faintSuppressedBy = () => faintBy || null;
-
   globalThis.rpNeeds = api;
   // v1.2.0: เปิด API ให้ resource อื่น (เช่น sixski-admin) เรียกผ่าน Exports.get("rp-needs", "api")
   try {
@@ -248,8 +225,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
         // เติมค่าหลายอย่างพร้อมกัน เช่น refill(player, ["food", "water"]) = เต็ม 100
         getConfig: () => getConfig(),
         setHudSuppressed: (on) => api.setHudSuppressed(on),
-        setFaintSuppressed: (on, by) => api.setFaintSuppressed(on, by),
-        faintSuppressedBy: () => api.faintSuppressedBy(),
         setConfig: (patch) => setConfig(patch),
         refill(player, stats) {
           const list = Array.isArray(stats) && stats.length ? stats : ['food', 'water'];

@@ -38,7 +38,7 @@ function boot(env) {
 test('ตั้งค่าแล้ว restart ค่ายังอยู่', () => {
   const env = setup();
   let api = boot(env);
-  const r = api.setConfig({ warnAt: 45, critAt: 15, decayPerMinute: { food: 2.5 }, faint: { resetTo: 50 }, freeConsume: false });
+  const r = api.setConfig({ warnAt: 45, critAt: 15, decayPerMinute: { food: 2.5 }, freeConsume: false });
   assert.strictEqual(r.ok, true);
   api._stop();
   api = boot(env);
@@ -46,7 +46,6 @@ test('ตั้งค่าแล้ว restart ค่ายังอยู่',
   assert.strictEqual(c.warnAt, 45);
   assert.strictEqual(c.critAt, 15);
   assert.strictEqual(c.decayPerMinute.food, 2.5);
-  assert.strictEqual(c.faint.resetTo, 50);
   assert.strictEqual(c.freeConsume, false);
   api._stop();
 });

@@ -147,77 +147,14 @@ test("catch with leap flag shows the screen leap; /fishleap event too", () => {
   assert.strictEqual(last.sound, 0.6);
 });
 
-test("shops: near hint, E opens (server checks), page actions carry the shop id, walking away closes", () => {
-  const c = makeClient({ pos: { x: 0, y: 0, z: 0 } });
-  c.ready();
-  c.keys.e(); // ไม่ได้อยู่ใกล้ร้าน = ไม่ส่งอะไร
-  assert.ok(!c.toServer.some((x) => x[0] === "pkfish:shopOpen"));
-  c.server("pkfish:shops", { list: [{ id: "p1", name: "ร้านเหยื่อ", type: "bait", x: 100, y: 0, z: 0, r: 300 }] });
-  assert.deepStrictEqual(c.lastView("fish:shopNear"), { near: true, name: "ร้านเหยื่อ", type: "bait" });
-  c.keys.e();
-  assert.deepStrictEqual(c.toServer.filter((x) => x[0] === "pkfish:shopOpen").pop()[1], { id: "p1" });
-  c.server("pkfish:shop", { id: "p1", name: "ร้านเหยื่อ", type: "bait", baits: [], fish: [] });
-  assert.strictEqual(c.lastView("fish:shop").id, "p1");
-  assert.strictEqual(c.focus, true, "mouse for the shop page");
-  c.webOn["fish:shopAct"](JSON.stringify({ op: "buy", bait: "leech", n: 1 }));
-  assert.deepStrictEqual(c.toServer.pop(), ["pkfish:shopAct", { op: "buy", bait: "leech", n: 1, id: "p1" }]);
-  c.setPos({ x: 2000, y: 0, z: 0 }); c.tick();
-  assert.ok(c.lastView("fish:shopHide"), "walked away");
-  assert.strictEqual(c.focus, false);
-  assert.deepStrictEqual(c.toServer.pop(), ["pkfish:shopClose", {}]);
-  // ปิดจากปุ่มในหน้า
-  c.setPos({ x: 0, y: 0, z: 0 }); c.tick(); c.server("pkfish:shop", { id: "p1", type: "bait" });
-  c.webOn["fish:shopClose"]();
-  assert.strictEqual(c.focus, false);
-  // มินิเกมเริ่ม = ปิดร้าน
-  c.server("pkfish:shop", { id: "p1", type: "bait" });
-  c.server("pkfish:fight", { tier: "common", secs: 15 });
-  assert.ok(c.toServer.some((x) => x[0] === "pkfish:shopClose"));
-  c.keys.e();
-  assert.strictEqual(c.toServer.filter((x) => x[0] === "pkfish:shopOpen").length, 1, "no shop during the minigame");
+test("v1.18.0 no own shop: no E key, no clicks or bait picker while the shop window is open", () => {
+  const c = makeClient({ pos: { x: 0, y: 0, z: 0 } }); c.ready();
+  assert.ok(!c.keys.e, "E is free"); c.server("pkfish:spots", { list: [{ id: "s1", name: "Lake", x: 0, y: 0, z: 0, r: 800 }] });
+  const clicks = () => c.toServer.filter((x) => x[0] === "pkfish:click").length;
+  c.fire("portkey:shopOpen", true); c.keys.mouse1("mouse1", "down"); assert.strictEqual(clicks(), 0);
+  c.fire("portkey:shopOpen", false); c.keys.mouse1("mouse1", "down"); assert.strictEqual(clicks(), 1);
+  for (const k of ["fish:shop", "shopAct", "shint", 'id="shop"']) assert.ok(!SRC.includes(k) && !HTML.includes(k), k);
   assert.deepStrictEqual(c.errors, []);
-});
-
-test("v1.16.0 Portkey_Shop is here: uses its window, buy / sell / sell all / close go to our server, old page stays shut", () => {
-  const c = makeClient({ pos: { x: 0, y: 0, z: 0 }, shop: true }); c.ready();
-  c.server("pkfish:shops", { list: [{ id: "p1", name: "ร้าน", type: "both", x: 0, y: 0, z: 0, r: 300 }] });
-  c.server("pkfish:shop", { id: "p1", type: "both", baits: [], fish: [], win: { id: "p1", stock: [], buy: [] } });
-  assert.deepStrictEqual(c.local.pop(), ["portkey:shopShow", { res: "Portkey_Fishing", data: { id: "p1", stock: [], buy: [] } }]);
-  assert.strictEqual(c.lastView("fish:shop"), undefined); assert.notStrictEqual(c.focus, true);
-  const act = (d) => { c.fire("portkey:shopAct", JSON.stringify({ res: "Portkey_Fishing", ...d })); return c.toServer[c.toServer.length - 1]; };
-  assert.deepStrictEqual(act({ type: "buy", itemId: "leech", qty: 3 }), ["pkfish:shopAct", { op: "buy", bait: "leech", n: 3, id: "p1" }]);
-  assert.deepStrictEqual(act({ type: "sell", itemId: "fish_carp", qty: 2 }), ["pkfish:shopAct", { op: "sell", itemId: "fish_carp", n: 2, id: "p1" }]);
-  assert.deepStrictEqual(act({ type: "sellAll" }), ["pkfish:shopAct", { op: "sellAll", id: "p1" }]);
-  const n = c.toServer.length; c.fire("portkey:shopAct", JSON.stringify({ res: "sixski-pets", type: "sellAll" })); assert.strictEqual(c.toServer.length, n, "other system's shop");
-  c.server("pkfish:notify", { msg: "เงินไม่พอ", kind: "bad" });
-  assert.deepStrictEqual(c.local.pop(), ["portkey:shopMsg", { res: "Portkey_Fishing", msg: "เงินไม่พอ", ok: false }]);
-  assert.deepStrictEqual(act({ type: "close" }), ["pkfish:shopClose", {}]);
-  c.server("pkfish:shop", { id: "p1", type: "both", win: { id: "p1" } }); c.setPos({ x: 5000, y: 0, z: 0 }); c.tick();
-  assert.strictEqual(c.local.pop()[0], "portkey:shopHide"); assert.deepStrictEqual(c.errors, []);
-});
-
-test("page shop: bait tab buy / pick buttons, fish tab sell buttons, Esc closes", () => {
-  const pg = makePage(() => 0.5);
-  pg.send("fish:shopNear", { near: true, name: "ร้านรวม", type: "both" });
-  assert.ok(String(pg.els.shint.innerHTML).includes("<kbd>E</kbd> เปิดร้าน"));
-  pg.send("fish:shop", { id: "p1", name: "ร้านรวม", type: "both", money: 20, currency: "Sickles", bag: true,
-    baits: [{ id: "lacewing", label: "แมลงปีกลูกไม้", icon: "🪰", image: "x.webp", note: "พื้นฐาน", price: 5, owned: 0, picked: false }, { id: "murtlap", label: "หนวด", icon: "🐙", note: "", price: 80, owned: 1, picked: true }],
-    fish: [{ itemId: "fish_carp", label: "ปลาคาร์พ", icon: "🐟", tier: "common", price: 10, n: 3 }] });
-  const html = String(pg.els.shList.innerHTML);
-  assert.ok(html.includes('data-sh="buy" data-b="lacewing" data-n="1" >'), "can buy cheap bait");
-  assert.ok(/data-b="murtlap" data-n="1" disabled/.test(html), "too expensive = disabled");
-  assert.ok(html.includes("ใช้อยู่"));
-  const click = (attrs) => pg.els.shop.on.click({ target: { closest: () => ({ dataset: attrs, disabled: false }) } });
-  click({ sh: "buy", b: "lacewing", n: "10" });
-  assert.deepStrictEqual(pg.events.pop(), ["fish:shopAct", { op: "buy", bait: "lacewing", n: 10 }]);
-  click({ sh: "tab", v: "fish" });
-  assert.ok(String(pg.els.shList.innerHTML).includes('data-sh="sell" data-i="fish_carp" data-n="3"'));
-  assert.ok(String(pg.els.shFt.innerHTML).includes("ขายปลาทั้งหมด 30"));
-  click({ sh: "sellAll" });
-  assert.deepStrictEqual(pg.events.pop(), ["fish:shopAct", { op: "sellAll" }]);
-  pg.key("keydown", "Escape");
-  assert.deepStrictEqual(pg.events.pop(), ["fish:shopClose", {}]);
-  assert.ok(!pg.els.shop.classList.contains("show"));
 });
 
 test("admin-page.js: draws every tab from server state and sends the right actions", () => {
@@ -229,27 +166,14 @@ test("admin-page.js: draws every tab from server state and sends the right actio
     toast: () => {}, renderAll: () => {}, askText: (...a) => sheets.push(["ask", ...a]), pickList: (...a) => sheets.push(["pick", ...a]), registerPage: (id, def) => { page = def; } };
   const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
   vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
-  const X = { admin: true, currency: "Sickles", bag: true, npcApi: true, objApi: false, spotRadiusM: 8, shopRangeM: 3, baitNeed: true,
+  const X = { admin: true, bag: true, spotRadiusM: 8, baitNeed: true,
     spots: [{ id: "s1", name: "Lake", r: 8, custom: false, d: 2 }],
-    shops: [{ id: "p1", name: "ร้านเหยื่อ", type: "bait", npc: "PercivalPippin", stall: { style: "potions", yaw: 0, fwd: 110, side: 0, z: 0, pole: true }, d: null, status: { npc: "ok", stall: "no WorldObject API" } }],
-    types: [["bait", "ร้านขายเหยื่อ"], ["fish", "ร้านรับซื้อปลา"], ["both", "ร้านรวม"]], stalls: [["potions", "แผงขายยา"], ["none", "ไม่มี"]], npcs: [["PercivalPippin", "Percival Pippin"]],
     baits: [{ id: "lacewing", label: "แมลง", icon: "🪰", image: "a.webp", note: "n", price: 5 }], fish: [{ id: "carp", label: "คาร์พ", tier: "common", icon: "🐟", image: "", price: 10 }] };
   assert.strictEqual(page.data(X), true);
   let h = page.render();
-  assert.ok(h.includes("ร้านเหยื่อ") && h.includes("WorldObject"), "shop list + warning");
   const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
-  click({ pf: "open", id: "p1" });
-  h = page.render();
-  assert.ok(h.includes("ขยับแผง") && h.includes("Percival Pippin"));
-  click({ pf: "nudge", k: "z", v: "-5" });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "shopEdit", { id: "p1", nudge: { z: -5 } }]);
-  click({ pf: "pole" });
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "shopEdit", { id: "p1", pole: false }]);
-  click({ pf: "style" });
-  assert.strictEqual(sheets.pop()[0], "pick");
-  click({ pf: "tab", v: "price" });
-  h = page.render();
-  assert.ok(h.includes("ราคาเหยื่อ") && h.includes("18:00-06:00") === h.includes("ปลาแสงจันทร์") && !h.includes("แช่แข็ง"));
+  assert.ok(h.includes("🪱 เหยื่อและปลา") && h.includes("แมลง") && h.includes("คาร์พ") && !h.includes("แช่แข็ง"), "v1.18.0 opens on bait + fish");
+  for (const k of ["bprice", "fprice", "boff", "range", "nudge\" data-k=\"fwd", "ราคาเหยื่อ"]) assert.ok(!h.includes(k), k);
   click({ pf: "need" });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "settings", { baitNeed: false }]);
   click({ pf: "tab", v: "spot" });
@@ -477,7 +401,7 @@ test("v1.5 admin-page.js: ⏱ tab draws times + leap turn and sends timing actio
     toast: () => {}, renderAll: () => {}, askText: (...a) => sheets.push(a), pickList: () => {}, registerPage: (id, def) => { page = def; } };
   const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
   vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
-  page.data({ spots: [{ id: "s1", name: "Lake", r: 8, d: 1, faced: false }], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [],
+  page.data({ spots: [{ id: "s1", name: "Lake", r: 8, d: 1, faced: false }], baits: [], fish: [],
     timing: { lockLegs: true, waitMin: 15, waitMax: 30, biteWindow: 3, mgSecs: 30, start: 15, pull: { common: 7.1, rare: 10, legend: 13.1 }, leap: { secs: 2.5, heightCm: 300, hang: 80, pitch: 0, roll: 90, yawOff: 0 } } });
   const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
   click({ pf: "tab", v: "spot" });
@@ -537,12 +461,12 @@ test("v1.6 admin-page.js: fly / hand toggles, hand nudges, fish model button", (
     toast: () => {}, renderAll: () => {}, askText: () => {}, pickList: () => {}, registerPage: (id, def) => { page = def; } };
   const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
   vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
-  page.data({ spots: [], shops: [], baits: [], types: [], stalls: [], npcs: [], currency: "S",
+  page.data({ spots: [], baits: [], currency: "S",
     fish: [{ id: "carp", label: "คาร์พ", tier: "common", icon: "🐟", image: "", price: 10, model: "A" }],
     timing: { lockLegs: true, pull: {}, leap: { fly: true, secs: 2.5 }, hand: { on: true, secs: 3, scale: 1, x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 } } });
   const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
   const last = () => JSON.parse(JSON.stringify(acts.pop()));
-  click({ pf: "tab", v: "price" });
+  click({ pf: "tab", v: "bait" });
   assert.ok(page.render().includes("🐟 แบบ A"));
   click({ pf: "fmodel", id: "carp" });
   assert.deepStrictEqual(last(), ["fishing", "fishModel", { id: "carp" }]);
@@ -592,7 +516,7 @@ test("v1.7 admin-page.js: ⏱ tab shows the wait move and picks another", () => 
     toast: () => {}, renderAll: () => {}, askText: () => {}, pickList: (...a) => picks.push(a), registerPage: (id, def) => { page = def; } };
   const ctx = { window: { SX }, JSON, Math, Number, String, Object, Array };
   vm.createContext(ctx); vm.runInContext(SRC_PAGE, ctx);
-  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [],
+  page.data({ spots: [], baits: [], fish: [],
     timing: { waitAnim: "looking", waitStyles: [["looking", "ส่องหาปลา"], ["twirl", "ตวัดไม้"], ["off", "ปิด"]], pull: {}, leap: {}, hand: {} } });
   const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
   click({ pf: "tab", v: "time" });
@@ -676,9 +600,9 @@ test("v1.14 admin-page.js: 🧪 tab draws 4 boxes from FishLab state and sends l
     soundFiles: ["water.mp3"], soundNames: { "water.mp3": "💧 น้ำไหล" }, fxSets: [{ ref: "fx:a", name: "✨ น้ำ" }],
     cfg: { model: "A", scale: 0.7, ms: 2500, ease: "hang", hang: 0.8, wiggle: 45, pitch: 0, roll: 0, yaw: 0, start: { f: 1, r: 0, u: 0 }, peak: { f: 1, r: 0, u: 0 }, end: { f: 1, r: 0, u: 0 },
       sounds: { start: { file: "water.mp3", vol: 0.8 }, peak: { file: "", vol: 0.8 }, trail: { file: "", vol: 0.8 }, end: { file: "", vol: 0.8 } }, fx: { start: { set: "fx:a" }, peak: { set: "" }, trail: { set: "", everyMs: 400 }, end: { set: "" } } } };
-  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [], timing: { pull: {}, leap: {}, hand: {} }, lab: LAB, fishOk: false });
+  page.data({ spots: [], baits: [], fish: [], timing: { pull: {}, leap: {}, hand: {} }, lab: LAB, fishOk: false });
   const html = page.render();
-  assert.ok(html.includes("🧪 ปลาลอย") && !html.includes("💰 ราคา"), "lab-only = only the 🧪 tab");
+  assert.ok(html.includes("🧪 ปลาลอย") && !html.includes("🪱 เหยื่อและปลา"), "lab-only = only the 🧪 tab");
   assert.strictEqual((html.match(/class="fl-mom"/g) || []).length, 4);
   assert.ok(html.includes("💧 น้ำไหล") && html.includes("80%") && html.includes("✨ น้ำ") && html.includes("400 ms"));
   const click = (ds) => page.click({ target: { closest: () => ({ dataset: ds }) } });
@@ -688,7 +612,7 @@ test("v1.14 admin-page.js: 🧪 tab draws 4 boxes from FishLab state and sends l
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "lab", { t: "try", d: { k: "start" } }]);
   click({ pf: "levery", d: "-1" });
   assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["fishing", "lab", { t: "every", d: { v: 300 } }]);
-  page.data({ spots: [], shops: [], baits: [], fish: [], types: [], stalls: [], npcs: [], timing: { pull: {}, leap: {}, hand: {} }, lab: null, fishOk: true });
+  page.data({ spots: [], baits: [], fish: [], timing: { pull: {}, leap: {}, hand: {} }, lab: null, fishOk: true });
   assert.ok(!page.render().includes("🧪 ปลาลอย"), "no FishLab = no tab");
 });
 

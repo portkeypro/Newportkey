@@ -28,37 +28,26 @@ Events.on("portkey:adminOpen", (open) => { otherUi = !!open && open !== "false";
 function closeView(tellServer = true) {
   if (!view) return;
   try { Web.destroyView(view.id); } catch { /* ปิดไปแล้ว */ }
-  const ext = view.ext;
   view = null;
   Events.emit("portkey:uiOpen", false);
   Events.emit("portkey:shopOpen", false);
-  if (!tellServer) return;
-  if (ext) toExt(ext, { type: "close" }); else Events.emitServer("pkshop:closed", {});
+  if (tellServer) Events.emitServer("pkshop:closed", {});
 }
-// v1.10.0 ร้านของระบบอื่น (ร้านสัตว์ ร้านตกปลา) ใช้หน้าร้านนี้ได้ ผ่าน event ในเครื่องผู้เล่น · เงิน ของ และระยะ เซิร์ฟของระบบนั้นตรวจเอง
-// ขาเข้า: portkey:shopShow { res, data } (เปิด/อัปเดต) · portkey:shopHide { res } · portkey:shopMsg { res, msg, ok }
-// ขาออก: portkey:shopAct { res, type: buy|sell|sellAll|close, itemId, qty }
-const toExt = (res, d) => { try { Events.emit("portkey:shopAct", JSON.stringify({ res, ...d })); } catch { /* ไม่เป็นไร */ } };
-Events.on("portkey:shopShow", (raw) => { const d = parse(raw); if (d && d.res && d.data) openView(d.data, String(d.res)); });
-Events.on("portkey:shopHide", (raw) => { const d = parse(raw); if (d && view && view.ext && view.ext === d.res) closeView(false); });
-Events.on("portkey:shopMsg", (raw) => { const d = parse(raw); if (d && d.msg && view && view.ext && view.ext === d.res) Web.emit(view.id, "pk:msg", { msg: d.msg, ok: d.ok !== false }); });
 // โหมดมืดของตัวละคร (/ondark /offdark ใน sixski-hud)
 let dark = false;
 Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; if (view) Web.emit(view.id, "pk:dark", { on: dark }); });
 try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
-function openView(data, ext = "", page = "shop") {
-  if (view && view.page !== page) closeView(!!view.ext);   // v1.11.0 คนละหน้า (ร้าน / ตลาดกลาง) = ปิดแล้วเปิดใหม่
+function openView(data, page = "shop") {
+  if (view && view.page !== page) closeView(false);   // v1.11.0 คนละหน้า (ร้าน / ตลาดกลาง) = ปิดแล้วเปิดใหม่
   if (view) {
-    if (view.ext !== ext) { if (view.ext) toExt(view.ext, { type: "close" }); else Events.emitServer("pkshop:closed", {}); view.ext = ext; }
     view.data = data; Web.emit(view.id, "pk:data", data); return;
   }
   let id;
   try { id = Web.createView(UI(page), { focus: true, zIndex: 120 }); } catch (e) {
     notify(`[Portkey_Shop] เปิดหน้าร้านไม่ได้: ${e && e.message ? e.message : e}`);
-    if (ext) toExt(ext, { type: "close" });
     return;
   }
-  view = { id, data, ext, page };
+  view = { id, data, page };
   Events.emit("portkey:uiOpen", true);
   Events.emit("portkey:shopOpen", true);   // Portkey_Bag ไม่เปิดกระเป๋าซ้อนหน้าร้าน
   Web.on(id, "pk:ready", () => {
@@ -68,17 +57,16 @@ function openView(data, ext = "", page = "shop") {
     Web.emit(id, "pk:data", view.data);
   });
   Web.on(id, "pk:close", () => closeView(true));
-  for (const ev of ["buy", "sell"]) Web.on(id, `pk:${ev}`, (payload) => {
+  for (const ev of ["buy", "sell", "sellAll"]) Web.on(id, `pk:${ev}`, (payload) => {
     const d = parse(payload) || {};
-    if (view && view.ext) toExt(view.ext, { type: ev, itemId: String(d.itemId || ""), qty: d.qty }); else Events.emitServer(`pkshop:${ev}`, d);
+    Events.emitServer(`pkshop:${ev}`, d);
   });
   Web.on(id, "pk:mk", (payload) => { if (view && view.page === "market") Events.emitServer("pkshop:mk", parse(payload) || {}); });   // v1.11.0 ตลาดกลาง
-  Web.on(id, "pk:sellAll", () => { if (view && view.ext) toExt(view.ext, { type: "sellAll" }); });
 }
 Events.on("pkshop:ui", (raw) => { const d = parse(raw); if (d && d.data) openView(d.data); });
 // v1.11.0 ตลาดกลาง · upd = อัปเดตหน้าที่เปิดอยู่ (ปิดไปแล้ว = ไม่เปิดเอง)
-Events.on("pkshop:market", (raw) => { const d = parse(raw); if (d && d.data && (!d.upd || (view && view.page === "market"))) openView(d.data, "", "market"); });
-Events.on("pkshop:close", () => { if (view && !view.ext) closeView(false); });
+Events.on("pkshop:market", (raw) => { const d = parse(raw); if (d && d.data && (!d.upd || (view && view.page === "market"))) openView(d.data, "market"); });
+Events.on("pkshop:close", () => { if (view) closeView(false); });
 Events.on("pkshop:msg", (raw) => {
   const d = parse(raw); if (!d) return;
   if (view) Web.emit(view.id, "pk:msg", d); else notify(d.msg, d.ok);

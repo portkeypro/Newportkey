@@ -8,7 +8,7 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
   let X = null, tab = "spots", seen = "", all = false, asked = "", askedAt = 0, goAt = 0, step = 25; // all = กดดูทุกจุดทั้งที่ยืนใกล้หีบ
-  const TABS = [["spots", "📍 จุดซ่อน"], ["loot", "💰 รางวัล"], ["shop", "🛒 ราคา + ร้าน"], ["set", "⚙️ ตั้งค่า"]];
+  const TABS = [["spots", "📍 จุดซ่อน"], ["loot", "💰 รางวัล"], ["set", "⚙️ ตั้งค่า"]];
   const SET = [
     ["trailSec", "รอยเท้านำทางอยู่นาน", "วินาที", 3, 30], ["rareWaitSec", "แผนที่หายาก รอก่อนกด V ใหม่", "วินาที", 0, 300],
     ["midEpicPct", "แผนที่ชั้นดี โอกาสได้หีบ Epic (ที่เหลือ = Rare)", "%", 0, 100],
@@ -60,11 +60,6 @@
           ${G.items.map((i) => SX.row("", `<span class="ic">🎁</span>`, esc(itemName(i.id)), `x${i.n} · โอกาส ${i.chance}%`, btn("item", g, "✎", "", `data-item="${esc(i.id)}"`) + btn("itemDel", g, "🗑", "d", `data-item="${esc(i.id)}"`), false)).join("")}
           <div class="trs-chips"><span class="trs-chip" data-trs="itemAdd" data-id="${g}">＋ ไอเทมในหีบ</span></div>`;
       }).join("");
-    },
-    shop() {
-      return X.types.map(([t, name]) => `<div class="sec h">${esc(name)}</div>
-        ${SX.row("", `<span class="ic">💰</span>`, "ราคา", `${X.prices[t]} ${esc(X.currency)}`, btn("price", t, "✎"), false)}
-        ${!X.shops ? `<div class="trs-warn">⚠️ ไม่พบ Portkey_Shop</div>` : X.shops.map((s) => SX.row("", `<span class="ic">🏪</span>`, esc(s.name), s.sell[t] === null ? "ไม่ได้ขาย" : `ขายอยู่ ราคา ${s.sell[t]}`, btn("sell", s.id, s.sell[t] === null ? "วางขาย" : "เอาออก", s.sell[t] === null ? "p" : "d", `data-type="${t}" data-on="${s.sell[t] === null ? 1 : 0}"`), false)).join("") || `<div class="empty">ยังไม่มีร้าน · สร้างที่หน้าร้านค้าก่อน</div>`}`).join("");
     },
     set() {
       const row = (k, label, val, unit) => SX.row("", `<span class="ic">⚙️</span>`, esc(label), `${val} ${esc(unit)}`, btn("set", k, "✎"), false);
@@ -140,8 +135,6 @@
     itemAdd(d) { SX.pickList("ไอเทมในหีบ", X.items.map((i) => [i.id, `${i.icon || ""} ${i.label}`, i.id]), "", (id) => { setTimeout(() => editItem(d.id, id, { n: 1, chance: 10 }), 0); }); },
     item(d) { const i = X.grades[d.id].items.find((x) => x.id === d.item); if (i) editItem(d.id, i.id, i); },
     itemDel(d) { act("itemDel", { grade: d.id, id: d.item }); },
-    price(d) { askNum(`ราคา${typeName(d.id)}`, X.prices[d.id], X.currency, 0, 1e7, (n) => act("price", { type: d.id, price: n })); },
-    sell(d) { act("sell", { shop: d.id, type: d.type, on: d.on === "1" }); },
     set(d) {
       const k = d.id;
       if (k === "from" || k === "to") return askNum(k === "from" ? "เคอร์ฟิวเริ่ม" : "เคอร์ฟิวจบ", X.curfew[k], "น.", 0, 23, (n) => act("settings", { [k]: n }));

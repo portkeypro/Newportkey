@@ -12,7 +12,7 @@ const { createStorage } = require('../server/storage.js');
 const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config.json'), 'utf8'));
 // v1.6.0: config.json บนเซิร์ฟถูกแอดมินแก้ได้ (ความเร็วที่ลด) · เทสใช้ค่าคงที่ของตัวเอง ไม่ขึ้นกับค่าที่ตั้งในเกม
 cfg.decayPerMinute = { food: 1, water: 1.4, energy: 0.5 };
-cfg.restRegenPerMinute = 8; cfg.restDecayFactor = 0.5; cfg.warnAt = 30; cfg.critAt = 10; cfg.faint = { resetTo: 30, infirmary: null };
+cfg.restRegenPerMinute = 8; cfg.restDecayFactor = 0.5; cfg.warnAt = 30; cfg.critAt = 10;
 
 test('ลดค่าตามเวลา และไม่ต่ำกว่า 0', () => {
   const n = core.tick(core.createNeeds(), 10, cfg);
@@ -49,7 +49,6 @@ function sim(extra = {}) {
     key: (p) => p.accountId,
     toClient: (p, e, d) => sent.push({ e, d }),
     setSlow: () => {},
-    faint: () => {}
   };
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'rpn-')), 'players.json');
   const storage = createStorage(file);
@@ -79,28 +78,17 @@ test('เซิร์ฟเวอร์จำลอง: เข้า → ลด 
   s.api._stop();
 });
 
-test('เซิร์ฟเวอร์จำลอง: ค่าเป็น 0 แล้วหมดสติ ฟื้นที่ 30', () => {
-  const s = sim();
-  const p = { accountId: 'acc-2', nickname: 'Neville' };
-  s.handlers.join(p);
-  s.advance(80); s.api._tickAll();
-  assert.ok(s.chats.some((m) => m.includes('หมดสติ')));
-  assert.strictEqual(s.sent.at(-1).d.water, 30);
-});
-
-test('v1.6.0: setFaintSuppressed ให้ค่าค้างที่ 0 ไม่หมดสติ · ปิดแล้วกลับมาหมดสติเหมือนเดิม', () => {
+test('v1.10.0: ค่าหมด = ค้างที่ 0 ไม่หมดสติเอง · ไม่มีช่องหมดสติเหลือ', () => {
   const s = sim();
   const p = { accountId: 'acc-3', nickname: 'Dean' };
   s.handlers.join(p);
-  s.api.setFaintSuppressed(true, 'sixski-hud');
-  assert.strictEqual(s.api.getConfig().faint.suppressedBy, 'sixski-hud');
   s.advance(80); s.api._tickAll();
   assert.ok(!s.chats.some((m) => m.includes('หมดสติ')));
   assert.strictEqual(s.api.get(p).water, 0);
-  s.api.setFaintSuppressed(false);
-  s.advance(1); s.api._tickAll();
-  assert.ok(s.chats.some((m) => m.includes('หมดสติ')));
-  assert.strictEqual(s.api.get(p).water, 30);
+  assert.strictEqual(s.api.getConfig().faint, undefined);
+  assert.strictEqual(s.api.setFaintSuppressed, undefined);
+  assert.strictEqual(s.api.setConfig({ faint: { resetTo: 50 }, warnAt: 40 }).ok, true);
+  assert.strictEqual(s.api.getConfig().faint, undefined);
 });
 
 test('/setneeds ใช้ได้เฉพาะแอดมิน', () => {
@@ -181,7 +169,7 @@ test('v1.9.0 ตั้งตัวคูณได้ · ค่าผิดใช
 
 test('v1.9.1 restart ตอนมีคนออนไลน์: ได้ค่าเดิมกลับมาเอง · ปิดแล้วบันทึกค่าล่าสุด · เข้าซ้ำไม่พัง', () => {
   const H = {}, player = { accountId: 'a1', nickname: 'H' }, data = {};
-  const bridge = { onJoin: (f) => (H.join = f), onLeave() {}, onCommand() {}, onStop: (f) => (H.stop = f), all: () => [player, null], chat() {}, name: (p) => p.nickname, key: (p) => p.accountId, toClient() {}, setSlow() {}, faint() {} };
+  const bridge = { onJoin: (f) => (H.join = f), onLeave() {}, onCommand() {}, onStop: (f) => (H.stop = f), all: () => [player, null], chat() {}, name: (p) => p.nickname, key: (p) => p.accountId, toClient() {}, setSlow() {} };
   const storage = { load() {}, get: (k) => data[k], set: (k, v) => (data[k] = v), save: () => (H.saved = true) };
   const go = () => start({ bridge, cfg: { ...cfg, hudMode: 'hud' }, storage, now: () => 0, setIntervalFn: () => 0 });
   const a = go(); assert.strictEqual(a.get(player).food, 100); a.add(player, 'food', -60); H.stop(); assert.ok(H.saved);

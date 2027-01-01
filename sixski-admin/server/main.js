@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.28.2";
+const VERSION = "1.29.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1901,7 +1901,7 @@ Events.on("playerDisconnect", (player) => { logLeave(player); sec.discord("join"
 // คำสั่งแชต / console
 // ---------------------------------------------------------------------
 // v1.14.0 /admincheck: ดูสถานะเมนูแอดมินในแชท (เฉพาะคนที่มียศ · แชทเกมไม่มีฟอนต์ไทย)
-const PARTNERS = [["Portkey_Bag", "2.11.0"], ["Portkey_Shop", "1.7.0"], ["Portkey_Fishing", "1.12.0"], ["Portkey_Clothes", "1.6.0"], ["Portkey_Dormitory", "0.4.0"], ["Portkey_School", "1.5.0"], ["Portkey_Skills", "1.8.0"], ["Portkey_studenid", "1.5.0"], ["sixski-pets", "1.11.0"]];
+const PARTNERS = [["Portkey_Bag", "2.11.0"], ["Portkey_Shop", "1.14.0"], ["Portkey_Fishing", "1.18.0"], ["Portkey_Clothes", "1.6.0"], ["Portkey_Dormitory", "0.4.0"], ["Portkey_School", "1.5.0"], ["Portkey_Skills", "1.8.0"], ["Portkey_studenid", "1.5.0"], ["sixski-pets", "1.20.0"]];
 const verNum = (v) => String(v || "0").split(".").reduce((n, x) => n * 1000 + (parseInt(x, 10) || 0), 0);
 function checkLines(player) {
   const old = PARTNERS.map(([name, need]) => {

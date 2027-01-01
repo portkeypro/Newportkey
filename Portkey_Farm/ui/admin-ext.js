@@ -77,7 +77,6 @@
   const FRAME_TH = [["magic", "แบบถังหมัก"], ["game", "แบบในเกม"], ["gold", "กรอบทอง"], ["image", "รูปของฉัน"]];   // v3.10.0 แบบถังหมัก = ค่าเริ่มต้น
 
   let typeDraft = null, typeUnits = [], sizeFilter = "", copySrc = "";
-  let shopSel = "", shopQ = "", shopDD = false, shopDraft = {};   // ขายเมล็ด: seedId -> { sell, price }
   let fixId = "", ptSel = "", propPick = null, propQ = "", tplOpen = false, tplName = "";
   let plantQ = "", plantFilter = "", setDraft = null, fxPv = { fx: "", where: "front", scale: 1 };
   let pending = "", reloadSet = false, pendingPt = "";
@@ -192,9 +191,9 @@
     return rows;
   }
   // =====================================================================
-  // v2.4.0 🌿 ตั้งค่าพืช: 🃏 การ์ด (เปิด/ปิดพืช · ร้านค้า) / 📊 ตาราง (ตั้งค่าพืช · กางแถวดูขั้นสูง · แก้หลายแถวทีเดียว)
+  // v2.4.0 🌿 ตั้งค่าพืช: 🃏 การ์ด (เปิด/ปิดพืช) / 📊 ตาราง (ตั้งค่าพืช · กางแถวดูขั้นสูง · แก้หลายแถวทีเดียว)
   // =====================================================================
-  let bySizeOn = false, tView = "cards", tQ = "", offSel = new Set(), tSel = new Set(), tDrafts = {}, tUnits = {}, openRow = "", imgRow = "", shopMode = "all", onlySelling = false;
+  let bySizeOn = false, tView = "cards", tQ = "", offSel = new Set(), tSel = new Set(), tDrafts = {}, tUnits = {}, openRow = "", imgRow = "";
   const tOrig = (id) => (F().types || []).find((x) => x.id === id) || null;
   function tDraft(id) {
     if (!tDrafts[id]) { const t = tOrig(id); if (!t) return null; tDrafts[id] = clone(t); tUnits[id] = tDrafts[id].stages.map((s) => unitOf(s.sec)); }
@@ -231,11 +230,11 @@
     const cnt = (z) => rows.filter((r) => (!z || r.size === z) && qFit(r.name)).length;
     const warn = F().bagOk ? "" : `<div class="fp-warn">ต้องอัปเดต Portkey_Bag เป็น v1.4.1 ก่อน ถึงจะสร้างเมล็ดและผลผลิตให้อัตโนมัติได้</div>`;
     const top = `${warn}<div class="row toprow fp-ttop">
-        <button class="pill big ${tView === "cards" ? "on" : ""}" data-fp-tview="cards">🃏 การ์ด (เปิด/ปิดพืช · ร้านค้า)</button>
+        <button class="pill big ${tView === "cards" ? "on" : ""}" data-fp-tview="cards">🃏 การ์ด (เปิด/ปิดพืช)</button>
         <button class="pill big ${tView === "table" ? "on" : ""}" data-fp-tview="table">📊 ตาราง (ตั้งค่าพืช)</button>
         <input id="fp-tq" class="fp-search" placeholder="🔍 ค้นชื่อพืช" value="${esc(tQ)}" autocomplete="off">
         ${[["", "ทั้งหมด"], ...SIZES.map((z) => [z, SIZE_TH[z].replace("ต้น", "")])].map(([k, t]) => `<button class="pill ${sizeFilter === k ? "on" : ""}" data-fp-szf="${k}">${t} (${cnt(k)})</button>`).join("")}</div>`;
-    return top + (tView === "table" ? typesTable(rows.filter((r) => r.on && r.t).filter(fit)) : typesCards(rows, fit) + shopSection()) + (imgPick ? imgPicker() : "");
+    return top + (tView === "table" ? typesTable(rows.filter((r) => r.on && r.t).filter(fit)) : typesCards(rows, fit) + `<div class="muted">🏪 วางขายเมล็ดและรับซื้อผลผลิตที่หน้าร้านค้า</div>`) + (imgPick ? imgPicker() : "");
   }
   function typesCards(rows, fit) {
     const left = rows.filter((r) => !r.on && fit(r)), right = rows.filter((r) => r.on && fit(r));
@@ -292,67 +291,6 @@
       <div class="muted">ติ๊กหลายแถว แล้วใช้แถบสีทองด้านบนใส่ค่าทีเดียว · ช่องรูปกดแล้วเปิดตารางรูป · ▸ ตั้งค่าขั้นสูง = ไอเท็ม เก็บเกี่ยว ขั้นการโต และป้าย · เวลาแต่ละขั้นแบ่งจาก "เวลาโตทั้งหมด" ตามสัดส่วน</div></div>
       <div class="fp-savebar"><span class="muted">${nDirty ? `แก้ไขแล้ว ${nDirty} ชนิด (ยังไม่บันทึก)` : "ยังไม่มีอะไรแก้"}</span><span style="flex:1"></span>
         <button class="btn alt" data-fp-treset="1" ${nDirty ? "" : "disabled"}>ยกเลิก</button><button class="btn gold" data-fp-tsave="1" ${nDirty ? "" : "disabled"}>💾 บันทึกทั้งหมด</button></div>`;
-  }
-  // ---- 🏪 ขายเมล็ดในร้านค้า: เลือกร้าน (ค้นหาได้) แล้วติ๊กพืช + ราคา ----
-  // v2.6.0 shopMode "buy" = ร้านรับซื้อผลผลิต (sh.buy) · "sell" = ร้านขายเมล็ด (sh.stock) · r.id = ไอเท็มของแถว
-  const isBuy = () => shopMode === "buy";
-  function shopItems() {
-    const types = F().types.filter((t) => t.enabled);
-    if (!isBuy()) return types.filter((t) => t.seed).map((t) => ({ t, id: t.seed }));
-    const seen = new Set(), out = [];
-    for (const t of types) for (const y of t.yields || []) if (y.itemId && !seen.has(y.itemId)) { seen.add(y.itemId); out.push({ t, id: y.itemId }); }
-    return out;
-  }
-  const itemLabel = (id) => { const it = (F().items || []).find((x) => x.id === id); return it ? it.label : id; };
-  function shopRows(sh) {
-    return shopItems().map(({ t, id }) => {
-      const line = ((sh && (isBuy() ? sh.buy : sh.stock)) || []).find((x) => x.itemId === id);
-      const d = shopDraft[id];
-      const sell = d ? d.sell : !!line, price = d ? d.price : line ? line.price : 10;
-      return { t, id, line, sell, price, changed: !!d && (d.sell !== !!line || (d.sell && Number(d.price) !== Number(line ? line.price : NaN))) };
-    });
-  }
-  const canBuy = () => (F().shops || []).some((x) => Array.isArray(x.buy));
-  function shopSection() {
-    const shops = F().shops;
-    if (!shops) return `<div class="box"><h3>🏪 ขายเมล็ดในร้านค้า</h3><div class="fp-warn">อัปเดต Portkey_Bag เป็น v1.4.1 เพื่อวางขายเมล็ดจากหน้านี้</div></div>`;
-    if (!shops.length) return `<div class="box"><h3>🏪 ขายเมล็ดในร้านค้า</h3><div class="muted">ยังไม่มีร้านค้า (สร้างร้านในแท็บกระเป๋า › ร้านค้า)</div></div>`;
-    if (!shopSel || !shops.some((x) => x.id === shopSel)) shopSel = shops[0].id;
-    // v2.4.0 แท็บ ภาพรวมทุกร้าน / ขายเมล็ด
-    const modes = `<div class="row fp-shmodes"><h3 style="margin:0">🏪 ร้านค้า</h3>${[["all", "📋 ภาพรวมทุกร้าน"], ["sell", "🌱 ขายเมล็ด (ผู้เล่นซื้อ)"], ...(canBuy() ? [["buy", "🧺 รับซื้อผลผลิต (ผู้เล่นขาย)"]] : [])].map(([k, t]) => `<button class="pill big ${shopMode === k ? "on" : ""}" data-fp-shmode="${k}">${t}</button>`).join("")}</div>`;
-    if (shopMode === "all") {
-      const types = F().types.filter((t) => t.enabled && t.seed && qFit(t.name) && (!sizeFilter || t.size === sizeFilter));
-      const priceOf = (sh, t) => { const l = (sh.stock || []).find((x) => x.itemId === t.seed); return l ? Number(l.price) : null; };
-      const buyOf = (sh, t) => { const ids = (t.yields || []).map((y) => y.itemId); const l = (sh.buy || []).find((x) => ids.includes(x.itemId)); return l ? Number(l.price) : null; };
-      const cols = shops.filter((sh) => !onlySelling || types.some((t) => priceOf(sh, t) !== null || buyOf(sh, t) !== null));
-      const head = `<div class="fp-mxrow head" style="grid-template-columns:220px repeat(${Math.max(1, cols.length)},minmax(90px,1fr))"><span>⚖️ = ราคาเท่ากันทุกร้าน · พืช</span>${cols.map((sh) => `<span>${types.some((t) => priceOf(sh, t) !== null || buyOf(sh, t) !== null) ? "🔓" : "🔒"} ${esc(sh.name)}</span>`).join("")}</div>`;
-      const rowsH = types.map((t, i) => {
-        const ps = cols.map((sh) => priceOf(sh, t)), sold = ps.filter((x) => x !== null), same = sold.length > 1 && sold.every((x) => x === sold[0]);
-        return `<div class="fp-mxrow ${i % 2 ? "odd" : ""}" style="grid-template-columns:220px repeat(${Math.max(1, cols.length)},minmax(90px,1fr))"><span>${same ? "⚖️ " : ""}${esc(t.name)} <small class="muted">(${SIZE_TH[t.size]})</small></span>
-          ${cols.map((sh, j) => `<button class="fp-mxcell ${ps[j] === null && buyOf(sh, t) === null ? "none" : ""}" data-fp-mxcell="${esc(sh.id)}" title="คลิกเพื่อไปแก้ร้านนี้">${ps[j] === null && buyOf(sh, t) === null ? "—" : `${ps[j] === null ? "" : `🌱 ${esc(ps[j])}`}${buyOf(sh, t) === null ? "" : `${ps[j] === null ? "" : "<br>"}🧺 ${esc(buyOf(sh, t))}`}`}</button>`).join("")}</div>`;
-      }).join("");
-      return `<div class="box">${modes}
-        <div class="row"><button class="pill ${onlySelling ? "on" : ""}" data-fp-onlysell="1">${onlySelling ? "✓" : ""} เฉพาะร้านที่ขายหรือรับซื้อ</button><span class="muted">🌱 = ราคาขายเมล็ด · 🧺 = ราคารับซื้อผลผลิต · — = ไม่มี · คลิกช่องเพื่อไปแก้ร้านนั้น</span></div>
-        <div class="fp-mx">${head}${rowsH || `<div class="muted" style="padding:10px">ยังไม่มีพืชที่อนุญาตให้ปลูก</div>`}</div>
-        ${canBuy() ? "" : `<div class="muted">🧺 รับซื้อผลผลิต (ผู้เล่นขายให้ร้าน) ต้องอัปเดต Portkey_Bag เป็น v1.6.0 ก่อน</div>`}</div>`;
-    }
-    const sh = shops.find((x) => x.id === shopSel), cur = F().currency || "";
-    const rows = shopRows(sh), nCh = rows.filter((r) => r.changed).length, q = shopQ.toLowerCase();
-    return `<div class="box">${modes}
-      <div class="row"><span>ร้าน</span><div class="fp-sdd">
-        <button class="fp-sddb" data-fp-shopdd="1">${esc(sh.name)} <span class="muted">· ${isBuy() ? "รับซื้ออยู่" : "ขายเมล็ดอยู่"} ${rows.filter((r) => r.line).length} อย่าง</span><span class="car">▾</span></button>
-        ${shopDD ? `<div class="fp-sddl"><input id="fp-shopq" placeholder="🔍 ค้นหาร้าน" value="${esc(shopQ)}" autocomplete="off">
-          ${shops.map((x) => `<button class="fp-sddo ${x.id === shopSel ? "on" : ""}" data-fp-shopsel="${esc(x.id)}" ${q && !x.name.toLowerCase().includes(q) ? 'style="display:none"' : ""}>${esc(x.name)}</button>`).join("")}<div class="muted fp-sddnone" style="padding:6px;${shops.some((x) => !q || x.name.toLowerCase().includes(q)) ? "display:none" : ""}">ไม่พบร้าน</div></div>` : ""}
-      </div><span class="muted">${isBuy() ? "เลือกร้านก่อน แล้วติ๊กผลผลิตที่ร้านจะรับซื้อ" : "เลือกร้านก่อน แล้วติ๊กพืชที่จะขาย"}</span></div>
-      <table class="fp-shopt"><tr><th style="width:60px">${isBuy() ? "รับซื้อ" : "ขาย"}</th><th>${isBuy() ? "ผลผลิต" : "เมล็ด"}</th><th style="width:150px">ราคา (${esc(cur)})</th><th>ตอนนี้</th></tr>
-        ${rows.map((r) => `<tr class="${r.changed ? "chg" : ""}"><td><input type="checkbox" data-fp-ssell="${esc(r.id)}" ${r.sell ? "checked" : ""}></td>
-          <td>${isBuy() ? `${yieldImg(r.t) ? `<img class="fp-mini" src="${esc(imgUrl(yieldImg(r.t)))}" alt="">` : "🧺"} ${esc(itemLabel(r.id))} <small class="muted">(${esc(r.t.name)})</small>` : `${seedImg(r.t) ? `<img class="fp-mini" src="${esc(imgUrl(seedImg(r.t)))}" alt="">` : "🌱"} เมล็ด${esc(r.t.name)} <small class="muted">(${SIZE_TH[r.t.size]})</small>`}</td>
-          <td><input type="number" min="0" data-fp-sprice="${esc(r.id)}" value="${esc(r.price)}" ${r.sell ? "" : "disabled"} style="width:90px"></td>
-          <td>${r.line ? `<span class="ok">${isBuy() ? "รับซื้ออยู่" : "ขายอยู่"} ${esc(r.line.price)}</span>` : `<span class="muted">${isBuy() ? "ยังไม่รับซื้อ" : "ยังไม่ขาย"}</span>`}</td></tr>`).join("") || `<tr><td colspan="4" class="muted">${isBuy() ? "ยังไม่มีผลผลิตของพืชที่อนุญาตให้ปลูก" : "ยังไม่มีพืชที่อนุญาตให้ปลูก"}</td></tr>`}</table>
-      <div class="row"><button class="btn alt mini" data-fp-sall="1">ติ๊กทั้งหมด</button><button class="btn alt mini" data-fp-snone="1">ไม่ติ๊กเลย</button>
-        <label>ราคาเดียวกันทุกอันที่ติ๊ก <input type="number" min="0" id="fp-sbulk" style="width:80px"></label><button class="btn alt mini" data-fp-sbulkset="1">ใส่ราคา</button>
-        <span style="flex:1"></span>${nCh ? `<span class="fp-chg">แก้ไข ${nCh} รายการ</span>` : ""}
-        <button class="btn alt" data-fp-sreset="1" ${nCh ? "" : "disabled"}>ยกเลิก</button><button class="btn gold" data-fp-ssave="1" ${nCh ? "" : "disabled"}>บันทึกร้านนี้</button></div></div>`;
   }
   // รูปในตาราง: เลือกเสร็จแล้วกลับไปแก้แถวที่กางอยู่
   function imgDone() { if (!imgRow) return; imgRow = ""; typeDraft = openRow ? tDraft(openRow) : null; typeUnits = openRow ? tUnits[openRow] : []; }
@@ -1029,11 +967,6 @@
   // =====================================================================
   // ปุ่ม / ช่องกรอก
   // =====================================================================
-  const shopOf = () => (F().shops || []).find((x) => x.id === shopSel) || null;
-  function shopSet(seed, patch) {
-    const r = shopRows(shopOf()).find((x) => x.id === seed); if (!r) return;
-    shopDraft[seed] = { sell: r.sell, price: r.price, ...(shopDraft[seed] || {}), ...patch };
-  }
   const tplNameNow = () => { const el = document.getElementById("fp-tplname"); return (el ? el.value : tplName).trim(); };
   function tryFx(fx, label) {
     if (!fx) { A.toast("ยังไม่ได้เลือกเอฟเฟกต์", false); return; }
@@ -1049,9 +982,6 @@
     if (d.fpDeny) { act("typeAllow", { id: d.fpDeny, on: false }); return true; }
     if (d.fpOpenr) { openType(d.fpOpenr); return true; }
     // ---- v2.4.0 🌿 ตั้งค่าพืช: การ์ด / ตาราง ----
-    if (d.fpShmode) { shopMode = d.fpShmode; shopDraft = {}; A.render(); return true; }
-    if (d.fpOnlysell) { onlySelling = !onlySelling; A.render(); return true; }
-    if (d.fpMxcell) { shopSel = d.fpMxcell; shopMode = "sell"; shopDraft = {}; A.render(); return true; }
     if (d.fpTview) { tView = d.fpTview; A.render(); return true; }
     if (d.fpTick) { if (offSel.has(d.fpTick)) offSel.delete(d.fpTick); else offSel.add(d.fpTick); A.render(); return true; }
     if (d.fpTickall) {
@@ -1124,17 +1054,6 @@
       return true;
     }
     if (d.fpClose === "type") { typeDraft = null; imgPick = null; A.render(); return true; }
-    // ร้านค้า
-    if (d.fpShopdd) { shopDD = !shopDD; shopQ = ""; A.render(); if (shopDD) setTimeout(() => { const q = document.getElementById("fp-shopq"); if (q) q.focus(); }, 0); return true; }
-    if (d.fpShopsel) { shopSel = d.fpShopsel; shopDD = false; shopQ = ""; shopDraft = {}; A.render(); return true; }
-    if (d.fpSall || d.fpSnone) { for (const r of shopRows(shopOf())) shopSet(r.id, { sell: !!d.fpSall }); A.render(); return true; }
-    if (d.fpSbulkset) { const v = Number(val("fp-sbulk")); if (!(v >= 0) || val("fp-sbulk") === "") { A.toast("ใส่ราคาก่อน", false); return true; } for (const r of shopRows(shopOf())) if (r.sell) shopSet(r.id, { price: Math.trunc(v) }); A.render(); return true; }
-    if (d.fpSreset) { shopDraft = {}; A.render(); return true; }
-    if (d.fpSsave) {
-      const rows = shopRows(shopOf()).filter((r) => r.changed).map((r) => ({ itemId: r.id, price: r.sell ? Math.max(0, Math.trunc(Number(r.price) || 0)) : null }));
-      if (rows.length) { act(isBuy() ? "yieldShopSave" : "seedShopSave", { shopId: shopSel, rows }); shopDraft = {}; }
-      return true;
-    }
     // ตารางรูป
     if (d.fpImgpick) { imgPick = { target: d.fpImgpick, cat: /^(label|hvbg)$/.test(d.fpImgpick) ? "signs" : "items" }; if (!(F().images || []).some((x) => x.cat === imgPick.cat)) imgPick.cat = ""; rerender(); return true; }
     if (d.fpImgclose) { imgPick = null; imgDone(); rerender(); return true; }
@@ -1507,7 +1426,6 @@
       if (openRow === id) typeUnits = tUnits[id];
       return;
     }
-    if (ds.fpSprice) { shopSet(ds.fpSprice, { price: Math.max(0, Math.trunc(Number(v) || 0)) }); return; }
     if (ds.fpTrn && tplRain) { const str = ["plant", "clip"].includes(ds.fpTrn); tplRain.rain = { ...tplRain.rain, [ds.fpTrn]: str ? String(v).trim() : Number(v) }; tplRain.dirty = true; return; }   // v3.13.1
     if (setDraft) {
       if (ds.fpS) { setDraft[ds.fpS] = Number(v); return; }
@@ -1545,12 +1463,6 @@
     if (el.id === "farm-plq") {
       plantQ = el.value; const q = plantQ.toLowerCase();
       document.querySelectorAll("#farm-plrows tr[data-farm-q]").forEach((r) => { r.style.display = !q || r.dataset.farmQ.includes(q) ? "" : "none"; });
-      return;
-    }
-    if (el.id === "fp-shopq") {
-      shopQ = el.value; const q = shopQ.trim().toLowerCase(); let n = 0;
-      document.querySelectorAll(".fp-sddl [data-fp-shopsel]").forEach((b) => { const ok = !q || b.textContent.toLowerCase().includes(q); b.style.display = ok ? "" : "none"; if (ok) n++; });
-      const none = document.querySelector(".fp-sddl .fp-sddnone"); if (none) none.style.display = n ? "none" : "";
       return;
     }
     if (el.id === "fp-tplname") { tplName = el.value; return; }
@@ -1593,7 +1505,6 @@
     if (ds.fpPlarea) { plArea = el.value; rerender(); return; }
     if (ds.fpPlsort) { plSort = el.value; rerender(); return; }
     if (ds.fpPtareaone) { act("pointsSet", { ids: [ds.fpPtareaone], area: el.value }); return; }
-    if (ds.fpSsell) { shopSet(ds.fpSsell, { sell: el.checked }); rerender(); return; }
     if (el.classList && el.classList.contains("fp-fxp")) {
       // ชื่อไฟล์เอฟเฟกต์ที่วางเอง: ตัดช่องว่าง/เครื่องหมายคำพูดออก รับแบบ NS_x หรือ NS_x.NS_x
       let v = el.value.trim().replace(/^["']|["']$/g, "");
@@ -1629,12 +1540,6 @@
     const el = t.closest(CLICKABLE);
     if (el) onClick(e, el, el.dataset);
   }, true);
-  // ปิดช่องเลือกร้านเมื่อคลิกข้างนอก
-  document.addEventListener("mousedown", (e) => {
-    if (!shopDD || !e.target.closest || e.target.closest(".fp-sdd")) return;
-    shopDD = false; shopQ = ""; A.render();
-  }, true);
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && shopDD) { e.stopPropagation(); shopDD = false; A.render(); } }, true);
   // ลากพืชข้ามกล่อง
   document.addEventListener("dragstart", (e) => { const it = e.target.closest && e.target.closest("[data-fp-drag]"); if (it) { e.dataTransfer.setData("text/plain", it.dataset.fpDrag); e.dataTransfer.effectAllowed = "move"; } });
   document.addEventListener("dragover", (e) => { if (e.target.closest && e.target.closest("[data-fp-drop]")) e.preventDefault(); });
@@ -1656,9 +1561,6 @@
     if (tView === "table" || openRow) { typeDraft = openRow ? tDraft(openRow) : null; typeUnits = openRow ? tUnits[openRow] : []; }
     if (reloadSet) { reloadSet = false; setDraft = null; }
     if (ptSel && !F().points.some((x) => x.id === ptSel)) ptSel = "";
-    // ร้าน: ล้างแถวที่ตรงกับของจริงแล้ว
-    const sh = (F().shops || []).find((x) => x.id === shopSel);
-    for (const [seed, d] of Object.entries(shopDraft)) { const line = sh && ((shopMode === "buy" ? sh.buy : sh.stock) || []).find((x) => x.itemId === seed); if (d.sell === !!line && (!d.sell || Number(d.price) === Number(line.price))) delete shopDraft[seed]; }
   }
   function onEvent(name, data) {
     if (name === "farm.build" && data && typeof A.miniUpdate === "function") A.miniUpdate({ info: data.info });

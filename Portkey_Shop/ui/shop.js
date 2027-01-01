@@ -37,7 +37,7 @@ function blocked(it) {
 }
 function renderGrid() {
   const list = items();
-  if (!list.length) { $("bar").hidden = true; return `<div class="muted">${PK.esc((tab === "sell" ? data.sellEmpty : "") || "ร้านนี้ไม่มีของขาย")}</div>`; }
+  if (!list.length) { $("bar").hidden = true; return `<div class="muted">${PK.esc("ร้านนี้ไม่มีของขาย")}</div>`; }
   if (!picked()) { sel[tab] = (list.find((x) => !blocked(x)) || list[0]).itemId; qty = 1; }
   return list.map((it) => {
     const none = tab === "sell" ? !(it.owned > 0) : it.limited && it.qty <= 0;
@@ -60,11 +60,11 @@ function renderBar() {
     <button class="btn go" data-go="1" ${off}></button>${allHtml()}`;
   drawTotal();
 }
-// v1.10.0 ขายทั้งหมด: เฉพาะร้านที่รองรับ (ร้านสัตว์ ร้านตกปลา)
+// v1.14.0 ขายทั้งหมด: ร้านที่รับซื้อมากกว่า 1 อย่าง
 function allHtml() {
   if (tab !== "sell" || !data.sellAll) return "";
-  const total = data.buy.reduce((t, x) => t + (x.owned || 0) * x.price, 0);
-  return `<button class="btn alt all" data-all="1" ${data.buy.some((x) => x.owned > 0) ? "" : "disabled"}>ขายทั้งหมด · ${total} ${PK.esc(data.currency)}</button>`;
+  const total = data.buy.reduce((t, x) => t + sellMax(x) * x.price, 0);
+  return `<button class="btn alt all" data-all="1" ${data.buy.some((x) => sellMax(x) > 0) ? "" : "disabled"}>ขายทั้งหมด · ${total} ${PK.esc(data.currency)}</button>`;
 }
 function drawTotal() {
   const it = picked(), go = document.querySelector("#bar .go"); if (!it || !go) return;
@@ -75,7 +75,7 @@ function render() {
   if (!data) return;
   data.stock = data.stock || []; data.buy = data.buy || [];
   // ร้านที่ไม่รับซื้อ ไม่ต้องมีแท็บ · ร้านที่รับซื้ออย่างเดียว เปิดแท็บขายให้เลย
-  const canSell = data.buy.length > 0 || !!data.sellEmpty;   // sellEmpty = ร้านรับซื้อ แต่ตอนนี้ยังไม่มีของในตัว
+  const canSell = data.buy.length > 0;
   $("tabs").style.display = canSell && data.stock.length ? "" : "none";   // v2.0.0 มีทั้งซื้อและขายถึงจะขึ้นแท็บ
   if (!canSell) tab = "buy";
   else if (!data.stock.length) tab = "sell";

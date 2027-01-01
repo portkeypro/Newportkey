@@ -108,6 +108,7 @@ function load(key) {
   if (req) emit(req);
   if (["players", "warp", "self", "overview", "give"].includes(key)) emit("refreshPlayers");
   if (key === "give") { emit("giveList"); S.extData = {}; GP.asked = 0; } // รายการล่าสุดเสมอ
+  if (key === "self" && S.exts.pkcreator) emit("xGet", { ext: "pkcreator", opts: {} });
   if (key === "activity") actAsk();
   if (key === "ranks") emit("mnGet");
   if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
@@ -272,7 +273,8 @@ function renderAll() {
 // ---------------------------------------------------------------------
 // 🧩 หน้าเสริม (v1.9.1): resource อื่นส่งสคริปต์มาวาดหน้าเอง ผ่าน window.SX.registerPage
 // ---------------------------------------------------------------------
-const uses = (id) => { const x = EXT[S.page]; return !!(x && x.also && x.also.includes(id)); };
+// หน้า คำสั่งตัวเอง ใช้ข้อมูลของ Portkey_creator (สลับชาย / หญิง)
+const uses = (id) => { if (S.page === "self") return id === "pkcreator"; const x = EXT[S.page]; return !!(x && x.also && x.also.includes(id)); };
 const EXT = {};          // id -> { render(), click(e)→true ถ้าจัดการแล้ว, input(e), change(e), keydown(e), data(d)→true = วาดใหม่, opts() }
 const extLoaded = {};    // url -> true
 function loadAsset(url, css) {
@@ -292,7 +294,7 @@ window.SX = {
   act: (id, type, data) => emit("xAct", { ext: id, t: type, data: data || {} }),
   get: (id) => emit("xGet", { ext: id, opts: EXT[id] && EXT[id].opts ? EXT[id].opts() : {} }),
   openKey: () => S.openKey,
-  // v1.14.0 ปุ่มลัดไปหน้าอื่น: links([["shop", "🏪 ไปหน้าร้านค้า"], ["give", "🎁 แจกคัมภีร์", "scroll"]]) · หน้าที่ไม่มีสิทธิ์เห็น ไม่แสดง
+  // v1.14.0 ปุ่มลัดไปหน้าอื่น: links([["shop", "🏪 ไปหน้าร้านค้า"]]) · หน้าที่ไม่มีสิทธิ์เห็น ไม่แสดง
   links(list) { const l = list.filter(([page]) => visiblePage(page)); return l.length ? `<div class="pl-links">${l.map(([page, label, tab]) => `<button class="btn sm" data-nav-go="${esc(page)}"${tab ? ` data-give-tab="${esc(tab)}"` : ""}>${esc(label)} ›</button>`).join("")}</div>` : ""; },
   sees: (page) => visiblePage(page),
   fit: {}, // หน้า ชุดนักเรียน: Portkey_Dormitory / Portkey_Clothes ใส่ส่วนของตัวเองไว้ตรงนี้ (ดู people.js)
@@ -363,9 +365,16 @@ function toast(msg, ok = true) { const t = $("toast"); t.textContent = msg; t.cl
 // ---------------------------------------------------------------------
 const PLAYER_ACTS = [
   ["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"],
-  ["goto", "🏃 ไปหา", "ไปยืนข้าง ๆ"], ["bring", "🧲 ดึงมา", "มาข้าง ๆ เรา"], ["give", "🎁 แจกของ", "ไอเทม เงิน คัมภีร์ ฯลฯ"], ["bag", "🎒 ดูกระเป๋า", "เงิน + ของทั้งหมด"],
+  ["goto", "🏃 ไปหา", "ไปยืนข้าง ๆ"], ["bring", "🧲 ดึงมา", "มาข้าง ๆ เรา"], ["give", "🎁 แจกของ", "ไอเทม เงิน ฯลฯ"], ["bag", "🎒 ดูกระเป๋า", "เงิน + ของทั้งหมด"],
   ["warn", "⚠️ เตือน", "เก็บเป็นประวัติ"], ["hist", "📋 ประวัติ", "เตือน เตะ แบน"], ["kick", "👢 เตะ", "ใส่เหตุผลได้"], ["ban", "🚫 แบน", "กี่วัน หรือถาวร", "dg"],
 ];
+// v1.29.0 สลับชาย / หญิง ของตัวเอง (ย้ายมาจากหน้าสร้างตัวละคร · ทำงานโดย Portkey_creator · เห็นเฉพาะคนที่มีสิทธิ์)
+function selfForm() {
+  const f = S.exts.pkcreator && (S.extData.pkcreator || {}).form; if (!f) return "";
+  const b = (act, label, sub, on, dis) => `<button class="ab${on ? " on" : ""}" data-self-form="${act}" ${f.busy || dis ? "disabled" : ""}>${label}<small>${sub}</small></button>`;
+  return `<div class="cap">สลับชาย / หญิง (${f.busy ? "กำลังเปลี่ยน…" : f.on ? "เป็นร่างแปลงอยู่" : "ร่างจริง"} · เข้าเกมใหม่ = ร่างจริง)</div>
+      <div class="acts">${f.on ? b("formOff", "↩ กลับร่างเดิม", "ตัวจริงของคุณ", true) : b("formOn", `⚧ สลับเป็น${esc(f.to)}`, !f.ok ? "ตัวละครยังไม่โหลด" : f.has ? "ใช้ร่างที่แต่งไว้" : "ครั้งแรกเปิดหน้าแต่งตัว", false, !f.ok)}${f.has ? b("formEdit", "✏️ แต่งร่างแปลง", "หน้า ผม ผิว ส่วนสูง", false, !f.ok) : ""}</div>`;
+}
 const RENDER = {
   self() {
     const st = S.state || {}, si = S.selfInfo || {};
@@ -379,6 +388,7 @@ const RENDER = {
       <div class="acts">${cmd.map(([k, l, s]) => `<button class="ab" data-self="${k}" ${can(k) ? "" : "disabled"}>${l}<small>${s}</small></button>`).join("")}</div>
       <div class="cap">สถานะ (กดเพื่อเปิด/ปิด · สีเขียว = เปิดอยู่)</div>
       <div class="acts">${tog.map(([k, l, s, on]) => `<button class="ab${on ? " on" : ""}" data-self="${k}" ${k === "mytags" || can(k) ? "" : "disabled"}>${l}<small>${on ? "เปิดอยู่" : s}</small></button>`).join("")}</div>
+      ${selfForm()}
     </div>`;
   },
 
@@ -489,15 +499,9 @@ const RENDER = {
     }
     // v1.27.0 ตัวคูณตามกิจกรรม (rp-needs 1.9.0)
     if (c.activity) out.push(`<div class="sec">ลดเร็วช้าตามกิจกรรม · คูณกับความเร็วด้านบน</div>`, ...ND_ACT.map(([k, i, l, sub]) => row(`data-nd="act:${k}"`, `<span class="ic">${i}</span>`, l, sub, `<span class="v">${c.activity[k]} เท่า</span><span class="ch">›</span>`)));
-    const inf = c.faint.infirmary;
     out.push(`<div class="sec">เตือนผู้เล่น</div>`,
       row('data-nd="warn"', `<span class="ic">🟡</span>`, "เตือนสีเหลือง", "ขึ้นข้อความเตือนในแชต", `<span class="v">ต่ำกว่า ${c.warnAt}%</span><span class="ch">›</span>`),
       row('data-nd="crit"', `<span class="ic">🔴</span>`, "วิกฤต (สีแดงกะพริบ)", "เดินช้าลงจนกว่าจะกิน/ดื่ม", `<span class="v">ต่ำกว่า ${c.critAt}%</span><span class="ch">›</span>`),
-      ...(c.faint.suppressedBy ? [`<div class="sec">หมดสติเมื่อค่าใดถึง 0</div>`,
-        row("", `<span class="ic">❤️</span>`, "ปิดอยู่ · ใช้ระบบเลือดลดแทน", `${esc(c.faint.suppressedBy)} ลดเลือดจนล้ม แล้วฟื้นที่โรงพยาบาล · ตั้งได้ที่ หน้า มานา / HUD › หิว / กระหาย`, `<span class="v">${esc(c.faint.suppressedBy)}</span>`, false),
-        `<div class="sec">ค่าเดิมของ rp-needs (ใช้เมื่อปิดระบบหิว/กระหายของ sixski-hud)</div>`] : [`<div class="sec">หมดสติเมื่อค่าใดถึง 0</div>`]),
-      row('data-nd="reset"', `<span class="ic">😵</span>`, "ฟื้นขึ้นมาพร้อมค่า", "ค่าที่หมดจะถูกตั้งเป็นเท่านี้", `<span class="v">${c.faint.resetTo}%</span><span class="ch">›</span>`),
-      row('data-nd="inf"', `<span class="ic">🏥</span>`, "ตื่นที่ห้องพยาบาล", inf ? `${Math.round(inf.x)}, ${Math.round(inf.y)}, ${Math.round(inf.z)}` : "ไม่ย้าย (ตื่นที่เดิม)", `<span class="v">${inf ? "ตั้งแล้ว" : "ปิด"}</span><span class="ch">›</span>`),
       `<div class="sec">ทั่วไป</div>`,
       row("", `<span class="ic">💤</span>`, "หยุดลดตอนออฟไลน์", "ออกเกมแล้วค่าไม่ลด", sw(c.pauseWhileOffline, 'data-ndsw="pauseWhileOffline"'), false),
       row("", `<span class="ic">🆓</span>`, "กิน/ดื่มฟรีด้วยคำสั่ง", "/eat /drink ใช้ได้โดยไม่ต้องซื้อ (ปิดเมื่อมีร้านค้า)", sw(c.freeConsume, 'data-ndsw="freeConsume"'), false),
@@ -816,6 +820,7 @@ $("content").addEventListener("click", (e) => {
   if (d.navGo === "give") return goGive(d.giveTab || "", "");
   if (d.navGo) return go(d.navGo);
   if (d.refresh) return load(d.refresh);
+  if (d.selfForm) return SX.act("pkcreator", d.selfForm, {});
   // คำสั่งตัวเอง
   if (d.self) {
     if (d.self === "warp") { S.warpTarget = ""; return go("warp"); }
@@ -1202,19 +1207,6 @@ function needsPick(k) {
   }
   if (k === "warn") return pickList("เตือนสีเหลือง เมื่อต่ำกว่า", [20, 25, 30, 40, 50].map((v) => [v, `${v}%`]), c.warnAt, (v) => emit("ndSet", { patch: { warnAt: +v }, what: `เตือนที่ ${v}%` }));
   if (k === "crit") return pickList("วิกฤต เมื่อต่ำกว่า", [5, 10, 15, 20].map((v) => [v, `${v}%`]), c.critAt, (v) => emit("ndSet", { patch: { critAt: +v }, what: `วิกฤตที่ ${v}%` }));
-  if (k === "reset") return pickList("ฟื้นขึ้นมาพร้อมค่า", [10, 20, 30, 50, 100].map((v) => [v, `${v}%`]), c.faint.resetTo, (v) => emit("ndSet", { patch: { faint: { resetTo: +v } }, what: `หมดสติแล้วฟื้นที่ ${v}%` }));
-  if (k === "inf") {
-    const inf = c.faint.infirmary;
-    return openSheet(`<h4>ห้องพยาบาล</h4><div class="fl">พิกัดที่ตื่นขึ้นมาตอนหมดสติ</div><input id="inf-in" class="in" placeholder="x, y, z" value="${inf ? `${Math.round(inf.x)}, ${Math.round(inf.y)}, ${Math.round(inf.z)}` : ""}" />
-      <div class="ba"><button class="btn" data-ok data-inf="off">ปิด (ตื่นที่เดิม)</button><button class="btn" data-ok data-inf="here">📍 ตอนนี้</button><button class="btn p" data-ok data-inf="save">บันทึก</button></div>`,
-      (_, el) => {
-        const a = el && el.dataset.inf;
-        if (a === "here") { pendingPosField = "inf-in"; emit("getPos"); return false; }
-        if (a === "off") return emit("ndSet", { patch: { faint: { infirmary: null } }, what: "ปิดห้องพยาบาล" });
-        const p = parseCoords($("inf-in").value); if (!p) { $("inf-in").classList.add("bad"); return false; }
-        emit("ndSet", { patch: { faint: { infirmary: p } }, what: "ตั้งห้องพยาบาล" });
-      });
-  }
 }
 function needsItem(i) {
   const c = S.needsCfg && S.needsCfg.cfg; if (!c) return;
@@ -1335,7 +1327,7 @@ onEvent("ui:data", (msg) => {
     S.extData[d.id] = d.data;
     const redraw = !!(x && x.data && x.data(d.data) === true);
     if (redraw && S.page === d.id) renderAll();
-    else if (uses(d.id) && (redraw || !EXT[S.page].strict)) (EXT[S.page].draw || renderAll)();
+    else if (uses(d.id) && (redraw || !(EXT[S.page] || {}).strict)) ((EXT[S.page] || {}).draw || renderAll)();
     if (S.page === "give" && Object.values(GIVE_EXT).includes(d.id)) renderAll();
     return;
   }

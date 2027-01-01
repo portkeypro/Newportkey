@@ -10,36 +10,16 @@ const scriptOf = (f) => { const h = fs.readFileSync(path.join(UI, f), "utf8"); r
 const helpers = (src) => { const lines = src.split("\n").filter((l) => /^\s*const (esc|icon) = /.test(l)).join("\n"); const c = {}; vm.createContext(c); vm.runInContext(`${lines}\nthis.esc = esc; this.icon = icon;`, c); return c; };
 
 console.log("sixski-pets ui");
-for (const f of ["shop.html", "hud.html"]) test(`${f}: สคริปต์ไม่มี syntax error`, () => { new vm.Script(scriptOf(f), { filename: f }); });
 test("admin-page.js: ไม่มี syntax error", () => { new vm.Script(fs.readFileSync(path.join(UI, "admin-page.js"), "utf8")); });
-for (const f of ["shop.html"]) {
-  test(`${f}: มีรูป = <img> · ไม่มีรูป = อีโมจิ · กันโค้ดแปลก`, () => {
-    const { icon } = helpers(scriptOf(f));
-    assert.strictEqual(icon({ em: "🦡", img: "fw://resources/sixski-pets/ui/img/pet_niffler.webp" }), '<img class="pi" src="fw://resources/sixski-pets/ui/img/pet_niffler.webp" alt="">');
-    assert.strictEqual(icon({ em: "🦡", img: "" }), "🦡");
-    assert.strictEqual(icon({ em: "<b>" }), "&lt;b&gt;");
-    assert.ok(!icon({ img: '"><script>' }).includes('"><script>'));
-  });
-}
 test("admin-page.js: ใช้ icon() ทุกจุดที่เคยโชว์อีโมจิสัตว์", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(!/esc\((c|w|s)\.em\)/.test(s)); assert.strictEqual((s.match(/icon\((c|w|s)\)/g) || []).length, 5);
+  assert.ok(!/esc\((c|w|s)\.em\)/.test(s)); assert.strictEqual((s.match(/icon\((c|w|s)\)/g) || []).length, 3);
 });
-test("shop.html: ใช้ icon() แทนอีโมจิสัตว์", () => {
-  assert.ok(!/esc\(s\.em\)/.test(scriptOf("shop.html")));
-});
-test("shop.html: แถวขายของใช้รูป (ไม่มีรูป = อีโมจิ)", () => {
-  assert.ok(scriptOf("shop.html").includes('icon({ img: o.img, em })'));
-});
-test("shop.html: หมวดของจากสัตว์ + ปุ่มขายทีละชิ้น (sellDrop)", () => {
-  const sc = scriptOf("shop.html");
-  assert.ok(sc.includes('data-selld="${esc(s.item)}"') && sc.includes('send("sellDrop", { item: sd.dataset.selld, qty: 1 })'));
-  assert.ok(!sc.includes("data-sell=") && !sc.includes("ลูกสัตว์</div>"), "ไม่มีขายสัตว์ตัวโต / ลูกสัตว์");
-});
-test("admin-page.js: ปุ่มใช้ราคาแนะนำ + ตั้งค่าดรอป + คอลัมน์ราคาของดรอป", () => {
-  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(s.includes('a === "preset"') && s.includes('act("preset", {})'));
-  assert.ok(s.includes('data-k="dropPrice"')); for (const k of ["zoneAdd", "waterPrice", "growMin", "maxDistM", "petCardHeightCm", "raising"]) assert.ok(!s.includes(k), k);
+test("v1.20.0 ไม่มีร้านและราคาในหน้าสัตว์เลี้ยงแล้ว (ตั้งที่หน้าร้านค้า) · ไฟล์ร้านเก่าถูกลบ", () => {
+  const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8"), c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8");
+  for (const k of ["npcAdd", "npcSet", "preset", "dropPrice", "eggPrice", "medPrice", "honeyPrice", "honeyTrade", "foodPrice", "npcRangeM", "zoneAdd", "waterPrice", "growMin", "maxDistM", "petCardHeightCm", "raising"]) assert.ok(!s.includes(k), k);
+  for (const k of ["pets:npcs", "pets:shopAct", "portkey:shopShow", "shop.html", "hudSync", "shopping()"]) assert.ok(!c.includes(k), k);
+  assert.ok(s.includes('"🏪 ไปหน้าร้านค้า"')); for (const f of ["shop.html", "hud.html"]) assert.ok(!fs.existsSync(path.join(UI, f)), f);
 });
 test("admin-page.js: ตั้งโอกาสของดี / ของหายาก", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
@@ -73,18 +53,15 @@ test("book.html: ปุ่มดูแลส่งไปเซิร์ฟ · �
   assert.ok(js.includes('callEvent("book:ready"') && js.includes('send("close")') && js.includes('e.key === "Escape"'));
   assert.ok(!/pct\(|\$\{[^}]*\.w\}%/.test(js), "ไม่แสดงเปอร์เซ็นต์โอกาส");
 });
-test("shop.html: แถวไข่ / ยา / น้ำผึ้ง + ปุ่มแลก", () => {
-  const sh = fs.readFileSync(path.join(UI, "shop.html"), "utf8"); assert.ok(sh.includes('["egg", "ไข่สัตว์วิเศษ"') && sh.includes('["med", "ยารักษาสัตว์"') && sh.includes('["honey", "น้ำผึ้งฟีนิกซ์"') && sh.includes('data-a="honeyTrade"'));
-});
 test("client/main.js: เปิดสมุด · ปุ่มสมุดผูก/ถอดตามแอดมิน · ปิดตอน resource หยุด", () => {
   const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8");
   new vm.Script(c);
   assert.ok(c.includes('URL("book/book")') && c.includes('on("pets:book"') && c.includes('Events.emitServer("pets:bookAct", a)'));
-  assert.ok(c.includes("if (bookKey) bindKey(bookKey, toggleBook)") && c.includes("shopClose(); bookClose();"));
+  assert.ok(c.includes("if (bookKey) bindKey(bookKey, toggleBook)") && c.includes("bookClose(); eggReady = false;"));
 });
 test("v1.9.1 client: ไข่มุมจอ (egg.html กดไม่ได้ ซ่อนตอนเปิดหน้าต่างอื่น) · สมุดเปิดค้างขออัปเดตทุก 15 วิ", () => {
   const c = fs.readFileSync(path.join(UI, "..", "client", "main.js"), "utf8"), e = fs.readFileSync(path.join(UI, "egg.html"), "utf8");
-  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && !shopping() && !otherUi"));
+  assert.ok(c.includes('on("pets:eggReady"') && c.includes('URL("egg")') && c.includes("eggReady && book === null && !otherUi"));
   assert.ok(c.includes('{ type: "live" }') && c.includes('Web.emit(book, "book:live"'));
   assert.ok(e.includes("pointer-events:none") && e.includes("book/egg_wing.webp") && fs.existsSync(path.join(UI, "book", "egg_wing.webp")));
 });
@@ -119,7 +96,7 @@ test("v1.12.0 admin-page.js: โอกาส / ชั้นปี 13 ชนิ�
 });
 test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown", "bookFeed", "dayCap", "honeyPrice", "honeyTrade", "honeyDays", "honeyCool"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
+  for (const k of ["hatchMin", "gFeed", "gPlay", "gBrush", "careAdd", "bandLo", "bandHi", "happyUp", "happyDown", "bookFeed", "dayCap", "honeyDays", "honeyCool"]) assert.ok(s.includes(`r("${k}"`) && s.includes(`${k}: [`), k);
 });
 test("admin-page.js: ตั้งค่าไข่ / สัตว์คู่ใจ + ลบสัตว์คู่ใจ", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");

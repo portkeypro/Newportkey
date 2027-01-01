@@ -75,7 +75,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   ok("build tells which keys to press", /Num0/.test((await page.evaluate(() => window.toasts || [])).join(" ")));
   // v1.3.0 ระบบร้านเป็นดรอปดาวน์ + ร้านไม้กายสิทธิ์
   const opts = await page.$$eval("#shop-new-kind option", (x) => x.map((y) => y.textContent));
-  ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์", "⚖️ ตลาดกลาง"]), JSON.stringify(opts));
+  ok("v1.3.0 ระบบร้าน dropdown: ร้านขายของ · ร้านชุด · ร้านไม้กายสิทธิ์", JSON.stringify(opts) === JSON.stringify(["🛒 ร้านขายของ", "👗 ร้านชุด", "🪄 ร้านไม้กายสิทธิ์", "⚖️ ตลาดกลาง", "🐾 ร้านค้าสัตว์"]), JSON.stringify(opts));
   await page.selectOption("#shop-new-kind", "wand");
   ok("v1.4.0 new wand shop: NPC fixed", !(await page.$("#shop-new-npc")));
   ok("v1.3.0 wand note shows where to set price", (await page.textContent("#content")).includes("ไม้เลือกเจ้าของ") && (await page.inputValue("#shop-new-kind")) === "wand");
@@ -89,6 +89,15 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.click('[data-shop-save="1"]');
   const sv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
   ok("v1.3.0 save sends kind wand", sv && sv[2].kind === "wand", JSON.stringify(sv && sv[2].kind));
+  await page.click('[data-shop-back="1"]');
+
+  // v1.14.0 ร้านค้าสัตว์: สินค้า + รับซื้อเหมือนร้านขายของ + ช่องแลกน้ำผึ้ง
+  await page.click('[data-shop-edit="s1"]'); ok("v1.14.0 ordinary shop has no honey box", !(await page.$("#shop-honey")));
+  await page.selectOption("#shop-kind", "pets");
+  ok("v1.14.0 pets shop: goods + honey box", !!(await page.$("#shop-honey")) && !!(await page.$('[data-shop-bl="0:price"]')) && (await page.textContent("#content")).includes("สินค้าในร้าน"));
+  await page.fill("#shop-honey", "5"); await page.dispatchEvent("#shop-honey", "change"); await page.click('[data-shop-save="1"]');
+  const pv = (await page.evaluate(() => window.acts)).filter((a) => a[1] === "shopEdit").pop();
+  ok("v1.14.0 save sends kind pets + honey", pv[2].kind === "pets" && pv[2].honey === 5, JSON.stringify(pv));
   await page.click('[data-shop-back="1"]');
 
   // เติมสต็อก
