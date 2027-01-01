@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -407,15 +407,18 @@ function openFor(player, by, opts) {
   const cid = create ? null : learnChar(player);
   if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no active Foundations character`); return { error: "ผู้เล่นคนนี้ยังไม่ได้เลือกตัวละคร ให้ออกแล้วเข้าเกมใหม่" }; }
   // วาร์ปไปจุดสร้างตัวละคร: เฉพาะตัวละครใหม่ (สร้างใหม่ / เพิ่งเกิดครั้งแรก) · รีสกินตัวละครเดิม = แต่งตรงที่ยืน
-  const form = !create && !!(opts && opts.form), fr = cid ? forms[cid] : null;
+  const surgery = !create && !!(opts && opts.surgery);   // v1.22.0 บัตรศัลยกรรม
+  const form = !create && !surgery && !!(opts && opts.form), fr = cid ? forms[cid] : null;
   if (!form && fr && fr.on) return { error: "ผู้เล่นคนนี้แปลงร่างอยู่ ให้กดกลับร่างเดิมก่อน (ไม่งั้นร่างแปลงจะทับหน้าตาจริง)" };
   if (formBusy.has(player.id)) return { error: "กำลังเปลี่ยนร่างอยู่ รอสักครู่" };
+  const base = surgery ? lookNow(player) : null;
+  if (surgery && !base) return { error: "เกมยังส่งหน้าตามาไม่ครบ ลองใหม่อีกครั้ง" };
   const warp = !!settings.spot && (create || !!(opts && opts.fresh));
   const here = posOf(player);
   const back = warp && !create ? here : null;
   const nowH = form && fr && fr.on ? cleanHeight(fr.height) || 100 : heightOf(cid);   // ส่วนสูงของร่างที่ยืนอยู่ตอนนี้
   const height = form && fr && fr.look ? cleanHeight(fr.height) || 100 : nowH;
-  const sess = { form, height, oldHeight: nowH, visual: false, cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
+  const sess = { surgery, base, form, height, oldHeight: nowH, visual: false, cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
   if (settings.isolate) {
     const cur = worldOf(player);
     if (cur === 0) { const w = WORLD_BASE + (Number(player.id) || 0); if (setWorld(player, w)) sess.world = w; }
@@ -427,10 +430,10 @@ function openFor(player, by, opts) {
   const info = charInfo.get(player.id) || {};
   send(player, "pkcreator:open", {
     spot: warp ? settings.spot : null, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
-    hidden: settings.hidden, thai: settings.thai && !form, thaiRequired: settings.thaiRequired && !form,
+    surgery, hidden: surgery ? [] : settings.hidden, thai: settings.thai && !form && !surgery, thaiRequired: settings.thaiRequired && !form && !surgery,
     form: form ? { gender: formGender(fr), look: fr && fr.look && !fr.on ? fr.look : null, on: !!(fr && fr.on) } : null,   // v1.13.0 แปลงร่าง
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
-    profile: (cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
+    profile: (!surgery && cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
     height, heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
     presets: settings.presets && !form ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
@@ -624,6 +627,7 @@ function onSave(player, raw) {
     send(player, "pkcreator:commit", {});
     return;
   }
+  if (sess.surgery) { surgerySave(player, sess); return; }   // v1.22.0 บัตรศัลยกรรม: ไม่รับชื่อ เพศ วันเกิด
   const thai = cleanThai(d.thai);
   if (settings.thai && settings.thaiRequired && !thai) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false);
   if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกเพศตัวละครก่อนนะ", false);
@@ -691,6 +695,7 @@ function onAppearanceChanged(player, look, revision) {
   }
   const pend = player && pendingLook.get(player.id);
   if (!pend) return;
+  if (pend.surgery) { surgeryLook(player, pend, look, false); return; }
   if (Date.now() > pend.until) { pendingLook.delete(player.id); console.error(`[${RES}] look of player ${player.id} arrived too late, not saved`); return; }
   if (!look || typeof look !== "object") return;
   pendingLook.delete(player.id);
@@ -715,7 +720,7 @@ function onCommitFailed(player, raw) {
   if (player) pendingCreate.delete(player.id);
   if (player && sessions.has(player.id)) {
     const create = sessions.get(player.id).create;
-    toast(player, create ? "สร้างตัวละครไม่ได้ ลองใหม่อีกครั้ง" : "บันทึกหน้าตาไม่ได้ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false);
+    toast(player, create ? "สร้างตัวละครไม่ได้ ลองใหม่อีกครั้ง" : sessions.get(player.id).surgery ? "บันทึกหน้าตาไม่ได้ บัตรศัลยกรรมยังอยู่ ลองใหม่อีกครั้ง" : "บันทึกหน้าตาไม่ได้ ครั้งหน้าที่เข้าเกมจะให้แต่งอีกครั้ง", false);
     finish(player, false);
     if (create) fallbackUi(player, "client commit failed");
   }
@@ -724,6 +729,7 @@ function onCommitFailed(player, raw) {
 function onSkip(player) {
   if (!player || !sessions.has(player.id)) return;
   if (sessions.get(player.id).create) return toast(player, "ตัวละครใหม่ต้องกดบันทึกเพื่อสร้างตัวละคร", false);
+  if (sessions.get(player.id).surgery) { if (pendingLook.has(player.id)) return; finish(player, false); say(player, "ยกเลิกแล้ว บัตรศัลยกรรมยังอยู่ในกระเป๋า"); return; }
   if (sessions.get(player.id).form) return finish(player, false);   // แปลงร่าง: ข้าม = กลับเป็นร่างก่อนเปิดหน้า
   if (settings.thai && settings.thaiRequired) {
     const cid = sessions.get(player.id).cid;
@@ -748,6 +754,106 @@ function onCancel(player) {
   const create = sessions.get(player.id).create;
   finish(player, false);
   if (create && player.connected) fallbackUi(player, "creator closed");
+}
+
+// ---------------------------------------------------------------------
+// v1.22.0 บัตรศัลยกรรม: ไอเท็มที่ผู้เล่นคลิกขวาใช้เอง เปิดหน้าแต่งตัวเฉพาะหมวดศัลยกรรมตรงที่ยืน
+// - เปลี่ยนได้: รูปหน้า สีผิว สีตา แผลเป็น ส่วนสูง เสียง · ชื่อ เพศ ผม และอย่างอื่นใช้ของเดิมเสมอ (เซิร์ฟเป็นคนรวมให้)
+// - หักบัตรตอนบันทึกสำเร็จเท่านั้น · ยกเลิก / ผิดพลาด / ไม่ได้เปลี่ยนอะไร = บัตรยังอยู่
+// ---------------------------------------------------------------------
+const BAG = "Portkey_Bag", CARD_ID = "surgery_card", CARD_MENU = "pkcreator_surgery";
+const SURGERY_KEYS = ["faceShape", "skin", "eyeColour", "marking2"];
+const SURGERY_WAIT_MS = process.env.PKCREATOR_TEST ? 80 : 6000;   // เกมไม่ส่งหน้าตามา (เช่น เปลี่ยนแค่ส่วนสูง) = ใช้หน้าตาที่เซิร์ฟมีตอนนั้น
+let cardOk = false;
+function bag() { try { return Exports.get(BAG, "api") || null; } catch { return null; } }
+function cardsOf(player) { const b = bag(); try { return b && typeof b.count === "function" ? Number(b.count(player, CARD_ID)) || 0 : 0; } catch (e) { fail(`count cards of player ${player.id} failed`, e); return 0; } }
+function registerCard() {
+  const b = bag();
+  cardOk = false;
+  if (!b || typeof b.ensureItem !== "function" || typeof b.registerItemMenu !== "function" || typeof b.take !== "function") return false;
+  try {
+    b.ensureItem(CARD_ID, { label: "บัตรศัลยกรรม", icon: "🪪", maxStack: 5, weight: 1, desc: "คลิกขวา > ใช้บัตร · เปลี่ยนรูปหน้า สีผิว สีตา แผลเป็น ส่วนสูง และเสียงได้ 1 ครั้ง · ชื่อและเพศเปลี่ยนไม่ได้" });
+    b.registerItemMenu(CARD_MENU, {
+      list: (player, itemId) => (itemId === CARD_ID ? [{ key: "use", name: "🪪 ใช้บัตรศัลยกรรม" }] : []),
+      run: (player, itemId) => { if (itemId === CARD_ID) useCard(player); },
+    });
+    cardOk = true;
+  } catch (e) { fail("register surgery card with the bag failed", e); }
+  return cardOk;
+}
+function useCard(player) {
+  const b = bag();
+  const tell = (text) => { try { b.msg(player, text, false); } catch { say(player, text); } };
+  if (!b || cardsOf(player) < 1) return tell("ไม่มีบัตรศัลยกรรมในกระเป๋า");
+  const r = openFor(player, null, { surgery: true });
+  if (r && r.error) return tell(r.error);
+  try { b.closeBag(player); } catch { /* กระเป๋าปิดอยู่แล้ว */ }
+}
+function surgerySave(player, sess) {
+  if (pendingLook.has(player.id)) return;
+  if (cardsOf(player) < 1) return toast(player, "ไม่มีบัตรศัลยกรรมในกระเป๋าแล้ว บันทึกไม่ได้", false);
+  const pend = { surgery: true, cid: sess.cid, sess };
+  pendingLook.set(player.id, pend);
+  setTimeout(() => { if (pendingLook.get(player.id) === pend) surgeryLook(player, pend, lookNow(player), true); }, SURGERY_WAIT_MS);
+  send(player, "pkcreator:commit", {});
+}
+// หน้าตาที่จะบันทึก = ของเดิมทั้งหมด + เฉพาะหมวดศัลยกรรมจากหน้าตาใหม่ (ชุดตามที่ใส่อยู่)
+function surgeryMerge(base, look) {
+  const out = { ...look, presets: { ...look.presets } };
+  let extra = false;
+  const same = (a, b) => JSON.stringify(a === undefined ? "" : a) === JSON.stringify(b === undefined ? "" : b);
+  for (const k of new Set([...Object.keys(base.presets), ...Object.keys(look.presets)])) {
+    if (SURGERY_KEYS.includes(k) || same(base.presets[k], look.presets[k])) continue;
+    extra = true;
+    if (base.presets[k] === undefined) delete out.presets[k]; else out.presets[k] = base.presets[k];
+  }
+  for (const k of ["gender", "pronoun", "facialHair", "facialHairColor", "faceGear"]) {
+    if (same(base[k], look[k])) continue;
+    extra = true;
+    if (base[k] === undefined) delete out[k]; else out[k] = base[k];
+  }
+  const voiceOf = (l) => JSON.stringify([Number(l.voice && l.voice.tone) || 0, Number(l.voice && l.voice.pitch) || 0]);
+  const changed = SURGERY_KEYS.some((k) => !same(base.presets[k], look.presets[k])) || voiceOf(base) !== voiceOf(look);
+  return { out, extra, changed };
+}
+// last = รอครบเวลาแล้ว (ไม่มีหน้าตาใหม่มา ใช้ของที่มี)
+function surgeryLook(player, pend, look, last) {
+  const sess = pend.sess, base = sess.base;
+  if (!hasPresets(look) && !last) return;
+  const over = (text, revert) => {
+    pendingLook.delete(player.id);
+    if (sessions.get(player.id) !== sess) return;
+    toast(player, text, false); finish(player, false); say(player, text);
+    if (revert && player.connected) putLook(player, base, sess.oldHeight).then((bad) => { if (bad) console.error(`[${RES}] put the old look of player ${player.id} back failed: ${bad}`); });
+  };
+  if (sessions.get(player.id) !== sess) { pendingLook.delete(player.id); return; }
+  if (!hasPresets(look)) return over("เกมไม่ส่งหน้าตาใหม่มา ยังไม่ได้บันทึก บัตรศัลยกรรมยังอยู่", true);
+  if (genderOf(look.gender) !== genderOf(base.gender)) { console.error(`[${RES}] surgery of player ${player.id} refused: body changed from ${base.gender} to ${look.gender}`); return over("บัตรศัลยกรรมเปลี่ยนเพศไม่ได้ คืนหน้าตาเดิมให้แล้ว บัตรยังอยู่", true); }
+  const m = surgeryMerge(base, look);
+  const tall = sess.height !== sess.oldHeight;
+  if (!m.changed && !last) return;   // เหตุการณ์อื่น (เช่น เปลี่ยนชุด) = รอหน้าตาที่แต่งจริงก่อน
+  if (!m.changed && !tall) return over("ไม่ได้เปลี่ยนอะไร บัตรศัลยกรรมยังอยู่", m.extra);
+  pendingLook.delete(player.id);
+  const c = core(), b = bag();
+  if (!c || !c.metadata || typeof c.metadata.setCharacter !== "function") return over("ไม่พบ Foundations ยังบันทึกไม่ได้ บัตรศัลยกรรมยังอยู่", true);
+  let took = false;
+  try { took = !!b && b.take(player, CARD_ID, 1) === true; } catch (e) { fail(`take card of player ${player.id} failed`, e); }
+  if (!took) return over("ไม่มีบัตรศัลยกรรมในกระเป๋าแล้ว คืนหน้าตาเดิมให้แล้ว", true);
+  const pct = sess.height;
+  if (m.extra) sess.visual = true;   // หน้าตาบนจอไม่ตรงกับที่บันทึก = finish ใส่ตัวที่บันทึกให้
+  Promise.resolve().then(() => c.metadata.setCharacter(Number(pend.cid), "look", m.out)).then(() => {
+    console.log(`[${RES}] player ${player.id} used a surgery card on character ${pend.cid}`);
+    try { const a = sx(); if (a) a.log("pkcreator", player, null, { msg: "ใช้บัตรศัลยกรรม" }); } catch { /* ไม่เป็นไร */ }
+    toast(player, "บันทึกหน้าตาแล้ว ใช้บัตรศัลยกรรมไป 1 ใบ");
+    if (sessions.get(player.id) === sess) finish(player, true);
+    else { chars[pend.cid] = { ...(chars[pend.cid] || {}), t: Date.now(), height: pct }; saveChars(); }   // หลุดระหว่างบันทึก = ส่วนสูงใหม่ใช้ตอนเข้าเกมครั้งหน้า
+  }).catch((e) => {
+    fail(`save surgery look of character ${pend.cid} failed`, e);
+    let back = false;
+    try { const r = b.give(player, CARD_ID, 1); back = !!(r && r.ok); } catch (e2) { fail("give the card back failed", e2); }
+    if (!back) console.error(`[${RES}] surgery card of character ${pend.cid} was NOT given back: give 1 ${CARD_ID} by hand`);
+    over(back ? "บันทึกหน้าตาไม่สำเร็จ คืนบัตรศัลยกรรมให้แล้ว" : "บันทึกหน้าตาไม่สำเร็จ และคืนบัตรไม่ได้ แจ้งแอดมินได้เลย", true);
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -1117,10 +1223,12 @@ function hairLines(d) {
   return lines;
 }
 Events.onClient("pkcreator:hairinfo", (player, raw) => { if (player) for (const l of hairLines(parse(raw))) say(player, l); });
-Events.on("resourceStart", (name) => { if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
+Events.on("resourceStart", (name) => { if (name === BAG) setTimeout(registerCard, 500); if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
 Events.on("resourceStop", (name) => {
   if (name === "sixski-admin") { sxApi = null; registered = false; }
+  if (name === BAG) cardOk = false;
   if (name === RES) {
+    try { const b = bag(); if (b && typeof b.unregisterItemMenu === "function") b.unregisterItemMenu(CARD_MENU); } catch { /* ไม่เป็นไร */ }
     for (const p of allPlayers()) if (sessions.has(p.id)) finish(p, false);
     // คืนจุดเข้าเซิร์ฟเดิม (ของเกม / hmp-spawn)
     try { if (spawnBefore !== undefined && typeof World === "object" && World && typeof World.setSpawn === "function") World.setSpawn(spawnBefore); } catch (e) { fail("restore spawn point failed", e); }
@@ -1161,6 +1269,7 @@ function checkLines(p) {
     `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
     `วันเกิด: ${birthText(rec && rec.profile)} · สัญชาติ: ${(rec && rec.profile && rec.profile.nationality) || "-"} · ร่าง: ${bodyText(p)} · หอนอน: ${p.gender === "female" ? "แม่มด" : p.gender === "male" ? "พ่อมด" : "-"}`,
     `ส่วนสูง: ${heightOf(cid)}% ${typeof p.setScale === "function" ? "" : "· ❌ เกมยังไม่รับ (อัปเดต ArcaneMP)"}· ดูชื่อทรงผม / เลือกสีเองได้ไหม: เปิดหน้าแต่งตัวแล้วพิมพ์ /hairinfo`,
+    `บัตรศัลยกรรม: ต่อกับกระเป๋าแล้ว ${yn(cardOk)} · คุณมี ${cardsOf(p)} ใบ`,
     "เข้าเซิร์ฟ = ตรงที่ออกเกมครั้งล่าสุด · หมดสติแล้วฟื้นที่ไหน: พิมพ์ /checkhud",
     `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];
@@ -1225,6 +1334,12 @@ let tries = 0;
   if (registerAdmin()) return;
   if (++tries < 20) { setTimeout(tryRegister, 3000); return; }
   console.error(`[${RES}] sixski-admin not found: admin page "หน้าสร้างตัวละคร" is not available (install sixski-admin v1.9.0+)`);
+})();
+let cardTries = 0;
+(function tryCard() {
+  if (registerCard()) return;
+  if (++cardTries < 20) { setTimeout(tryCard, 3000); return; }
+  console.error(`[${RES}] ${BAG} not found: the surgery card item does not work`);
 })();
 if (!core()) console.error(`[${RES}] hmp-core (Foundations) not found: looks cannot be saved to characters`);
 learnAll(); setTimeout(learnAll, 3000);

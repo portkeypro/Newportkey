@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -2191,7 +2191,7 @@ Events.on("chatCommand", (player, message, command, args) => {
 // ---------------------------------------------------------------------
 // v1.2.1 /barbercheck: ถามเครื่องผู้เล่นว่าหน้าสร้างตัวละครของเกมมีหมวดหน้าตาอะไรบ้าง (ไว้หาหมวดสีปาก / แต่งหน้าจากมอด)
 // ---------------------------------------------------------------------
-const BARBER_KEYS = new Set(["hairStyle", "hairColour", "marking1", "marking0", "marking2", "facialHair", "facialHairColor", "browShape", "browColour"]);
+const BARBER_KEYS = new Set(["hairStyle", "hairColour", "marking1", "marking0", "facialHair", "facialHairColor", "browShape", "browColour"]);
 const MAKEUP_RX = /lip|mouth|makeup|make_up|blush|liner|shadow|gloss|rouge|cosmetic|paint|lash|complex/i;
 const schemaWait = new Map(); // player.id → เวลาที่ถาม (ตอบกลับได้ภายใน 15 วินาที)
 Events.on("chatCommand", (player, message, command) => {

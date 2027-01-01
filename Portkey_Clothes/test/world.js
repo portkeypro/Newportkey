@@ -17,7 +17,7 @@ function world(opts = {}) {
     // ระบบที่มี economy.js: เทสชุดนี้ใช้ค่าเดิม (ถือว่าใส่ค่าปรับสมดุลไปแล้ว)
     const eco = path.join(REPO, name, "server", "economy.js");
     if (fs.existsSync(eco)) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(eco, path.join(d, "server", "economy.js")); fs.mkdirSync(path.join(tmp, "data", name), { recursive: true }); fs.writeFileSync(path.join(tmp, "data", name, "before-economy.json"), JSON.stringify({ v: 1, at: "", status: "undone", before: {}, notes: [], data: null })); }
-    const pk = path.join(REPO, name, "server", "pack.js"); if (fs.existsSync(pk)) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(pk, path.join(d, "server", "pack.js")); }
+    for (const f of ["pack.js", "gifts.js"]) { const pk = path.join(REPO, name, "server", f); if (fs.existsSync(pk)) { fs.mkdirSync(path.join(d, "server"), { recursive: true }); fs.copyFileSync(pk, path.join(d, "server", f)); } }
     return d; };
   const bagDir = mkRes("Portkey_Bag"), shopDir = mkRes("Portkey_Shop"), cloDir = mkRes("Portkey_Clothes");
   fs.copyFileSync(path.join(REPO, "Portkey_Bag", "defaults", "items.json"), path.join(bagDir, "defaults", "items.json"));

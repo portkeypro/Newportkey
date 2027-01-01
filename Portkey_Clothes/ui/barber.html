@@ -25,7 +25,6 @@
   .sec .th .v { color: var(--muted); font-weight: 400; font-size: 12px; }
   .sws { display: grid; grid-template-columns: repeat(8, 1fr); gap: 7px; }
   .sw { aspect-ratio: 1; border-radius: 50%; border: 2px solid var(--line); background: var(--panel-2, #0f2030); padding: 0; overflow: hidden; font-size: 11px; color: var(--muted); }
-  .sw.col { border-color: rgba(0,0,0,.35); }
   .sw.on { border: 3px solid var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.5); }
   .sw img, .card img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
   .cards { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; max-height: 330px; overflow: auto; }
@@ -68,18 +67,15 @@
     PK.camera({ dist: Math.max(70, Math.min(400, f.dist + adj.zoom)), height: f.height + adj.up, pitch: f.pitch, fov: f.fov }, document.querySelector(".panel"), adj.side);
   }
 
-  // v1.3.0 แบบหน้าสร้างตัวละคร: ทรงผม / รอยบนหน้า = การ์ดรูป · สีผม คิ้ว หนวด = วงรูปชาร์ตสี · สีผิว = วงสี · ที่เหลือ = แถบจุด
-  const IMG = { hairStyle: ["hairstyle", 50], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32], marking2: ["scar", 10] };
-  const IMG_ORDER = { marking2: { 5: 9, 6: 5, 7: 6, 8: 7, 9: 8 } };   // ช่อง -> เลขรูป (รูปที่ไม่ตรงลายในเกม)
-  const COLOR = new Set(["hairColour", "browColour", "facialHairColor", "skin"]);
-  const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8c19a", "#e0b48a", "#d9a77c", "#cf9a6c", "#c28a5c", "#b57d50", "#a8724a", "#9a6440", "#8a5636", "#74472c", "#5e3a24"] };
+  // v1.3.0 แบบหน้าสร้างตัวละคร: ทรงผม = การ์ดรูป · สีผม คิ้ว หนวด = วงรูปชาร์ตสี · ที่เหลือ = แถบจุด
+  const IMG = { hairStyle: ["hairstyle", 50], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32] };
+  const COLOR = new Set(["hairColour", "browColour", "facialHairColor"]);
   const lab = (s, i) => (s.emptyFirst && i === 0 ? "ไม่มี" : String(s.emptyFirst ? i : i + 1));
-  function imgFor(s, i) { const m = IMG[s.key]; if (!m) return ""; const j = s.emptyFirst ? i - 1 : i; if (!(j >= 0 && j < m[1])) return ""; const o = IMG_ORDER[s.key]; const n = (o && o[j + 1]) || j + 1; return `img/${m[0]}/${String(n).padStart(2, "0")}.png`; }
-  const rangeOf = (s) => [s.from || 0, s.to == null ? s.count - 1 : s.to];
+  function imgFor(s, i) { const m = IMG[s.key]; if (!m) return ""; const j = s.emptyFirst ? i - 1 : i; if (!(j >= 0 && j < m[1])) return ""; return `img/${m[0]}/${String(j + 1).padStart(2, "0")}.png`; }
   function section(s) {
-    const k = esc(s.key), [from, to] = rangeOf(s);
-    const picked = s.index >= from && s.index <= to ? lab(s, s.index) : s.custom && s.from == null ? "กำหนดเอง" : "-";
-    const th = `<div class="th"><span>${esc(s.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${to - from + 1}</span></div>`;
+    const k = esc(s.key);
+    const picked = s.index >= 0 ? lab(s, s.index) : s.custom ? "กำหนดเอง" : "-";
+    const th = `<div class="th"><span>${esc(s.th)}</span><span class="v">เลือก: ${esc(picked)} · ทั้งหมด ${s.count}</span></div>`;
     if (!IMG[s.key] && !COLOR.has(s.key)) {
       let d = "";
       for (let i = 0; i < s.count; i++) d += `<button class="dot${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(lab(s, i))}"></button>`;
@@ -87,9 +83,9 @@
       return `<div class="sec">${th}<div class="dots"><button class="arrow" data-step="-1" data-key="${k}">‹</button><div class="track">${d}</div><button class="arrow" data-step="1" data-key="${k}">›</button><span class="cnt">${esc(shown)}</span></div></div>`;
     }
     let items = "";
-    for (let i = from; i <= to; i++) {
-      const src = imgFor(s, i), name = lab(s, i), hex = HEX[s.key] && HEX[s.key][i];
-      if (COLOR.has(s.key)) items += `<button class="sw${hex ? " col" : ""}${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(name)}"${hex ? ` style="background:${hex}"` : ""}>${src ? `<img src="${src}" alt="">` : hex ? "" : esc(name)}</button>`;
+    for (let i = 0; i < s.count; i++) {
+      const src = imgFor(s, i), name = lab(s, i);
+      if (COLOR.has(s.key)) items += `<button class="sw${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(name)}">${src ? `<img src="${src}" alt="">` : esc(name)}</button>`;
       else items += `<button class="card${i === s.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(name)}">${src ? `<img src="${src}" alt=""><span class="n">${esc(name)}</span>` : `<span class="num">${esc(name)}</span>`}</button>`;
     }
     return `<div class="sec">${th}<div class="${COLOR.has(s.key) ? "sws" : "cards"}">${items}</div></div>`;
@@ -118,7 +114,7 @@
   function pick(key, index) {
     const s = find(key); if (!s) return;
     const i = ((index % s.count) + s.count) % s.count;
-    for (const t of D.tabs) for (const x of t.sections) if (x.key === key) x.index = i;   // สีผิว / สีผิวมอด ใช้ค่าเดียวกัน
+    s.index = i;
     refresh();
     PK.send("pk:opt", { key, index: i });
   }
