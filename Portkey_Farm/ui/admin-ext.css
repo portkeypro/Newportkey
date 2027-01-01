@@ -139,18 +139,7 @@
 .pkf .fp-tile .x:hover { background: var(--bad); color: var(--tfff, #fff); }
 .pkf .fp-tile .x.eye:hover { background: var(--accent); }
 /* ร้านค้า: ช่องเลือกร้านแบบค้นหาได้ สีตามธีม */
-.pkf .fp-sdd { position: relative; }
-.pkf .fp-sddb { min-width: 260px; display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--bg); color: var(--text); border: 1px solid var(--gold); border-radius: 4px; cursor: pointer; text-align: left; }
-.pkf .fp-sddb .car { margin-left: auto; color: var(--gold); }
-.pkf .fp-sddl { position: absolute; z-index: 60; top: calc(100% + 4px); left: 0; min-width: 100%; max-height: 260px; overflow: auto; display: flex; flex-direction: column; padding: 6px; background: var(--bg); border: 1px solid var(--gold); border-radius: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, .6); }
-.pkf .fp-sddl input { margin-bottom: 4px; background: var(--panel); color: var(--text); }
-.pkf .fp-sddo { padding: 6px 10px; border: none; border-radius: 4px; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
-.pkf .fp-sddo:hover { background: var(--panel-2); color: var(--gold); }
-.pkf .fp-sddo.on { color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
-.pkf .fp-shopt { width: 100%; margin: 8px 0; }
-.pkf .fp-shopt tr.chg td { background: rgba(232, 198, 106, .12); }
 .pkf .fp-mini { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; }
-.pkf .fp-chg { color: var(--gold); font-size: 13px; }
 /* ---- จุดปลูก: การ์ดพืช + แม่แบบ ---- */
 .pkf .fp-pcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 10px; }
 .pkf .fp-pcard { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px; border: 1px dashed var(--line); border-radius: 4px; background: var(--panel-2); text-align: center; }
@@ -289,15 +278,6 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
 .pkf .fp-ckb { width: 26px; height: 26px; padding: 0; border: none; background: transparent; color: var(--gold); font-size: 16px; cursor: pointer; }
 .pkf .fp-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--gold); border-radius: 4px; background: rgba(232, 184, 74, .08); }
 .pkf .fp-bulk label { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }
-.pkf .fp-shmodes { gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0 8px; }
-.pkf .fp-mx { border: 1px solid var(--line); border-radius: 4px; overflow-x: auto; }
-.pkf .fp-mxrow { display: grid; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); min-width: max-content; }
-.pkf .fp-mxrow:last-child { border-bottom: none; }
-.pkf .fp-mxrow.odd { background: var(--panel-2); }
-.pkf .fp-mxrow.head { background: var(--bg); color: var(--muted); font-size: 12px; font-weight: 600; }
-.pkf .fp-mxcell { padding: 5px 8px; border-radius: 4px; border: 1px solid var(--line); background: var(--panel); color: var(--good, var(--t7ed49a, #7ed49a)); cursor: pointer; font-size: 13px; }
-.pkf .fp-mxcell.none { color: var(--muted); }
-.pkf .fp-mxcell:hover { border-color: var(--gold); }
 
 /* v2.4.0 📋 แม่แบบกระถาง · 🪴 จุดปลูก · 🌱 ต้นที่ปลูกอยู่ (ตามหน้าจำลอง) */
 .pkf .fp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -437,7 +417,6 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
 .pkf .fp-root td {padding:7px 6px;border-bottom:1px solid var(--c1f3547, #1f3547)}
 .pkf .fp-root .fp-ttable {border:1px solid var(--c2c4658, #2c4658);border-radius: 4px;overflow:hidden}
 .pkf .fp-root .fp-trow.odd {background:var(--c0e1c28, #0e1c28)}
-.pkf .fp-root .fp-mxcell {background:transparent;border:0}
 /* v2.5.1 มุมกล่องเหลี่ยมขึ้นแบบหน้าจำลอง (เฉพาะหน้าฟาร์ม) */
 .pkf .fp-root .box, .pkf .fp-root .card, .pkf .fp-root .btn, .pkf .fp-root input, .pkf .fp-root select, .pkf .fp-root textarea, .pkf .fp-root .fp-tile, .pkf .fp-root .fp-search {border-radius:4px}
 /* v2.6.1 ภาพแม่แบบเป็นกริดสี่เหลี่ยมแบบหน้าจำลอง */

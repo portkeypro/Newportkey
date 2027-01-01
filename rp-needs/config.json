@@ -18,10 +18,6 @@
   "restDecayFactor": 0.5,
   "warnAt": 30,
   "critAt": 10,
-  "faint": {
-    "resetTo": 30,
-    "infirmary": null
-  },
   "pauseWhileOffline": true,
   "saveIntervalSeconds": 60,
   "dataFile": "data/rp-needs/players.json",

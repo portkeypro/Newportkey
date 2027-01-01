@@ -6,12 +6,12 @@ const UI = path.join(__dirname, "..", "ui"), ADMIN_UI = path.join(__dirname, "..
 let pass = 0, fail = 0;
 const ok = (name, cond) => { if (cond) { pass++; console.log(`  ✓ ${name}`); } else { fail++; console.log(`  ✗ ${name}`); } };
 const DATA = {
-  version: "1.9.0", midEpicPct: 40, near: "", edit: null, mapWaitMin: { normal: 10, rare: 30 }, clockOn: true, clockRangeM: 200, clockVol: 50, stepColor: "#ffcd6e", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600, prices: { normal: 100, rare: 600 },
+  version: "1.10.0", midEpicPct: 40, near: "", edit: null, mapWaitMin: { normal: 10, rare: 30 }, clockOn: true, clockRangeM: 200, clockVol: 50, stepColor: "#ffcd6e", openWith: "spell", currency: "ซิกเกิ้ล", bag: true, curfewNow: 600,
   grades: { common: { weight: 75, min: 60, max: 120, items: [{ id: "gem", n: 2, chance: 10 }] }, rare: { weight: 25, min: 200, max: 350, items: [] }, epic: { weight: 80, min: 700, max: 1100, items: [] }, legendary: { weight: 20, min: 1800, max: 2500, items: [] } },
   trapPct: 12, trailSec: 6, rareWaitSec: 15, biteDmgPct: 25, poisonPct: 3, poisonSec: 30, poisonRangeM: 5, curfew: { from: 22, to: 5 }, scramble: { normal: 30, rare: 80 }, openRangeM: 6, alertRangeM: 150, minRunM: 100, bundleMin: 10, fightMin: 5,
   lid: { on: true, z: 0, fwd: 0, open: -75 }, mobs: { common: "SpiderWoodlouse", rare: "SpiderVenomous", epic: "Inferius", legendary: "Troll_Forest" },
   spots: [{ id: "t1", name: "<b>สะพาน</b>", clue: "ใต้สะพาน", type: "both", kind: "ice", on: true, d: 12, busy: true }], zones: [{ id: "z1", name: "ค่าย", r: 30, d: 5 }],
-  items: [{ id: "gem", label: "อัญมณี", icon: "💎" }], shops: [{ id: "s1", name: "ร้านลับ", sell: { normal: 100, rare: null } }],
+  items: [{ id: "gem", label: "อัญมณี", icon: "💎" }],
   types: [["normal", "แผนที่สมบัติ"], ["rare", "แผนที่สมบัติหายาก"]], kinds: [["ice", "หีบน้ำแข็ง"], ["shadow", "หีบในเงามืด"], ["float", "หีบลอย"]],
   gradeNames: [["common", "Common", "normal"], ["rare", "Rare", "normal"], ["epic", "Epic", "rare"], ["legendary", "Legendary", "rare"]], hunting: [{ name: "Harry", spot: "สะพาน", type: "normal" }], carrying: [],
 };
@@ -91,7 +91,7 @@ const DATA = {
   await page.click('[data-trs="tab"][data-id="loot"]'); ok("แท็บรางวัล: โอกาสจริง + ไอเทม", /75 \(โอกาสจริง 75%\)/.test(await text()) && /อัญมณี/.test(await text()));
   await page.click('[data-trs="itemAdd"][data-id="epic"]'); await page.click('[data-pick="gem"]'); await page.waitForSelector("#ask-in"); await page.fill("#ask-in", "3"); await page.click("[data-ok]"); await page.waitForFunction(() => /โอกาสได้/.test(document.getElementById("sheet-box").textContent)); await page.fill("#ask-in", "40"); await page.click("[data-ok]");
   ok("เพิ่มไอเทมในหีบ: จำนวนแล้วโอกาส", await got("itemSet", (d) => d.grade === "epic" && d.id === "gem" && d.n === 3 && d.chance === 40));
-  await page.click('[data-trs="tab"][data-id="shop"]'); await page.click('[data-trs="sell"][data-type="rare"]'); await page.click('[data-trs="sell"][data-type="normal"]'); ok("วางขาย / เอาออก", (await got("sell", (d) => d.type === "rare" && d.on === true)) && (await got("sell", (d) => d.type === "normal" && d.on === false)));
+  ok("v1.10.0 ไม่มีแท็บราคา + ร้านแล้ว", !(await page.$('[data-trs="tab"][data-id="shop"]')));
   await page.click('[data-trs="tab"][data-id="set"]'); await page.click('[data-trs="set"][data-id="trapPct"]'); await page.fill("#ask-in", "15"); await page.click("[data-ok]"); await page.click('[data-trs="lid"][data-k="z"]');
   await page.click('[data-trs="openWith"][data-v="f"]'); ok("สลับวิธีเปิดหีบ", await got("settings", (d) => d.openWith === "f"));
   await page.click('[data-trs="set"][data-id="mapWait_rare"]'); await page.fill("#ask-in", "45"); await page.click("[data-ok]"); ok("ตั้งคูลดาวน์แผนที่", await got("settings", (d) => d.mapWait_rare === 45));
@@ -100,7 +100,7 @@ const DATA = {
   ok("เลือกสีรอยเท้า + ใส่สีเอง", (await got("settings", (d) => d.stepColor === "#7fd4ff")) && (await got("settings", (d) => d.stepColor === "#12ab34")) && !(await got("settings", (d) => d.stepColor === "#zz")));
   ok("ตั้งโอกาสกับดัก + ขยับฝา", (await got("settings", (d) => d.trapPct === 15)) && (await got("lid", (d) => d.z === 5)) && !/undefined|NaN/.test(await text()));
   await page.screenshot({ path: "/tmp/tr-admin2.png" });
-  await fire("ui:data", { kind: "ext", data: { id: "treasure", data: { ...DATA, bag: false, shops: null, spots: [], curfewNow: null } } });
+  await fire("ui:data", { kind: "ext", data: { id: "treasure", data: { ...DATA, bag: false, spots: [], curfewNow: null } } });
   ok("ไม่มีกระเป๋า = เตือน · อ่านเวลาไม่ได้ = เตือน", !!(await page.$(".trs-warn")) && /อ่านเวลาในเกมไม่ได้/.test(await text()));
   ok("ไม่มี error ในหน้า", errs.length === 0); if (errs.length) console.log(errs);
   await b.close();

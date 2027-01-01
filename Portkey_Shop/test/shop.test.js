@@ -315,4 +315,35 @@ t("v1.0.2: sell spammed 25 times → only 20 go through, watcher told once", () 
   eq([a.items.fang, a.money], [30, 20]);
   eq(w.logs.filter((l) => /WATCH .*pkshop:sell/.test(l)).length, 1, w.logs.join("\n"));
 });
+
+// ---------------- v1.14.0 ร้านทุกแบบตั้งที่หน้าร้านค้าที่เดียว ----------------
+t("v1.14.0 sell all: everything this shop buys, daily limit kept, one log line per item; button only with 2+ lines", () => {
+  const { w, p, a } = setup({ buy: [{ itemId: "fang", price: 5, dayLimit: 4 }, { itemId: "silk", price: 2 }] });
+  w.shop.client["pkshop:open"](p, { id: "s1" }); eq(last(p, "pkshop:ui").data.sellAll, true);
+  w.shop.client["pkshop:sellAll"](p, { shopId: "s1" }); eq([a.items.fang, a.items.silk || 0, a.money], [6, 0, 26]); eq(w.adminLog.filter((x) => x.type === "sell").map((x) => x.d.gain), [20, 6]);
+  w.shop.client["pkshop:sellAll"](p, { shopId: "s1" }); eq([a.items.fang, a.money], [6, 26]); eq(last(p, "pkshop:msg").msg, "ไม่มีของที่ร้านนี้รับซื้อ");
+  const x = setup({ buy: [{ itemId: "fang", price: 5 }] }, { far: true }); x.w.shop.client["pkshop:sellAll"](x.p, { shopId: "s1" }); eq(x.a.items.fang, 10, "too far");
+  eq(x.w.shop.run("shopView")(x.w.shop.run("shopsData.list[0]"), x.p).sellAll, undefined);
+});
+const PETS_API = (o = {}) => ({ honeyItem: "silk", rareCount: () => 7, honeyTrade: (p, n, each) => { o.trade = [n, each]; return { ok: true, msg: "แลกแล้ว" }; }, shopSeed: () => ({ stock: [{ itemId: "silk", price: 60 }, { itemId: "ghost", price: 1 }], buy: [{ itemId: "fang", price: 8 }], honey: 3 }) });
+t("v1.14.0 pets shop: filled on first switch, sells like a shop, honey trade paid with rare items, 0 = off", () => {
+  const { w, p, a, act } = setup(), o = {}; w.setApi("sixski-pets", PETS_API(o));
+  act("shopEdit", { id: "s1", kind: "pets" }); const s = () => w.shop.run("JSON.stringify(shopsData.list[0])"); let x = JSON.parse(s());
+  eq([x.kind, x.honey, x.stock.map((y) => [y.itemId, y.price]), x.buy.map((y) => [y.itemId, y.price])], ["pets", 3, [["silk", 60]], [["fang", 8]]]);
+  w.shop.client["pkshop:open"](p, { id: "s1" }); const tr = last(p, "pkshop:ui").data.stock.pop(); eq([tr.itemId, tr.price, tr.cur, tr.curHave], ["honeyTrade", 3, "ของหายาก", 7]);
+  w.shop.client["pkshop:buy"](p, { shopId: "s1", itemId: "honeyTrade", qty: 2 }); eq([o.trade, a.money], [[2, 3], 0]); eq(last(p, "pkshop:msg").msg, "แลกแล้ว");
+  w.shop.client["pkshop:sell"](p, { shopId: "s1", itemId: "fang", qty: 1 }); eq(a.money, 8);
+  act("shopEdit", { id: "s1", kind: "pets", honey: 0 }); o.trade = null; w.shop.client["pkshop:buy"](p, { shopId: "s1", itemId: "honeyTrade", qty: 1 }); eq(o.trade, null, "off");
+  act("shopEdit", { id: "s1", kind: "" }); x = JSON.parse(s()); eq([x.kind, x.honey], [undefined, undefined]);
+});
+t("v1.14.0 importShops: waits for items, same place / NPC / name / prices, once only, a deleted shop stays deleted", () => {
+  const { w, act } = setup(), S = w.S().importShops ? w.S() : w.S().api, L = [{ id: "n1", name: "ร้านเก่า", npc: "AlbieWeekes", x: 5, y: 6, z: 7, yaw: 90, areaId: "Hogsmeade", kind: "pets", honey: 3, stock: [{ itemId: "silk", price: 4 }, { itemId: "ghost", price: 9 }], buy: [{ itemId: "fang", price: 8 }] }, { id: "bad" }];
+  eq(S.importShops("sixski-pets", [{ id: "q", x: 0, y: 0, z: 0, stock: [{ itemId: "ghost", price: 1 }] }]), null, "items not registered yet");
+  eq(S.importShops("sixski-pets", L), 1); const g = JSON.parse(w.shop.run("JSON.stringify(shopsData.list[1])"));
+  eq(g, { id: "sixskipetsn1", name: "ร้านเก่า", npc: "AlbieWeekes", x: 5, y: 6, z: 7, yaw: 90, areaId: "Hogsmeade", stock: [{ itemId: "silk", price: 4, limited: false, qty: 0 }], buy: [{ itemId: "fang", price: 8, dayLimit: 0 }], kind: "pets", honey: 3 });
+  yes(w.chars.made.some(([k]) => /sixskipetsn1/.test(k)), "NPC stands there"); eq(S.importShops("sixski-pets", L), 0); eq(S.buyPrice("fang"), 8); eq(S.buyPrice("rock"), null);
+  act("shopDelete", { id: "sixskipetsn1" }); eq(w.shop.run("shopsData.list.length"), 1); eq(S.importShops("sixski-pets", L), 0); eq(w.shop.run("shopsData.list.length"), 1);
+  eq(JSON.parse(fs.readFileSync(path.join(w.dataDir("Portkey_Shop"), "shops.json"), "utf8")).imported, { "sixski-pets": ["n1"] });
+  const n = world({ noStart: true }); eq((n.S().importShops ? n.S() : n.S().api).importShops("x", L), null, "not started");
+});
 done();
