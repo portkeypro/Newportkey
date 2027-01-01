@@ -983,6 +983,44 @@ t("v1.12.0 left the game while trying the vest: stand-in removed on next load; F
   w.clo.client["pkclo:on"](b, { slot: "Outfit" }); await flush(); shows(b);
 });
 
+// ---------------- v1.12.1 ชุดกั๊ก: เกมตอบช้า / ตอบว่าไม่สำเร็จ ----------------
+const DIRECT = { "settings.json": { lookHosts: { [VEST]: VEST } } };
+const girl = (o = {}) => { const x = vestSet({ data: DIRECT }); x.g = x.w.mkP(9, { name: "Luna", gender: "female", house: "Slytherin", at: { x: 50, y: 0, z: 95 }, ...o }); x.w.bag.run("acct")(x.g).money = 1000; x.g.inv.set("Outfit_022_Common", 1); x.g.worn.Outfit = "Outfit_022_Common"; return x; };
+const lastToast = (w, p) => (w.toasts.concat([]).filter((x) => x[0] === p.id).pop() || last(p, "pkclo:toast") || "");
+t("v1.12.1 try: the game puts it on late, or says NATIVE_APPLY_FAILED while it is on → kept on, given once", async () => {
+  for (const o of [{ lag: 6 }, { sayFail: true }, { sayFail: true, native: () => [{ itemId: VEST, equipped: true, appearanceOverride: "" }] }]) {
+    const { w, g, open, cli } = girl(o); open(g); cli("pkclo:try", g, { id: VEST }); await flush(80);
+    eq(g.worn.Outfit, VEST, JSON.stringify(o)); eq(g.inv.get(VEST), 1); eq(g.gives, 1); eq(w.clo.run("trials").get(9).id, VEST);
+  }
+});
+t("v1.12.1 try: refused once → tried again by itself; got the piece but not worn → put on directly", async () => {
+  let x = girl({ failGive: 1 }); x.g.inventory.gearCapacity = null; x.open(x.g); x.cli("pkclo:try", x.g, { id: VEST }); await flush(80);
+  eq(x.g.worn.Outfit, VEST); eq(x.g.gives, 2); eq(x.g.inventory.gearCapacity, 200);
+  x = girl({ unworn: true }); x.open(x.g); x.cli("pkclo:try", x.g, { id: VEST }); await flush(80); eq(x.g.worn.Outfit, VEST); eq(x.g.gives, 1);
+});
+t("v1.12.1 the server says worn but the player's game says no → not counted as worn; old outfit back; reason kept for /vesttest", async () => {
+  const { w, g, admin, open, cli } = girl({ sayFail: true, native: () => [{ itemId: "Outfit_022_Common", equipped: true }] });
+  open(g); cli("pkclo:try", g, { id: VEST }); await flush(150);
+  eq(g.worn.Outfit, "Outfit_022_Common"); yes(!g.inv.has(VEST)); eq(g.gives, 2); yes(!w.clo.run("trials").has(9));
+  chat(w, admin, "/vesttest", []); await flush(80); const text = vestSaid(w, admin);
+  yes(/last failure = Luna: NATIVE_APPLY_FAILED, then NATIVE_APPLY_FAILED .*game shows it: no/.test(text), text); yes(!/[^\x20-\x7e]/.test(text.split("\n")[1].replace(/^.*?vesttest/, "vesttest")), "no Thai in game chat");
+});
+t("v1.12.1 buy without a working try: worn first, then charged; cannot be worn → not charged, not owned", async () => {
+  let x = girl({ lag: 4 }); x.open(x.g); x.cli("pkclo:buy", x.g, { id: VEST }); await flush(120);
+  eq(x.w.C().owned(x.g), [VEST]); eq(x.w.B().money(x.g), 500); eq(x.g.worn.Outfit, VEST); yes(!x.w.clo.run("trials").has(9));
+  x = girl({ noNative: [VEST] }); x.open(x.g); x.cli("pkclo:buy", x.g, { id: VEST }); await flush(150);
+  eq(x.w.C().owned(x.g), []); eq(x.w.B().money(x.g), 1000); eq(x.g.worn.Outfit, "Outfit_022_Common"); yes(!x.g.inv.has(VEST));
+  yes(/ยังใส่ชุดนี้ไม่ขึ้น/.test(JSON.stringify([lastToast(x.w, x.g), x.g.out])), "Thai message, no code");
+});
+t("v1.12.1 sold to female characters only: a male does not see it and cannot buy it; every house can", async () => {
+  const x = girl(), m = x.w.mkP(10, { name: "Tom", gender: "male", at: { x: 50, y: 0, z: 95 } }); x.w.bag.run("acct")(m).money = 1000;
+  const see = (p) => x.w.clo.run("shopView")(p, "s1").items.map((i) => i.id); eq(see(m), []); eq(see(x.g), [VEST]);
+  x.open(m); x.cli("pkclo:buy", m, { id: VEST }); await flush(); eq(x.w.B().money(m), 1000); eq(x.w.C().owned(m), []);
+});
+t("v1.12.1 left the game while the vest is being put on: nothing charged, no crash", async () => {
+  const x = girl({ noNative: [VEST] }); x.open(x.g); x.g.connected = false; x.cli("pkclo:buy", x.g, { id: VEST }); await flush(80); eq(x.w.B().money(x.g), 1000); eq(x.w.C().owned(x.g), []);
+});
+
 // ---------------- v1.8.1 ถอดชุดแล้วเกมใส่ชุดตั้งต้นให้เอง (Outfit_001_Common) ----------------
 const DEF = "Outfit_001_Common";
 function autoDefault(p) { const orig = p.gear.unequip; p.gear.unequip = (slot, cb) => orig(slot, (e) => { if (!e && slot === "Outfit") { p.inv.set(DEF, 1); p.worn.Outfit = DEF; } cb(e); }); }
