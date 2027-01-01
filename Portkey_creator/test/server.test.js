@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.14.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.15.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -278,7 +278,8 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
-  assert.strictEqual(mine.length, 5);
+  assert.strictEqual(mine.length, 6);
+  assert.ok(mine.some((l) => l.includes("หมดสติแล้วฟื้นที่")));
   assert.ok(mine[1].includes("เลข 707"));
   assert.ok(mine[2].includes("วันเกิด: -") && mine[2].includes("สัญชาติ: -"));
   assert.ok(!mine.some((l) => l.includes("[แอดมิน]")));
@@ -440,7 +441,7 @@ test("เข้าเกม: Foundations ยังเปิดหน้าเล
   assert.strictEqual(S.foundationsSelectorOff(), false);
 });
 
-test("เข้าเกม: มีตัวละคร = เข้าตัวล่าสุด + ตั้งจุดเกิดเป็นห้องนั่งเล่นบ้าน", async () => {
+test("เข้าเกม: มีตัวละคร = เข้าตัวล่าสุด · v1.14.0 ไม่เขียนทับจุดล่าสุด (เกิดตรงที่ออกเกม)", async () => {
   fs.writeFileSync(path.join(FND, "hmp-characters.json"), JSON.stringify({ autoOpenOnJoin: false }));
   fs.writeFileSync(path.join(FND, "hmp-spawn.json"), JSON.stringify({ showSelector: false }));
   assert.strictEqual(S.foundationsSelectorOff(), true);
@@ -457,7 +458,7 @@ test("เข้าเกม: มีตัวละคร = เข้าตัว
   joinReady(p);
   await wait(30);
   assert.deepStrictEqual(selects.pop(), [21, 11]);
-  assert.deepStrictEqual(metaCalls.find((c) => c[1] === "hmp-spawn:last-location"), [11, "hmp-spawn:last-location", { x: 100, y: 200, z: 395, yaw: 10, areaId: "Overland" }]);
+  assert.ok(!metaCalls.some((c) => c[1] === "hmp-spawn:last-location"), "ไม่พาไปห้องนั่งเล่นตอนเข้าเกม");
   // ส่งซ้ำไม่เลือกซ้ำ
   joinReady(p);
   await wait(10);
@@ -511,7 +512,7 @@ test("เข้าเกม: ยังไม่มีตัวละคร = เ
   assert.deepStrictEqual(exportsMap.get("api").profileOf(made.id), { birthDay: 31, birthMonth: 7, nationality: "British" });
   assert.deepStrictEqual(metaCalls.find((c) => c[0] === made.id && c[1] === "profile")[2], { birthDay: 31, birthMonth: 7, nationality: "British" });
   assert.deepStrictEqual(emitted.find((e) => e[0] === "pkcreator:profile"), ["pkcreator:profile", { characterId: made.id }]);
-  assert.ok(errors.some((e) => e.includes("common room spot for gryffindor is not set")), "warns once when the house room is missing");
+  assert.ok(errors.some((e) => e.includes("new character spawn point is not set")), "บอกแอดมินว่ายังไม่ได้ตั้งจุดเกิดตัวละครใหม่");
   assert.ok(!S.sessions.has(22));
   assert.strictEqual(p.virtualWorld, 0);
 });
@@ -540,14 +541,12 @@ test("เข้าเกม: สร้างตัวละครไม่สำ
   assert.deepStrictEqual(uiOpens.pop(), [24, "join"]);
 });
 
-test("เปลี่ยนตัวละครทาง /characters: ตั้งจุดเกิดห้องนั่งเล่นตอนโหลด · ไม่มีบ้าน = ไม่ยุ่ง", async () => {
+test("เปลี่ยนตัวละครทาง /characters: v1.14.0 ไม่ยุ่งจุดเกิด (เกิดตรงที่ออกเกม)", async () => {
+  assert.ok(!handlers.get("hmp:character:loading"), "ไม่ฟังตอนโหลดตัวละครแล้ว");
   metaCalls.length = 0;
-  handlers.get("hmp:character:loading")({ session: { player: players[0] }, character: { id: 11 } });
-  handlers.get("hmp:character:loading")({ session: { player: players[0] }, character: { id: 12345 } });
-  await wait(20);
-  const spawns = metaCalls.filter((c) => c[1] === "hmp-spawn:last-location");
-  assert.deepStrictEqual(spawns.map((c) => c[0]), [11]);
-  assert.strictEqual(await S.prepareSpawn(902), false, "gryffindor room not set");
+  assert.strictEqual(await S.prepareSpawn(11), false);
+  assert.strictEqual(await S.prepareSpawn(902), false);
+  assert.ok(!metaCalls.length);
 });
 
 test("รีสกินตัวละครเดิม (แอดมิน id เป็นข้อความ): แต่งตรงที่ยืน ไม่วาร์ปไป ไม่วาร์ปกลับ · ตกแมปหลังปิด = พากลับ", async () => {
@@ -734,7 +733,7 @@ test("v1.4.0 จุดเข้าเซิร์ฟ: ตั้งตรงท�
   assert.deepStrictEqual(World.spawn, before, "คืนจุดเดิมของเกม / hmp-spawn");
   assert.ok(page.act(admin, "pointHere", { key: "nope" }).error);
 });
-test("v1.4.0 จุดเกิด: ไม่มีบ้าน / บ้านยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน · มีห้อง = ห้องนั่งเล่น · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
+test("v1.14.0 หมดสติ: มีบ้าน = ห้องนั่งเล่น · ไม่มีบ้าน / ห้องยังไม่ตั้ง = จุดคนไม่มีบ้าน · ไม่มีจุด = แบบเดิมของเกม · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
   const admin = players.find((x) => x.id === 1);
   const page = pages.get("pkcreator");
   admin.location = () => ({ areaId: "Overland" });
@@ -742,22 +741,66 @@ test("v1.4.0 จุดเกิด: ไม่มีบ้าน / บ้าน�
   client.get("pkcreator:where")(admin, JSON.stringify({ x: 10, y: 20, z: 30, yaw: 0 }));
   page.act(admin, "pointHere", { key: "newChar" });
   client.get("pkcreator:where")(admin, JSON.stringify({ x: 40, y: 50, z: 60, yaw: 90 }));
-  const lastOf = (cid) => [...metaCalls].reverse().find((c) => c[0] === cid && c[1] === "hmp-spawn:last-location")[2];
-  metaCalls.length = 0;
-  assert.strictEqual(await S.prepareSpawn(7777), true);
-  assert.deepStrictEqual(lastOf(7777), { x: 10, y: 20, z: 125, yaw: 0, areaId: "Overland" }, "ไม่มีบ้าน");
-  await S.prepareSpawn(11);
-  assert.strictEqual(lastOf(11).x, 100, "ravenclaw มีห้องนั่งเล่น");
-  await S.prepareSpawn(902);
-  assert.strictEqual(lastOf(902).x, 10, "gryffindor ยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน");
-  await S.prepareSpawn(11, { fresh: true });
-  assert.deepStrictEqual(lastOf(11), { x: 40, y: 50, z: 155, yaw: 90, areaId: "Overland" }, "ตัวละครใหม่");
-  // ลบจุด = ไม่ยุ่ง (เกิดที่จุดล่าสุด)
+  assert.strictEqual((await S.respawnSpot("11")).spot.x, 100, "ravenclaw มีห้องนั่งเล่น");
+  assert.strictEqual((await S.respawnSpot("902")).spot.x, 10, "gryffindor ยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน");
+  assert.strictEqual((await S.respawnSpot("7777")).spot.x, 10, "ไม่มีบ้าน");
+  // ผู้เล่นมีบ้าน เกิดในโลก = ตั้งจุดฟื้น · หมดสติ = ตั้งใหม่ (เผื่อเพิ่งย้ายบ้าน)
+  const p = mkPlayer(61); const sp = []; p.setSpawn = (v) => { sp.push(v); return true; };
+  loaded(p, 11, "2020-01-01T00:00:00Z");
+  handlers.get("hmp:spawn:complete")({ player: p });
+  await wait(20);
+  assert.deepStrictEqual(sp.pop(), { position: { x: 100, y: 200, z: 395 }, yaw: 10 });
+  assert.strictEqual(p.teleports.length, 0, "เข้าเกมแล้วไม่วาร์ปไปไหน");
+  memberships.delete(11);
+  handlers.get("playerDied")(p);
+  await wait(20);
+  assert.deepStrictEqual(sp.pop(), { position: { x: 10, y: 20, z: 125 }, yaw: 0 }, "ออกจากบ้านแล้ว = จุดคนไม่มีบ้าน");
+  memberships.set(11, "ravenclaw");
+  handlers.get("playerDowned")({ player: p });
+  await wait(20);
+  assert.strictEqual(sp.pop().position.x, 100);
+  // ไม่มีจุดให้ใช้ = คืนให้เกม
   page.act(admin, "pointClear", { key: "noHouse" });
-  page.act(admin, "pointClear", { key: "newChar" });
+  const q = mkPlayer(62); const sq = []; q.setSpawn = (v) => { sq.push(v); return true; };
+  loaded(q, 7777, "2020-01-01T00:00:00Z");
+  handlers.get("hmp:spawn:complete")({ player: q });
+  await wait(20);
+  assert.deepStrictEqual(sq, [null]);
+  // ตัวละครใหม่ = จุดเกิดตัวละครใหม่ · เกิดไกล = วาร์ปไปให้ · ใกล้แล้ว = ไม่วาร์ป
   metaCalls.length = 0;
-  assert.strictEqual(await S.prepareSpawn(7777), false);
-  assert.ok(!metaCalls.length);
+  assert.strictEqual(await S.prepareSpawn(8801, { fresh: true }), true);
+  assert.deepStrictEqual(metaCalls.find((c) => c[0] === 8801 && c[1] === "hmp-spawn:last-location")[2], { x: 40, y: 50, z: 155, yaw: 90, areaId: "Overland" });
+  const n = mkPlayer(63); n.position = { x: 9000, y: 9000, z: 500 };
+  S.checkFreshArrive(n, "8801");
+  assert.deepStrictEqual(n.teleports.pop(), { x: 40, y: 50, z: 155, yaw: 90 });
+  await S.prepareSpawn(8802, { fresh: true });
+  const m = mkPlayer(64); m.position = { x: 45, y: 55, z: 155 };
+  S.checkFreshArrive(m, "8802");
+  assert.strictEqual(m.teleports.length, 0);
+  S.checkFreshArrive(m, "8802");
+  assert.strictEqual(m.teleports.length, 0, "ครั้งเดียว");
+  page.act(admin, "pointClear", { key: "newChar" });
+  assert.strictEqual(await S.prepareSpawn(8803, { fresh: true }), false);
+});
+
+test("v1.14.0 บั๊กตัวละครใหม่ไปโผล่ห้องโถง: หลังบันทึก จุดล่าสุดยังเป็นจุดเกิดตัวละครใหม่ ไม่ถูกเขียนทับ", async () => {
+  const admin = players.find((x) => x.id === 1);
+  const page = pages.get("pkcreator");
+  admin.location = () => ({ areaId: "Overland" });
+  page.act(admin, "pointHere", { key: "newChar" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 7, y: 8, z: 9, yaw: 0 }));
+  page.act(admin, "pointHere", { key: "noHouse" });
+  client.get("pkcreator:where")(admin, JSON.stringify({ x: 1, y: 2, z: 3, yaw: 0 }));
+  metaCalls.length = 0;
+  await S.prepareSpawn(8810, { fresh: true });
+  // Foundations โหลดตัวละคร (ไม่มีบ้าน) = เราไม่เขียนอะไรเพิ่ม
+  const h = handlers.get("hmp:character:loading"); if (h) h({ character: { id: 8810 } });
+  await wait(20);
+  const w = metaCalls.filter((c) => c[0] === 8810 && c[1] === "hmp-spawn:last-location");
+  assert.strictEqual(w.length, 1);
+  assert.strictEqual(w[0][2].x, 7);
+  page.act(admin, "pointClear", { key: "newChar" });
+  page.act(admin, "pointClear", { key: "noHouse" });
 });
 
 test("v1.10.0 สร้างตัวละครใหม่ จดลง Log ของเว็บ (ผูกเลขตัวละคร) · แต่งตัวใหม่ไม่จด", () => {

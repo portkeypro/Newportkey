@@ -38,11 +38,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card .num { display: flex; align-items: center; justify-content: center; height: 100%; font-family: "Taviraj", serif; font-size: 18px; color: var(--gold-frame); }
 .dots { display: flex; align-items: center; gap: 10px; padding: 4px 0; }
 .dots .arrow { width: 30px; height: 30px; flex: none; font-size: 15px; background: transparent; }
-.dots .track { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 22px; position: relative; }
+.dots .track { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; height: 22px; position: relative; }
 .dots .track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(109,90,52,.35); }
-.dot { position: relative; width: 5px; height: 5px; border-radius: 50%; border: 0; padding: 0; background: #5a4c33; flex: none; }
+.dot { position: relative; width: 5px; height: 5px; border-radius: 50%; border: 0; padding: 0; background: #5a4c33; flex: 0 1 5px; min-width: 2px; }
 .dot:hover { background: var(--gold-frame); }
-.dot.on { width: 16px; height: 16px; background: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.6); }
+.dot.on { flex: none; width: 16px; height: 16px; background: var(--gold); box-shadow: 0 0 10px rgba(243,213,142,.6); }
 .dots .cnt { width: 64px; flex: none; text-align: right; color: var(--muted); font-family: Consolas, monospace; font-size: 13px; }
 .sw.col { border-color: rgba(0,0,0,.35); }
 .sex { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--tile); border: 1px solid var(--line); border-radius: 6px; padding: 12px 16px; }
@@ -213,7 +213,7 @@ function toast(msg, ok = true) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2800);
 }
 const isLast = () => D && tab === D.tabs.length - 1;
-function label(sec, i) { return sec.emptyFirst && i === 0 ? "ไม่มี" : String(sec.emptyFirst ? i : i + 1); }
+function label(sec, i) { if (sec.group === "preset") return roman(i + 1); return sec.emptyFirst && i === 0 ? "ไม่มี" : String(sec.emptyFirst ? i : i + 1); }
 function renderTabs() {
   $("tabs").innerHTML = `<button class="arrow" data-step="-1" aria-label="หมวดก่อนหน้า">‹</button>` +
     D.tabs.map((t, i) => `<button class="tab${i === tab ? " on" : ""}${t.sections.length || t.id === "final" ? "" : " empty"}" data-tab="${i}" title="${esc(t.th)}">${esc(t.roman)}</button>`).join("") +
@@ -226,7 +226,7 @@ function renderTabs() {
   $("next").textContent = isLast() ? "บันทึก" : "ถัดไป";
 }
 // รูปที่ใส่มากับ resource (ไม่ถ่ายจากในเกม)
-const IMG = { preset: ["preset", 30], hairStyle: ["hairstyle", 50], marking2: ["scar", 10], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32] };
+const IMG = { marking2: ["scar", 10], hairColour: ["haircolor", 32], browColour: ["haircolor", 32], facialHairColor: ["haircolor", 32] };
 const HEX = { skin: ["#fbe6da", "#f6d9c7", "#f3d6bd", "#f1cfb0", "#eec3a2", "#e8c19a", "#e0b48a", "#d9a77c", "#cf9a6c", "#c28a5c", "#b57d50", "#a8724a", "#9a6440", "#8a5636", "#74472c", "#5e3a24"], eyeColour: ["#8db8e8", "#5b8fd1", "#3a64a8", "#8aa3b5", "#7d7f82", "#7aab6a", "#4f8a4b", "#355e34", "#8a7a3d", "#b0802c", "#9a6a3a", "#6b4226", "#3e2614", "#1e1511", "#7a6f8f", "#4f9a9a"] };
 // v1.3.2 รูปที่ไม่ตรงกับลายในเกม: ช่อง (เริ่ม 1) -> เลขรูป
 const IMG_ORDER = { marking2: { 5: 9, 6: 5, 7: 6, 8: 7, 9: 8 } };
@@ -256,13 +256,19 @@ function pickerHtml(sec) {
   const rec = recent().map((x) => `<i data-pkrec="${k}" data-hex="${x}" style="background:${x}" title="${x.toUpperCase()}"></i>`).join("");
   return `<div class="pick" data-pk="${k}"><div class="pkh"><span>หรือเลือกสีเอง</span><span class="pkv"><i style="background:${own ? sec.hex : "transparent"}"></i>${esc(shown)}</span></div><div class="pkb"><div class="sq" data-pksq="${k}" style="background:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${Math.round(c.h)},100%,50%))"><span class="knob" style="left:${c.s * 100}%;top:${(1 - c.v) * 100}%;background:${hex}"></span></div><div class="pkr"><label>เฉดสี</label><div class="hue" data-pkhue="${k}"><span class="knob2" style="left:${c.h / 3.6}%"></span></div><label>รหัสสี</label><input class="hex" data-pkhex="${k}" maxlength="7" value="${hex}">${rec ? `<div class="recent"><label>สีที่เลือกล่าสุด</label><div>${rec}</div></div>` : ""}${sec.key === "browColour" ? `<button class="reset${sec.hex === "hair" ? " on" : ""}" data-pkhair="1">ใช้สีเดียวกับผม</button>` : ""}<button class="reset" data-pkreset="${k}" data-i="${sec.emptyFirst ? 0 : Math.max(0, sec.index)}">กลับไปใช้สีของเกม</button></div></div></div>`;
 }
+// v1.14.0 ทรงผม / แบบสำเร็จรูป = แถบจุดเหมือนหมวดคิ้ว (ไม่มีรูป)
 const useDots = (sec) => !sec.color && !IMG[sec.key];
 function dotsHtml(sec) {
-  const k = esc(sec.key), cur = Math.max(0, sec.index), last = sec.count - 1;
+  const k = esc(sec.key), last = sec.count - 1;
+  // v1.14.0 แบบที่แอดมินเปิดให้เลือก (แบบสำเร็จรูป) = แสดงเฉพาะจุดนั้น · ลูกศรข้ามไปแบบถัดไปที่เปิด
+  const only = Array.isArray(sec.only) && sec.only.length ? sec.only.slice().sort((a, b) => a - b) : null;
+  const list = only || Array.from({ length: sec.count }, (_, i) => i);
+  const at = list.indexOf(sec.index);
+  const prev = at < 0 ? list[0] : list[Math.max(0, at - 1)], next = at < 0 ? list[0] : list[Math.min(list.length - 1, at + 1)];
   let d = "";
-  for (let i = 0; i < sec.count; i++) d += `<button class="dot${i === sec.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(label(sec, i))}"></button>`;
-  const shown = sec.index < 0 ? "-" : sec.emptyFirst && sec.index === 0 ? "ไม่มี" : `${sec.emptyFirst ? sec.index : sec.index + 1} / ${sec.emptyFirst ? last : sec.count}`;
-  return `<div class="dots"><button class="arrow" data-key="${k}" data-i="${Math.max(0, cur - 1)}">‹</button><div class="track">${d}</div><button class="arrow" data-key="${k}" data-i="${Math.min(last, cur + 1)}">›</button><span class="cnt">${esc(shown)}</span></div>`;
+  for (const i of list) d += `<button class="dot${i === sec.index ? " on" : ""}" data-key="${k}" data-i="${i}" title="${esc(label(sec, i))}"></button>`;
+  const shown = only ? (at < 0 ? "-" : `${at + 1} / ${only.length}`) : sec.index < 0 ? "-" : sec.emptyFirst && sec.index === 0 ? "ไม่มี" : `${sec.emptyFirst ? sec.index : sec.index + 1} / ${sec.emptyFirst ? last : sec.count}`;
+  return `<div class="dots"><button class="arrow" data-key="${k}" data-i="${prev}">‹</button><div class="track">${d}</div><button class="arrow" data-key="${k}" data-i="${next}">›</button><span class="cnt">${esc(shown)}</span></div>`;
 }
 function secHtml(sec) {
   // v1.3.2 หมวดที่แบ่งช่วง (สีผิว / สีผิวมอด): from–to ของตัวเลือกในหมวดเดียวกัน
