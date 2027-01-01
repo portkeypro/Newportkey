@@ -206,9 +206,7 @@
   function settingsPage() {
     const s = X.settings;
     return `<div class="box"><h3>⚙️ ตั้งค่าร้าน</h3>
-      <div class="two"><div class="col"><label>ปุ่มเปิดร้าน (ยืนใกล้ NPC แล้วกด)</label><input id="shop-set-key" value="${esc(s.key)}" maxlength="10"></div>
-        <div class="col"><label>ระยะซื้อของที่ร้าน (เมตร)</label><input id="shop-set-range" type="number" min="1" max="30" step="0.5" value="${esc(s.shopRangeM)}"></div></div>
-      <div class="row"><button class="btn" data-shop-setsave="1">บันทึก</button></div></div>${marketBox()}`;
+      <div class="row"><span>ปุ่มเปิดร้าน <b>${esc(String(s.key).toUpperCase())}</b> · ระยะ <b>${esc(s.shopRangeM)}</b> ม.</span><button class="btn" data-nav-go="fprompt">ตั้งที่หน้าป้าย F</button></div></div>${marketBox()}`;
   }
   // ---------------- v1.11.0 ⚖️ ตลาดกลาง ----------------
   let mkt = null;   // ร่างที่กำลังแก้ (ไม่หายตอนข้อมูลใหม่เข้ามา)
@@ -324,7 +322,6 @@
       act("shopRestock", { id: sid, itemId, add: Number(val(`shop-rs-${sid}-${itemId}`)) });
       return true;
     }
-    if (d.shopSetsave) { act("settingsSave", { key: val("shop-set-key"), shopRangeM: Number(val("shop-set-range")) }); return true; }
     return true;
   }
   function onInput(e) {

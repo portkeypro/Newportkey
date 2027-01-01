@@ -20,7 +20,31 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Treasure.chest": () => ({ name: "ล่าสมบัติ · เปิดหีบ", key: "f", text: "เปิดหีบ", zCm: 90, rangeM: F_RANGE_M }),
+  "Portkey_Treasure.drop": () => ({ name: "ล่าสมบัติ · เก็บห่อ", key: "f", text: "เก็บห่อสมบัติ", zCm: 60, rangeM: PICK_CM / 100 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { dropSent.clear(); }   // ส่งระยะใหม่รอบถัดไป
+const chestM = () => fpOf("Portkey_Treasure.chest").rangeM, pickCmNow = () => Math.round(fpOf("Portkey_Treasure.drop").rangeM * 100);
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const BAG = "Portkey_Bag", HOST = "sixski-admin";
 const PAGE_ID = "treasure";
 const CATEGORY = { id: "treasure", label: "ล่าสมบัติ", icon: "🗺️" };
@@ -398,7 +422,7 @@ function onCast(p, raw) {
 /** กด F ที่หีบ (แบบไม่ใช้คาถา) */
 function onOpen(p) {
   const h = hunts.get(p.id);
-  if (!h || h.phase !== "hunt" || h.kind !== "plain" || isDown(p) || !nearChest(h, posOf(p), F_RANGE_M, FLOOR_CM)) return;
+  if (!h || h.phase !== "hunt" || h.kind !== "plain" || isDown(p) || !nearChest(h, posOf(p), chestM(), FLOOR_CM)) return;
   openChest(p, h);
 }
 function openChest(p, h) {
@@ -539,7 +563,7 @@ const PICK_CM = 250;
 const mineOk = (p, x) => !x.owner || x.owner === charKey(p);
 function pick(p) {
   const at = posOf(p); if (!at || isDown(p)) return;
-  const x = [...bundles.values()].filter((b) => sameArea(b, at) && mineOk(p, b) && flat(at, b) <= PICK_CM + 50 && Math.abs(at.z - 95 - b.z) < 400).sort((a, b) => flat(at, a) - flat(at, b))[0];
+  const x = [...bundles.values()].filter((b) => sameArea(b, at) && mineOk(p, b) && flat(at, b) <= pickCmNow() + 50 && Math.abs(at.z - 95 - b.z) < 400).sort((a, b) => flat(at, a) - flat(at, b))[0];
   if (!x) return;
   if (x.owner) {
     const left = giveReward(p, x, "ล่าสมบัติ");
@@ -617,8 +641,8 @@ function huntTick(p, h, t, slow) {
   if (slow && h.type === "rare" && !h.test && curfewLeft() === 0) return failHunt(p, h, "เช้าแล้ว หีบกลางคืนหายไป");
   if (!h.chest && sameArea(at, h.spot) && flat(at, h.spot) <= config.scramble[h.type] * 100) { h.chest = chestAdd(h.spot, h.kind, h.grade); sound(p, "near"); notify(p, "สมบัติซ่อนอยู่ใกล้ๆ นี้ มองหาหีบเรืองแสง", "good"); pushState(p); }
   clockTo(p, h, at);
-  const plain = h.kind === "plain", close = nearChest(h, at, plain ? F_RANGE_M : config.openRangeM, plain ? FLOOR_CM : 600);
-  const nav = { ...(t < h.trailUntil ? navOf(h, at) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y } } : {}) }, k = JSON.stringify(nav);
+  const plain = h.kind === "plain", close = nearChest(h, at, plain ? chestM() : config.openRangeM, plain ? FLOOR_CM : 600);
+  const nav = { ...(t < h.trailUntil ? navOf(h, at) : { mode: "off" }), close, ...(plain && close ? { f: { x: h.chest.at.x, y: h.chest.at.y, z: h.chest.at.z } } : {}) }, k = JSON.stringify(nav);
   if (k !== h.lastNav) { h.lastNav = k; send(p, "pktr:nav", nav); }
 }
 const dropSent = new Map();
@@ -627,7 +651,7 @@ function pushDrops(p) {
   const list = at ? [...bundles.values()].filter((b) => sameArea(b, at) && mineOk(p, b) && flat(b, at) < 4000).map((b) => ({ id: b.id, x: b.x, y: b.y, z: b.z })) : [];
   const k = JSON.stringify(list);
   if ((dropSent.get(p.id) || "[]") === k) return;
-  dropSent.set(p.id, k); send(p, "pktr:drops", { list, r: PICK_CM });
+  dropSent.set(p.id, k); send(p, "pktr:drops", { list, r: pickCmNow() });
 }
 let ticks = 0;
 function tick() {

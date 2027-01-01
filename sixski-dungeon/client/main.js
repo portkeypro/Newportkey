@@ -72,7 +72,7 @@
         if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) return;
         out.push({ id, kind, x: sx / W, y: sy2 / H, s: Math.max(0.5, Math.min(1.15, 1.25 - dist / 2400)), a: dist > fade && max > fade ? Math.max(0, 1 - (dist - fade) / (max - fade)) : 1, ...extra });
       };
-      for (const e of ents) put("e:" + e.id, "ent", e.x, e.y, e.z + 90, { name: e.name, icon: e.icon, minLv: e.minLv, near: !!(near && near.id === e.id) });
+      for (const e of ents) if (!fpOn || !near || near.id !== e.id) put("e:" + e.id, "ent", e.x, e.y, e.z + 90, { name: e.name, icon: e.icon, minLv: e.minLv, near: !!(near && near.id === e.id) });
       const mobIds = new Set();
       for (const [id, m] of mobs) {
         m.x += (m.tx - m.x) * 0.3; m.y += (m.ty - m.y) * 0.3; m.z += (m.tz - m.z) * 0.3;
@@ -84,11 +84,22 @@
     }
     try { Web.emit(view, "hud:labels", out); } catch { /* ไม่เป็นไร */ }
   }
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     const at = myPos(); let best = null, bd = Infinity;
     if (at) for (const e of ents) { const d = Math.hypot(e.x - at.x, e.y - at.y); if (d < entRange && Math.abs(e.z - at.z) < 300 && d < bd) { bd = d; best = e; } }
     near = best;
+    fpShow(near && !uiBusy() ? { id: "sixski-dungeon.enter", x: near.x, y: near.y, z: near.z, d: bd, name: `${near.name || "ดันเจียน"}${near.minLv ? ` (Lv ${near.minLv}+)` : ""}`, text: "{ชื่อ}", zCm: 90 } : null);
   }
   let drops = [], pickRange = 200, pickWait = 0;
   function nearDrop() {
@@ -99,6 +110,7 @@
   // v1.4.1: กด F มาได้ 2 ทาง (Key.bind + เช็กปุ่มเองทุก 50 มิลลิวินาที) เพราะ resource อื่นก็ bind F (หอพัก / Leech) แล้วอาจแย่งกัน
   let lastFAt = 0, fWasDown = false;
   function pressF(src) {
+    if (src !== "hub" && fpHub() && !nearDrop()) return;   // ป้ายทางเข้า: ตัวกลางเป็นคนรับปุ่ม
     const now = Date.now();
     if (now - lastFAt < 200) return; // bind กับตัวเช็กเห็นการกดครั้งเดียวกัน
     lastFAt = now;
@@ -121,6 +133,7 @@
     ensureView();
     try { setInterval(safe("frame", frame), 33); } catch { /* ไม่เป็นไร */ }
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
+    on("portkey:fPress", (id) => { if (id === "sixski-dungeon.enter") pressF("hub"); });
     if (!bind("f", () => pressF("bind"))) console.warn(`[${RES}] bind F failed`);
     try { setInterval(safe("pollF", pollF), 50); } catch { /* ไม่เป็นไร */ }
     on("pkdun:me", (raw) => { const d = parse(raw) || {}; note({ ev: "hud:me", d }); emit("hud:me", d); });

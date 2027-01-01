@@ -245,7 +245,8 @@
       ${sw("notifyFound", "🔔", "แจ้งเตือนตอนค้นพบ", "แถบกลางจอ", s.notifyFound !== false)}
       <div class="sec h">🌀 การวาร์ป</div>
       ${sw("mapTravel", "🗺️", "ผู้เล่นวาร์ปจากแผนที่ของเกมได้", "ปิด = ผู้เล่นดูแผนที่ได้อย่างเดียว แอดมินกดวาร์ปได้เสมอ", !!s.mapTravel)}
-      ${r("useRangeM", "🔥", "ระยะกด F / Alt ที่สถานี", "", `${s.useRangeM} ม.`)}
+      ${r("useRangeM", "🔥", "ระยะกด Alt ที่เตา", "", `${s.useRangeM} ม.`)}
+      ${SX.row(`data-nav-go="fprompt"`, `<span class="ic">🅵</span>`, "ปุ่มและระยะที่เสาวาร์ปของแอดมิน", "ตั้งที่หน้าป้าย F", `<span class="ch">›</span>`)}
       ${r("hereM", "📍", "ระยะ \"คุณอยู่ที่นี่\"", "อยู่ใกล้สถานที่ที่ปักไว้เท่านี้ = วาร์ปไปที่นั่นไม่ได้", `${s.hereM} ม.`)}
       ${r("cooldownSec", "⏱", "คูลดาวน์วาร์ป", "", `${s.cooldownSec} วิ`)}
       ${sw("fx", "✨", "ควันวิเศษตอนวาร์ป", "คนรอบข้างเห็นตอนหาย / โผล่", s.fx !== false)}
@@ -304,7 +305,7 @@
     if (a === "sw") { const k = d.v, s = X.settings; act("settings", { [k]: k === "testAll" || k === "hideLocked" || k === "mapTravel" ? !s[k] : s[k] === false }); return true; }
     if (a === "set") {
       const s = X.settings, k = d.v;
-      const map = { discoverM: ["รัศมีค้นพบ", 1, 500, "เมตร"], useRangeM: ["ระยะกด F / Alt ที่สถานี", 1, 20, "เมตร"], hereM: ["ระยะ \"คุณอยู่ที่นี่\"", 0, 500, "เมตร"], cooldownSec: ["คูลดาวน์วาร์ป", 0, 3600, "วินาที"], labelM: ["ระยะมองเห็นป้ายสถานี", 1, 200, "เมตร"], streamRangeM: ["ระยะโหลดพร็อพ", 10, 2000, "เมตร"] };
+      const map = { discoverM: ["รัศมีค้นพบ", 1, 500, "เมตร"], useRangeM: ["ระยะกด Alt ที่เตา", 1, 20, "เมตร"], hereM: ["ระยะ \"คุณอยู่ที่นี่\"", 0, 500, "เมตร"], cooldownSec: ["คูลดาวน์วาร์ป", 0, 3600, "วินาที"], labelM: ["ระยะมองเห็นป้ายสถานี", 1, 200, "เมตร"], streamRangeM: ["ระยะโหลดพร็อพ", 10, 2000, "เมตร"] };
       if (map[k]) { const [t, lo, hi, u] = map[k]; askNum(t, s[k], u, lo, hi, (n) => act("settings", { [k]: n })); }
       return true;
     }

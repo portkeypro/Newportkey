@@ -46,20 +46,31 @@
   let signs = [], near = null, shown = "", otherUi = false, otherUiAt = 0;
   const busy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
   function myPos() { try { const p = LocalPlayer.getPosition(); return p && Number.isFinite(p.x) ? p : null; } catch { return null; } }
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   function nearSign() {
     const p = myPos(); if (!p) return null;
     let best = null, bd = Infinity;
     for (const s of signs) { const d = Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z); if (d < bd) { bd = d; best = s; } }
-    return best && bd <= 550 ? best : null;
+    return best && bd <= (best.r || 550) ? { ...best, dist: bd } : null;
   }
   function signTick() {
     near = racing ? null : nearSign();
-    const want = near && !busy() ? near.id : "";
+    const hub = fpShow(near && !busy() ? { id: "Portkey_BroomRace.sign", x: near.x, y: near.y, z: near.z, d: near.dist, name: near.name, text: "ลงแข่ง {ชื่อ}", zCm: 100 } : null);
+    const want = near && !busy() && !hub ? near.id : "";
     if (want === shown) return;
     shown = want;
     hudEmit("br:prompt", near && want ? { on: true, key: keyLabel(), name: near.name, rings: near.rings } : { on: false });
   }
-  const fKey = (...a) => { try { onF(...a); } catch (e) { warn("f", e); } };
+  const fKey = (...a) => { try { if (!fpHub()) onF(...a); } catch (e) { warn("f", e); } };
   function onF() {
     if (!near || racing || busy()) return;
     toServer("pkrace:join", { id: near.id });
@@ -168,6 +179,7 @@
     try { Key.bind("f", "down", fKey); } catch { try { Key.bind("f", fKey); } catch (e) { warn("bind f", e); } }
     try { setInterval(safe("sign", signTick), 200); } catch (e) { warn("interval", e); }
     on("portkey:uiOpen", (open) => { otherUi = !!open && open !== "false"; otherUiAt = Date.now(); });
+    on("portkey:fPress", (id) => { if (id === "Portkey_BroomRace.sign") onF(); });
     on("pkrace:signs", (raw) => { const l = parse(raw); signs = Array.isArray(l) ? l : []; shown = "-"; });
     on("pkrace:lobby", (raw) => race("br:lobby", parse(raw)));
     on("pkrace:begin", (raw) => begin(parse(raw)));

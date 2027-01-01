@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Board (ฝั่งเซิร์ฟ)  v1.2.0: บอร์ดประกาศ
+// Portkey_Board (ฝั่งเซิร์ฟ)  v1.3.0: บอร์ดประกาศ
 // - 5 บอร์ด: 4 บ้าน + HOGWARTS (ส่วนรวม) · บอร์ดเดียวกันวางได้หลายจุด เห็นประกาศชุดเดียวกัน
 // - ทุกคนแปะได้ทุกบอร์ด (ข้อความ / รูป / ทั้งสองอย่าง) อยู่ได้ 1, 7 หรือ 30 วัน แล้วหายเอง
 // - แผ่นใหม่อยู่หน้าแรก · แอดมินปักไว้บนสุดได้ · ไม่บอกชื่อคนแปะ (เห็นเฉพาะแอดมินในเมนู Home)
@@ -13,7 +13,36 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Board";
-const VERSION = "1.2.0";
+const VERSION = "1.3.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ระยะ: เปลี่ยนในหน้าป้าย F = ใช้กับทุกจุดทันที · จุดไหนอยากต่างจากจุดอื่น ตั้งต่อที่หน้าของระบบนี้ได้
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Board.read": () => ({ name: "บอร์ดประกาศ", key: "f", text: "อ่านบอร์ดประกาศ", zCm: -60, rangeM: ((cfg.boards[0] && cfg.boards[0].use) || USE_CM) / 100 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged(id) {
+  if (fpLive[id]) {
+    const cm = Math.round(fpLive[id].rangeM * 100);
+    if (cfg.fpUse !== cm) { if (cfg.fpUse !== undefined) for (const b of cfg.boards) { b.use = cm; if (b.see < cm) b.see = cm; } cfg.fpUse = cm; save("config"); refreshPage(); }
+  }
+  pushSpotsAll();
+}
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin";
 const PAGE = "board", PERM = "board";
 const SCOPES = [["gryffindor", "กริฟฟินดอร์"], ["slytherin", "สลิธีริน"], ["ravenclaw", "เรเวนคลอ"], ["hufflepuff", "ฮัฟเฟิลพัฟ"], ["common", "HOGWARTS (ส่วนรวม)"]];
@@ -397,7 +426,8 @@ const ACT = {
     if (!isScope(d.scope)) return err("เลือกก่อนว่าเป็นบอร์ดของใคร");
     if (cfg.boards.length >= MAX_BOARDS) return err(`วางได้ไม่เกิน ${MAX_BOARDS} จุด`);
     const at = posOf(p); if (!at) return err("อ่านตำแหน่งไม่ได้ ลองใหม่อีกครั้ง");
-    const b = { id: newId(), scope: d.scope, ...placeAt(at), see: SEE_CM, use: USE_CM };
+    const b = { id: newId(), scope: d.scope, ...placeAt(at), see: SEE_CM, use: Math.round(fpOf("Portkey_Board.read").rangeM * 100) };
+    b.see = Math.max(b.see, b.use);
     cfg.boards.push(b); editing.set(p.id, b.id); moved();
     adminLog(p, { add: scopeName(b.scope) });
     return `ตั้งบอร์ด ${scopeName(b.scope)} แล้ว เลื่อน ? ให้อยู่กลางบอร์ดได้เลย`;
@@ -430,7 +460,7 @@ const ACT = {
     const b = boardById(d.id), w = d.which === "use" ? "use" : "see"; if (!b) return err("ไม่พบบอร์ดนี้");
     let m = Number(d.m);
     if (d.here) { const x = distTo(b, posOf(p)); if (!Number.isFinite(x)) return err("คุณอยู่คนละที่หรือคนละชั้นกับบอร์ดนี้"); m = x / 100; }
-    const cm = meters(m, 1, w === "see" ? 30 : 10); if (cm === null) return err("ใส่ตัวเลขเป็นเมตร");
+    const cm = meters(m, w === "see" ? 1 : 0.5, 30); if (cm === null) return err("ใส่ตัวเลขเป็นเมตร");
     b[w] = cm;
     if (b.use > b.see) b[w === "see" ? "use" : "see"] = cm;   // กด F ได้ต้องไม่ไกลกว่าที่เห็น ?
     moved(); return `${w === "see" ? "เห็น ?" : "กด F"} ได้ในระยะ ${cm / 100} เมตร`;

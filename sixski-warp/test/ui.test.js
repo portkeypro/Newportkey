@@ -9,7 +9,7 @@ const DATA = { station: { id: "s", name: "เรือนกระจก" }, pla
 function client() {
   const h = {}, t = { emits: [], srv: [], webs: [], bus: [], game: [], hide: [], views: {}, blips: new Map(), keys: {}, timers: {}, now: 1000, pos: { x: 100, y: 0, z: 95 }, hud: true };
   let id = 0;
-  const Events = { on: (n, f) => { (h[n] ||= []).push(f); }, emitServer: (n, d) => t.srv.push([n, d]), emit: (n, d) => t.bus.push([n, d]), listenerCount: () => (t.hud ? 1 : 0) };
+  const Events = { on: (n, f) => { (h[n] ||= []).push(f); }, emitServer: (n, d) => t.srv.push([n, d]), emit: (n, d) => t.bus.push([n, d]), listenerCount: (n) => (n !== "portkey:fShow" && t.hud ? 1 : 0) };
   const Web = { createView: (u) => { t.views[++id] = { u, on: {} }; return id; }, destroyView: (i) => { delete t.views[i]; }, on: (i, n, f) => { t.views[i].on[n] = f; }, emit: (i, n, d) => t.webs.push([i, n, d]), hideView: (i) => t.hide.push(["h", i]), showView: (i) => t.hide.push(["s", i]), getScreenSize: () => ({ width: 1920, height: 1080 }) };
   const D = class extends Date { static now() { return t.now; } };
   const ctx = { Blips: { setMarker: (k, x, y, z, i, l) => t.blips.set(k, l), remove: (k) => t.blips.delete(k) }, Events, Web, Date: D, Game: { notify: (x) => t.game.push(x), setKeySwallowed: (k, v) => { t.sw = v; }, swallowedKeys: () => t.taken || [] }, Key: { isDown: () => !!t.down, bind: (k, _, f) => { t.keys[k] = f; } }, LocalPlayer: { getPosition: () => t.pos }, Camera: { capture: () => ({ position: { x: -400, y: 0, z: 150 }, rotation: { yaw: 0, pitch: 0 }, lens: { fov: 90 } }) },

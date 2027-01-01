@@ -24,7 +24,36 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.8.1";
+const VERSION = "1.9.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ระยะ: เปลี่ยนในหน้าป้าย F = ใช้กับทุกจุดทันที · จุดไหนอยากต่างจากจุดอื่น ตั้งต่อที่หน้าของระบบนี้ได้
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_School.enroll": () => ({ name: "ลงทะเบียนเรียน", key: "f", text: "ลงทะเบียนเรียน", zCm: 100, rangeM: (cfg.points[0] && cfg.points[0].radiusM) || 2 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged(id) {
+  if (fpLive[id]) {
+    const m = clampNum(fpLive[id].rangeM, 0.5, 30, 2), old = cfg.fpRangeM;
+    if (old !== m) { if (old !== undefined) for (const pt of cfg.points) pt.radiusM = m; cfg.fpRangeM = m; save("config"); refreshPages(); }
+  }
+  broadcastSpots();
+}
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin";
 const PAGE_REG = "school", PAGE_WAND = "wand";
 const VID = "school", WAND_KEY = "wand";
@@ -1225,7 +1254,7 @@ function changed() { save("config"); broadcastSpots(); refreshPages(); }
 
 const REG_ACT = {
   addPoint(actor, p) {
-    const pt = { id: newId("p"), name: cleanName(p.name) || `จุดลงทะเบียน ${cfg.points.length + 1}`, kind: "desk", npc: "AlbieWeekes", radiusM: 2, subjects: "all", promote: true, on: true, set: false, x: 0, y: 0, z: 0, yaw: 0, areaId: "" };
+    const pt = { id: newId("p"), name: cleanName(p.name) || `จุดลงทะเบียน ${cfg.points.length + 1}`, kind: "desk", npc: "AlbieWeekes", radiusM: fpOf("Portkey_School.enroll").rangeM, subjects: "all", promote: true, on: true, set: false, x: 0, y: 0, z: 0, yaw: 0, areaId: "" };
     placeAt(pt, actor);
     cfg.points.push(pt); spawn(pt.id, pt); changed();
     log("school", actor, null, { addPoint: pt.name });
@@ -1245,7 +1274,7 @@ const REG_ACT = {
     if (p.name !== undefined) pt.name = cleanName(p.name) || pt.name;
     if (p.kind !== undefined) pt.kind = p.kind === "npc" ? "npc" : "desk";
     if (p.npc !== undefined) pt.npc = String(p.npc || "").slice(0, 60);
-    if (p.radiusM !== undefined) pt.radiusM = clampNum(p.radiusM, 1, 10, 2);
+    if (p.radiusM !== undefined) pt.radiusM = clampNum(p.radiusM, 0.5, 30, 2);
     if (p.subjects !== undefined) pt.subjects = p.subjects === "all" ? "all" : (Array.isArray(p.subjects) ? p.subjects.map(cleanName).filter((n) => cfg.subjects.includes(n)) : "all");
     if (p.promote !== undefined) pt.promote = !!p.promote;
     if (p.on !== undefined) pt.on = !!p.on;

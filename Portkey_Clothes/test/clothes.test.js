@@ -387,6 +387,14 @@ t("admin try-on that does not show → says so, not hidden by itself (v1.12.0); 
   w.page("clothes").act(a2, "gearHide", { id: "Face_004_Common", g: "M" });
   eq(w.page("clothes").state(a2).hidden.M, ["Face_004_Common"]);
 });
+t("v1.17.0 ป้าย F: ระยะรายจุดเดิมอยู่ครบ · เปลี่ยนค่ากลางของตู้ = ตู้ทุกจุด ร้านตัดผมไม่เปลี่ยน", async () => {
+  const { w, act } = setup();
+  act("here", { kind: "wardrobe" }); act("here", { kind: "barber" });
+  const pts = w.clo.run("pointsData").list; act("ptSave", { id: pts[0].id, name: "ตู้หอ", rangeCm: 300 });
+  const set = (k, m) => w.clo.run(`fpLive["Portkey_Clothes.${k}"] = { key: "g", rangeM: ${m} }; fpChanged("Portkey_Clothes.${k}")`);
+  set("wardrobe", 2); set("barber", 1.5); eq(pts.map((x) => x.rangeCm), [300, 150]);
+  set("wardrobe", 4); eq(pts.map((x) => x.rangeCm), [400, 150]);
+});
 t("admin points: create here, rename, range, delete; settings: bad key refused", async () => {
   const { w, act } = setup();
   yes(/ตู้เสื้อผ้า 1/.test(act("here", { kind: "wardrobe" })));
@@ -398,11 +406,11 @@ t("admin points: create here, rename, range, delete; settings: bad key refused",
   eq([pts[0].name, pts[0].rangeCm], ["ตู้หอ", 300]);
   act("ptDel", { id: pts[0].id });
   eq(w.clo.run("pointsData").list.length, 1);
-  yes(act("settingsSave", { keys: { use: "t", wheel: "f4" } }).error, "T = chat");
-  yes(act("settingsSave", { keys: { use: "e", wheel: "f4" } }).error, "E = shop key");
-  yes(act("settingsSave", { keys: { use: "f4", wheel: "f4" } }).error, "same key");
+  yes(act("settingsSave", { keys: { wheel: "t" } }).error, "T = chat");
+  yes(act("settingsSave", { keys: { wheel: "e" } }).error, "E = shop key");
+  yes(act("settingsSave", { keys: { wheel: w.clo.run("settings").keys.use } }).error, "same key");
   eq(act("settingsSave", { keys: { use: "g", wheel: "f7" }, rangeCm: 250, maxSets: 5, camera: false }), "บันทึกการตั้งค่าแล้ว");
-  eq(w.clo.run("[settings.keys.use, settings.keys.wheel, settings.rangeCm, settings.maxSets, settings.camera]"), ["g", "f7", 250, 5, false]);
+  eq(w.clo.run("[settings.keys.use, settings.keys.wheel, settings.rangeCm, settings.maxSets, settings.camera]"), ["f", "f7", 200, 5, false]);
 });
 t("admin page: clothes shop list comes from Portkey_Shop (only kind = clothes)", async () => {
   const { w, admin } = setup({ shops: [SHOP(), SHOP({ id: "s2", name: "ร้านขนม", kind: undefined })] });

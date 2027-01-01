@@ -299,7 +299,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: "game" } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.10\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.11\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -318,7 +318,7 @@ test("กด F เปิดหีบ: ตั้งต้นเป็น F · ห
   const W = makeWorld({ openWith: undefined, spots: [{ ...SPOT, kind: "float" }] }, { apis: { Portkey_Skills: { has: () => false } } }), p = W.player(1, "a", "Harry");
   W.open(p); assert.strictEqual(W.bag.count(p, "tmap_normal"), 0); p.at.x = SPOT.x - 1000; W.wait(1); assert.strictEqual(W.chest()[0].z, SPOT.z - 95); assert.strictEqual(W.state(p).hunt.hint, "");
   W.client(p, "pktr:open"); assert.ok(W.state(p).hunt, "too far"); assert.ok(!p.last("pktr:nav").f);
-  reach(W, p); assert.deepStrictEqual(p.last("pktr:nav").f, { x: SPOT.x, y: SPOT.y }); const t = p.toast(); W.cast(p, "Incendio"); assert.ok(W.state(p).hunt); assert.strictEqual(p.toast(), t);
+  reach(W, p); assert.deepStrictEqual(p.last("pktr:nav").f, { x: SPOT.x, y: SPOT.y, z: SPOT.z - 95 }); const t = p.toast(); W.cast(p, "Incendio"); assert.ok(W.state(p).hunt); assert.strictEqual(p.toast(), t);
   W.client(p, "pktr:open"); assert.ok(!W.state(p).hunt); const m = W.bag.money(p); assert.ok(m >= 60); W.client(p, "pktr:open"); assert.strictEqual(W.bag.money(p), m); assert.deepStrictEqual(W.errors, []);
 });
 test("กด F: เจอมิมิคเหมือนเดิม · โหมดคาถากด F ไม่ได้ · เมนูสลับได้", () => {

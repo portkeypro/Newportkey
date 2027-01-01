@@ -13,7 +13,7 @@ function makeWorld(dataDir, opts = {}) {
     require, __dirname: path.join(__dirname, "..", "server"), process, JSON, Math, Number, String, Object, Array, Date, Map, Set, Error,
     console: { log: () => {}, warn: () => {}, error: () => {} },
     setInterval: () => 0, clearInterval: () => {}, setTimeout: () => 0, clearTimeout: () => {},
-    Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: () => {} },
+    Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { (handlers[`c:${n}`] = handlers[`c:${n}`] || []).push(fn); } },
     Exports: { register: (name, api) => { exportsReg[name] = api; }, get: (res) => (res === "sixski-admin" ? admin : null) },
     PlayerManager: { getAll: () => [] },
   };
@@ -38,6 +38,13 @@ test("ลงทะเบียนครั้งแรก = จำค่าเ�
   w.fp().register("Portkey_Dormitory.reg", { name: "หอพัก", res: "Portkey_Dormitory", key: "f", look: { style: "ring", hex: "#ffffff" } });
   assert.strictEqual(w.fp().cfg("Portkey_Dormitory.reg").look.style, "bar");
   assert.strictEqual(w.fp().cfg("Portkey_Dormitory.reg").key, "f");
+});
+test("v3.14.0 เครื่องผู้เล่นขอค่า = ได้หน้าตาและค่าของทุกระบบ", () => {
+  const w = makeWorld(tmp()), got = [];
+  w.fp().register("A.x", { name: "A", res: "A", key: "e", text: "เปิด {ชื่อ}", rangeM: 4 });
+  w.emit("c:sxhud:fpHello", { id: 1, isConnected: () => true, emit: (n, d) => got.push([n, JSON.parse(d)]) });
+  assert.strictEqual(got[0][0], "sxhud:fp");
+  const c = got[0][1].sys["A.x"]; assert.deepStrictEqual([c.key, c.text, c.zCm, c.rangeM], ["e", "เปิด {ชื่อ}", 45, 4]);
 });
 test("ลงทะเบียนซ้ำ (เปิด resource ใหม่) ไม่ทับค่าที่แอดมินตั้ง", () => {
   const w = makeWorld(tmp());

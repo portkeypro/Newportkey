@@ -14,7 +14,7 @@
   const left = (t) => { const h = (t - Date.now()) / 36e5; return h >= 24 ? `${Math.floor(h / 24)} วัน` : h >= 1 ? `${Math.floor(h)} ชม.` : "ใกล้หมด"; };
   const editing = () => X && X.boards.find((b) => b.id === X.edit);
 
-  const range = (b, w, label) => `<div class="bd-row"><span class="bd-lb">${label}</span><input class="in" type="number" min="1" max="${w === "see" ? 30 : 10}" step="0.5" data-keep="no" id="bd-${w}-${esc(b.id)}" value="${b[w]}" style="width:74px"> เมตร
+  const range = (b, w, label) => `<div class="bd-row"><span class="bd-lb">${label}</span><input class="in" type="number" min="${w === "see" ? 1 : 0.5}" max="30" step="0.5" data-keep="no" id="bd-${w}-${esc(b.id)}" value="${b[w]}" style="width:74px"> เมตร
     <button class="btn sm" data-bd="range" data-w="${w}" data-id="${esc(b.id)}">ตั้ง</button><button class="btn sm" data-bd="rangeHere" data-w="${w}" data-id="${esc(b.id)}">📏 ใช้ระยะที่ยืนอยู่</button></div>`;
   const pad = (b) => `<div class="bd-pad">${[["", ""], ["u", "▲"], ["f", "เข้าใน"], ["l", "◀"], ["", ""], ["r", "▶"], ["", ""], ["d", "▼"], ["b", "ออกมา"]]
     .map(([k, l]) => (k ? `<button class="btn sm" data-bd="nudge" data-dir="${k}" data-id="${esc(b.id)}">${l}</button>` : "<span></span>")).join("")}</div>
@@ -25,7 +25,7 @@
   function ptsTab() {
     const cards = X.boards.map((b) => `<div class="bd-card"><div class="bd-row"><select data-bd-scope="${esc(b.id)}">${opts(b.scope)}</select>
         <span class="bd-tag">${b.away === null ? "อยู่คนละที่กับคุณ" : `ห่างจากคุณ ${b.away} ม.`}</span></div>
-      ${range(b, "see", "เห็น ? ใน")}${range(b, "use", "กด F ได้ใน")}
+      ${range(b, "see", "เห็น ? ใน")}${range(b, "use", "กดปุ่มได้ใน")}
       <div class="bd-row" style="justify-content:flex-end"><button class="btn sm d" data-bd="del" data-id="${esc(b.id)}" data-name="${esc(name(b.scope))}">🗑 ลบ</button><button class="btn sm" data-bd="goto" data-id="${esc(b.id)}">🏃 วาร์ปไป</button><button class="btn sm" data-bd="edit" data-id="${esc(b.id)}">✥ เลื่อน ?</button></div></div>`).join("");
     return `<div class="bd-card"><div class="bd-h">วางบอร์ดใหม่</div>
         <div class="bd-mu">ยืนชิดหน้าบอร์ด ตรงกลาง หันหน้าเข้าบอร์ด แล้วกดตั้ง · บอร์ดเดียวกันวางได้หลายจุด เห็นประกาศชุดเดียวกัน</div>

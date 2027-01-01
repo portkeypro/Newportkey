@@ -13,7 +13,40 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.16.1";
+const VERSION = "1.17.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ระยะ: เปลี่ยนในหน้าป้าย F = ใช้กับทุกจุดทันที · จุดไหนอยากต่างจากจุดอื่น ตั้งต่อที่หน้าของระบบนี้ได้
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Clothes.wardrobe": () => ({ name: "ตู้เสื้อผ้า", key: settings.keys.use, text: "ตู้เสื้อผ้า {ชื่อ}", zCm: 140, rangeM: fpFirst("wardrobe", settings.rangeCm) }),
+  "Portkey_Clothes.barber": () => ({ name: "ร้านตัดผม", key: settings.keys.use, text: "ร้านตัดผม {ชื่อ}", zCm: 140, rangeM: fpFirst("barber", Math.min(settings.rangeCm, 150)) }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+const fpFirst = (kind, cm) => { const p = pointsData.list.find((x) => x.kind === kind); return ((p && p.rangeCm) || cm) / 100; };
+const fpKind = (kind) => fpOf(`Portkey_Clothes.${kind === "barber" ? "barber" : "wardrobe"}`);
+const rangeOf = (pt) => pt.rangeCm || Math.round(fpKind(pt.kind).rangeM * 100);
+function fpChanged(id) {
+  if (fpLive[id]) {
+    const kind = id.split(".")[1], cm = Math.round(fpLive[id].rangeM * 100), saved = settings.fpRangeCm || (settings.fpRangeCm = {});
+    if (saved[kind] !== cm) { if (saved[kind] !== undefined) { for (const x of pointsData.list) if (x.kind === kind) x.rangeCm = cm; save("points"); } saved[kind] = cm; save("settings"); refreshAdmin(); }
+  }
+  pushAll();
+}
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -376,7 +409,7 @@ function distTo(player, pt) {
   return Math.hypot(p.x - pt.x, p.y - pt.y);
 }
 // เผื่อระยะตอนส่งข้อมูลช้า 150 ซม.
-const nearPoint = (player, pt) => distTo(player, pt) <= (pt.rangeCm || settings.rangeCm) + 150;
+const nearPoint = (player, pt) => distTo(player, pt) <= rangeOf(pt) + 150;
 
 // ทำคำสั่งเปลี่ยนชุดของแต่ละคนทีละอัน (ลองดู / ถอดคืน ไม่ซ้อนกัน)
 const chains = new Map();
@@ -1308,7 +1341,7 @@ onClient("pkclo:wheelOpen", (player) => { if (gearReady(player)) pushWheel(playe
 // ---------------------------------------------------------------------
 function meState() {
   return { keys: settings.keys, rangeCm: settings.rangeCm, camera: settings.camera,
-    points: pointsData.list.map((x) => ({ id: x.id, kind: x.kind, name: x.name, x: x.x, y: x.y, z: x.z, areaId: x.areaId || "", r: x.rangeCm || settings.rangeCm })) };
+    points: pointsData.list.map((x) => ({ id: x.id, kind: x.kind, name: x.name, x: x.x, y: x.y, z: x.z, areaId: x.areaId || "", r: rangeOf(x) })) };
 }
 function pushMe(player) { send(player, "pkclo:me", meState()); }
 function pushAll() { for (const p of allOnline()) pushMe(p); }
@@ -1487,8 +1520,8 @@ function adminState(player) {
     charmSlots: charmSlotsView(), charms: [...CHARMS].map(([id, c]) => ({ id, name: c.name, slot: c.slot, g: c.g, ...(c.mod ? { mod: true, nat: natOf(c.slot) } : {}) })), charmOk: canCharm(me),
     gear: gameGear(), hidden: { M: hiddenOf("M"), F: hiddenOf("F") }, myG: listG(me), realG: genderOf(me), swapCap, who: { ...whoOf(me), g: listG(me) },
     schoolOk: !!school(), years: YEARS.map((y) => [y, yearTh(y)]), yearOutfits: yearData, flying: flyData, flyItem: FLY_ITEM,
-    points: pointsData.list.map((x) => ({ ...x, r: x.rangeCm || settings.rangeCm })),
-    settings: { keys: settings.keys, rangeCm: settings.rangeCm, maxSets: settings.maxSets, camera: settings.camera, barberPrice: settings.barberPrice, icons: settings.icons },
+    points: pointsData.list.map((x) => ({ ...x, r: rangeOf(x) })),
+    settings: { keys: settings.keys, useKey: fpKind("wardrobe").key, maxSets: settings.maxSets, camera: settings.camera, barberPrice: settings.barberPrice, icons: settings.icons },
     mods: modsView(me),
     wheelSegs: WHEEL_SEGS.map((g) => ({ id: g.id, th: g.name, icon: { Outfit: "👕", Back: "🧙", Head: "🎩", Neck: "🧣", Hand: "🧤", Face: "👓", Ears: "🐱", Wings: "🕊️" }[g.id] })),
     bagImages: bagImages(),
@@ -1513,7 +1546,7 @@ function pointHere(actor, kind) {
   if (!p) return err("อ่านตำแหน่งของคุณไม่ได้");
   const n = pointsData.list.filter((x) => x.kind === kind).length + 1;
   const pt = { id: newId("p"), kind, name: `${KIND_TH[kind]} ${n}`, x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw, areaId: p.areaId,
-    rangeCm: kind === "barber" ? Math.min(settings.rangeCm, 150) : settings.rangeCm, by: nameOf(me), at: Date.now() };
+    rangeCm: Math.round(fpKind(kind).rangeM * 100), by: nameOf(me), at: Date.now() };
   if (kind === "barber") pt.seat = { x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw };
   pointsData.list.push(pt);
   save("points"); pushAll();
@@ -1722,7 +1755,7 @@ const actions = {
     const e = need(actor); if (e) return e;
     const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
     const name = clean(p.name, 30); if (name) pt.name = name;
-    if (p.rangeCm !== undefined) pt.rangeCm = Math.max(50, Math.min(1000, Math.trunc(Number(p.rangeCm) || settings.rangeCm)));
+    if (p.rangeCm !== undefined) pt.rangeCm = Math.max(50, Math.min(3000, Math.trunc(Number(p.rangeCm) || rangeOf(pt))));
     save("points"); pushAll();
     return `บันทึก${pt.name}แล้ว`;
   },
@@ -1848,15 +1881,14 @@ const actions = {
   settingsSave(actor, p) {
     const e = need(actor); if (e) return e;
     const k = p.keys || {};
-    const use = String(k.use || "").toLowerCase().trim(), wheel = String(k.wheel || "").toLowerCase().trim();
+    const use = settings.keys.use, wheel = String(k.wheel || "").toLowerCase().trim();
     let shopKey = "e";
     try { const s = shopApi(); if (s && typeof s.shopKey === "function") shopKey = String(s.shopKey() || "e"); } catch { /* ไม่เป็นไร */ }
     const bad = (x) => !KEY_RX.test(x) || x === "t" || x === shopKey;
-    if (bad(use) || bad(wheel)) return err(`ปุ่มนี้ใช้ไม่ได้ (T = แชท · ${shopKey.toUpperCase()} = เปิดร้านค้า)`);
-    if (use === wheel) return err("ปุ่มเปิดตู้/ร้านตัดผม กับปุ่มวงล้อ ต้องไม่ซ้ำกัน");
+    if (bad(wheel)) return err(`ปุ่มนี้ใช้ไม่ได้ (T = แชท · ${shopKey.toUpperCase()} = เปิดร้านค้า)`);
+    if ([use, fpKind("wardrobe").key, fpKind("barber").key].includes(wheel)) return err("ปุ่มเปิดตู้/ร้านตัดผม กับปุ่มวงล้อ ต้องไม่ซ้ำกัน");
     const before = JSON.parse(JSON.stringify(settings));
     settings.keys = { use, wheel };
-    settings.rangeCm = Math.max(50, Math.min(1000, Math.trunc(Number(p.rangeCm) || settings.rangeCm)));
     settings.maxSets = Math.max(1, Math.min(30, Math.trunc(Number(p.maxSets) || settings.maxSets)));
     if (typeof p.camera === "boolean") settings.camera = p.camera;
     settings.barberPrice = cleanBarber(p.barberPrice, settings.barberPrice);
@@ -1933,8 +1965,8 @@ function checkLines(player) {
   out.push(`ร้านชุด ${shops.length} ร้าน (ชุดที่ขายรวม ${shops.reduce((n, x) => n + linesOf(x.id).length, 0)}) · ตู้เสื้อผ้า ${pointsData.list.filter((x) => x.kind === "wardrobe").length} จุด · ร้านตัดผม ${pointsData.list.filter((x) => x.kind === "barber").length} จุด`);
   let best = null;
   for (const pt of pointsData.list) { const dd = distTo(player, pt); if (dd < Infinity && (!best || dd < best.d)) best = { pt, d: dd }; }
-  out.push(best ? `จุดที่ใกล้สุด: ${best.pt.name} ${(best.d / 100).toFixed(1)} ม. (${best.d <= (best.pt.rangeCm || settings.rangeCm) ? `อยู่ในระยะ กด ${settings.keys.use.toUpperCase()} ได้` : `ต้องเข้าไปใกล้กว่า ${((best.pt.rangeCm || settings.rangeCm) / 100).toFixed(1)} ม.`})` : "ไม่มีตู้เสื้อผ้า/ร้านตัดผมในแผนที่นี้");
-  out.push(`ปุ่ม: ${settings.keys.use.toUpperCase()} = ตู้/ร้านตัดผม · ${settings.keys.wheel.toUpperCase()} = วงล้อถอดชุด · /barbercheck = ดูหมวดหน้าตาที่เกมมี`);
+  out.push(best ? `จุดที่ใกล้สุด: ${best.pt.name} ${(best.d / 100).toFixed(1)} ม. (${best.d <= rangeOf(best.pt) ? `อยู่ในระยะ กด ${fpKind(best.pt.kind).key.toUpperCase()} ได้` : `ต้องเข้าไปใกล้กว่า ${((best.pt.rangeCm || settings.rangeCm) / 100).toFixed(1)} ม.`})` : "ไม่มีตู้เสื้อผ้า/ร้านตัดผมในแผนที่นี้");
+  out.push(`ปุ่ม: ${fpKind("wardrobe").key.toUpperCase()} = ตู้ · ${fpKind("barber").key.toUpperCase()} = ร้านตัดผม · ${settings.keys.wheel.toUpperCase()} = วงล้อถอดชุด · /barbercheck = ดูหมวดหน้าตาที่เกมมี`);
   return out;
 }
 Events.on("chatCommand", (player, message, command) => {

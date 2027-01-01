@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.8.1
+// Portkey_School (ฝั่งผู้เล่น)  v1.9.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
@@ -32,6 +32,16 @@ try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไ
 Events.on("portkey:adminOpen", (open) => { otherUi = !!open && open !== "false"; });
 
 // ---------------- ป้าย F ----------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+let fpOn = false;
+const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+/** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+function fpShow(d) {
+  if (!fpHub()) { fpOn = false; return false; }
+  if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+  fpOn = !!d;
+  return true;
+}
 let promptId = null, promptReady = false, promptLast = "";
 function ensurePrompt() {
   if (promptId !== null) return;
@@ -51,14 +61,15 @@ setInterval(() => {
   let pos = null;
   try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
   near = null;
+  let best = Infinity;
   if (pos && !panel) {
-    let best = Infinity;
     for (const s of spots) {
       const d = Math.hypot(pos.x - s.x, pos.y - s.y, pos.z - s.z);
       if (d <= s.r && d < best) { best = d; near = s; }
     }
   }
-  showPrompt(near && !otherUi ? near.label : "");
+  const hub = fpShow(near && !otherUi ? { id: "Portkey_School.enroll", x: near.x, y: near.y, z: near.z, d: best, name: near.label, text: "ลงทะเบียนเรียน", zCm: 100 } : null);
+  showPrompt(near && !otherUi && !hub ? near.label : "");
 }, 100);
 
 let lastF = 0;
@@ -67,7 +78,8 @@ function onF() {
   lastF = Date.now();
   try { Events.emitServer("pkschool:use", { id: near.id }); } catch { /* ไม่เป็นไร */ }
 }
-try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
+Events.on("portkey:fPress", (id) => { if (id === "Portkey_School.enroll") onF(); });
+try { Key.bind("f", "down", () => { if (!fpHub()) onF(); }); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
 
 // ---------------- หน้ากระดาษ ----------------
 function push() { if (panel && panel.ready) { try { Web.emit(panel.id, "sc:data", panel.data); } catch { /* ไม่เป็นไร */ } } }

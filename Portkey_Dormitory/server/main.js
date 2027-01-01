@@ -16,7 +16,29 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.12.5";
+const VERSION = "0.13.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Dormitory.register": () => ({ name: "โต๊ะลงทะเบียนคัดสรร", key: "f", text: "ลงทะเบียนคัดสรร", zCm: 100, rangeM: Math.min(30, Math.max(1, Number(cfg.pointRadiusM) || 5)) }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { refreshAdminPage(); }   // ค่าใหม่ไปกับ dorm:conf รอบถัดไป (ทุก 1 วิ)
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin";       // เมนูแอดมินของทีม (ไม่มีก็ทำงานได้ ใช้คำสั่ง console แทน)
 const PAGE_ID = "dorm";
 
@@ -210,7 +232,7 @@ function chairOf() {
   const c = pointOf("hat"), k = c && c.obj && chairs.byId(c.obj.id);
   return k && typeof c.yaw === "number" && Number.isFinite(c.yaw) ? { ...c, clip: k.clip } : null;
 }
-const radiusM = () => Math.min(200, Math.max(1, Number(cfg.pointRadiusM) || 5));
+const radiusM = () => fpOf("Portkey_Dormitory.register").rangeM;
 /** ระยะจากผู้เล่นถึงจุด (เมตร) · null = ยังไม่ตั้งจุด หรืออ่านตำแหน่งไม่ได้ · Infinity = คนละพื้นที่ */
 function distToPoint(p, which) {
   const pt = pointOf(which); if (!pt) return null;
@@ -1665,13 +1687,6 @@ const ADMIN = {
     hostLog("dormPoint", a, POINT_TH[which], { cleared: true });
     if (which === "start") return `ลบ${POINT_TH[which]}แล้ว ถึงคิวแล้วผู้เล่นเดินจากที่ที่ยืนอยู่`;
     return which === "register" ? `ลบ${POINT_TH[which]}แล้ว ผู้เล่นพิมพ์ /${cfg.command} ได้ทุกที่` : `ลบ${POINT_TH[which]}แล้ว ผู้เล่นกดปุ่ม "พร้อมแล้ว" แทนการเดินไปนั่ง`;
-  },
-  radius(a, d) {
-    if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");
-    const n = Number(d.m); if (!Number.isFinite(n) || n < 1 || n > 200) return err("ระยะต้องเป็น 1 ถึง 200 เมตร");
-    cfg.pointRadiusM = Math.round(n * 10) / 10;
-    if (!saveConfig()) return err("บันทึกไม่ได้ ดู console เซิร์ฟ");
-    return `ระยะรอบจุด = ${cfg.pointRadiusM} เมตร`;
   },
   turnSec(a, d) {
     if (!can(a, "setpoint")) return err("คุณไม่มีสิทธิ์กำหนดจุด");

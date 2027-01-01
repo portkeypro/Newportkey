@@ -628,7 +628,7 @@
       ${SX.row("", `<span class="ic">🪑</span>`, "จุดนั่งอัตโนมัติ", "เก้าอี้ / ม้านั่งในหมวดแนะนำ วางแล้วนั่งได้เลย", SX.sw(s.autoSeats !== false, 'data-pp="sw" data-v="autoSeats"'), false)}
       ${r('data-pp="set" data-v="seatRange"', "📡", "ระยะคลิกขวานั่ง", "เข้าใกล้ที่นั่งเท่านี้ถึงคลิกขวานั่งได้", `${s.seatRangeCm || 150} ซม.`)}
       ${r('data-pp="set" data-v="seatFade"', "⏳", "แถบท่านั่งจางหายหลัง", "นั่ง / เปลี่ยนท่าแล้วแถบ ← → E ลุก จางหายเมื่อครบเวลา · 0 = โชว์ตลอด", s.seatBarFadeSec === 0 ? "โชว์ตลอด" : `${s.seatBarFadeSec == null ? 5 : s.seatBarFadeSec} วิ`)}
-      ${r('data-pp="set" data-v="riteRange"', "🎩", "ระยะกด F ที่จุดพิธี", "เข้าใกล้จุดพิธีเท่านี้ถึงกด F ได้", `${s.riteRangeCm || 200} ซม.`)}
+      ${SX.row(`data-nav-go="fprompt"`, `<span class="ic">🅵</span>`, "ปุ่มและระยะที่จุดพิธี", "ตั้งที่หน้าป้าย F", `<span class="ch">›</span>`)}
       ${SX.row("", `<span class="ic">📝</span>`, "log จุดพิธี", "เขียนทุกขั้นลง console เซิร์ฟ (ไว้หาสาเหตุ)", SX.sw(s.riteDebug !== false, 'data-pp="sw" data-v="riteDebug"'), false)}
       <div class="sec h">👁 ระยะมองเห็นป้าย (ทุกระบบ · มีผลทันที)</div>
       ${(() => { const L = { rite: 30, say: 40, npc: null, pet: 30, shop: 25, dun: 40, warp: 30, fade: 50, ...(s.labels || {}) }; const m = (v) => (v == null ? "ค่าเดิม (หน้าสัตว์เลี้ยง)" : `${v} ม.`);
@@ -673,7 +673,6 @@
       const k = v.slice(3), names = { rite: "ป้ายจุดพิธี", say: "คำพูดหมวกคัดสรร", pet: "การ์ดบนหัวสัตว์", dun: "ป้ายดันเจียน", warp: "ป้ายสถานีวาร์ป" };
       return askNum(`ระยะมองเห็น: ${names[k]}`, L[k] == null ? 30 : L[k], "เมตร", 1, 200, (n) => save({ labels: { [k]: n } }));
     }
-    if (v === "riteRange") return askNum("ระยะกด F ที่จุดพิธี", s.riteRangeCm || 200, "ซม.", 80, 600, (n) => save({ riteRangeCm: n }));
     if (v === "seatFade") return askNum("แถบท่านั่งจางหายหลัง (0 = โชว์ตลอด)", s.seatBarFadeSec == null ? 5 : s.seatBarFadeSec, "วินาที", 0, 120, (n) => save({ seatBarFadeSec: n }));
     if (v === "seatRange") return askNum("ระยะคลิกขวานั่ง", s.seatRangeCm || 150, "ซม.", 50, 500, (n) => save({ seatRangeCm: n }));
     if (v === "stream") return askNum("ผู้เล่นเห็นพร็อพจากระยะ", s.streamRangeM, "เมตร", 10, 2000, (n) => save({ streamRangeM: n }));

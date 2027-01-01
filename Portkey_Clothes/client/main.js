@@ -93,10 +93,26 @@ function project(p) {
   const focal = (W / 2) / Math.tan((((cam.lens && cam.lens.fov) || 90) * R) / 2);
   return { x: (W / 2 + ((d.x * right.x + d.y * right.y) * focal) / depth) / W, y: (H / 2 - ((d.x * up.x + d.y * up.y + d.z * up.z) * focal) / depth) / H };
 }
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+let fpOn = false;
+const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+/** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+function fpShow(d) {
+  if (!fpHub()) { fpOn = false; return false; }
+  if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+  fpOn = !!d;
+  return true;
+}
+function hubPrompt() {
+  if (!me || !near || blocked()) return fpShow(null);
+  const k = near.pt.kind === "barber" ? "barber" : "wardrobe", label = { wardrobe: "ตู้เสื้อผ้า", barber: "ร้านตัดผม" }[k], name = String(near.pt.name || "");
+  return fpShow({ id: `Portkey_Clothes.${k}`, x: near.pt.x, y: near.pt.y, z: near.pt.z, d: near.d, name: name.startsWith(label) ? name.slice(label.length).trim() : name, key: me.keys.use, text: `${label} {ชื่อ}`, zCm: 140 });
+}
 function sendPrompt() {
+  const hub = hubPrompt();
   if (promptView === null || !promptReady) return;
   let msg = { show: false };
-  if (me && near && !blocked()) {
+  if (me && near && !blocked() && !hub) {
     const at = project({ x: near.pt.x, y: near.pt.y, z: near.pt.z + 140 });
     if (at && at.x > -0.1 && at.x < 1.1 && at.y > -0.1 && at.y < 1.1) {
       const label = { wardrobe: "ตู้เสื้อผ้า", barber: "ร้านตัดผม" }[near.pt.kind] || "";
@@ -119,7 +135,7 @@ setInterval(() => {
   let pos = null;
   try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
   near = blocked() ? null : findNear(pos);
-  if (near) { claim(near.d); if (!iAmNearest(near.d)) near = null; }
+  if (near) { claim(near.d); if (!fpHub() && !iAmNearest(near.d)) near = null; }
   sendPrompt();
 }, 50);
 
@@ -599,6 +615,7 @@ const onUse = () => {
   if (!me || blocked() || !near) return;
   Events.emitServer("pkclo:open", { id: near.pt.id });
 };
+Events.on("portkey:fPress", (id) => { if (id === "Portkey_Clothes.wardrobe" || id === "Portkey_Clothes.barber") onUse(); });
 const onWheel = () => {
   if (!me || otherUi || adminUi) return;
   if (view) { if (view.page === "wheel") closeView(false); return; }
@@ -608,7 +625,7 @@ function bindKeys() {
   for (const [k, h] of bound) { try { Key.unbind(k, "down", h); } catch { /* ไม่เป็นไร */ } }
   bound.length = 0;
   if (!me) return;
-  for (const [k, h] of [[me.keys.use, onUse], [me.keys.wheel, onWheel]]) {
+  for (const [k, h] of [[me.keys.use, () => { if (!fpHub()) onUse(); }], [me.keys.wheel, onWheel]]) {
     const key = String(k || "").toLowerCase();
     if (!key) continue;
     try { Key.bind(key, h); bound.push([key, h]); } catch (e) { console.warn(`[${RES}] bind ${key} failed`, e); }

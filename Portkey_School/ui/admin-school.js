@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.8.1: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.9.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -23,9 +23,9 @@
       return `<div class="sch-card">
         <div class="sch-row"><input class="in" id="sch-n-${esc(p.id)}" value="${esc(p.name)}" style="flex:1"><label class="sch-mu"><input type="checkbox" id="sch-on-${esc(p.id)}" ${p.on !== false ? "checked" : ""}> เปิดใช้</label></div>
         <div class="sch-row"><span class="sch-lb">ตำแหน่ง</span><span class="sch-tag">${p.set ? `X ${p.x} · Y ${p.y} · Z ${p.z}` : "ยังไม่ได้ตั้ง"}</span><button class="btn sm" data-sch="here" data-id="${esc(p.id)}">📍 ใช้จุดที่ฉันยืน</button></div>
-        <div class="sch-row"><span class="sch-lb">แบบ</span><select id="sch-k-${esc(p.id)}">${opt("desk", p.kind, "โต๊ะกด F (ไม่มีคน)")}${opt("npc", p.kind, "มี NPC ยืนอยู่")}</select>
+        <div class="sch-row"><span class="sch-lb">แบบ</span><select id="sch-k-${esc(p.id)}">${opt("desk", p.kind, "โต๊ะ (ไม่มีคน)")}${opt("npc", p.kind, "มี NPC ยืนอยู่")}</select>
           <select id="sch-npc-${esc(p.id)}">${X.npcs.map(([id, l]) => opt(id, p.npc, l)).join("")}</select></div>
-        <div class="sch-row"><span class="sch-lb">ระยะกด F</span><input class="in" type="number" min="1" max="10" step="0.5" id="sch-r-${esc(p.id)}" value="${esc(p.radiusM)}" style="width:80px"> เมตร
+        <div class="sch-row"><span class="sch-lb">ระยะกดปุ่ม</span><input class="in" type="number" min="0.5" max="30" step="0.5" id="sch-r-${esc(p.id)}" value="${esc(p.radiusM)}" style="width:80px"> เมตร
           <label class="sch-mu" style="margin-left:10px"><input type="checkbox" id="sch-pr-${esc(p.id)}" ${p.promote ? "checked" : ""}> เลื่อนชั้นที่จุดนี้ได้</label></div>
         <div class="sch-lb">ลงวิชาไหนได้ที่จุดนี้ (ติ๊กหมด = ทุกวิชาในหลักสูตร)</div><div class="sch-subs">${checks}</div>
         <div class="sch-row" style="justify-content:flex-end"><button class="btn d sm" data-sch="delPt" data-id="${esc(p.id)}" data-name="${esc(p.name)}">🗑 ลบ</button><button class="btn p" data-sch="savePt" data-id="${esc(p.id)}">💾 บันทึก</button></div></div>`;

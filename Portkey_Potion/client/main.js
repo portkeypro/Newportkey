@@ -16,7 +16,7 @@
   const toServer = (ev, d) => { try { Events.emitServer(ev, JSON.stringify(d || {})); } catch (e) { console.warn(`[${RES}] emitServer ${ev}:`, e && e.message ? e.message : e); } };
 
   let view = null, ready = false, queue = [];
-  let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null, hold = null, leaveAfter = false, animGen = 0;
+  let anims = {}, stations = [], near = null, key = "f", isOpen = false, closedAt = 0, otherUi = false, otherUiAt = 0, animTimer = null, hold = null, leaveAfter = false, animGen = 0, wasHub = false;
   const uiBusy = () => { if (otherUi && Date.now() - otherUiAt > 60000) otherUi = false; return otherUi; };
 
   // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
@@ -106,7 +106,8 @@
     let best = null;
     if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y, (s.z - at.z) * 0.5); if (d <= s.r && (!best || d < best.d)) best = { s, d }; }
     const n = best ? best.s.id : null;
-    if (n !== near) { near = n; emit("pot:near", { near: !!best, name: best ? best.s.name : "", key: key.toUpperCase() }); }
+    const hub = fpShow(best && !isOpen && !uiBusy() ? { id: "Portkey_Potion.table", x: best.s.x, y: best.s.y, z: best.s.z, d: best.d, name: best.s.name, key, text: "ปรุงยา", zCm: 130 } : null);
+    if (n !== near || hub !== wasHub) { near = n; wasHub = hub; emit("pot:near", { near: !!best && !hub, name: best ? best.s.name : "", key: key.toUpperCase() }); }
     if (isOpen && !near) close(true, true);
   }
   function onKey() {
@@ -115,10 +116,20 @@
     if (!near || uiBusy() || Date.now() - closedAt < 500) return;
     toServer("pkpot:open", { id: near });
   }
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   let bound = null;
   function bindKey(k) {
     if (bound) { try { Key.unbind(bound.k, "down", bound.f); } catch { /* ไม่เป็นไร */ } bound = null; }
-    const f = safe(`key ${k}`, onKey);
+    const f = safe(`key ${k}`, () => { if (!fpHub()) onKey(); });
     try { Key.bind(k, "down", f); bound = { k, f }; return; } catch { /* ลองแบบเก่า */ }
     try { Key.bind(k, f); bound = { k, f }; } catch (e) { console.warn(`[${RES}] bind ${k} failed`, e && e.message ? e.message : e); }
   }
@@ -185,11 +196,12 @@
     ensureView();
     on("pkpot:fgask", (raw) => measure(parse(raw) || {}));
     on("portkey:uiOpen", (v) => { if (isOpen) return; otherUi = !!v && v !== "false"; otherUiAt = Date.now(); emit("pot:hidehud", { hide: otherUi }); });
+    on("portkey:fPress", (id) => { if (id === "Portkey_Potion.table") onKey(); });
     on("pkpot:stations", (raw) => {
       const d = parse(raw) || {};
       stations = Array.isArray(d.list) ? d.list : [];
       if (d.anims && typeof d.anims === "object") anims = d.anims;
-      const k = /^[a-z0-9]$/.test(String(d.key || "")) ? String(d.key) : "f";
+      const k = /^[a-z0-9_]{1,20}$/.test(String(d.key || "")) ? String(d.key) : "f";
       if (k !== key || !bound) { key = k; bindKey(k); }
       near = undefined; scan();
     });
@@ -210,7 +222,7 @@
       if (isOpen) { isOpen = false; focus(false); stopClip(); try { Events.emit("portkey:uiOpen", false); } catch { /* ไม่เป็นไร */ } }
       if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; }
     });
-    try { setInterval(safe("scan", scan), 500); } catch { /* ไม่เป็นไร */ }
+    try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
     try { setInterval(safe("tags", drawTags), 100); } catch { /* ไม่เป็นไร */ }
     bindKey(key);
     toServer("pkpot:hello", {});

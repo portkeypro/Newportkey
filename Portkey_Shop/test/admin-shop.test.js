@@ -109,10 +109,6 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
 
   // ตั้งค่าร้าน
   await page.click('[data-shop-sub="settings"]');
-  ok("settings: key + range", (await page.inputValue("#shop-set-key")) === "e" && (await page.inputValue("#shop-set-range")) === "4");
-  await page.fill("#shop-set-key", "g");
-  await page.click('[data-shop-setsave="1"]');
-  ok("settings save", (await page.evaluate(() => window.acts)).some((a) => a[1] === "settingsSave" && a[2].key === "g"));
 
   // ไม่มีสิทธิ์จัดการร้าน: เห็นแค่ เติมสต็อก
   await load({ ...state(), perms: { shopManage: false, restock: true, shopSettings: false } });

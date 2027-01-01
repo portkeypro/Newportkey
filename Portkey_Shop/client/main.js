@@ -99,10 +99,21 @@ Events.on("portkey:hudHide", (raw) => {
   for (const v of [signView]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
 });
 // v1.4.0 ป้ายกดเปิดร้าน (กระดาษกลางล่างจอ): ส่งเฉพาะตอนเปลี่ยน
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+let fpOn = false;
+const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+/** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+function fpShow(d) {
+  if (!fpHub()) { fpOn = false; return false; }
+  if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+  fpOn = !!d;
+  return true;
+}
 let promptSent = null;
 function sendPrompt() {
   const s = !view && !otherUi && !buildPanel.on ? nearestShop() : null;
-  const name = s ? String(s.name || "ร้านค้า") : "";
+  const hub = fpShow(s ? { id: "Portkey_Shop.shop", x: s.x, y: s.y, z: s.z, d: s.dist, name: s.name || "ร้านค้า", key: me && me.key, text: "{ชื่อ}", zCm: 100 } : null);
+  const name = s && !hub ? String(s.name || "ร้านค้า") : "";
   const k = String((me && me.key) || "e");
   const sig = `${k}|${name}`;
   if (sig === promptSent) return;
@@ -155,15 +166,16 @@ function nearestShop() {
     const d = Math.hypot(s.x - pos.x, s.y - pos.y, s.z - pos.z);
     if (d < bestD) { best = s; bestD = d; }
   }
-  return bestD <= (me.shopRangeCm || 400) ? best : null;
+  return bestD <= (me.shopRangeCm || 400) ? { ...best, dist: bestD } : null;
 }
 const onShop = () => { if (view || otherUi) return; const s = nearestShop(); if (s) Events.emitServer("pkshop:open", { id: s.id }); };
+Events.on("portkey:fPress", (id) => { if (id === "Portkey_Shop.shop") onShop(); });
 let boundKey = "", boundFn = null;
 function bindKey(key) {
   key = String(key || "e").toLowerCase();
   if (key === boundKey) return;
   if (boundKey) { try { Key.unbind(boundKey, "down", boundFn); } catch { /* ไม่เป็นไร */ } }
-  boundKey = key; boundFn = onShop;
+  boundKey = key; boundFn = () => { if (!fpHub()) onShop(); };
   try { Key.bind(key, boundFn); } catch (e) { console.warn(`[${RES}] bind ${key} failed`, e); boundKey = ""; }
 }
 
