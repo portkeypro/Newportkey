@@ -1,6 +1,7 @@
 // =====================================================================
 // Portkey_Mic (ฝั่งเซิร์ฟเวอร์)  v1.13.0
 // v1.12.1 ความดังเริ่มต้นของทุกคน 2 → 4 เท่า (ดังสุดที่เกมให้) · ย้ายค่าเดิมครั้งเดียว: เซิร์ฟ 2 → 4 · ล้าง /micvol ที่ตั้งเองไว้
+// v1.13.1 /miccheck บอกความดังที่เซิร์ฟตั้ง เทียบกับที่เกมใช้อยู่จริง + จำนวนครั้งที่โดนทับแล้วตั้งกลับ
 // v1.11.0 ความดังเสียงคนอื่น (Voice.setVolume 1–4 เท่า): ค่าเริ่มต้นทั้งเซิร์ฟ 2 เท่า (เมนูไมค์) · /micvol <1-4> จำกับตัวละคร
 // v1.10.0 ขอบวงชัด (ฝั่งเครื่องผู้เล่น) · ค่าเริ่มต้นความเข้มม่าน 150% · /miccheck บอกระดับพื้น + รุ่นของเครื่อง
 // v1.9.0 ม่านควันนุ่ม หนาขึ้น ชิดขึ้น (ฝั่งเครื่องผู้เล่น/หน้าจอ)
@@ -26,7 +27,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.13.0";
+const VERSION = "1.13.1";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";
@@ -575,6 +576,15 @@ function serverLines(p) {
   if (can(p, PERM)) lines.push(`[แอดมิน] หน่วยระยะของเกม: ${unit === 100 ? "เซนติเมตร" : "เมตร"} (อ่านได้ ${unitRaw}) · ใบ้ไว้ ${Object.values(players).filter((r) => r && r.muted).length} ตัวละคร`);
   return lines;
 }
+function volLine(d) {
+  const r1 = (x) => Math.round(Number(x) * 10) / 10;
+  const got = Number(d.vol), want = Number(d.volWant), fixes = Math.max(0, Math.round(Number(d.volFixes) || 0));
+  const gotTxt = Number.isFinite(got) ? `${r1(got)} เท่า` : "อ่านไม่ได้";
+  if (!Number.isFinite(want)) return `ความดังเสียงคนอื่น: ${gotTxt} (ปรับด้วย /micvol 1–4)`;
+  const ok = Number.isFinite(got) && Math.abs(got - want) < 0.05;
+  return `ความดังเสียงคนอื่น: เซิร์ฟตั้ง ${r1(want)} เท่า · เกมใช้อยู่ ${gotTxt} ${ok ? "✅" : "⚠ ไม่ตรง (เครื่องจะตั้งกลับให้ภายใน 5 วิ)"}`
+    + (fixes ? ` · โดนทับแล้วตั้งกลับ ${fixes} ครั้ง (อาจมาจาก Settings › ArcaneMP ของเกม)` : "") + " · ปรับด้วย /micvol 1–4";
+}
 function clientLines(d) {
   if (!d || typeof d !== "object") return ["เครื่องคุณ: อ่านค่าไมค์ไม่ได้"];
   const s = (v, n = 30) => String(v == null ? "" : v).slice(0, n);
@@ -582,7 +592,7 @@ function clientLines(d) {
     `เครื่องคุณ: ไมค์ ${d.hasMic ? "✅ พบ" : "❌ ไม่พบ"} · แชทเสียง ${d.enabled ? "✅ เปิด" : "❌ ปิดอยู่ (Settings › ArcaneMP)"} · โหมดส่งเสียง ${d.mode === "voiceActivity" ? "พูดแล้วส่งเอง" : `กดค้าง ${s(d.ptt || "V", 12).toUpperCase()}`}`,
     `ปุ่มเปลี่ยนระยะ: ${d.ringKey ? s(d.ringKey, 12).toUpperCase() : "❌ ผูกปุ่มไม่ได้"} · ไอคอนไมค์บนจอ ${yn(!!d.view)}`,
     `ควันรอบวง: ${s(d.smoke || "-", 40)}${d.smoke === "soft" ? (d.fxOk === false ? " · ❌ เกมนี้แปลงตำแหน่งบนจอไม่ได้ (ใช้แบบอื่นแทน)" : " · วาดบนจอ ✅") : ""}${d.smoke === "soft" && d.ground ? (d.ground === "trace" ? " · ฐานควันลงพื้น ✅" : " · หาพื้นไม่เจอ ใช้ค่าประมาณ") : ""}${d.cv && d.cv !== VERSION ? ` · ⚠ เครื่องคุณยังใช้ v${s(d.cv, 10)} (ออกเกมแล้วเข้าใหม่)` : ""}${d.smoke === "soft" ? "" : d.fxOk === false ? " · ❌ เปิดเอฟเฟกต์ควันไม่ได้" : d.fxName ? ` · ใช้ ${s(d.fxName, 40)}` : ""}${Number(d.fxTried) > 0 ? ` · วางได้ ${Math.max(0, Math.round(Number(d.fxMade) || 0))}/${Math.round(Number(d.fxTried))} จุด` : ""}${d.fxName && d.fxOk == null && !(Number(d.fxTried) > 0) ? " · (กด PgUp ก่อนแล้วค่อยเช็ก)" : ""}`,
-    `ความดังเสียงคนอื่น: ${Number.isFinite(Number(d.vol)) ? `${Math.round(Number(d.vol) * 10) / 10} เท่า` : "อ่านไม่ได้"} (ปรับด้วย /micvol 1–4)`,
+    volLine(d),
     `คลังควันในเมนู: ${Number(d.fxCount) > 0 ? `เครื่องคุณเห็น ${Math.round(Number(d.fxCount))} แบบ` : "เครื่องคุณอ่านไม่ได้"} · เซิร์ฟมี ${fxCatalog().length} แบบ`,
   ];
 }
