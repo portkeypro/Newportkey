@@ -46,6 +46,20 @@ function iAmNearest(d) {
 // ท่าทาง (ท่าปลูก / ท่าเก็บเกี่ยว / แอดมินลองท่า)
 // ---------------------------------------------------------------------
 let clipTimer = null;
+// v3.22.0 👆 กดทีเดียว: ขยับไม่ได้ระหว่างเล่นท่าเก็บ (sec 0 = ปลดเลย) · กันค้าง: ปลดเองไม่เกิน sec + 1.5 วิ
+let tapTimer = null, tapLocked = false;
+function tapLock(on) {
+  if (on === tapLocked) return;
+  tapLocked = on;
+  try { if (on) LocalPlayer.stopPlayerInput(); else LocalPlayer.restorePlayerInput(); } catch { try { Game.lockControls(on); } catch { /* ไม่เป็นไร */ } }
+}
+Events.on("pkfarm:tapLock", (raw) => {
+  const d = parse(raw) || {}, sec = Math.min(15, Math.max(0, Number(d.sec) || 0));
+  clearTimeout(tapTimer);
+  if (!sec) return tapLock(false);
+  tapLock(true);
+  tapTimer = setTimeout(() => tapLock(false), (sec + 1.5) * 1000);
+});
 Events.on("pkfarm:clip", (raw) => {
   const d = parse(raw) || {};
   if (!d.clip) return;
@@ -252,7 +266,7 @@ function keyDown(key) {
   press = { key, t: Date.now(), harvest: "" };
   if (g.kind === "harvest") {
     Events.emitServer("pkfarm:harvestBegin", { id: g.id });
-    if (st.hv && st.hv.mode === "tap") { Events.emitServer("pkfarm:harvest", { id: g.id }); return; }
+    if (st.hv && st.hv.mode === "tap") return;   // v3.22.0 กดทีเดียว: เซิร์ฟเล่นท่าครบเวลาแล้วให้ของเอง
     press.harvest = g.id; return;
   }
   if (g.kind === "plant") Events.emitServer("pkfarm:open", { id: g.id });
@@ -587,7 +601,7 @@ try { Key.bind("escape", "down", spClose); } catch { /* ไม่เป็นไ
 
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  clearInterval(helloTimer);
+  clearInterval(helloTimer); clearTimeout(tapTimer); tapLock(false);   // v3.22.0
   spClose();
   try { Key.unbind("f", "down", onSeedF); Key.unbind("backspace", "down", spClose); Key.unbind("escape", "down", spClose); } catch { /* ไม่เป็นไร */ }
   if (frameTimer !== null) clearInterval(frameTimer);

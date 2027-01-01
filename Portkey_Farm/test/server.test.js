@@ -20,7 +20,7 @@ t("หน้า 🌱 ฟาร์ม ลงทะเบียนกับเม�
   eq(pg.name, "ฟาร์ม");
   yes(/\/Portkey_Farm\/ui\/sixski-bridge\.js/.test(pg.script), pg.script);
   yes(/sixski-bridge\.css/.test(pg.style), pg.style);
-  yes(w.logs.some((l) => /v3\.21\.0 ready/.test(l)), w.logs.join("\n"));
+  yes(w.logs.some((l) => /v3\.22\.0 ready/.test(l)), w.logs.join("\n"));
 });
 t("สิทธิ์ลงหัวข้อ ฟาร์ม ใน 👑 จัดการยศ และเช็กด้วยคีย์ Portkey_Farm.xxx", () => {
   const asked = [];
@@ -96,7 +96,7 @@ t("เก็บเกี่ยว: เจ้าของ (ตัวละคร�
   call(w, alt, "pkfarm:harvestBegin", { id: "pt1" });
   yes(/เป็นของ Hermione/.test(JSON.stringify(alt.out)), "alt char must be denied: " + JSON.stringify(alt.out.slice(-2)));
   call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
-  call(w, me, "pkfarm:harvest", { id: "pt1" });
+  call(w, me, "pkfarm:harvest", { id: "pt1" }); w.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   eq(w.B().count(me, "crop_test"), 2, "crop");
   eq(w.readData("plants.json").list.length, 0);
 });
@@ -116,7 +116,7 @@ t("แจ้งถูกขโมยตอนออฟไลน์: เก็บ
   w.farm.run('settings.harvest.mode = "tap"; settings.harvest.who = "all"; settings.harvest.steal.on = true; settings.harvest.steal.offline = true');
   const thief = w.mkP(2, "Draco");
   call(w, thief, "pkfarm:harvestBegin", { id: "pt1" });
-  call(w, thief, "pkfarm:harvest", { id: "pt1" });
+  call(w, thief, "pkfarm:harvest", { id: "pt1" }); w.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   const s = w.readData("steal.json");
   yes(s.byOwner["acc5|Hermione"] && s.byOwner["acc5|Hermione"].length === 1, JSON.stringify(s));
 });
@@ -174,7 +174,7 @@ t("/farmcheck: บอกเวอร์ชัน + จำนวนจุดป�
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   call(w, p, "pkfarm:diagRes", { st: true, view: true, viewReady: true });
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/ฟาร์ม v3\.21\.0/.test(txt), txt);
+  yes(/ฟาร์ม v3\.22\.0/.test(txt), txt);
   yes(/จุดปลูก 1/.test(txt) && /ต้น 1/.test(txt), txt);
   yes(/🪣 ถังหมักปุ๋ย 0 ถัง/.test(txt), "v3.8.0 บอกถังหมัก: " + txt);
 });
@@ -387,14 +387,14 @@ t("v3.5.0 เก็บ: โอกาส 0% = ไม่ได้ผลผลิ�
   items(w);
   w.farm.run('settings.harvest.mode = "tap"');
   const me = w.mkP(3, "Hermione", undefined, "acc3");
-  call(w, me, "pkfarm:harvestBegin", { id: "pt1" }); call(w, me, "pkfarm:harvest", { id: "pt1" });
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" }); call(w, me, "pkfarm:harvest", { id: "pt1" }); w.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   eq(w.B().count(me, "crop_test"), 0);
   eq(last(me, "pkfarm:got").bad, "รอบนี้ไม่ได้ผลผลิต");
   const T1 = { ...TYPE, yields: [{ itemId: "crop_test", min: 1, max: 1, pct: 0 }, { itemId: "seed_test", min: 2, max: 2, pct: 100 }] };
   const w2 = world({ farmData: base({ "types.json": { list: [T1] }, "plants.json": { list: [{ ...OLD_PLANT, owner: "acc3|Hermione" }] } }) });
   items(w2); w2.farm.run('settings.harvest.mode = "tap"');
   const me2 = w2.mkP(3, "Hermione", undefined, "acc3");
-  call(w2, me2, "pkfarm:harvestBegin", { id: "pt1" }); call(w2, me2, "pkfarm:harvest", { id: "pt1" });
+  call(w2, me2, "pkfarm:harvestBegin", { id: "pt1" }); call(w2, me2, "pkfarm:harvest", { id: "pt1" }); w2.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   eq(w2.B().count(me2, "crop_test"), 0); eq(w2.B().count(me2, "seed_test"), 2);
 });
 t("v3.5.0 หน้าต่างปลูก: ผลผลิตส่ง % · รูปใช้รูปต้นในตาราง (ไม่ตั้ง = รูปไอเท็มผลผลิตหลัก)", () => {

@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.21.0";   // v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.22.0";   // v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -374,7 +374,7 @@ const SETTINGS_DEFAULT = {
   can: { model: CAN_MODEL, scale: 1, fx: "", fxScale: 1, zCm: 60, tilt: 35, sec: 4, clip: CAST_CLIP, clipSec: 3, off: { f: 45, r: 0, u: 60, rot: 0 }, noWater: false, per: 0, sets: { anim: "", snd: "", done: "" } },
   label: { zCm: 40, scale: 1, soil: true },     // v2.2.0 ป้ายสถานะ 1 อันต่อกระถาง · v2.3.4 วัดความสูงจากผิวดิน
   prompt: { scale: 1, harvestScale: 1, harvestZ: 45, plantZ: 45, plantText: "ปลูก" },   // v2.2.0 ขนาดป้ายปุ่ม F · v2.3.1 ปุ่มเก็บเกี่ยวแยก (ขนาด / สูงเหนือต้น ซม.)
-  harvest: { holdSec: 3, style: "ring", color: "gold", bg: "game", bgImage: "", text: "เก็บ {ชื่อ}", fx: "",
+  harvest: { holdSec: 3, tapSec: 2, style: "ring", color: "gold", bg: "game", bgImage: "", text: "เก็บ {ชื่อ}", fx: "",
     mode: "hold", who: "all", whoMin: 30, steal: { on: true, name: "show", offline: true, text: STEAL_TEXT, x: 0.5, y: 0.06, s: 1 }, got: { on: true, sec: 4, x: 0.015, y: 0.5, s: 1, img: 1 } },   // v2.3.4 · v2.6.3 ตำแหน่ง/ขนาดบนจอ
 };
 function cleanFert(f, d) {
@@ -447,7 +447,7 @@ function cleanSettings(p, prev) {
   const h = { ...SETTINGS_DEFAULT.harvest, ...(s.harvest || {}), ...(p.harvest || {}) };
   if (p.harvestHoldSec !== undefined) h.holdSec = p.harvestHoldSec;
   if (String(h.text || "").trim() === "F ค้าง 🌾 เก็บเกี่ยว") h.text = "เก็บ {ชื่อ}";   // v2.2.0 แบบ Herb
-  s.harvest = { holdSec: num(h.holdSec, 0, 30, 3), style: HOLD_STYLES.includes(h.style) ? h.style : "ring", color: HOLD_COLORS.includes(h.color) ? h.color : "gold",
+  s.harvest = { holdSec: num(h.holdSec, 0, 30, 3), tapSec: Math.round(num(h.tapSec, 0.5, 15, 2) * 10) / 10, /* v3.22.0 กดทีเดียว: ท่าเก็บยาวกี่วินาที */ style: HOLD_STYLES.includes(h.style) ? h.style : "ring", color: HOLD_COLORS.includes(h.color) ? h.color : "gold",
     bg: HOLD_BGS.includes(h.bg) ? h.bg : "game", bgImage: cleanImg(h.bgImage),
     // v2.6.5 ขนาดวง · ความหนาวง (1 บาง 2 กลาง 3 หนา) · สีเอง #RRGGBB ("" = ใช้สีที่เลือก)
     ringSz: num(h.ringSz, 0.6, 2, 1), ringW: int(h.ringW, 1, 3, 2), hex: /^#[0-9a-f]{6}$/i.test(String(h.hex || "")) ? String(h.hex).toLowerCase() : "", text: String(h.text ?? "").trim().slice(0, 40) || SETTINGS_DEFAULT.harvest.text, fx: h.fx === "" ? "" : isFxPath(h.fx) ? h.fx : "" };
@@ -1606,10 +1606,11 @@ function binHarvestBegin(player, id) {
   if (!binReady(b, now)) { harvesting.delete(player.id); return toast(player, `ยังหมักไม่เสร็จ · อีก ${minText(b.job.readyAt - now)}`, false); }
   const deny = binDeny(player, b, now);
   if (deny) { harvesting.delete(player.id); return toast(player, deny, false); }
-  harvesting.set(player.id, { id: b.id, t: now });
+  const hb = { id: b.id, t: now }; harvesting.set(player.id, hb);
+  if (isTap()) tapStart(player, hb);
 }
 function binHarvest(player, h) {
-  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) return toast(player, "กดค้างให้ครบเวลาก่อน", false);
+  if (!h.tap && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) return toast(player, "กดค้างให้ครบเวลาก่อน", false);
   const r = checkBin(player, h.id);
   if (!r.bin) return toast(player, r.msg, false);
   const b = r.bin, now = Date.now(), j = b.job;
@@ -1629,20 +1630,36 @@ function binHarvest(player, h) {
   questEvent(player, "farm", { id: j.out, name: label, n: j.n });
   log("farmCompostTake", player, null, { bin: b.name, got: [{ itemId: j.out, qty: j.n }], owner: j.ownerName, stolen: j.owner !== me });
 }
+// v3.22.0 👆 กดทีเดียว: เล่นท่า + ขยับไม่ได้ tapSec วินาที แล้วค่อยได้ของ (ออกเกม / กระถางหาย / ยกเลิก = ไม่ได้)
+const isTap = () => settings.harvest.mode === "tap";
+const tapSec = () => num(settings.harvest.tapSec, 0.5, 15, 2);
+function tapStart(player, h) {
+  h.tap = true;
+  send(player, "pkfarm:tapLock", { sec: tapSec() });
+  h.tapT = setTimeout(() => {
+    if (harvesting.get(player.id) !== h) return;   // ออกเกม / เริ่มอันใหม่ไปแล้ว
+    harvesting.delete(player.id);
+    send(player, "pkfarm:tapLock", { sec: 0 });
+    if (!bag()) return;
+    if (isBinId(h.id)) binHarvest(player, h); else doHarvest(player, h);
+  }, Math.round(tapSec() * 1000));
+}
 onClient("pkfarm:harvestBegin", (player, d) => {
   if (!d) return;
+  const prev = harvesting.get(player.id); if (prev && prev.tap) return;   // v3.22.0 กำลังเล่นท่าเก็บอยู่
   if (isBinId(d.id)) return binHarvestBegin(player, String(d.id));   // v3.8.0 ถังหมักปุ๋ย
   const r = ripePot(player, String(d.id || ""));
   if (!r.pt) { harvesting.delete(player.id); return toast(player, r.msg, false); }
-  harvesting.set(player.id, { id: r.pt.id, t: Date.now() });
+  const hh = { id: r.pt.id, t: Date.now() }; harvesting.set(player.id, hh);
+  if (isTap()) tapStart(player, hh);
   const t = typeById(r.inside[0].type);
   // v2.4.1 เล่นชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ · ของในมือ) · ไม่มี Portkey_Effects → ท่าตอนเก็บแบบเดิม
   const refs = hvSets(t);
   if ((effOk() || String(refs.anim || "").startsWith("clip:")) && Object.values(refs).some(Boolean)) {
-    try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, (settings.harvest.mode === "tap" ? 1.5 : settings.harvest.holdSec) + 0.5); harvesting.get(player.id).fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
+    try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5); hh.fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
     if (refsHasAnim(refs)) return;
   }
-  if (t && !t.fxDef && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (settings.harvest.mode === "tap" ? 1.5 : settings.harvest.holdSec) + 0.5 });
+  if (t && !t.fxDef && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5 });
 });
 // ชุดที่ใช้ตอนเก็บ: ต่อพืช ("" = ตามค่ากลาง, "-" = ไม่ใช้) แล้วค่อยค่ากลาง
 // v2.8.0 "ใช้ค่ากลาง" ของพืช: ไม่ลบค่าที่ตั้งไว้ แค่ไม่ใช้ (กดตั้งเฉพาะพืชนี้อีกครั้ง ค่าเดิมกลับมา)
@@ -1700,13 +1717,18 @@ function plantFx(player, sets, spot, endMs, fertDone) {
   return { anim: !!sets.anim };
 }
 function stopFx(player, h) { if (h && h.fx && effOk()) { try { effects().stop(player); } catch { /* ไม่เป็นไร */ } } }
-onClient("pkfarm:harvestCancel", (player) => { const h = harvesting.get(player.id); if (harvesting.delete(player.id)) { send(player, "pkfarm:clipStop", {}); stopFx(player, h); } });
+onClient("pkfarm:harvestCancel", (player) => { const h = harvesting.get(player.id); if (h && h.tap) return; if (harvesting.delete(player.id)) { send(player, "pkfarm:clipStop", {}); stopFx(player, h); } });
 onClient("pkfarm:harvest", (player, d) => {
   const h = harvesting.get(player.id);
+  if (h && h.tap) return;   // v3.22.0 กดทีเดียว: ได้ของตอนจบท่าเอง (ตัวเกมเก่าส่งมาทันทีก็ไม่นับ)
   harvesting.delete(player.id);
   if (!d || !h || h.id !== d.id || !bag()) return;
   if (isBinId(h.id)) return binHarvest(player, h);   // v3.8.0 ถังหมักปุ๋ย
-  if (settings.harvest.mode !== "tap" && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) {
+  if (isTap()) return;   // เพิ่งสลับโหมด
+  doHarvest(player, h);
+});
+function doHarvest(player, h) {
+  if (!isTap() && Date.now() - h.t < settings.harvest.holdSec * 1000 - 400) {
     if (Date.now() - h.t < settings.harvest.holdSec * 500) watch(player, "เก็บผลผลิตเร็วกว่าเวลากดค้างมาก", 1, `${Date.now() - h.t}ms`); // v3.0.2
     return toast(player, "กดค้างให้ครบเวลาก่อน", false);
   }
@@ -1755,7 +1777,7 @@ onClient("pkfarm:harvest", (player, d) => {
     const sts = [...new Set(r.inside.flatMap((p) => { const t = fxT(typeById(p.type)) || {}; return [(t.fxSets || {}).st, comboSt(hvSets(t).combo)]; }).filter(Boolean))];   // v2.7.0 + สถานะในชุดรวม
     sts.forEach((id, i) => setTimeout(() => { try { effects().status(player, id); } catch { /* ไม่เป็นไร */ } }, 200 + i * 600));
   }
-});
+}
 // v3.10.0 /binprobe: ลองหาค่าข้างในโมเดลถังหมัก (หรือโมเดลอื่น) ที่ปิดป้ายของเกมได้ · วางถังทดลองบนเครื่องคนพิมพ์คนเดียว
 //   /binprobe [พาธ]          วางถังทดลองตรงหน้า แล้วไล่อ่านชื่อค่าที่น่าจะคุมป้าย บอกในแชตว่าชื่อไหนมีอยู่จริง
 //   /binprobe get ชื่อ        อ่านค่าเดียว      /binprobe set ชื่อ ค่า   เปลี่ยนค่า (ทั้งตอนนี้ และวางใหม่โดยตั้งค่าก่อนถังเริ่มทำงาน)

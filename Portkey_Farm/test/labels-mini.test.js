@@ -48,6 +48,12 @@ const UI = path.join(__dirname, "..", "ui");
   ok("ป้ายเก็บ: กระดาษ + ปุ่มเขียว + วงกดค้างสีเขียว + ชื่อพืช", st[1] && /parchment\.webp/.test(st[1].bg) && st[1].key === "rgb(31, 122, 58)" && st[1].ring === "rgb(47, 168, 86)" && /แมนเดรก/.test(st[1].txt), JSON.stringify(st[1]));
   ok("ฟอนต์ Pridi โหลดได้", await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.includes("PKFPridi") && f.status === "loaded"); }));
   await page.screenshot({ path: process.env.SHOT || "/tmp/farm-prompt.png", clip: { x: 340, y: 240, width: 600, height: 160 } });
+  // v3.22.0 กดทีเดียว: ป้ายเก็บไม่มีวงกดค้าง
+  await ev("labels:defs", { offset: 0, styles: {}, plants: [], imageBase: "/Portkey_Bag/ui/", hv: { mode: "tap", style: "ring", color: "gold", bg: "game", text: "เก็บ {ชื่อ}" } });
+  await ev("labels:frame", { items: [], prompts: [{ kind: "harvest", key: "F", name: "แมนเดรก", prog: 0, x: 0.6, y: 0.5, s: 1 }] });
+  await page.waitForTimeout(800);
+  const tp = await page.$$eval(".fprompt", (els) => els.filter((e) => e.style.display !== "none").map((e) => ({ ring: !!e.querySelector(".kr"), bar: !!e.querySelector(".hold"), txt: (e.querySelector(".lbl") || {}).textContent || "" })));
+  ok("v3.22.0 กดทีเดียว: ป้ายเก็บไม่มีวงกลม/แถบ · มีชื่อพืช", tp.length === 1 && !tp[0].ring && !tp[0].bar && /แมนเดรก/.test(tp[0].txt), JSON.stringify(tp));
   // v3.10.0 ป้ายแบบถังหมัก: กำลังโต (แถบไหล + เวลา + ชื่อ) / พร้อมเก็บ (กรอบจริง + ไฟ + พร้อมเก็บ) / ถังพร้อมเก็บ (ชื่ออย่างเดียว)
   const T = Date.now();
   await ev("labels:defs", { offset: 0, styles: { mandrake: { frame: "magic", image: "", yieldImage: "" }, bin: { frame: "magic", image: "", yieldImage: "" } }, imageBase: "/Portkey_Bag/ui/", hv: {},
