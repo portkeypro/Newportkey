@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.16.0";
+const VERSION = "1.16.1";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -959,7 +959,7 @@ onClient("pkclo:buy", (player, p) => {
     r.owned.push(line.id); save("players");
     const t = trials.get(player.id);
     try {
-      if (t && t.id === line.id) { await endTrial(player, true); snapLook(player); }   // ลองอยู่ = ใส่ต่อเลย
+      if (t && t.id === line.id) { await endTrial(player, true); snapLook(player); forgetOff(player, slotOf(line.id)); }   // ลองอยู่ = ใส่ต่อเลย
       else if (!isCharm(line.id) && !ownsNative(player, line.id)) await giveNative(player, line.id);
     } catch (e) { console.warn(`[${RES}] give ${line.id} after buy failed: ${errText(e)} (will give again at the wardrobe)`); }
     log("clothesBuy", player, null, { shop: (shopById(o.shopId) || {}).name || o.shopId, gear: line.id, name: line.name, price: line.price });
@@ -973,8 +973,7 @@ onClient("pkclo:wear", (player, p) => {
   const id = String(p.id || "");
   if (!isItem(id) || !owns(player, id)) return toast(player, "คุณไม่มีชุดนี้", false);
   if (!fitsBody(player, id)) return toast(player, "ชิ้นนี้ใส่กับตัวละครของคุณไม่ได้", false);
-  const memo = offMemo.get(player.id);
-  if (memo) { delete memo[slotOf(id)]; if (memo.auto) delete memo.auto[slotOf(id)]; }   // ใส่ชิ้นใหม่แทน ให้ลืมชิ้นที่ถอดไว้ของช่องนั้น
+  forgetOff(player, slotOf(id));   // ใส่ชิ้นใหม่แทน ให้ลืมชิ้นที่ถอดไว้ของช่องนั้น
   guarded(player, () => queued(player, async () => {
     if (isCharm(id)) return setCharm(player, slotOf(id), id);
     const ms = MOD_SLOT_OF(slotOf(id)), r = rec(player);
@@ -988,7 +987,7 @@ onClient("pkclo:off", (player, p) => {
   if (cs) return guarded(player, () => queued(player, async () => {
     const id = charmWorn(player, cs);
     if (!id) return;
-    offMemo.set(player.id, { ...(offMemo.get(player.id) || {}), [cs]: id });
+    setOff(player, { ...offOf(player), [cs]: id });
     await setCharm(player, cs, "");
     pushWheel(player);
   }));
@@ -997,9 +996,8 @@ onClient("pkclo:off", (player, p) => {
   guarded(player, () => queued(player, async () => {
     const w = wornId(player, slot);
     if (!w) return;
-    const memo = offMemo.get(player.id) || {};
+    const memo = offOf(player);
     memo[slot] = w.itemId;
-    offMemo.set(player.id, memo);
     noteAuto(memo, slot, w.itemId, await takeOff(player, slot));
     snapLook(player);
     pushWheel(player);
@@ -1008,20 +1006,21 @@ onClient("pkclo:off", (player, p) => {
 onClient("pkclo:on", (player, p) => {
   const cs = CHARM_SLOT_IDS.find((s) => s === String(p.slot || ""));
   if (cs) return guarded(player, () => queued(player, async () => {
-    const memo = offMemo.get(player.id) || {}, id = memo[cs];
+    const memo = offOf(player), id = memo[cs];
     if (!id || charmWorn(player, cs)) return;
     delete memo[cs];
+    saveOff(player);
     if (!owns(player, id) || !fitsBody(player, id)) return toast(player, "คุณไม่มีชุดนี้แล้ว", false);
     await setCharm(player, cs, id);
     pushWheel(player);
   }));
   const slot = SLOT_IDS.find((s) => s === String(p.slot || ""));
-  const memo = slot ? (offMemo.get(player.id) || {}) : {};
+  const memo = slot ? (offOf(player)) : {};
   const id = slot ? memo[slot] : null;
   if (!id) return;
   guarded(player, () => queued(player, async () => {
     if (wheelWorn(player, slot, memo)) return;
-    if (!owns(player, id)) { delete memo[slot]; return toast(player, "คุณไม่มีชุดนี้แล้ว", false); }
+    if (!owns(player, id)) { delete memo[slot]; saveOff(player); return toast(player, "คุณไม่มีชุดนี้แล้ว", false); }
     await wear(player, id);
     delete memo[slot]; if (memo.auto) delete memo.auto[slot];
     snapLook(player);
@@ -1076,6 +1075,7 @@ async function wearSet(player, setId, quiet) {
   for (const slot of SLOT_IDS) {
     const id = s.gear[slot] || "";
     const w = wornId(player, slot);
+    if (quiet !== "load") forgetOff(player, slot);   // v1.16.1 ผู้เล่นเลือกใส่เซต = ลืมชิ้นที่ถอดค้างไว้
     if (!id) { if (w) { try { await unequipP(player, slot); } catch { /* ไม่เป็นไร */ } } continue; }
     if (w && w.itemId === id) continue;
     if (!owns(player, id)) { skipped++; continue; }
@@ -1120,7 +1120,7 @@ function yearFit(player, year, prev) {
 }
 async function wearYear(player, fit) {
   let skipped = 0;
-  for (const id of Object.values(fit)) { try { await wear(player, id); } catch { skipped++; } }
+  for (const id of Object.values(fit)) { forgetOff(player, slotOf(id)); try { await wear(player, id); } catch { skipped++; } }
   snapLook(player);
   // เซตล่าสุดเป็นชุดของปีเก่า = ไม่ใส่คืนตอนเข้าเกมครั้งหน้า
   const r = rec(player);
@@ -1204,7 +1204,32 @@ setInterval(() => {
 
 // ---- วงล้อถอดชุด ----
 // ชิ้นที่เพิ่งถอดจากวงล้อ (ต่อผู้เล่น ต่อช่อง) กดอีกครั้งเพื่อใส่คืน
-const offMemo = new Map();   // player.id -> { slot: itemId } (แค่ระหว่างออนไลน์)
+// v1.16.1 จำกับตัวละคร (rec.off) ไม่ลืมตอนออกเกม · { ช่อง: รหัสที่ถอดไว้, auto: { ช่อง: ชุดตั้งต้นที่เกมใส่แทน } }
+function offOf(player) {
+  const r = rec(player);
+  if (!r) return {};
+  if (!r.off || typeof r.off !== "object" || Array.isArray(r.off)) r.off = {};
+  return r.off;
+}
+function setOff(player, m) { const r = rec(player); if (!r) return; r.off = m; save("players"); }
+function saveOff(player) { if (rec(player)) save("players"); }
+// ผู้เล่นเลือกใส่ชุดใหม่ช่องนี้เอง = ลืมชุดที่ถอดค้างไว้ของช่องนั้น (รวมช่องชุดม็อดคู่กัน)
+function forgetOff(player, slot) {
+  const m = offOf(player), nat = natOf(slot) || slot;
+  let ch = false;
+  for (const k of [nat, MOD_SLOT_OF(nat), slot]) {
+    if (m[k]) { delete m[k]; ch = true; }
+    if (m.auto && m.auto[k]) { delete m.auto[k]; ch = true; }
+  }
+  if (ch) saveOff(player);
+}
+// ชุดที่เกม / หอพักใส่ให้เองตอนช่องว่าง (ชุดตั้งต้น Outfit_001 หรือชุดนักเรียนพื้นฐานของหอพัก)
+function autoFill(player, slot, id) {
+  if (!id) return false;
+  if (slot === "Outfit" && /^Outfit_001_/.test(id)) return true;
+  try { const d = dorm(); if (d && typeof d.baseOutfit === "function") { const b = d.baseOutfit(genderOf(player)) || {}; if (b[slot] === id) return true; } } catch { /* ไม่มีชุดพื้นฐาน */ }
+  return false;
+}
 // v1.8.0 วงล้อ 8 ช่องตายตัว · ช่องหนึ่งรวมหลายชิ้น (ชุดของเกม + ชุดม็อด + ของตกแต่ง) · img = รูปที่แอดมินตั้ง หรือไอคอนเริ่มต้น ui/img/wheel
 const WHEEL_SEGS = [
   { id: "Outfit", th: "ถอดชุด", name: "ชุด", parts: ["Outfit", "ModOutfit"], img: "outfit" },
@@ -1226,10 +1251,13 @@ function noteAuto(memo, slot, removed, auto) {
 }
 const wheelWorn = (player, part, memo) => {
   const id = partWorn(player, part);
-  return id && !isCharmSlot(part) && memo && memo[part] && memo.auto && memo.auto[part] === id ? "" : id;
+  // v1.16.1 ชุดตั้งต้นที่เกม / หอพักใส่ให้ทีหลัง (ไม่ทันตอนถอด) ก็นับว่าช่องว่าง
+  const off = memo && memo[part];
+  return id && !isCharmSlot(part) && off && off !== id && owns(player, off) && fitsBody(player, off) && ((memo.auto && memo.auto[part] === id) || autoFill(player, part, id)) ? "" : id;
 };
 function pushWheel(player) {
-  const memo = offMemo.get(player.id) || {};
+  const memo = offOf(player);
+  saveOff(player);   // v1.16.1 ทุกครั้งที่ถอด / ใส่คืน จบที่นี่ = เซฟที่จำไว้
   send(player, "pkclo:wheel", { slots: WHEEL_SEGS.map((g) => {
     const def = `img/wheel/${g.img}.png`, img = bagImgUrl(settings.icons.wheel[g.id]) || def;
     const on = g.parts.map((pt) => wheelWorn(player, pt, memo)).filter(Boolean);
@@ -1243,7 +1271,7 @@ onClient("pkclo:segOff", (player, p) => {
   const g = WHEEL_SEGS.find((x) => x.id === String((p && p.slot) || ""));
   if (!g) return;
   guarded(player, () => queued(player, async () => {
-    const memo = { ...(offMemo.get(player.id) || {}) };
+    const memo = { ...(offOf(player)) };
     // ชุดม็อดก่อน (ถอดแล้วชุดของเกมที่ซ่อนไว้กลับมา) แล้วค่อยชุดของเกม = ช่องว่างจริง
     let did = false;
     for (const pt of g.parts.filter(isCharmSlot)) { const id = charmWorn(player, pt); if (!id) continue; memo[pt] = id; did = true; await setCharm(player, pt, ""); }
@@ -1253,7 +1281,7 @@ onClient("pkclo:segOff", (player, p) => {
       memo[pt] = w.itemId;
       noteAuto(memo, pt, w.itemId, await takeOff(player, pt)); snapLook(player);
     }
-    offMemo.set(player.id, memo);
+    setOff(player, memo);
     pushWheel(player);
   }));
 });
@@ -1261,7 +1289,7 @@ onClient("pkclo:segOn", (player, p) => {
   const g = WHEEL_SEGS.find((x) => x.id === String((p && p.slot) || ""));
   if (!g) return;
   guarded(player, () => queued(player, async () => {
-    const memo = offMemo.get(player.id) || {};
+    const memo = offOf(player);
     for (const pt of g.parts) {
       const id = memo[pt];
       if (!id || wheelWorn(player, pt, memo)) continue;
@@ -1359,14 +1387,14 @@ Events.on("hmp:character:loaded", (payload) => {
   if (!player) return;
   foundations.seen = true;
   if (cid !== undefined && cid !== null) charOf.set(player.id, String(cid));
-  openUi.delete(player.id); trials.delete(player.id); offMemo.delete(player.id);
+  openUi.delete(player.id); trials.delete(player.id);
   pushMe(player);
   setTimeout(() => afterLoad(player), 2500);
 });
 Events.on("hmp:character:unloading", (payload) => {
   const player = payload && (payload.player || (payload.session && payload.session.player));
   if (!player) return;
-  charOf.delete(player.id); openUi.delete(player.id); trials.delete(player.id); offMemo.delete(player.id); freeSeat(player);
+  charOf.delete(player.id); openUi.delete(player.id); trials.delete(player.id); freeSeat(player);
   clearCharms(player);   // เปลี่ยนตัวละคร = ของตกแต่งของตัวเก่าไม่ติดไป
 });
 // ไม่มี Foundations: ใช้ตอนโหลดหน้าจอเสร็จ
@@ -1377,7 +1405,7 @@ Events.on("loadingFinished", (player) => {
 Events.on("playerDisconnect", (player) => {
   try { testing.delete(player.id); } catch { /* ไม่เป็นไร */ }
   // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
-  trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); offMemo.delete(player.id); charmOn.delete(player.id);
+  trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); charmOn.delete(player.id);
   freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id); fitG.delete(player.id); yearBusy.delete(player.id);
   schemaWait.delete(player.id);
 });
@@ -1895,7 +1923,7 @@ function checkLines(player) {
   const nh = r && r.natHide ? Object.entries(r.natHide).map(([k, v]) => `${k}=${v.itemId}`) : [];
   out.push(`Mod gear: ${mods} codes, worn as accessories ${canCharm(player) ? "✅" : "❌ update ArcaneMP"} · wearing: ${modOn.join(", ") || "none"}${nh.length ? ` · game clothes hidden under it: ${nh.join(", ")}` : ""}`);
   // v1.8.1 ชิ้นที่ถอดจากวงล้อ / ตู้ รอใส่คืน (+ ชุดตั้งต้นที่เกมใส่แทน)
-  const om = offMemo.get(player.id) || {};
+  const om = offOf(player);
   const pend = SLOT_IDS.concat(CHARM_SLOT_IDS).filter((x) => om[x]).map((x) => `${(SLOTS.find((y) => y.id === x) || CHARM_SLOTS.find((y) => y.id === x) || { th: x }).th} ${gearName(om[x])}${om.auto && om.auto[x] ? ` (เกมใส่ ${gearName(om.auto[x])} แทน)` : ""}`);
   out.push(`ถอดค้างไว้รอใส่คืน: ${pend.join(" · ") || "ไม่มี"}`);
   out.push(`รูปไอคอน: วงล้อ F4 ตั้งแล้ว ${icn}/${WHEEL_SEGS.length} ช่อง · ชุดเซตในกระเป๋า ${settings.icons.set ? "ตั้งรูปแล้ว" : "ใช้อีโมจิ 👔"}`);
