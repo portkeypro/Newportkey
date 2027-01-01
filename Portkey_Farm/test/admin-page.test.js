@@ -150,7 +150,17 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await page.keyboard.press("Escape"); await page.waitForTimeout(40);
     await page.evaluate(() => { window.acts = []; });
     await page.click("[data-fp-binadd]"); await page.waitForTimeout(40);
-    ok("กดวางถัง = สั่ง binPlace", (await page.evaluate(() => window.acts)).some((x) => x[1] === "binPlace"));
+    ok("v3.20.0 กดวางถัง = เมนูย่อ + ลากวางในเกม (buildStart kind bin add)", (await page.evaluate(() => window.acts)).some((x) => x[1] === "buildStart" && x[2].kind === "bin" && x[2].add === true));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-bingiz='bin_t1']"); await page.waitForTimeout(40);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
+    await page.click("[data-fp-binhere='bin_t1']"); await page.waitForTimeout(40);
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
+    await page.click("[data-fp-binlevel='bin_t1']"); await page.waitForTimeout(40);
+    await page.fill("[data-fp-binz='bin_t1']", "155"); await page.dispatchEvent("[data-fp-binz='bin_t1']", "change"); await page.waitForTimeout(40);
+    const a20 = await page.evaluate(() => window.acts);
+    ok("v3.20.0 🎯 ปรับตำแหน่ง · 📍 ย้ายมาหน้าตัว = ลากในเกม · 📏 แถวนี้สูงเท่ากัน · ช่องความสูง", a20.some((x) => x[1] === "buildStart" && x[2].kind === "bin" && x[2].id === "bin_t1" && !x[2].here) && a20.some((x) => x[1] === "buildStart" && x[2].here === true) && a20.some((x) => x[1] === "binLevel" && x[2].id === "bin_t1") && a20.some((x) => x[1] === "binSave" && x[2].z === 155), JSON.stringify(a20));
     await page.evaluate(() => { window.acts = []; });   // v3.17.0 📍 ถังแบบจุด · 👁️ ชี้จุด
     await page.click("[data-fp-binnone='bin_t1:1']"); await page.click("[data-fp-binping='bin_t1']"); await page.waitForTimeout(40);
     const a17 = await page.evaluate(() => window.acts);

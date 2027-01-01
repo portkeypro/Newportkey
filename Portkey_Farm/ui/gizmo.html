@@ -221,7 +221,13 @@
   </div>
   <div data-show="tpledit"><div class="warn" id="tplEditNote">-</div></div>
   <div data-show="pot">
-    <div class="t">ลากลูกศร = ขยับกระถาง · วงทอง = หมุน</div>
+    <div class="t" id="potHelp">ลากลูกศร = ขยับกระถาง · วงทอง = หมุน</div>
+    <div data-show="bin">
+      <div class="m" id="binInfo">-</div>
+      <div class="acts" style="flex-wrap:wrap"><button class="b" data-op="binStep" data-v="1">▲ สูงขึ้น 5 ซม.</button><button class="b" data-op="binStep" data-v="-1">▼ ต่ำลง 5 ซม.</button>
+        <button class="b" data-op="binScale" data-v="-1">− เล็กลง</button><button class="b" data-op="binScale" data-v="1">+ ใหญ่ขึ้น</button>
+        <button class="b" data-op="binMatch" id="binMatch">📏 สูงเท่าถังข้างๆ</button></div>
+    </div>
     <span class="t" data-show="ground2">สี่เหลี่ยมทอง = ขอบเขตต้นไม้ · <kbd>V</kbd> ค้างไว้ = ดูต้นตัวอย่างจริง</span>
     <div class="m" data-show="back">Enter = ย้ายแล้วกลับไปตั้งช่องปลูกต่อ · Backspace = ไม่ย้าย กลับไปตั้งช่องต่อ</div>
     <button class="b" data-op="reset">↺ กลับไปที่เดิม</button>
@@ -300,7 +306,9 @@
       const cur = $("multiBox").querySelector(".mi.on"); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: "nearest" });
     }
     $("acts").style.display = place ? "none" : "";
-    show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp && !rain); show("can", can); show("drag", (!setup && !hp) || step === 3);
+    show("setup", setup); show("s1", setup && step === 1); show("s2", setup && step === 2); show("s3", setup && step === 3); show("pot", !setup && !can && !place && !hp && !rain); show("bin", !setup && !!st.bin);
+    if ($("potHelp")) $("potHelp").textContent = st.bin ? "ลากลูกศร = ขยับถัง · วงทอง = หมุน · ล้อเมาส์ = ย่อขยาย" : "ลากลูกศร = ขยับกระถาง · วงทอง = หมุน";
+    if (st.bin) { $("binInfo").textContent = `ความสูง ${st.z} · ขนาด ×${st.scale}${st.near ? ` · ถังใกล้สุด: ${st.near}` : " · ไม่มีถังอื่นในรัศมี 20 ม."}`; $("binMatch").disabled = !st.near; } show("can", can); show("drag", (!setup && !hp) || step === 3);
     show("tpledit", setup && !!st.tplEdit);
     show("ground", place && !!st.ground); show("ground2", !setup && !can && !place && !rain && !!st.ground); show("back", !setup && !can && !place && !rain && !!st.back);
     show("canmove", setup && step > 1 && !!st.canMove && !st.tplNew); show("pointonly", setup && !!st.pointOnly);
@@ -412,7 +420,7 @@
   window.addEventListener("wheel", (e) => { if (e.target.closest && e.target.closest(".gp")) return; e.preventDefault();
     if (finOpen()) return;
     if (hpMode()) { const [, sk] = HPK[hpSel], val = Math.round(Math.min(3, Math.max(0.5, (Number(st.hp[sk]) || 1) + (e.deltaY > 0 ? -0.05 : 0.05))) * 100) / 100; st.hp[sk] = val; render(); return send("g:op", { op: "set", v: { k: sk, val } }); }
-    if ((st.setup && Number(st.step) === 3) || (!st.setup && st.mode === "can")) send("g:scale", { v: (e.deltaY > 0 ? -0.05 : 0.05) * (e.shiftKey ? 0.2 : 1) });
+    if ((st.setup && Number(st.step) === 3) || (!st.setup && (st.mode === "can" || st.scaleOk))) send("g:scale", { v: (e.deltaY > 0 ? -0.05 : 0.05) * (e.shiftKey ? 0.2 : 1) });
     else if (st.setup && Number(st.step) === 2 && !st.one) { const now = Date.now(); if (now - lastWheel > 120) { lastWheel = now; send("g:op", { op: "spread", v: e.deltaY > 0 ? -1 : 1 }); } }
   }, { passive: false });
   document.addEventListener("click", (e) => {
