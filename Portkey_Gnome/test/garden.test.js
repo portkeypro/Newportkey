@@ -206,5 +206,31 @@ test("v0.4.0 คนถือออกเกม = โนมกลับไปก�
 });
 
 let ok = 0;
+// ---------------- v0.5.0 กันกด F รัว ----------------
+const rag = (p) => { p.rag = []; p.setRagdoll = (v) => p.rag.push(v); p.isRagdoll = () => p.rag.at(-1) === true; };
+test("v0.5.0 คว้าพลาด: จับไม่ได้ 1.5 วินาที · กดซ้ำนับใหม่ · รอครบแล้วจับได้ · ยืนกดไม่ล้ม", () => {
+  const w = world(), p = w.join("a", 5350, 5000); rag(p); raidAt(w, { extra: { sec: 300 } }); w.wait(1000);
+  assert.ok(!p.swallow.has("f"), "ไกลเกินเอื้อม ไม่ยึดปุ่ม F"); p.press("f"); assert.ok(w.said(/คว้าพลาด/));
+  p.go(5060, 5000); w.wait(1000); assert.ok(p.swallow.has("f")); p.press("f"); assert.ok(!p.props.pkgn_hold, "ยังไม่ครบเวลา"); w.wait(1000); p.press("f"); assert.ok(!p.props.pkgn_hold, "กดซ้ำ = นับใหม่");
+  w.wait(1600); p.press("f"); assert.ok(p.props.pkgn_hold); assert.deepStrictEqual(p.rag, []); assert.deepStrictEqual(w.errors, []);
+});
+test("v0.5.0 กดรัวตอนวิ่ง = ล้ม 2 วินาทีแล้วลุก จับต่อได้", () => {
+  const w = world(), p = w.join("a", 5450, 5300); rag(p); raidAt(w, { extra: { sec: 300 } }); w.wait(1000);
+  const run = (n) => { for (let i = 0; i < n; i++) { p.go(p.pos.x - 80, 5300); w.wait(210); } }; run(4); p.press("f"); assert.deepStrictEqual(p.rag, []); run(1); p.press("f"); assert.deepStrictEqual(p.rag, [true]); assert.ok(w.said(/สะดุดล้ม/));
+  p.press("f"); w.wait(2100); assert.deepStrictEqual(p.rag, [true, false]); w.wait(1000); p.go(5060, 5000); w.wait(400); p.press("f"); assert.ok(p.props.pkgn_hold);
+});
+test("v0.5.0 ห่างโนมกด F ไม่มีผล · ตั้ง 0 = ปิด · เกมเก่าไม่มีท่าล้มไม่พัง · ตั้งค่าได้และจำไว้", () => {
+  const { w, b } = ready(), p = w.join("a", 9000, 9000); rag(p); w.wait(1000); p.press("f"); w.svc["pkgn:miss"](p, "{}"); assert.ok(!w.said(/คว้าพลาด/));
+  assert.match(w.act(b, "rule", { k: "grabM", v: "9" }).error, /0.8 ถึง 3/); assert.ok(w.act(b, "rule", { k: "missSec", v: "" }).error); assert.strictEqual(w.act(b, "rule", { k: "x", v: 1 }), null); assert.strictEqual(w.act(b, "rule", { k: "missSec", v: "0" }), null); assert.strictEqual(w.act(b, "rule", { k: "grabM", v: "2.5" }), null); assert.deepStrictEqual({ ...w.state(b).rules }, { grabM: 2.5, missSec: 0 });
+  raidAt(w, { extra: { sec: 300 } }); p.go(5300, 5000); w.wait(600); p.press("f"); p.press("f"); assert.ok(!w.said(/คว้าพลาด/)); p.go(5230, 5000); w.wait(400); p.press("f"); assert.ok(p.props.pkgn_hold, "ระยะใหม่ 2.5 เมตร");
+  w.wait(3000); const v = world({ files: w.files }); assert.deepStrictEqual({ ...v.state(v.join("boss", 0, 0)).rules }, { grabM: 2.5, missSec: 0 }); assert.ok(w.act(p, "rule", { k: "grabM", v: 1 }).error);
+  const o = world(), q = o.join("a", 5450, 5300); raidAt(o, { extra: { sec: 300 } }); o.wait(600); for (let i = 0; i < 4; i++) { q.go(q.pos.x - 80, 5300); o.wait(210); q.press("f"); } assert.deepStrictEqual(o.errors, []);
+});
+test("v0.5.0 ดักรู: มีคนเฝ้าไม่โผล่รูนั้น · เฝ้าครบทุกรู = รอ · โผล่ใหม่ 1.5 วินาทีแรกจับไม่ได้", () => {
+  const { w } = ready(), ps = HOLES.map(([x, y], i) => w.join(`c${i}`, x + 20, y)); w.wait(12000); assert.strictEqual(w.live().length, 0, "เฝ้าครบทุกรู");
+  ps[0].go(-4000, 0); let t = 0; while (!w.live().length && t++ < 50) w.wait(100); assert.ok(w.live().length); for (const g of w.live()) assert.ok(Math.hypot(g.x - 400, g.y - 400) < 400, "โผล่เฉพาะรูที่ว่าง");
+  const g = w.live().at(-1), z = ps[1]; z.go(g.x + 50, g.y); w.wait(210); z.press("f"); assert.ok(!z.props.pkgn_hold, "เพิ่งโผล่"); assert.deepStrictEqual(w.errors, []);
+});
+
 for (const [n, f] of T) { try { f(); ok++; console.log("✓", n); } catch (e) { console.log("✗", n, "\n ", String(e && e.stack).split("\n").slice(0, 8).join("\n  ")); } }
 console.log(`${ok}/${T.length}`); process.exit(ok === T.length ? 0 : 1);
