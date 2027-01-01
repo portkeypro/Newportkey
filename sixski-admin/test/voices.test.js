@@ -6,7 +6,7 @@ let pass = 0, fail = 0; const ok = (n, c, i) => { if (c) { pass++; console.log("
 function world({ root, audio = "ok", perms } = {}) {
   root = root || fs.mkdtempSync(path.join(os.tmpdir(), "vo-"));
   const res = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(res, "server"), { recursive: true });
-  fs.copyFileSync(path.join(DIR, "package.json"), path.join(res, "package.json")); for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(DIR, "server", f), path.join(res, "server", f));
+  fs.copyFileSync(path.join(DIR, "package.json"), path.join(res, "package.json")); for (const f of ["security.js", "snapshots.js", "serverlog.js", "weather.js"]) fs.copyFileSync(path.join(DIR, "server", f), path.join(res, "server", f));
   const w = { root, calls: [], players: [], cl: {}, on: {}, audio };
   const ctx = { require, console: { log() {}, warn() {}, error() {} }, process: { cwd: () => root }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {},
     Events: { on: (n, f) => { (w.on[n] ||= []).push(f); }, onClient: (n, f) => { w.cl[n] = f; } }, Exports: { get: () => null, register() {} }, PlayerManager: { getAll: () => w.players } };

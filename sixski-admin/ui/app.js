@@ -432,7 +432,8 @@ const RENDER = {
       row('data-set="day"', "", "ความยาว 1 วันในเกม", "เทียบกับเวลาจริง ยิ่งยาวเวลายิ่งเดินช้า", `<span class="v">${esc(c.day || "-")}</span><span class="ch">›</span>`),
       row("", "", "หยุดเวลา", "ค้างไว้ที่เดิมจนกว่าจะปิด", sw(c.frozen, 'data-freeze="1"'), false));
     if (can("weather") || can("season")) out.push(`<div class="sec">สภาพแวดล้อม</div>`);
-    if (can("weather")) out.push(row('data-set="weather"', "", "สภาพอากาศ", `ชื่อในเกมตอนนี้: ${esc(c.weather || "-")}`, `<span class="v">${esc(c.weatherLabel || "-")}</span><span class="ch">›</span>`));
+    if (can("weather")) out.push(row('data-set="weather"', "", "สภาพอากาศ", `ชื่อในเกมตอนนี้: ${esc(c.weather || "-")}`, `<span class="v">${s.wx && s.wx.auto ? "🎲 สุ่ม · " : ""}${esc(c.weatherLabel || "-")}</span><span class="ch">›</span>`));
+    if (can("weather") && s.wx && s.wx.auto) out.push(row('data-set="wxmins"', "", "อากาศเปลี่ยนทุก", "เวลาจริง บวกลบเล็กน้อย · สุ่มตามฤดู", `<span class="v">${s.wx.mins} นาที</span><span class="ch">›</span>`));
     if (can("season")) out.push(row('data-set="season"', "", "ฤดู", "ต้นไม้ หิมะ และบรรยากาศ", `<span class="v">${esc(c.season == null ? "ตามเกม" : (s.seasons || [])[c.season] || "-")}</span><span class="ch">›</span>`));
     out.push(`<div class="sec">ป้ายบนหัว [ID] ชื่อ · สีตามยศ + แถบเลือด</div>`);
     if (can("tags")) out.push(row('data-set="tags"', "", "ใครเห็นป้าย", "ทั้งเซิร์ฟ", `<span class="v">${tagTxt}</span><span class="ch">›</span>`));
@@ -512,7 +513,7 @@ const RENDER = {
 function presetText(b) {
   const w = ((S.settings && S.settings.weathers) || []).find((x) => x.name === b.weather);
   const seasons = ["ใบไม้ผลิ", "ฤดูร้อน", "ใบไม้ร่วง", "ฤดูหนาว"];
-  return [b.time, b.day === "freeze" ? "หยุดเวลา" : b.day ? `1 วัน = ${dayLabel(b.day)}` : null, b.weather ? (w ? w.label : b.weather) : null, b.season != null ? seasons[b.season] : null].filter(Boolean).join(" · ");
+  return [b.time, b.day === "freeze" ? "หยุดเวลา" : b.day ? `1 วัน = ${dayLabel(b.day)}` : null, b.weather ? (b.weather === "auto" ? "🎲 สุ่มอากาศ" : w ? w.label : b.weather) : null, b.season != null ? seasons[b.season] : null].filter(Boolean).join(" · ");
 }
 const hm = (m) => (m >= 60 ? `${Math.floor(m / 60)} ชม.${m % 60 ? ` ${m % 60} นาที` : ""}` : `${m} นาที`);
 const dayLabel = (min) => (min % 60 === 0 ? `${min / 60} ชม.` : `${min} นาที`);
@@ -648,7 +649,7 @@ function buttonForm(k, b, done) {
   if (k === "s") f += `<div class="fl">เลือกเฉพาะที่จะเปลี่ยน (อันไหนไม่เปลี่ยนให้ปล่อยว่าง)</div><div class="r2">
     <div><div class="fl">เวลา (ชั่วโมง:นาที)</div><input id="bf-time" class="in" maxlength="5" value="${esc(b.time || "")}" placeholder="เช่น 22:00" /></div>
     <div><div class="fl">ความยาว 1 วัน</div><select id="bf-day" class="in"><option value="">ไม่เปลี่ยน</option>${[[24, "24 นาที (ปกติ)"], [60, "1 ชม."], [120, "2 ชม."], [360, "6 ชม."], [720, "12 ชม."], [1440, "24 ชม."], ["freeze", "หยุดเวลา"]].map(([v, l]) => `<option value="${v}" ${String(b.day) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select></div>
-    <div><div class="fl">สภาพอากาศ</div><select id="bf-wx" class="in"><option value="">ไม่เปลี่ยน</option>${wx.map((w) => `<option value="${esc(w.name)}" ${b.weather === w.name ? "selected" : ""}>${esc(w.label)}</option>`).join("")}</select></div>
+    <div><div class="fl">สภาพอากาศ</div><select id="bf-wx" class="in"><option value="">ไม่เปลี่ยน</option><option value="auto" ${b.weather === "auto" ? "selected" : ""}>🎲 สุ่มเปลี่ยนเอง</option>${wx.map((w) => `<option value="${esc(w.name)}" ${b.weather === w.name ? "selected" : ""}>${esc(w.label)}</option>`).join("")}</select></div>
     <div><div class="fl">ฤดู</div><select id="bf-season" class="in"><option value="">ไม่เปลี่ยน</option>${seasons.map((n, i) => `<option value="${i}" ${b.season === i ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
   f += `<div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>บันทึก</button></div>`;
   openSheet(f, (_, el) => {
@@ -937,11 +938,13 @@ function settingPick(k) {
       (v) => { let min = v != null ? Number(v) : null; if (min == null) { const m = $("day-in").value.trim().match(/^(\d{1,3})(?::(\d{1,2}))?$/); min = m ? +m[1] * 60 + +(m[2] || 0) : NaN; } if (!(min >= 3)) { $("day-in").classList.add("bad"); return false; } emit("setDay", { minutes: min }); });
   }
   if (k === "weather") {
-    const wx = s.weathers || [];
-    return openSheet(`<h4>สภาพอากาศ</h4>${wx.map((w) => `<div class="op" data-pick="${esc(w.name)}"><div>${esc(w.label)}<small>${esc(w.name)}</small></div>${w.name === c.weather ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
+    const wx = s.weathers || [], auto = !!(s.wx && s.wx.auto);
+    openSheet(`<h4>สภาพอากาศ</h4>${s.wx ? `<div class="op" data-pick="auto"><div>🎲 สุ่มเปลี่ยนเองตามฤดู<small>${auto ? "กดซ้ำ = สุ่มใหม่ตอนนี้" : "เลือกแบบด้านล่าง = ค้างแบบนั้น"}</small></div>${auto ? '<span class="ck">✓</span>' : ""}</div>` : ""}${wx.map((w) => `<div class="op" data-pick="${esc(w.name)}"><div>${esc(w.label)}<small>${esc(w.name)}</small></div>${!auto && w.name === c.weather ? '<span class="ck">✓</span>' : ""}</div>`).join("")}
       <div class="fl">หรือพิมพ์ชื่อในเกม (ถ้าอันบนไม่เปลี่ยน)</div><div style="display:flex;gap:6px"><input id="wx-in" class="in" placeholder="เช่น Overcast_Heavy_01" /><button class="btn p" data-ok>ตั้ง</button></div>`,
       (v) => { const name = v != null ? v : $("wx-in").value.trim(); if (!name) return false; emit("setWeather", { name }); });
+    $("wx-in").blur(); $("sheet-box").scrollTop = 0; return; // ให้เห็นตัวเลือกสุ่มก่อน ไม่เลื่อนลงไปที่ช่องพิมพ์
   }
+  if (k === "wxmins") return pickList("อากาศเปลี่ยนทุก", s.wx.list.map((n) => [n, `${n} นาที`]), s.wx.mins, (v) => emit("setWeatherMins", { n: Number(v) }));
   if (k === "season") return pickList("ฤดู", (s.seasons || []).map((n, i) => [i, n]), c.season, (v) => emit("setSeason", { n: Number(v) }));
   if (k === "tags") return pickList("ใครเห็นป้ายบนหัว", [["all", "ทุกคนเห็น"], ["admins", "เฉพาะแอดมินเห็น", "เฉพาะคนที่มียศ"], ["off", "ปิด"]], s.tags || "all", (v) => emit("setTags", { mode: v }));
 }

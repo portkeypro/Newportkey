@@ -8,7 +8,7 @@ const bare = (s) => String(s || "").replace(/ \(pc-\w\)/g, "");   // ชื่�
 function world(o = {}) {
   const root = o.root || tmp(), resDir = path.join(root, "resources", "sixski-admin"), dataDir = path.join(root, "data", "sixski-admin");
   fs.mkdirSync(path.join(resDir, "server"), { recursive: true }); fs.copyFileSync(path.join(ROOT, "package.json"), path.join(resDir, "package.json"));
-  for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(ROOT, "server", f), path.join(resDir, "server", f));
+  for (const f of ["security.js", "snapshots.js", "serverlog.js", "weather.js"]) fs.copyFileSync(path.join(ROOT, "server", f), path.join(resDir, "server", f));
   const players = o.players || [], on = {}, errors = [], chars = new Map(), loops = [], later = [], w = { root, dataDir, players, errors, chars, down: new Set() };
   const apis = { "Portkey_Bag": { items: () => [{ id: "potion_heal", label: "ยาฟื้นพลัง" }, { id: "fish_trout", label: "ปลาเทราต์" }, { id: "cake", label: "เค้ก" }] }, "Portkey_Skills": { lessonList: () => [{ key: "lumos", en: "Lumos", th: "ลูมอส", kind: "spell" }] },
     "sixski-pets": { species: () => [{ sp: "Hippogriff", th: "ฮิปโปกริฟฟ์" }] }, "Portkey_NPC": { morphs: () => [{ id: "cat1", th: "แมว" }] }, "sixski-hud": { isDown: (p) => w.down.has(p.id) } };

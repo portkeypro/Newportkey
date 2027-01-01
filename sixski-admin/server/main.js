@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.32.0";
+const VERSION = "1.33.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -36,6 +36,7 @@ const { createSecurity } = require(path.join(RES_DIR, "server", "security.js"));
 const { createSnapshots } = require(path.join(RES_DIR, "server", "snapshots.js"));
 // v1.23.0 Log รายวันให้หน้า Log ของเว็บ (data/sixski-admin/log/)
 const SL = require(path.join(RES_DIR, "server", "serverlog.js"));
+const WX = require(path.join(RES_DIR, "server", "weather.js"));
 const slog = SL.createServerLog({ dir: path.join(DATA_DIR, "log"), res: RES });
 const snaps = createSnapshots({ dataRoot: path.dirname(DATA_DIR), keep: 10, err: (m) => console.error(m) });
 // v1.11.9 คืนค่าแล้วรอระบบ stop / start: เขียนไฟล์ชุดที่คืนซ้ำหลังระบบเขียนค่าเก่าตอนปิด
@@ -829,6 +830,8 @@ function applyVoices(v = voicesNow()) {
 }
 applyVoices();
 if (!Array.isArray(sv.weathers) || !sv.weathers.length) sv.weathers = DEFAULT_WEATHERS;
+// v1.33.0 สุ่มอากาศตามฤดู: เปิดไว้ตั้งแต่แรก · แอดมินเลือกอากาศเอง = ปิดสุ่ม
+sv.wx = { auto: !sv.wx || sv.wx.auto !== false, mins: WX.mins(sv.wx), at: Number(sv.wx && sv.wx.at) || 0, then: (sv.wx && sv.wx.then) || null };
 const saveSettings = () => { try { writeJson(SETTINGS_FILE, sv); } catch (e) { console.error(`[${RES}] save settings failed: ${e.message}`); } };
 const W = () => (typeof World !== "undefined" ? World : null);
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -917,10 +920,22 @@ function applySaved() {
   syncRealTime();
   applyAllTags();
 }
+/** สุ่มอากาศเมื่อถึงเวลา · force = สุ่มใหม่ทันที (กดสุ่ม / เปลี่ยนฤดู) */
+function wxTick(force) {
+  if (!sv.wx.auto || (!force && Date.now() < sv.wx.at)) return false;
+  const c = readClock(), r = WX.step(force ? { ...sv.wx, then: null } : sv.wx, c.season == null ? 1 : c.season, c.weather, sv.weathers.map((x) => x && x.name), Date.now());
+  Object.assign(sv.wx, { at: r.at, then: r.then });
+  if (callWorld("setWeather", r.weather)) sv.weather = r.weather;
+  saveSettings(); pushClock();
+  return true;
+}
+const wxManual = (name) => { sv.weather = name; Object.assign(sv.wx, { auto: false, at: 0, then: null }); };
+const wxAuto = () => { sv.wx.auto = true; return wxTick(true); };
 setTimeout(applySaved, 1000);
+setTimeout(() => setInterval(() => wxTick(), 15000), 5000);
 setInterval(syncRealTime, 60000);
 function settingsData() {
-  return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, tags: sv.tags, voices: voicesNow() };
+  return { ...clockPayload(), dayMinutes: sv.dayMinutes || (sv.scale ? Math.round(1440 / sv.scale / 60) : 24), weathers: sv.weathers, seasons: SEASONS, savedWeather: sv.weather, wx: { auto: sv.wx.auto, mins: sv.wx.mins, list: WX.MINS }, tags: sv.tags, voices: voicesNow() };
 }
 const SETTING_ACTIONS = {
   setGet: [null, (player) => sendData(player, "settings", settingsData())],
@@ -1002,16 +1017,25 @@ const SETTING_ACTIONS = {
   setWeather: ["weather", (player, d) => {
     const name = String(d.name || "").trim().slice(0, 64);
     if (!name) return notify(player, "เลือกสภาพอากาศก่อน", false);
+    if (name === "auto") {
+      wxAuto(); log("weather", player, null, { weather: "สุ่มเปลี่ยนเอง" });
+      return notify(player, `อากาศสุ่มเปลี่ยนเองแล้ว · ตอนนี้ ${weatherLabel(sv.weather)}`);
+    }
     if (!callWorld("setWeather", name)) return notify(player, "เปลี่ยนสภาพอากาศไม่ได้", false);
-    sv.weather = name; saveSettings();
+    wxManual(name); saveSettings();
     log("weather", player, null, { weather: weatherLabel(name) });
     notify(player, `เปลี่ยนสภาพอากาศเป็น ${weatherLabel(name)} แล้ว`);
+  }],
+  setWeatherMins: ["weather", (player, d) => {
+    if (!WX.MINS.includes(Number(d.n))) return notify(player, "เลือกความถี่ก่อน", false);
+    sv.wx.mins = Number(d.n); if (sv.wx.auto && !sv.wx.then) sv.wx.at = Math.min(sv.wx.at || Infinity, Date.now() + sv.wx.mins * 60000);
+    saveSettings(); notify(player, `อากาศเปลี่ยนทุกประมาณ ${sv.wx.mins} นาที`);
   }],
   setSeason: ["season", (player, d) => {
     const n = Math.floor(num(d.n, -1));
     if (n < 0 || n > 3) return notify(player, "เลือกฤดูก่อน", false);
     if (!callWorld("setSeason", n)) return notify(player, "เปลี่ยนฤดูไม่ได้ (เซิร์ฟไม่รองรับ)", false);
-    sv.season = n; saveSettings();
+    sv.season = n; saveSettings(); wxTick(true);
     log("season", player, null, { season: SEASONS[n] });
     notify(player, `เปลี่ยนฤดูเป็น ${SEASONS[n]} แล้ว`);
   }],
@@ -1540,8 +1564,8 @@ const MENU_ACTIONS = {
     // ตั้งค่าชุด: ทำเฉพาะส่วนที่มีสิทธิ์
     const done = [], miss = [];
     const run = (perm, fn, label) => { if (can(player, perm)) { fn(); done.push(label); } else miss.push(label); };
-    if (b.weather) run("weather", () => { callWorld("setWeather", b.weather); sv.weather = b.weather; }, weatherLabel(b.weather));
-    if (b.season != null) run("season", () => { callWorld("setSeason", b.season); sv.season = b.season; }, SEASONS[b.season]);
+    if (b.season != null) run("season", () => { callWorld("setSeason", b.season); sv.season = b.season; if (!b.weather) wxTick(true); }, SEASONS[b.season]);
+    if (b.weather) run("weather", () => { if (b.weather === "auto") wxAuto(); else { callWorld("setWeather", b.weather); wxManual(b.weather); } }, b.weather === "auto" ? "สุ่มอากาศ" : weatherLabel(b.weather));
     if (b.time) run("time", () => { const [h, m] = b.time.split(":").map(Number); callWorld("setTime", h, m, 0); sv.clock = { h, m }; if (manual) manual = { ...manual, base: h * 60 + m, at: Date.now() }; }, b.time);
     if (b.day) run("time", () => { if (b.day === "freeze") { sv.frozen = true; } else { sv.frozen = false; sv.dayMinutes = b.day; sv.scale = null; } applyScale(); }, b.day === "freeze" ? "หยุดเวลา" : `1 วัน = ${b.day} นาที`);
     saveSettings(); pushClock();
@@ -1890,6 +1914,7 @@ function checkLines(player) {
     `[ADMIN] God mode: ${x && x.god ? "ON" : "off"} - food/water stop: ${rn && typeof rn.setFrozen === "function" ? "OK" : "FAIL (rp-needs missing or older than 1.8.0)"}`,
     `[ADMIN] Game voices: ${applyVoices() ? "OK" : "FAIL (ArcaneMP too old)"} - ${Object.entries({ floo: "Floo", world: "game NPCs", characters: "our NPCs", npcs: "enemies" }).map(([k, n]) => `${n} ${voicesNow()[k] ? "ON" : "off"}`).join(", ")}`,
     `[ADMIN] Names: ${allPlayers().filter(activeChar).length}/${allPlayers().length} online from character creation - Discord: ${allPlayers().filter(discordOf).length}/${allPlayers().length} read, ${Object.values(people).filter((r) => r.d).length} remembered - head tags: ${typeof TextLabel === "undefined" ? "FAIL (ArcaneMP too old)" : discordTagError ? "FAIL " + discordTagError : discordTags.size}`,
+    `[ADMIN] Weather: ${sv.wx.auto ? `RANDOM every ~${sv.wx.mins} min, next in ${Math.max(0, Math.ceil((sv.wx.at - Date.now()) / 60000))} min` : "FIXED by admin"} - now ${readClock().weather || "?"} - season ${["spring", "summer", "autumn", "winter"][readClock().season] || "?"}`,
     `[ADMIN] Web log: ${slog.status().ok ? `OK (${slog.status().days} days)` : "FAIL " + slog.status().error}`,
     `[ADMIN] Other systems: ${old.length ? "OLD " + old.join(", ") : "OK"}`];
 }
