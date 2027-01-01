@@ -32,7 +32,7 @@ function world() {
   ok("Helper keeps exactly the 6", ["heal", "revive", "goto", "bring", "warn", "kick"].every((k) => P(hal, k)) && !["needs", "ban", "godmode", "invisible", "fly", "Portkey_Bag.items", "Portkey_Bag.money", "Portkey_Bag.viewBag", "Portkey_Mic.manage"].some((k) => P(hal, k)));
   w.act(hal, "heal", { targetId: 4 }); ok("Helper: heal works", luna.health === 1000, w.notes(hal));
   const n0 = w.calls.length;
-  for (const [t, d] of [["needs", {}], ["giveItem", { itemId: "bread", qty: 1 }], ["giveMoney", { cur: "s", amount: 5 }], ["bagOpen", { mode: "box" }], ["bagMove", { dir: "in", itemId: "bread", qty: 1 }], ["bagGive", { itemId: "bread", qty: 1 }], ["mute", { on: true }], ["sendTo", { place: "p1" }], ["ban", { reason: "x", mins: 0 }]]) { w.act(hal, t, { targetId: 4, ...d }); ok(`Helper: ${t} refused`, w.calls.length === n0 && !w.data(hal, "plBag") && !luna.pos && !luna.kicked && !w.muted.size, w.notes(hal)); }
+  for (const [t, d] of [["needs", {}], ["giveMoney", { cur: "s", amount: 5 }], ["bagOpen", { mode: "box" }], ["bagMove", { dir: "in", itemId: "bread", qty: 1 }], ["bagGive", { itemId: "bread", qty: 1 }], ["mute", { on: true }], ["sendTo", { place: "p1" }], ["ban", { reason: "x", mins: 0 }]]) { w.act(hal, t, { targetId: 4, ...d }); ok(`Helper: ${t} refused`, w.calls.length === n0 && !w.data(hal, "plBag") && !luna.pos && !luna.kicked && !w.muted.size, w.notes(hal)); }
   for (const t of ["dash", "plAll", "bans"]) { w.act(hal, t); ok(`Helper: ${t} data not sent`, !w.data(hal, t)); }
   w.act(hal, "hist", { targetId: 4 }); ok("Helper: history not sent", !w.data(hal, "hist"));
   w.act(hal, "plInfo", { targetId: 4 }); { const i = w.data(hal, "plInfo"); ok("Helper: status without money", i && i.hp === 100 && !("money" in i), i); }

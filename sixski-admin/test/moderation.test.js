@@ -112,7 +112,7 @@ const H = 3600e3;
   ok("unknown page and shortcuts kept", !!by("myOwn") && !!by("sc1") && !!w.menu.shortcuts.sc1);
   const at = (id) => w.menu.items.indexOf(by(id));
   ok("farm sits under กิจกรรม", at("farm") > at("mg4") && at("farm") < at("mg5"));
-  ok("new pages added", !!by("give") && !!by("fit") && at("fit") > at("mg2") && at("fit") < at("mg3"));
+  ok("new pages added", !!by("fit") && at("fit") > at("mg2") && at("fit") < at("mg3"));
   ok("old menu backed up", JSON.parse(fs.readFileSync(path.join(w.data, "menu.before-1.14.json"), "utf8")).items.length === items.length);
   const saved = JSON.parse(fs.readFileSync(path.join(w.data, "menu.json"), "utf8"));
   const w2 = world({ root: w.root });

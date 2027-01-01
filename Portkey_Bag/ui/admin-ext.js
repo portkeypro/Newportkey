@@ -58,7 +58,7 @@
   if (typeof MutationObserver === "function" && document.body) new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType === 1) { wScan(n); if (n.tagName === "IMG" && n.parentNode) wScan(n.parentNode); } }))).observe(document.body, { childList: true, subtree: true });
 
   // ---------------- สถานะของหน้า ----------------
-  let imgCat = "items", picker = null, viewedBag = null, bagSel = "", bagCat = "all";
+  let imgCat = "items", picker = null;
   let catSel = "", catDraft = null, itemSel = "", itemDraft = null;
   let editCmd = -1;                       // คำสั่งที่กางแก้อยู่ (ลำดับในร่าง)
   let pendingOpenItem = "", pendingOpenCat = "";
@@ -1142,55 +1142,6 @@
   }
 
   // =====================================================================
-  // แท็บผู้เล่น: ปุ่ม + หน้าต่างกระเป๋าซ้อน (ดูอย่างเดียว)
-  // =====================================================================
-  function playerPanel(p, ctx) {
-    if (!B()) return "";
-    const can = (k) => P(k) && (ctx.self || p.canManage);
-    let h = "";
-    if (can("viewBag")) h += `<div class="row" style="border-top:1px solid var(--line);padding-top:8px"><button class="btn" data-bag-a="viewBag" data-sid="${p.sid}">🎒 ดูกระเป๋า</button></div>`;
-    if (can("money")) h += `<div class="row"><label>เงิน</label><input id="bag-money-amt" type="number" placeholder="+100 / -50" style="width:110px"><select id="bag-money-cur"><option value="s">${esc(B().settings.currency)}</option><option value="g">${esc(B().settings.galleonName ?? "เกลเลียน")}</option></select><button class="btn" data-bag-a="money" data-sid="${p.sid}">ให้/หัก</button></div>`;
-    if (can("items")) h += `<div class="row">${itemField(Object.keys(B().catalog)[0], `id="bag-item-id"`)}<input id="bag-item-qty" type="number" value="1" style="width:70px"><button class="btn" data-bag-a="item" data-sid="${p.sid}">ให้/หัก</button></div>`;
-    return h;
-  }
-  function drawBagView() {
-    let m = $("bag-view");
-    if (!viewedBag) { if (m) m.remove(); return; }
-    if (!m) { m = document.createElement("div"); m.id = "bag-view"; m.className = "pkbv-back"; document.body.appendChild(m); }
-    const d = viewedBag;
-    const count = (fn) => d.items.filter(fn).length;
-    const tabs = [["all", `ทั้งหมด (${d.items.length})`], ["fav", `⭐ (${count((x) => x.fav)})`]];
-    for (const c of d.categories || []) { const n = count((x) => x.category === c.id); if (n) tabs.push([c.id, `${c.icon || ""} ${c.label} (${n})`]); }
-    if (!tabs.some((t) => t[0] === bagCat)) bagCat = "all";
-    const list = d.items.filter((x) => bagCat === "all" || (bagCat === "fav" ? x.fav : x.category === bagCat));
-    const ratio = Math.min(1, d.weight / Math.max(1, d.maxWeight));
-    const sel = d.items.find((x) => x.id === bagSel);
-    const ic = (it, size) => (it.image ? `<img class="pic" src="${esc(U(it.image))}" data-fb="${esc(it.icon || "📦")}" style="width:${size}px;height:${size}px">` : `<div class="icon" style="font-size:${Math.round(size * .7)}px">${esc(it.icon || "📦")}</div>`);
-    m.innerHTML = `<div class="pkbv">
-      <div class="pkbv-hd"><span class="idchip">ID ${String(d.sid).padStart(3, "0")}</span><b class="nm">${esc(d.name)}${d.sub ? `<small style="display:block;font-size:12px;font-weight:400;opacity:.72">${esc(d.sub)}</small>` : ""}</b>
-        <div class="wt"><div class="wt-top"><span>⚖️ น้ำหนัก</span><b>${d.weight} / ${d.maxWeight}</b></div><div class="wbar"><i style="width:${ratio * 100}%;background:${ratio >= .9 ? "#f87171" : ratio >= .7 ? "#facc15" : "#4ade80"}"></i></div></div>
-        <span class="chip">💰 ${d.money} ${esc(d.currency)}</span><span class="chip">🪙 ${d.galleon ?? 0} ${esc(d.galleonName ?? "เกลเลียน")}</span><span class="ro">ดูอย่างเดียว</span><button class="x" data-bag-viewclose="1">&times;</button></div>
-      <div class="pkbv-body"><div class="pkbv-left">
-        <div class="pkbv-cats">${tabs.map(([id, label]) => `<button class="pill ${id === bagCat ? "on" : ""}" data-bag-viewcat="${esc(id)}">${esc(label)}</button>`).join("")}</div>
-        <div class="pkbv-grid">${list.map((it) => `<div class="pkbv-slot ${it.id === bagSel ? "sel" : ""}" data-bag-vitem="${esc(it.id)}">${it.fav ? `<span class="fav">⭐</span>` : ""}${it.hot >= 0 ? `<span class="hk">${it.hot + 1}</span>` : ""}${ic(it, 52)}<span class="q">${it.count}</span></div>`).join("") || `<div class="muted" style="grid-column:1/-1;padding:20px;text-align:center">${bagCat === "all" ? "กระเป๋าว่างเปล่า" : "ไม่มีของในหมวดนี้"}</div>`}</div></div>
-        <aside class="pkbv-det">${sel ? `<div class="big">${ic(sel, 96)}</div><h2>${esc(sel.label)}</h2>${sel.desc ? `<div class="desc">${esc(sel.desc)}</div>` : ""}
-          <div class="kv"><span>จำนวน</span><span>${sel.count} / ${sel.max}</span><span>น้ำหนัก</span><span>${sel.weight} ต่อชิ้น (รวม ${sel.weight * sel.count})</span>
-          <span>รหัส</span><span>${esc(sel.id)}</span>${(sel.cmds || []).length ? `<span>คลิกขวา</span><span>${sel.cmds.map((c) => esc(c.name)).join(" · ")}</span>` : ""}</div>`
-          : `<div class="muted">ชี้ที่ไอเท็มเพื่อดูรายละเอียด</div>`}
-          <div class="muted foot">ให้หรือหักเงิน/ไอเท็ม ใช้หน้า 🎁 แจกของ</div></aside></div></div>`;
-  }
-  document.addEventListener("mouseover", (e) => {
-    const s = e.target.closest && e.target.closest("[data-bag-vitem]");
-    if (s && viewedBag && s.dataset.bagVitem !== bagSel) { bagSel = s.dataset.bagVitem; drawBagView(); }
-  });
-  document.addEventListener("click", (e) => {
-    if (!viewedBag) return;
-    if (e.target.closest("[data-bag-viewclose]") || e.target.id === "bag-view") { viewedBag = null; drawBagView(); return; }
-    const t = e.target.closest("[data-bag-viewcat]");
-    if (t) { bagCat = t.dataset.bagViewcat; drawBagView(); }
-  });
-
-  // =====================================================================
   // ลากการ์ดไอเท็มข้ามหมวด (ใช้เมาส์ธรรมดา ไม่พึ่ง drag&drop ของเบราว์เซอร์)
   // =====================================================================
   let drag = null;
@@ -1383,11 +1334,7 @@
 
     const a = d.bagA;
     if (!a) return false;
-    const sid = Number(d.sid);
     switch (a) {
-      case "viewBag": bagSel = ""; bagCat = "all"; act(a, { sid }); break;
-      case "money": act(a, { sid, amount: Number(val("bag-money-amt")), cur: val("bag-money-cur") }); break;
-      case "item": act(a, { sid, itemId: val("bag-item-id"), qty: Number(val("bag-item-qty")) }); break;
       case "catDelete": catDraft = null; catSel = ""; act(a, { id: d.id }); break;
       case "catalogDelete": itemDraft = null; itemSel = ""; act(a, { id: d.id }); break;
       case "libDelete": act(a, { kind: d.kind, id: d.id }); break;
@@ -1567,7 +1514,6 @@
     if (picker) drawPicker();
   }
   function onEvent(name, data) {
-    if (name === "bag.view") { viewedBag = data; drawBagView(); }
     if (name === "bag.webUpload" && data && Array.isArray(data.items)) webUpload(data.items);   // v1.8.0
     if (name === "bag.lib" && data) {
       lib.res[data.kind] = data;
@@ -1626,8 +1572,7 @@
       ],
       subs: { settings: [{ id: "bag", label: "🎒 กระเป๋า", show: () => has("bagSettings"), render: settingsPage }] },
       logTypes: ["money", "giveMoney", "item", "give", "use", "drop", "viewBag", "catalog", "category", "library", "images"],
-      playerPanel, onClick, onInput, onChange, onKeyDown, onData, onEvent,
-      onPickPlayer() { viewedBag = null; drawBagView(); },
+      onClick, onInput, onChange, onKeyDown, onData, onEvent,
       afterRender(tab, sub) {
         // เข้าโหมดค้นจากไฟล์เกมครั้งแรก -> ค้นให้เลย
         if (tab === TAB_LIB && (sub === "anims" || sub === "props") && lib.mode[sub] === "game" && !lib.res[sub] && !lib.pending[sub]) libSearch(sub);

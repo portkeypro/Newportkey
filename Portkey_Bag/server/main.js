@@ -13,14 +13,14 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.34.0";
+const VERSION = "2.35.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
 // admin() คืนตัวแปลงที่มีคำสั่งชุดเดียวกับ Portkey_Admin เดิม โค้ดส่วนอื่นจึงไม่ต้องเปลี่ยน
 // ---------------------------------------------------------------------
 const HOST = "sixski-admin";
-const PAGE_ID = "bag", BOX_PAGE = "adminbox", NEW_PAGE = "newplayer";   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่
+const PAGE_ID = "bag", BOX_PAGE = "adminbox", NEW_PAGE = "newplayer", GIVE_PAGE = "give";   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่
 let hostApi = null;
 function host() {
   if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } }
@@ -50,7 +50,7 @@ const adapter = {
   sendToAdminUI: (p, event, data) => { try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ } },
   buildKeys: () => ({ ...BAG_DEFAULT_BUILD_KEYS }),
   miniDone: (p) => { try { host() && host().release(p, PAGE_ID); } catch { /* ไม่เป็นไร */ } },
-  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); host().refreshPage(NEW_PAGE); host().refreshPage(BOX_PAGE); } catch { /* ไม่เป็นไร */ } },
+  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); host().refreshPage(NEW_PAGE); host().refreshPage(BOX_PAGE); host().refreshPage(GIVE_PAGE); } catch { /* ไม่เป็นไร */ } },
   registerPerms(list) { try { host().registerPerms(RES, (list || []).map(([k, l]) => [k, l]), "กระเป๋า"); } catch (e) { console.warn(`[${RES}] perms: ${e.message}`); } },
   registerExtension(def) {
     pageDef = def;
@@ -77,9 +77,14 @@ const adapter = {
       show: (p) => adapter.can(p, "boxLog"), state: boxPage,
       act: (p, type, data) => (type === "burn" ? boxBurn(p, data || {}) : null),
     });
+    host().registerPage({   // v2.35.0 แพ็กเกจ · แจกทั้งเซิร์ฟ · โค้ด (server/gifts.js)
+      id: GIVE_PAGE, name: "แจกของ", resource: RES,
+      script: `/${RES}/ui/give.js?v=${VERSION}`, style: `/${RES}/ui/give.css?v=${VERSION}`,
+      show: (p) => adapter.can(p, "items"), state: (p) => gifts.state(p), act: (p, type, data) => gifts.act(p, type, data),
+    });
     return done;
   },
-  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); host().unregisterPage(NEW_PAGE); host().unregisterPage(BOX_PAGE); } catch { /* ไม่เป็นไร */ } },
+  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); host().unregisterPage(NEW_PAGE); host().unregisterPage(BOX_PAGE); host().unregisterPage(GIVE_PAGE); } catch { /* ไม่เป็นไร */ } },
 };
 const fxCanEdit = (p) => { try { const e = Exports.get("Portkey_Effects", "api"); return !!(e && typeof e.canEdit === "function" && e.canEdit(p)); } catch { return false; } };
 function admin() { return host() ? adapter : null; }
@@ -1477,12 +1482,6 @@ function itemUses(ids) {
 
 const extActions = {
   // ---------------- ผู้เล่น ----------------
-  viewBag(actor, p) {
-    const t = target(actor, p.sid, "viewBag"); if (t.error) return t;
-    log("viewBag", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, {});
-    admin().sendToAdminUI(actor, "bag.view", adminBagView(t));
-    return null;
-  },
   money(actor, p) {
     const t = target(actor, p.sid, "money"); if (t.error) return t;
     const amount = Math.trunc(Number(p.amount));
@@ -1495,7 +1494,6 @@ const extActions = {
     save("players");
     log("money", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { amount, currency: name, before, after: a[field] });
     noteTo(t.player, amount > 0 ? "gain" : "taken", amount > 0 ? moneyNote(name, amount) : { label: name, qty: before - a[field] }, `${amount > 0 ? "ได้รับ" : "ถูกหัก"} ${Math.abs(amount)} ${name} (คงเหลือ ${a[field]})`, amount > 0);
-    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", adminBagView(t));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${amount > 0 ? "ให้" : "หัก"} ${Math.abs(amount)} ${name} ${t.name}: ${before} → ${a[field]}`;
   },
@@ -1514,7 +1512,6 @@ const extActions = {
     log("item", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: id, label: catalog[id].label, qty: after - before, before, after });
     if (after > before) noteTo(t.player, "gain", itemNote(id, after - before), `ได้รับ ${catalog[id].label} x${after - before}`);
     else chat(t.player, `ถูกหัก ${catalog[id].label} x${before - after}`, false);
-    if (!p.quiet) admin().sendToAdminUI(actor, "bag.view", adminBagView(t));   // v2.11.0 quiet = มาจากหน้า แจกของ ไม่ต้องเปิดกระเป๋าทับจอ
     refreshBag(t.player);
     return `${after > before ? "ให้" : "หัก"} ${catalog[id].label} x${Math.abs(after - before)} ${t.name}: ${before} → ${after}`;
   },
@@ -2113,6 +2110,7 @@ const KIT_TXT = { ok: "ได้", nokit: "ไม่ได้ (เซิร์�
 // /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
 Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").replace(/^\//, "").toLowerCase();
+  if (c === "code") { const [t, good] = gifts.redeem(player, Array.isArray(args) && args.length ? args[0] : String(message || "").trim().split(/\s+/)[1]); chat(player, t, good); }   // v2.35.0
   if (c === "holdcheck") send(player, "pkbag:holdcheck", {});
   if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) chat(player, t, good); }
   if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) chat(player, t, good);
@@ -2628,6 +2626,22 @@ const packSync = (p) => { try { pack.sync(p); } catch (e) { console.warn(`[${RES
 Events.on("loadingFinished", (player) => { packSync(player); });   // มีตัวละครแล้วค่อยสะพาย
 
 // ---------------------------------------------------------------------
+// v2.35.0 หน้า แจกของ: แพ็กเกจ แจกทั้งเซิร์ฟ โค้ด (ดู server/gifts.js)
+// ---------------------------------------------------------------------
+const createGifts = (() => {
+  try { return require("./gifts.js"); } catch { /* ลองทางเต็ม */ }
+  try { return require(path.join(RES_DIR, "server", "gifts.js")); }
+  catch (e) { console.error(`[${RES}] server/gifts.js not found (${e && e.message}): packages and codes are off`); return () => ({ menu: { list: () => [], run: () => false }, state: () => null, act: () => err("ไม่พบไฟล์ server/gifts.js"), tick: () => 0, redeem: () => ["ระบบโค้ดยังไม่เปิด", false], setup() {} }); }
+})();
+const gifts = createGifts({ store, save, catalog, settings, accounts, acct, acctKey, canAdd, takeItem, refreshBag, noteTo, itemNote, moneyNote, chat, log, can, clampInt,
+  outranks: (actor, acc) => adapter.outranks(actor, acc), online: allOnline, bySid: (sid) => adapter.bySid(sid), nameOf: (p) => charOf(p, String(p.nickname || "")),
+  // เลขตัวละคร (sixski-admin 1.36.0+) · รุ่นเก่า = ใช้บัญชีแทน
+  charId: (p) => { const h = host(); try { if (h && typeof h.charId === "function") { const id = h.charId(p); return id ? `c${id}` : ""; } } catch { return ""; } return acctKey(p); },
+  label: (id) => (catalog[id] ? catalog[id].label : String(id || "")), pic: (p) => picOf()(p), registerItem: (id, d) => bagApi.registerItem(id, d), giveMany: (p, l) => bagApi.giveMany(p, l),
+  refresh: () => { try { host().refreshPage(GIVE_PAGE); } catch { /* ไม่เป็นไร */ } } });
+setInterval(() => { try { gifts.tick(); } catch (e) { console.warn(`[${RES}] gifts: ${e && e.message}`); } }, 15000);
+
+// ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 if (migratedCmds) { save("items"); console.log(`[${RES}] converted ${migratedCmds} items to right-click commands`); }
@@ -2647,6 +2661,7 @@ function startUp() {
   try { watchGone(); } catch (e) { console.error(`[${RES}] pocket watch cleanup failed: ${e && e.message}`); }
   try { handheldPose(); } catch (e) { console.error(`[${RES}] handheld pose failed: ${e && e.message}`); }
   try { pack.setup(); itemMenus.set("pack", pack.menu); } catch (e) { console.error(`[${RES}] pack setup failed: ${e && e.message}`); }
+  try { gifts.setup(); itemMenus.set("gift", gifts.menu); } catch (e) { console.error(`[${RES}] gifts setup failed: ${e && e.message}`); }
   try { storeSetup(); } catch (e) { console.error(`[${RES}] storage bag setup failed: ${e && e.message}`); }
   for (const p of onlinePlayers()) { pushBag(p); packSync(p); }
   console.log(`[${RES}] v${VERSION} ready: ${Object.keys(catalog).length} items, ${settings.categories.length} categories, library ${library.anims.length} anims / ${library.props.length} props (game list ${game.anims.length} / ${game.props.length}) (data: ${DATA_DIR})`);

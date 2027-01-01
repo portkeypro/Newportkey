@@ -39,7 +39,7 @@ function server() {
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
   const txt = () => page.$eval("#content", (e) => e.textContent), last = (a) => page.evaluate((x) => window.sent.filter((s) => s.action === x).pop(), a);
   const shortcuts = { s1: [{ id: "a", k: "w", icon: "📍", name: "โถง", place: "p1", pn: "ห้องโถงใหญ่", who: "me" }, { id: "b", k: "w", icon: "📍", name: "เดิม", x: 7, y: 8, z: 9, who: "me" }, { id: "c", k: "w", icon: "📍", name: "หาย", place: "zz", pn: "", who: "me" }] };
-  const items = [{ id: "s1", kind: "short", name: "ลัด", ranks: [] }, { id: "needscfg", kind: "page", page: "needscfg", name: "สถานะตัวละคร", ranks: [] }, { id: "give", kind: "page", page: "give", name: "แจกของ", ranks: [] }];
+  const items = [{ id: "s1", kind: "short", name: "ลัด", ranks: [] }, { id: "needscfg", kind: "page", page: "needscfg", name: "สถานะตัวละคร", ranks: [] }];
   await fire("ui:boot", { pos: null, perms: { needsCfg: true, warp: true, bagItems: true }, head: true, lv: 0, me: { name: "A", id: "1" }, state: {}, players: [{ id: "1", nickname: "A", name: "A" }], exts: [], menu: { items, shortcuts, head: true } });
   await page.evaluate(() => go("sc:s1"));
   ok("rows: place name, old coordinates, deleted warning", /📍 ห้องโถงใหญ่/.test(await txt()) && /7, 8, 9/.test(await txt()) && /ถูกลบแล้ว/.test(await txt()), await txt());
@@ -68,7 +68,6 @@ function server() {
   ok("needs page: no food list, no free eating, no flat max mana", !/ของกิน \/ ของดื่ม|กิน\/ดื่มฟรี|\/eat/.test(t) && !(await page.$('[data-hd="max"]')) && /หมดใน/.test(t), t.slice(0, 300));
   ok("mana refill time uses the table", /Lv 1 จาก 0 ถึงเต็มใน 3 นาที/.test(t), t);
   ok("level table summary: own HP when empty", /เลือด ยังไม่ตั้ง \(ใช้เลือดเดิมของตัวละคร\)/.test(t) && !/เพิ่มต่อเลเวล ·|มานาเต็มด้านบน/.test(t), t);
-  await page.evaluate(() => go("give")); ok("give page: no student card tab", !/บัตรนักเรียน/.test(await txt()));
   ok("no page errors", !errs.length, errs.join("|"));
   await b.close(); console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })();

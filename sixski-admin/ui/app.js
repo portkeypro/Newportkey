@@ -47,7 +47,7 @@ const PAGES = {
   props: { show: () => !!S.exts.props },
   fit: { show: () => !!(S.exts.dorm || S.exts.clothes) },
 };
-const DEFAULT_MENU = [["dash", "แดชบอร์ด"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"]]
+const DEFAULT_MENU = [["dash", "แดชบอร์ด"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"]]
   .map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] }));
 const menuItems = () => (S.menu.items && S.menu.items.length ? S.menu.items : DEFAULT_MENU);
 const pageKey = (i) => (i.kind === "short" ? "sc:" + i.id : i.page);
@@ -106,7 +106,6 @@ function load(key) {
   const req = { bans: "bans", settings: "setGet", ranks: "rkGet", needscfg: "ndGet", security: "secGet" }[key];
   if (req) emit(req);
   if (["players", "warp", "dash", "give"].includes(key)) emit("refreshPlayers");
-  if (key === "give") { emit("giveList"); S.extData = {}; GP.asked = 0; } // รายการล่าสุดเสมอ
   if (key === "dash" || key === "players") pxLoad(key);
   if (key === "ranks") emit("mnGet");
   if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
@@ -293,7 +292,7 @@ window.SX = {
   get: (id) => emit("xGet", { ext: id, opts: EXT[id] && EXT[id].opts ? EXT[id].opts() : {} }),
   openKey: () => S.openKey,
   // v1.14.0 ปุ่มลัดไปหน้าอื่น: links([["shop", "🏪 ไปหน้าร้านค้า"]]) · หน้าที่ไม่มีสิทธิ์เห็น ไม่แสดง
-  links(list) { const l = list.filter(([page]) => visiblePage(page)); return l.length ? `<div class="pl-links">${l.map(([page, label, tab]) => `<button class="btn sm" data-nav-go="${esc(page)}"${tab ? ` data-give-tab="${esc(tab)}"` : ""}>${esc(label)} ›</button>`).join("")}</div>` : ""; },
+  links(list) { const l = list.filter(([page]) => visiblePage(page)); return l.length ? `<div class="pl-links">${l.map(([page, label]) => `<button class="btn sm" data-nav-go="${esc(page)}">${esc(label)} ›</button>`).join("")}</div>` : ""; },
   sees: (page) => visiblePage(page),
   fit: {}, // หน้า ชุดนักเรียน: Portkey_Dormitory / Portkey_Clothes ใส่ส่วนของตัวเองไว้ตรงนี้ (ดู people.js)
   // also: หน้านี้ใช้ข้อมูลของหน้าเสริมอื่นด้วย เช่น ร้านค้า ใช้ของ ตกปลา / สัตว์เลี้ยง (อ่านจาก S.extData · วาดใหม่ให้เองเมื่อข้อมูลมา)
@@ -753,7 +752,6 @@ $("content").addEventListener("click", (e) => {
   const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-hd],[data-hdspell],[data-sec],[data-lvt],.add");
   if (!el || el.disabled) return;
   const d = el.dataset;
-  if (d.navGo === "give") return goGive(d.giveTab || "", "");
   if (d.navGo) return go(d.navGo);
   if (d.refresh) return load(d.refresh);
   // วาร์ป
