@@ -37,7 +37,7 @@ console.log(`${pass} passed, ${fail} failed`); if (fail) process.exitCode = 1;
   const cur = () => page.evaluate(() => S.page);
   const pages = () => page.evaluate(() => window.sent.filter((s) => s.action === "page").map((s) => s.page));
   // ext page that only exists once the custom menu arrives
-  const menu = { items: [{ kind: "page", page: "overview", name: "ภาพรวม" }, { kind: "page", page: "Portkey_Bag", name: "จัดการไอเท็ม" }], shortcuts: {} };
+  const menu = { items: [{ kind: "page", page: "self", name: "คำสั่งตัวเอง" }, { kind: "page", page: "Portkey_Bag", name: "จัดการไอเท็ม" }], shortcuts: {} };
   await fire("ui:boot", { perms: {}, me: { name: "A", id: "1" }, state: {}, players: [], exts: [{ id: "Portkey_Bag", name: "จัดการไอเท็ม" }], page: "Portkey_Bag" });
   ok2("boot without menu falls back for now", (await cur()) !== "Portkey_Bag", await cur());
   ok2("fallback page not remembered", !(await pages()).length, JSON.stringify(await pages()));
@@ -45,7 +45,7 @@ console.log(`${pass} passed, ${fail} failed`); if (fail) process.exitCode = 1;
   ok2("goes to remembered page once menu arrives", (await cur()) === "Portkey_Bag", await cur());
   ok2("remembered page reported", (await pages()).pop() === "Portkey_Bag");
   // menu passed in boot opens the page right away
-  await page.evaluate(() => { window.sent = []; S.page = "overview"; });
+  await page.evaluate(() => { window.sent = []; S.page = "self"; });
   await fire("ui:boot", { perms: {}, me: { name: "A", id: "1" }, state: {}, players: [], exts: [{ id: "Portkey_Bag", name: "จัดการไอเท็ม" }], page: "Portkey_Bag", menu });
   ok2("menu in boot opens remembered page directly", (await cur()) === "Portkey_Bag", await cur());
   // perms arriving later
@@ -55,9 +55,9 @@ console.log(`${pass} passed, ${fail} failed`); if (fail) process.exitCode = 1;
   ok2("perm arrives: remembered page opens", (await cur()) === "bans", await cur());
   // user click clears the wait
   await fire("ui:boot", { perms: {}, me: { name: "A", id: "1" }, state: {}, players: [], page: "bans", menu: { items: [], shortcuts: {} } });
-  await page.evaluate(() => go("overview"));
+  await page.evaluate(() => go("self"));
   await fire("ui:perms", { perms: { ban: true }, head: false, lv: 1 });
-  ok2("after user picks a page, late perms don't jump", (await cur()) === "overview", await cur());
+  ok2("after user picks a page, late perms don't jump", (await cur()) === "self", await cur());
   ok2("no page errors", !errs.length, errs.join(" | "));
   await b.close();
   console.log(`ui: ${p2} passed, ${f2} failed`); process.exit(f2 || fail ? 1 : 0);

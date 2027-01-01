@@ -1,5 +1,5 @@
 // =====================================================================
-// SIXSKI_Admin v1.14.0: หน้า แจกของ · รายชื่อแบน (แบนอยู่ / ใบเตือน / เพิ่งออกไป) · กิจกรรมแอดมิน · เครื่องมือในหน้า ผู้เล่น
+// SIXSKI_Admin v1.14.0: หน้า แจกของ · รายชื่อแบน (แบนอยู่ / ใบเตือน / เพิ่งออกไป) · เครื่องมือในหน้า ผู้เล่น
 // โหลดต่อจาก app.js (ใช้ S, RENDER, row, openSheet ... ร่วมกัน) · หน้าจอแค่แสดงผล สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 const chips = (list, cur, key) => `<div class="tabs pl-wrap">${list.map(([v, l]) => `<button class="${String(v) === String(cur) ? "on" : ""}" data-md="${key}" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
@@ -72,7 +72,7 @@ function goGive(tab, who) { if (tab) GP.tab = tab; if (who) GP.who = String(who)
 // ---------------------------------------------------------------------
 // 👥 หน้า ผู้เล่น: ค้นหา + เตือน / ประวัติ / แบนมีกำหนด
 // ---------------------------------------------------------------------
-const MD = { pq: "", tab: "ban", len: "1440", aq: "", cat: "", sys: false };
+const MD = { pq: "", tab: "ban", len: "1440" };
 function filterPlayers() {
   const q = MD.pq.trim().toLowerCase(); let n = 0;
   for (const el of $("content").querySelectorAll(".pl[data-pl]")) {
@@ -137,35 +137,6 @@ RENDER.bans = () => {
 };
 
 // ---------------------------------------------------------------------
-// 📜 กิจกรรมแอดมิน: โหลดทีละ 50 รายการ · ค้นหาและกรองที่เซิร์ฟ
-// ---------------------------------------------------------------------
-const ACT_CATS = [["", "ทั้งหมด"], ["punish", "🚫 ลงโทษ"], ["give", "🎁 แจกของ"], ["school", "🎓 โรงเรียน"], ["player", "👤 ผู้เล่น"], ["world", "🗺 ระบบ / ไอเทม"]];
-const AC = { rows: null, total: 0, more: false, busy: 0 };
-function actAsk(before) { AC.busy = Date.now(); emit("activity", { q: MD.aq.trim(), cat: MD.cat, sys: MD.sys, before: before || 0 }); }
-function actList() {
-  if (!AC.rows) return `<div class="empty">กำลังโหลด…</div>`;
-  const now = new Date(), yest = new Date(now - 864e5).toDateString(), today = now.toDateString();
-  let day = "";
-  return `<div class="sec">พบ ${AC.total} รายการ</div>` + (AC.rows.map((a) => {
-    const d = new Date(a.t), k = d.toDateString();
-    const head = k === day ? "" : `<div class="sec h">${k === today ? "วันนี้" : k === yest ? "เมื่อวาน" : `${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`}</div>`; day = k;
-    return head + row("", `<span class="ic">${a.icon}</span>`, esc(a.text), `${a.by === "console" ? "ระบบทำเอง" : `โดย ${esc(a.by)}`}${a.sub ? ` · <span title="${esc(a.sub)}">${esc(a.sub)}</span>` : ""}`, `<span class="v">${pad(d.getHours())}:${pad(d.getMinutes())}</span>`, false);
-  }).join("") || `<div class="empty">ไม่พบรายการที่ค้นหา</div>`) + (AC.more ? `<div class="add" data-md="more">โหลดเพิ่ม</div>` : "");
-}
-RENDER.activity = () => `<div class="pl-q"><input id="md-aq" class="in" data-keep="no" placeholder="🔍 ค้นหาชื่อแอดมิน ผู้เล่น ไอเทม หรือเหตุผล" value="${esc(MD.aq)}" autocomplete="off"></div>
-  ${chips(ACT_CATS, MD.cat, "acat")}${row("", `<span class="ic">⚙️</span>`, "แสดงรายการของระบบและการเล่นปกติ", "เช่น ผู้เล่นซื้อของ ตกปลา หรือระบบเพิ่มไอเทมเอง", sw(MD.sys, 'data-md="sys"'), false)}<div id="md-list">${actList()}</div>`;
-function drawAct() { const el = $("md-list"); if (el && S.page === "activity") { el.innerHTML = actList(); return true; } return false; }
-function onActivity(d) {
-  d = d || {};
-  if ((d.q || "") !== MD.aq.trim().toLowerCase().slice(0, 60) || (d.cat || "") !== MD.cat || !!d.sys !== MD.sys) return; // คำตอบของคำค้นเก่า
-  AC.busy = 0; AC.total = d.total || 0; AC.more = !!d.more;
-  AC.rows = d.before ? (AC.rows || []).concat(d.rows || []) : d.rows || [];
-  drawAct();
-}
-const actMore = () => { if (AC.more && AC.rows && AC.rows.length && Date.now() - AC.busy > 1500) actAsk(AC.rows[AC.rows.length - 1].t); };
-$("content").addEventListener("scroll", () => { const c = $("content"); if (S.page === "activity" && c.scrollHeight - c.scrollTop - c.clientHeight < 200) actMore(); });
-
-// ---------------------------------------------------------------------
 // 🎓 ชุดนักเรียน: ทุกปี = ชุดพื้นฐาน (Portkey_Dormitory) · ปี 1-7 / จบแล้ว = ชุดประจำปี (Portkey_Clothes)
 // ---------------------------------------------------------------------
 const FT = { year: 0, house: "", g: "M" };
@@ -207,7 +178,6 @@ EXT.fit = {
 // ---------------------------------------------------------------------
 // ปุ่ม / ช่องพิมพ์ ของหน้าด้านบน
 // ---------------------------------------------------------------------
-let actTimer = 0;
 const giveMax = () => 999;
 const MD_CLICK = {
   gtab(v) { GP.tab = v; GP.asked = 0; GP.n = Math.min(GP.n, giveMax()); renderAll(); },
@@ -223,7 +193,6 @@ const MD_CLICK = {
   bag() { SX.act("bag", "viewBag", { sid: GP.who }); },
   tab(v) { MD.tab = v; renderAll(); }, hist(v) { emit("hist", { acc: v }); },
   banLeft(v) { const l = ((S.mods || {}).left || []).find((x) => x.acc === v); if (l) banSheet({ name: l.name, sub: l.sub, acc: l.acc, warns: l.warns }); },
-  acat(v) { MD.cat = v; AC.rows = null; renderAll(); actAsk(); }, sys() { MD.sys = !MD.sys; AC.rows = null; renderAll(); actAsk(); }, more() { AC.busy = 0; actMore(); },
 };
 $("content").addEventListener("click", (e) => {
   const b = e.target.closest("[data-md]"); if (!b || b.disabled) return;
@@ -234,7 +203,6 @@ $("content").addEventListener("input", (e) => {
   if (id === "md-pq") { MD.pq = e.target.value; filterPlayers(); }
   if (id === "gp-q") { GP.q = e.target.value; $("gp-items").innerHTML = giveItems(); }
   if (id === "gp-n") { const n = Math.trunc(Number(e.target.value)); if (n >= 1) { GP.n = Math.min(giveMax(), n); if ($("gp-nn")) $("gp-nn").textContent = GP.n; } }
-  if (id === "md-aq") { MD.aq = e.target.value; clearTimeout(actTimer); actTimer = setTimeout(() => actAsk(), 300); }
 });
 $("content").addEventListener("change", (e) => {
   const id = e.target.id;

@@ -114,14 +114,7 @@ select.in { cursor: pointer; }
 .rad { margin-left: auto; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--c4a4a50, #4a4a50); flex: none; }
 .pl.sel .rad { border-color: var(--c2f6fde, #2f6fde); background: radial-gradient(var(--c2f6fde, #2f6fde) 45%, transparent 50%); }
 
-/* ภาพรวม */
-.cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; padding: 0 2px; }
-.cd { background: var(--c1f1f23, #1f1f23); border: 1px solid var(--c2a2a2f, #2a2a2f); border-radius: 12px; padding: 10px; }
-.cd .l { font-size: 10px; color: var(--t8d8d94, #8d8d94); }
-.cd .v { font-size: 22px; font-weight: 700; margin-top: 3px; }
-.cd .v small { font-size: 12px; color: var(--t8d8d94, #8d8d94); }
-.cd .s { font-size: 10px; color: var(--t8d8d94, #8d8d94); margin-top: 2px; }
-.up { color: var(--t7ee2a8, #7ee2a8) !important; } .dn { color: var(--tff8a7a, #ff8a7a) !important; }
+/* ต้องจัดการ (หน้า คำสั่งตัวเอง) */
 .tt { font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px; margin-right: 6px; }
 .tt.y { background: var(--c3b3112, #3b3112); color: var(--tf2c94c, #f2c94c); } .tt.r { background: var(--c3e1d1a, #3e1d1a); color: var(--tff8a7a, #ff8a7a); } .tt.b { background: var(--c17304d, #17304d); color: var(--t7bb6ff, #7bb6ff); }
 

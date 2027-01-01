@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.31.0";
+const VERSION = "1.32.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -150,7 +150,6 @@ const OWN = [
   ["godmode", "อมตะ"], ["invisible", "ล่องหน"], ["fly", "บิน"],
   ["warp", "วาร์ป"], ["goto", "ไปหาผู้เล่น"], ["bring", "ดึงผู้เล่นมาหา"],
   ["kick", "เตะ"], ["ban", "แบน / ปลดแบน"], ["warn", "เตือนผู้เล่น (ใบเตือน)"], ["announce", "ประกาศ"],
-  ["logs", "ดูกิจกรรมแอดมิน"],
   ["time", "เวลา", SETTINGS_GROUP], ["weather", "สภาพอากาศ", SETTINGS_GROUP], ["season", "ฤดู", SETTINGS_GROUP], ["tags", "ป้ายบนหัว", SETTINGS_GROUP], ["voices", "เสียงพูดของเกม", SETTINGS_GROUP],
   ["needsCfg", "ตั้งค่าสถานะตัวละคร (อาหาร น้ำ มานา HUD)", SETTINGS_GROUP],
   ["security", "ความปลอดภัย (Discord · ระบบเฝ้าระวัง)", SETTINGS_GROUP], // v1.10.0
@@ -176,11 +175,9 @@ rk.members = rk.members && typeof rk.members === "object" ? rk.members : {};
 rk.topics = Array.isArray(rk.topics) ? rk.topics : [];
 rk.topicOf = rk.topicOf && typeof rk.topicOf === "object" ? rk.topicOf : {};
 for (const r of rk.ranks) { r.perms = Array.isArray(r.perms) ? r.perms : []; r.color = r.color || COLORS[1]; }
-// อัปเกรดจาก v1.3.x: ยศที่แบนได้ ได้สิทธิ์ดูกิจกรรมแอดมินด้วย (เวลา/อากาศ/ฤดู ให้ Head ติ๊กเอง)
-if (!rk.v || rk.v < 14) {
-  for (const r of rk.ranks) if (r.perms.includes(`${RES}.ban`) && !r.perms.includes(`${RES}.logs`)) r.perms.push(`${RES}.logs`);
-  rk.v = 14; migrated = true;
-}
+if (!rk.v || rk.v < 14) { rk.v = 14; migrated = true; }
+// v1.32.0 ลบหน้ากิจกรรมแอดมิน: เอาสิทธิ์ที่ไม่ใช้แล้วออกจากยศ
+for (const r of rk.ranks) if (r.perms.includes(`${RES}.logs`)) { r.perms = r.perms.filter((p) => p !== `${RES}.logs`); migrated = true; }
 // อัปเกรดเป็น v1.5.0: "ฟื้นฟู" เดิม -> ฮีล · มีวาร์ป -> ได้ ไปหา + ดึงมา
 if (rk.v < 15) {
   for (const r of rk.ranks) {
@@ -1021,28 +1018,16 @@ const SETTING_ACTIONS = {
 };
 
 // ---------------------------------------------------------------------
-// 📊 ภาพรวม · 🚫 รายชื่อแบน · 📜 กิจกรรมแอดมิน (v1.4.0)
+// ต้องจัดการ (บนสุดของหน้า คำสั่งตัวเอง) · 🚫 รายชื่อแบน · ข้อความกิจกรรม
 // ---------------------------------------------------------------------
 function sendData(player, kind, data) { send(player, "sixski:data", { kind, data }); }
-const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-const peak = { day: dayKey(), max: 0 };
-function trackPeak() {
-  const n = allPlayers().length;
-  if (peak.day !== dayKey()) { peak.day = dayKey(); peak.max = 0; }
-  if (n > peak.max) peak.max = n;
-}
-setInterval(trackPeak, 30000);
 const isToday = (iso) => { const d = new Date(iso); const n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
 function banList() {
   expireBans();
   return Object.entries(bans).map(([acc, b]) => ({ acc, name: lastName(acc, b.name), sub: subOf(acc), reason: b.reason || "", by: withTag(b.by || "", b.ba), at: b.at || null, has: Object.keys(b.ids || {}), alts: (b.alts || []).length, ipBan: !!b.ipBan, tries: b.tries || 0, until: b.until || 0 })).sort((a, b) => String(b.at).localeCompare(String(a.at)));
 }
-function overview(player) {
-  trackPeak();
-  const online = allPlayers();
-  const members = Object.values(rk.members);
-  const adminsOnline = online.filter((p) => rankOf(p));
-  const bl = banList();
+/** v1.32.0 เรื่องค้างที่คนนี้จัดการได้ · ว่าง = ไม่ขึ้นอะไร (เดิมอยู่หน้าภาพรวม) */
+function todoOf(player) {
   const todo = [];
   if (isHead(player)) {
     const granted = new Set(rk.ranks.flatMap((r) => r.perms));
@@ -1050,23 +1035,13 @@ function overview(player) {
     if (lonely.length && rk.ranks.length) todo.push({ kind: "perms", tag: "ยังไม่ตั้งสิทธิ์", color: "y", title: "ฟังก์ชันที่ยังไม่มียศไหนใช้ได้", sub: lonely.slice(0, 4).map((p) => p.label).join(" · ") + (lonely.length > 4 ? " …" : ""), count: `${lonely.length} อย่าง`, page: "ranks", go: "ไปจัดการยศ" });
     if (!rk.ranks.length) todo.push({ kind: "ranks", tag: "ยังไม่มียศ", color: "y", title: "ยังไม่ได้สร้างยศ", sub: "สร้างยศแล้วให้ยศกับแอดมิน", count: "", page: "ranks", go: "ไปจัดการยศ" });
   }
-  const bannedToday = bl.filter((b) => b.at && isToday(b.at));
-  if (bannedToday.length && can(player, "ban")) todo.push({ kind: "bans", tag: "แบนวันนี้", color: "r", title: "ผู้เล่นถูกแบนวันนี้", sub: `ล่าสุด: ${bannedToday[0].name} โดย ${bannedToday[0].by}`, count: `${bannedToday.length} คน`, page: "bans", go: "ดูรายชื่อ" });
+  const bannedToday = can(player, "ban") ? banList().filter((b) => b.at && isToday(b.at)) : [];
+  if (bannedToday.length) todo.push({ kind: "bans", tag: "แบนวันนี้", color: "r", title: "ผู้เล่นถูกแบนวันนี้", sub: `ล่าสุด: ${bannedToday[0].name} โดย ${bannedToday[0].by}`, count: `${bannedToday.length} คน`, page: "bans", go: "ดูรายชื่อ" });
   if (sv.frozen && can(player, "time")) {
     const c = readClock();
     todo.push({ kind: "frozen", tag: "ตั้งค่าค้าง", color: "b", title: "เวลาในเกมหยุดอยู่", sub: `หยุดที่ ${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}`, count: "", page: "settings", go: "ไปตั้งค่า" });
   }
-  const rankCount = {};
-  for (const p of adminsOnline) { const r = rankOf(p); rankCount[r.name] = (rankCount[r.name] || 0) + 1; }
-  return {
-    online: online.length, peak: peak.max,
-    adminsOnline: adminsOnline.length, adminsTotal: members.length,
-    adminsBreakdown: Object.entries(rankCount).map(([n, c]) => `${n} ${c}`).join(" · "),
-    bans: bl.length, bansToday: bannedToday.length,
-    clock: clockPayload(), seasons: SEASONS,
-    todo,
-    recent: can(player, "logs") ? activity.slice(-5).reverse().map(actView) : [],
-  };
+  return todo;
 }
 // ---------------------------------------------------------------------
 // 📜 ข้อความกิจกรรมภาษาไทย + ค้นหา (v1.14.0) · รายการเก็บเป็นข้อมูลดิบ แปลงเป็นข้อความตอนส่ง
@@ -1202,21 +1177,6 @@ function slogBoard(actor, r) {
   else slogAdd({ t: at, type: "boardNote", by: s(r.name, 60) || "?", target: null, s: 1, d }, null, null);
   return true;
 }
-function actPage(d) {
-  const q = String(d.q || "").trim().toLowerCase().slice(0, 60), cat = String(d.cat || ""), sys = d.sys === true, size = 50;
-  const src = sys ? activity.concat(activitySys).sort((a, b) => a.t - b.t) : activity;
-  const before = Number(d.before) > 0 ? Number(d.before) : 0; // เลขลำดับของรายการสุดท้ายที่มีแล้ว (รายการใหม่เข้ามาระหว่างเลื่อน ไม่ทำให้ซ้ำ)
-  const rows = []; let total = 0, more = false;
-  for (let i = src.length - 1; i >= 0; i--) {
-    const v = actView(src[i]);
-    if (cat && v.cat !== cat) continue;
-    if (q && !`${v.by} ${v.text} ${v.sub}`.toLowerCase().includes(q)) continue;
-    total++;
-    if (before && src[i].t >= before) continue;
-    if (rows.length < size || (rows.length && v.t === rows[rows.length - 1].t)) rows.push(v); else more = true;
-  }
-  return { rows, total, more, before, q, cat, sys };
-}
 const INFO_ACTIONS = {
   // v1.10.0 หน้า ความปลอดภัย
   secGet: ["security", (player) => sendData(player, "security", sec.view())],
@@ -1247,7 +1207,6 @@ const INFO_ACTIONS = {
       sendData(player, "security", sec.view());
     }).catch((e) => notify(player, `ส่งไม่ได้: ${e && e.message}`, false));
   }],
-  overview: [null, (player) => sendData(player, "overview", overview(player))],
   // v1.14.0 หน้ารายชื่อแบน = แบนอยู่ + ใบเตือน + เพิ่งออกไป (แต่ละส่วนตามสิทธิ์)
   bans: [null, (player) => {
     const b = can(player, "ban"), w = can(player, "warn");
@@ -1273,8 +1232,6 @@ const INFO_ACTIONS = {
     notify(player, `ปลดแบน ${b.name || acc.slice(0, 8)} แล้ว`);
     sendData(player, "bans", banList());
   }],
-  // v1.14.0 ส่งทีละ 50 รายการ ค้นหาและกรองที่เซิร์ฟ (หน้าเมนูไม่ต้องโหลดทั้ง 2,000 รายการ)
-  activity: ["logs", (player, d) => sendData(player, "activity", actPage(d || {}))],
 };
 
 // ---------------------------------------------------------------------
@@ -1344,15 +1301,15 @@ setInterval(applyAllTags, 5000);
 const MENU_FILE = path.join(DATA_DIR, "menu.json");
 // v1.14.0 เมนูซ้ายจัดเป็นหมวด · หน้าของ resource อื่นรู้หมวดของตัวเองจากตารางนี้ (ไม่อยู่ในตาราง = ท้ายหมวด โลกในเกม)
 const GROUPS = [
-  ["", "", ["self", "overview"]],
+  ["", "", ["self"]],
   ["mg1", "ผู้เล่น", ["players", "give", "warp", "announce", "bans", "needscfg", "skills", "morph", "pkcreator"]],
   ["mg2", "โรงเรียน", ["dorm", "fit", "school", "studenid", "bookSet", "bookTeach", "bookQuest"]],
   ["mg3", "ร้านค้าและไอเท็ม", ["bag", "newplayer", "shop", "clothes", "wand"]],
   ["mg4", "กิจกรรม", ["farm", "fishing", "potion", "treasure", "pets", "mounts", "dungeon", "dance"]],
   ["mg5", "โลกในเกม", ["settings", "wandstow", "props", "npc", "effects", "mic", "fishlab"]],
-  ["mg6", "ดูแลระบบ", ["ranks", "security", "activity"]],
+  ["mg6", "ดูแลระบบ", ["ranks", "security"]],
 ];
-const PAGE_NAMES = { fit: "ชุดนักเรียน", self: "คำสั่งตัวเอง", overview: "ภาพรวม", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย", activity: "กิจกรรมแอดมิน" };
+const PAGE_NAMES = { fit: "ชุดนักเรียน", self: "คำสั่งตัวเอง", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย" };
 const BUILTIN = GROUPS.flatMap(([gid, name, pages]) => (gid ? [["#" + gid, name]] : []).concat(pages.filter((id) => PAGE_NAMES[id]).map((id) => [id, PAGE_NAMES[id]])));
 const pageItem = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
 const MENU_LAYOUT = 2;
@@ -1397,6 +1354,8 @@ const menu = (() => {
   menuGrew = true;
   return regroupMenu(m);
 })();
+// v1.32.0 ลบหน้า ภาพรวม และ กิจกรรมแอดมิน ออกจากเมนูที่บันทึกไว้
+{ const n = menu.items.length; menu.items = menu.items.filter((i) => !(i && i.kind === "page" && ["overview", "activity"].includes(i.page))); if (menu.items.length !== n) menuGrew = true; }
 menu.shortcuts = menu.shortcuts && typeof menu.shortcuts === "object" ? menu.shortcuts : {};
 for (const i of menu.items) if (i.page === "needscfg" && i.name === "อาหาร / น้ำ") i.name = "สถานะตัวละคร"; // v1.7.0 เปลี่ยนชื่อ
 for (const i of menu.items) if (i.page === "warp" && ["วาร์ป", "สถานีวาร์ป"].includes(i.name)) i.name = "สถานที่"; // v1.27.1 เปลี่ยนชื่อ (ชื่อที่ตั้งเองคงเดิม)
@@ -1601,7 +1560,7 @@ const MENU_ACTIONS = {
     let hp = null, food = null, water = null;
     try { const h = Number(player.health), mx = Number(player.maxHealth); if (Number.isFinite(h) && mx > 0) hp = Math.round((h / mx) * 100); } catch { /* ไม่มี */ }
     try { const n = rpNeeds() && rpNeeds().get(player); if (n) { food = Math.round(n.food); water = Math.round(n.water); } } catch { /* ไม่มี */ }
-    sendData(player, "selfInfo", { hp, food, water, id: sidOf(player) });
+    sendData(player, "selfInfo", { hp, food, water, id: sidOf(player), todo: todoOf(player) });
   }],
   // v1.6.0 ตั้งค่าอาหาร / น้ำ (rp-needs v1.3.0)
   ndGet: [false, (player) => {
@@ -1741,7 +1700,7 @@ Events.onClient("sixski:open", (player) => {
   send(player, "sixski:tags", tagViewFor(player));
 });
 // ผู้เล่นโหลดสคริปต์เสร็จ: บอกปุ่มเปิดเมนู
-Events.onClient("sixski:hello", (player) => { covered.delete(player.id); send(player, "sixski:config", { key: config.key, version: VERSION }); pushClock(player); trackPeak(); sidOf(player); noteSeen(player); applyTag(player); send(player, "sixski:tags", tagViewFor(player)); });
+Events.onClient("sixski:hello", (player) => { covered.delete(player.id); send(player, "sixski:config", { key: config.key, version: VERSION }); pushClock(player); sidOf(player); noteSeen(player); applyTag(player); send(player, "sixski:tags", tagViewFor(player)); });
 
 // ---------------------------------------------------------------------
 // แบน: ปฏิเสธตอนเข้าเซิร์ฟ

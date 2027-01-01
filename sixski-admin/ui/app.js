@@ -18,7 +18,7 @@ const S = {
   perms: {}, head: false, rank: null, lv: 99, me: { name: "-", id: "" }, state: {}, players: [], bansCount: 0,
   clock: null, clockAt: 0, openKey: "home", tags: { show: true, mine: true, mode: "all" },
   page: "self", back: [],
-  overview: null, settings: null, bans: null, security: null, activity: null, selfInfo: null,
+  settings: null, bans: null, security: null, selfInfo: null,
   ranks: { head: { id: "head", name: "Head_Admin", color: "#b8860b" }, colors: [], ranks: [], topics: [], members: [], players: [] },
   menu: { items: [], shortcuts: {} },
   selRank: null, editColor: null, renaming: null, rankTab: "ranks",
@@ -35,7 +35,6 @@ const canAny = (...ks) => ks.some(can);
 // หน้าในตัว: ชื่อเริ่มต้น + เงื่อนไขสิทธิ์
 const PAGES = {
   self: { show: () => canAny("godmode", "invisible", "fly", "heal", "needs", "revive") || true },
-  overview: { show: () => true },
   players: { show: () => canAny("heal", "needs", "revive", "kick", "ban", "warn", "warp", "goto", "bring"), badge: () => [S.players.length, ""] },
   warp: { show: () => can("warp") },
   announce: { show: () => can("announce") },
@@ -44,11 +43,10 @@ const PAGES = {
   needscfg: { show: () => can("needsCfg") },
   security: { show: () => can("security") }, // v1.10.0
   ranks: { show: () => S.head },
-  activity: { show: () => can("logs") },
   props: { show: () => !!S.exts.props },
   fit: { show: () => !!(S.exts.dorm || S.exts.clothes) },
 };
-const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["overview", "ภาพรวม"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"], ["activity", "กิจกรรมแอดมิน"]]
+const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"]]
   .map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] }));
 const menuItems = () => (S.menu.items && S.menu.items.length ? S.menu.items : DEFAULT_MENU);
 const pageKey = (i) => (i.kind === "short" ? "sc:" + i.id : i.page);
@@ -104,12 +102,11 @@ function go(key, noHistory) {
   $("content").scrollTop = 0;
 }
 function load(key) {
-  const req = { overview: "overview", bans: "bans", settings: "setGet", ranks: "rkGet", self: "selfInfo", needscfg: "ndGet", security: "secGet" }[key];
+  const req = { bans: "bans", settings: "setGet", ranks: "rkGet", self: "selfInfo", needscfg: "ndGet", security: "secGet" }[key];
   if (req) emit(req);
-  if (["players", "warp", "self", "overview", "give"].includes(key)) emit("refreshPlayers");
+  if (["players", "warp", "self", "give"].includes(key)) emit("refreshPlayers");
   if (key === "give") { emit("giveList"); S.extData = {}; GP.asked = 0; } // รายการล่าสุดเสมอ
   if (key === "self" && S.exts.pkcreator) emit("xGet", { ext: "pkcreator", opts: {} });
-  if (key === "activity") actAsk();
   if (key === "ranks") emit("mnGet");
   if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
   if (S.exts[key]) emit("xGet", { ext: key, opts: EXT[key] && EXT[key].opts ? EXT[key].opts() : {} });
@@ -333,8 +330,6 @@ function tickClock() {
 }
 setInterval(tickClock, 1000);
 function fmtAt(t) { const d = new Date(t); const same = new Date().toDateString() === d.toDateString(); return `${same ? "" : `${d.getDate()}/${d.getMonth() + 1} `}${pad(d.getHours())}:${pad(d.getMinutes())}`; }
-// v1.14.0 เซิร์ฟแปลงเป็นข้อความไทยมาให้แล้ว { t, by, icon, text, sub }
-const actRow = (a) => row("", "", `<span style="font-weight:500"><b>${esc(a.by)}</b> ${esc(a.text || "")}${a.sub ? ` <span class="mu">(${esc(a.sub)})</span>` : ""}</span>`, "", `<span class="v">${fmtAt(a.t)}</span>`, false);
 
 // ---------------------------------------------------------------------
 // หน้าต่างเลือก / ถาม / แจ้งเตือน
@@ -382,7 +377,9 @@ const RENDER = {
     const stats = [si.hp != null ? `เลือด ${si.hp}%` : null, si.food != null ? `🍗 อาหาร ${si.food}%` : null, si.water != null ? `💧 น้ำ ${si.water}%` : null].filter(Boolean).join(" · ");
     const cmd = [["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"]];
     const tog = [["godmode", "🛡 อมตะ", "ไม่โดนดาเมจ", !!st.god], ["invisible", "👻 ล่องหน", "คนอื่นมองไม่เห็น", !!st.invisible], ["fly", "🧹 บิน", "WASD · Space · Ctrl", !!st.fly], ["mytags", "🏷 ป้ายบนหัว", "บนจอของฉัน", S.tags.mine !== false]];
-    return `<div class="card">
+    // v1.32.0 เรื่องค้าง: ขึ้นเฉพาะตอนมี (เดิมอยู่หน้าภาพรวม)
+    const todo = (si.todo || []).map((t) => row(`data-nav-go="${esc(t.page)}"`, "", `<span class="tt ${t.color}">${esc(t.tag)}</span>${esc(t.title)}`, esc(t.sub), `${t.count ? `<b>${esc(t.count)}</b>` : ""}<span class="v">${esc(t.go)}</span><span class="ch">›</span>`));
+    return `${todo.length ? `<div class="sec"><span class="grow">ต้องจัดการ</span>${todo.length} เรื่อง</div>${todo.join("")}` : ""}<div class="card">
       <div class="who">${av(S.me.name, r && r.color)}<div><div class="n">[${esc(S.me.id)}] ${esc(S.me.name)}${rankTag(r && r.name, r && r.color)}${nmSub(S.me.sub)}</div><div class="s">${esc(stats || "-")}</div></div></div>
       <div class="cap">คำสั่ง</div>
       <div class="acts">${cmd.map(([k, l, s]) => `<button class="ab" data-self="${k}" ${can(k) ? "" : "disabled"}>${l}<small>${s}</small></button>`).join("")}</div>
@@ -390,23 +387,6 @@ const RENDER = {
       <div class="acts">${tog.map(([k, l, s, on]) => `<button class="ab${on ? " on" : ""}" data-self="${k}" ${k === "mytags" || can(k) ? "" : "disabled"}>${l}<small>${on ? "เปิดอยู่" : s}</small></button>`).join("")}</div>
       ${selfForm()}
     </div>`;
-  },
-
-  overview() {
-    const o = S.overview || {}, c = S.clock || {};
-    const cards = [
-      ["👥 ผู้เล่นออนไลน์", `${o.online ?? S.players.length} <small>คน</small>`, `สูงสุดวันนี้ ${o.peak ?? "-"}`, ""],
-      ["🛡 แอดมินออนไลน์", `${o.adminsOnline ?? "-"} <small>/ ${o.adminsTotal ?? "-"}</small>`, esc(o.adminsBreakdown || "-"), "up"],
-      ["🚫 ถูกแบน", `${o.bans ?? S.bansCount} <small>คน</small>`, o.bansToday ? `▲ +${o.bansToday} วันนี้` : "วันนี้ไม่มี", o.bansToday ? "dn" : ""],
-      ["🕐 เวลาในเกม", `<span data-live-clock>${clockText()}</span>`, `1 วัน = ${esc(c.day || "-")}${c.frozen ? " · หยุด" : ""}`, ""],
-    ];
-    const todo = (o.todo || []).map((t) => row(`data-nav-go="${esc(t.page)}"`, "", `<span class="tt ${t.color}">${esc(t.tag)}</span>${esc(t.title)}`, esc(t.sub), `${t.count ? `<b>${esc(t.count)}</b>` : ""}<span class="v">${esc(t.go)}</span><span class="ch">›</span>`));
-    return `<div class="card"><div style="font-size:18px;font-weight:700">สวัสดี ${esc(S.me.name)}</div><div class="mu" style="font-size:11px;margin-top:3px">${esc(S.head ? "Head_Admin" : S.rank ? S.rank.name : "")} · ออนไลน์ ${o.online ?? S.players.length} คน · ${clockIcon((nowClock() || {}).h || 0)} <span data-live-clock>${clockText()}</span> ${esc(c.weatherLabel || "")}</div></div>
-      <div class="sec">ภาพรวมเซิร์ฟ</div>
-      <div class="cards">${cards.map(([l, v, s, cls]) => `<div class="cd"><div class="l">${l}</div><div class="v">${v}</div><div class="s ${cls}">${s}</div></div>`).join("")}</div>
-      <div class="sec"><span class="grow">ต้องจัดการ</span>${todo.length} เรื่อง</div>
-      ${todo.join("") || `<div class="empty">✅ ไม่มีอะไรต้องจัดการ</div>`}
-      ${can("logs") ? `<div class="sec"><span class="grow">กิจกรรมล่าสุด</span><button class="btn sm" data-nav-go="activity">ดูทั้งหมด</button></div>${(o.recent || []).map(actRow).join("") || `<div class="empty">ยังไม่มีกิจกรรม</div>`}` : ""}`;
   },
 
   players() {
@@ -1293,7 +1273,7 @@ onEvent("ui:menu", (m) => {
   settle();
 });
 onEvent("ui:tags", (t) => { if (t) { if (same("tags", t)) return; S.tags = t; if (["self", "settings"].includes(S.page)) renderAll(); } });
-onEvent("ui:state", (st) => { if (same("state", st)) return; S.state = st || {}; if (["self", "overview"].includes(S.page)) renderAll(); });
+onEvent("ui:state", (st) => { if (same("state", st)) return; S.state = st || {}; if (S.page === "self") renderAll(); });
 onEvent("ui:playersList", (list) => { if (same("players", list)) return; S.players = Array.isArray(list) ? list : []; renderAll(); });
 onEvent("ui:ranks", (d) => { S.ranks = { ...S.ranks, ...(d || {}) }; if (S.page === "ranks") renderAll(); });
 onEvent("ui:data", (msg) => {
@@ -1309,11 +1289,9 @@ onEvent("ui:data", (msg) => {
     if (S.page === "give" && Object.values(GIVE_EXT).includes(d.id)) renderAll();
     return;
   }
-  if (msg.kind === "activity") return onActivity(msg.data);
   if (msg.kind === "hist") return histSheet(msg.data || {});
   S[msg.kind] = msg.data;
   if (msg.kind === "bans") S.bansCount = (msg.data || []).length;
-  if (msg.kind === "overview" && msg.data) { S.bansCount = msg.data.bans; if (msg.data.clock) { S.clock = msg.data.clock; S.clockAt = Date.now(); } }
   if (msg.kind === "settings" && msg.data) { S.clock = msg.data; S.clockAt = Date.now(); }
   if (S.page === msg.kind || (msg.kind === "mods" && S.page === "bans") || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg" || msg.kind === "lvTable") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
 });
@@ -1327,7 +1305,6 @@ onEvent("ui:dark", (d) => { win.dark = !!(d && d.on); applyWin(); }); // v1.18.0
 onEvent("ui:toast", (d) => {
   if (!d || !d.msg) return;
   toast(d.msg, d.ok !== false);
-  if (S.page === "overview") emit("overview");
   if (S.page === "self") emit("selfInfo");
   if (["players", "self"].includes(S.page) && /เตะ|แบน|ดึง|ฮีล|เตือน/.test(d.msg)) emit("refreshPlayers");
 });

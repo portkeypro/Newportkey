@@ -29,9 +29,8 @@
 :root[data-look="1"] .hd b { font-size: 21px; color: #33241d; }
 :root[data-look="1"] .content { padding: 0 12px 16px; margin-bottom: 6px; }
 :root[data-look="1"] .sec.h { font-size: 15px; color: #80591f; }
-:root[data-look="1"] :is(.card, .cd) { background: #fbf9f3; border: 1px solid #d6c7ac; border-radius: 3px; box-shadow: inset 0 0 0 2px #fbf9f3, inset 0 0 0 3px #eadfc8, 0 1px 0 #c9bba3, 0 3px 7px rgba(96,73,64,.16); }
+:root[data-look="1"] .card { background: #fbf9f3; border: 1px solid #d6c7ac; border-radius: 3px; box-shadow: inset 0 0 0 2px #fbf9f3, inset 0 0 0 3px #eadfc8, 0 1px 0 #c9bba3, 0 3px 7px rgba(96,73,64,.16); }
 :root[data-look="1"] .card { padding: 14px; }
-:root[data-look="1"] .cd .v { font-family: Trirong, Georgia, serif; }
 :root[data-look="1"] :is(.btn, .xb, .pill, .in, .mini, .tabs button, .ab, .gi, .gt) { border-radius: 3px; }
 :root[data-look="1"] .ab { background: #F2F0E7; border-color: #d6c7ac; }
 :root[data-look="1"] .ab:hover:not(:disabled) { background: #f6ecd8; border-color: var(--foil); }
@@ -75,7 +74,7 @@
 :root[data-look="1"] :is(.hd b, .sec.h, #sheet-box h4) { color: #80591f; text-shadow: 0 1px 0 #fff; }
 :root[data-look="1"] .brand { background: var(--foilg); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
 :root[data-look="1"] .brand small { -webkit-text-fill-color: #cbbdb0; }
-:root[data-look="1"] :is(.card, .cd) { background: linear-gradient(135deg, rgba(255,255,255,.6), rgba(255,255,255,0) 50%, rgba(150,115,75,.07)), var(--emb2) 0 0 / 210px; border: 1px solid #e6dac3; border-right-color: #cfbfa4; border-bottom-color: #cfbfa4; box-shadow: inset 1px 1px 0 #fff, var(--soft); }
+:root[data-look="1"] .card { background: linear-gradient(135deg, rgba(255,255,255,.6), rgba(255,255,255,0) 50%, rgba(150,115,75,.07)), var(--emb2) 0 0 / 210px; border: 1px solid #e6dac3; border-right-color: #cfbfa4; border-bottom-color: #cfbfa4; box-shadow: inset 1px 1px 0 #fff, var(--soft); }
 :root[data-look="1"] .ni.on { background: linear-gradient(135deg, rgba(255,255,255,.5), rgba(255,255,255,0) 60%), var(--emb) 0 0 / 210px; box-shadow: inset 1px 1px 0 #fff, 2px 3px 5px rgba(20,10,5,.35), 6px 8px 16px rgba(20,10,5,.35); }
 :root[data-look="1"] .ni.on .bar { background: var(--foilg); }
 :root[data-look="1"] .btn, :root[data-look="1"] .ab { box-shadow: inset 1px 1px 0 rgba(255,255,255,.75), 1px 2px 4px rgba(96,73,64,.2); }
@@ -105,7 +104,7 @@
 :root[data-look="1"] .sid-tag.sid-rav, :root[data-look="1"] .pd-badge.Ravenclaw { background: #1f3a68 !important; color: #ecd9bd !important; border-color: #1f3a68 !important; font-weight: 600; }
 :root[data-look="1"] .sid-tag.sid-huf, :root[data-look="1"] .pd-badge.Hufflepuff { background: #e8b62e !important; color: #2b1f14 !important; border-color: #e8b62e !important; font-weight: 600; }
 :root[data-look="1"] .sid-tag.sid-sly, :root[data-look="1"] .pd-badge.Slytherin { background: #1c5638 !important; color: #e6ebe8 !important; border-color: #1c5638 !important; font-weight: 600; }
-.pl-hist { max-height: 300px; overflow: auto; } #md-aq { width: 100%; margin: 2px 0 6px; } #md-pq, #md-why { width: 100%; } #md-why { margin-top: 6px; }
+.pl-hist { max-height: 300px; overflow: auto; } #md-pq, #md-why { width: 100%; } #md-why { margin-top: 6px; }
 :root[data-look="1"] body :not(.looks, .looks *) { font-family: Pridi, "Leelawadee UI", "Noto Serif Thai", serif !important; }
 :root[data-look="1"] .brand { letter-spacing: 2px; }
 :root[data-look="1"] body .hd button:not(.looks, .looks *) { font-family: "Segoe UI", Tahoma, sans-serif !important; }
