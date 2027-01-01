@@ -149,6 +149,17 @@ function setDownLock(on) {
     console.log(`[${RES}] ${on ? "unconscious: controls locked" : "awake: controls back"}`);
   } catch (e) { err(on ? "stopPlayerInput" : "restorePlayerInput", e); }
 }
+// v3.15.0 จอดำตอนย้ายไปห้องพยาบาล · กันค้าง: ไม่มีคำสั่งเปิดใน 25 วิ เปิดเอง
+let dimTimer = null;
+function setDim(on) {
+  if (dimTimer) { clearTimeout(dimTimer); dimTimer = null; } else if (!on) return;
+  try {
+    if (typeof Camera === "undefined" || typeof Camera.fade !== "function") return;
+    if (on) { Camera.fade({ from: 0, to: 1, duration: 0.7, hold: true }); dimTimer = setTimeout(() => setDim(false), 25000); }
+    else { Camera.stopFade(); Camera.fade({ from: 1, to: 0, duration: 1 }); }
+  } catch (e) { err("Camera.fade", e); }
+}
+Events.on("sxhud:dim", (raw) => { const d = parse(raw); if (d) setDim(!!d.on); });
 Events.on("sxhud:sound", (raw) => { const d = parse(raw); if (d) ui("v:sound", d, true); }); // v3.1.0 ปุ่ม "ฟัง" ในเมนูแอดมิน
 Events.on("sxhud:edit", (raw) => { const d = parse(raw) || {}; if (view === null) openView(); setEdit(d.on !== false); });
 
@@ -261,7 +272,7 @@ Events.on("sxhud:diag", () => {
 Events.on("resourceStop", (name) => {
   if (name !== RES) { nui("n:stop", { res: String(name || "") }); return; }
   stopped = true;
-  setCamLock(false);
+  setCamLock(false); setDim(false);
   if (hidLoop) clearInterval(hidLoop); if (nretry) clearTimeout(nretry);
   if (hudHid) share("portkey:hudHide", false);
   if (nview !== null) { try { Web.destroyView(nview); } catch { /* ปิดไปแล้ว */ } nview = null; }

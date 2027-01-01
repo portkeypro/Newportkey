@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.14.0";
+const VERSION = "3.15.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -279,7 +279,7 @@ function stateOf(p) {
     hp: hpOf(p), mp: { cur: Math.floor(r.mana), max: r.max }, needs: needsOf(p), exp: expOf(p), hot: hotOf(p),
     blocked: !!r.blocked, hidden: !!r.hidden,
     // v2.3.0 ล้มอยู่ = down (วินาทีที่เหลือ) · หิว/กระหายอยู่ = starve ("food" / "water" / "both")
-    down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : 0, starve: starving.get(p.id) || "", g: genderOf(p),
+    down: r.down ? Math.max(0, Math.ceil(r.down.leftMs / 1000)) : arriving.has(p.id) ? 1 : 0, starve: starving.get(p.id) || "", g: genderOf(p),
   };
 }
 // v3.0.0 /hudsway: คนที่เครื่องไม่แรงปิดความพลิ้วเฉพาะตัวเองได้ (จำกับตัวละคร)
@@ -456,6 +456,58 @@ function goDown(p, r) {
   if (lost > 0) sayStatus(p, `Fainting cost you ${lost} EXP.`);
   pushState(p, true);
 }
+// v3.15.0 ตื่นที่ห้องพยาบาล: จอดำก่อน → ย้ายทั้งที่ยังนอน → ถึงแล้วค่อยลุก (เดิมลุกยืนตรงที่ล้ม รอ 3 วิ แล้วค่อยวาร์ป)
+const arriving = new Map(); // p.id → { req, tries, timer }
+const here = (p) => p.connected !== false;
+function dim(p, on) { try { p.emit("sxhud:dim", JSON.stringify({ on })); } catch (e) { console.error(`[${RES}] screen fade failed for ${nameOf(p)}: ${e && e.message}`); } }
+function wakeVitals(p, text) {
+  grace.set(p.id, GRACE_SEC);
+  const st = config.starve, hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
+  if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
+  needsAdd(p, "food", st.reviveFood);
+  needsAdd(p, "water", st.reviveWater);
+  setRecovery(p, nativeRegen());
+  sayStatus(p, text);
+  pushState(p, true);
+}
+function toHospital(p, h) {
+  const a = { req: null, tries: 0, timer: null };
+  const mine = () => arriving.get(p.id) === a && here(p);
+  const wait = (ms, fn) => { clearTimeout(a.timer); a.timer = setTimeout(() => { if (mine()) fn(); }, ms); };
+  const jump = () => p.teleport(h.x, h.y, h.z, { yaw: h.yaw, snapToGround: true });
+  a.finish = () => {
+    clearTimeout(a.timer); arriving.delete(p.id);
+    if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
+    wakeVitals(p, "You woke up at the hospital.");
+    setTimeout(() => { if (here(p)) dim(p, false); }, 700);
+  };
+  a.go = () => {
+    a.tries++;
+    let area = "";
+    try { const l = p.location && p.location(); area = (l && l.areaId) || ""; } catch (e) { console.error(`[${RES}] location() failed for ${nameOf(p)}: ${e && e.message}`); }
+    if (area !== "Overland" && hasFn(p, "travelToMap")) { // เปลี่ยนแมพมีจอโหลดของเกมอยู่แล้ว
+      gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
+      return wait(5000, a.finish);
+    }
+    const req = gameCall(p, "teleport to hospital", jump);
+    if (arriving.get(p.id) !== a) return; // ถึงทันทีตั้งแต่ในคำสั่ง
+    a.req = req;
+    wait(12000, () => { console.error(`[${RES}] no answer to the hospital teleport of ${nameOf(p)}`); a.finish(); });
+  };
+  a.done = (req, status) => {
+    if (a.req !== null && req !== a.req) return;
+    if (status === 0) return a.finish();
+    console.error(`[${RES}] hospital teleport of ${nameOf(p)} failed (status ${status}, try ${a.tries})`);
+    if (a.tries >= 3) return a.finish();
+    // เกมไม่ยอมย้ายตอนนอน: ลุกก่อนแล้วย้ายใหม่ (ยังจอดำอยู่ ผู้เล่นไม่เห็น)
+    if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
+    a.req = -1; wait(3000, a.go);
+  };
+  arriving.set(p.id, a);
+  dim(p, true); pushState(p, true);
+  wait(900, a.go);
+}
+Events.on("playerTeleportCompleted", (p, req, status) => { const a = p && arriving.get(p.id); if (a) try { a.done(req, Number(status)); } catch (e) { console.error(`[${RES}] hospital teleport failed for ${nameOf(p)}: ${e && e.message}`); } });
 // v2.3.3 opts.here = แอดมินชุบ: ลุกตรงที่ล้ม เลือดเต็ม (ไม่วาร์ปไปโรงพยาบาล)
 function revive(p, r, opts = {}) {
   const st = config.starve;
@@ -465,9 +517,9 @@ function revive(p, r, opts = {}) {
   grace.set(p.id, GRACE_SEC + 3);
   // v2.9.0 ตายอยู่ (ไม่เกิดใหม่เอง): แอดมินชุบ = ลุกตรงนั้นเลือดเต็ม · ครบเวลา = เกิดใหม่ที่โรงพยาบาล
   if (isDead(p)) return reviveDead(p, st, opts);
-  if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
   // v2.3.4 แอดมินชุบ: ลุกทันที เลือดเต็ม อาหาร/น้ำทันที ป้ายนับถอยหลังหายทันที (เดิมรอ 3 วิ แล้วโดนหิวลดเลือดจนสลบซ้ำ)
   if (opts.here) {
+    if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
     const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
     if (hasFn(p, "setHealth")) gameCall(p, "setHealth on admin revive", () => p.setHealth(max > 0 ? max : "max"));
     needsAdd(p, "food", st.reviveFood);
@@ -486,24 +538,11 @@ function revive(p, r, opts = {}) {
     console.log(`[${RES}] ${nameOf(p)} revived after collapsing (admin, in place)`);
     return;
   }
-  const h = st.hospital;
-  const after = () => {
-    if (!p.connected && p.connected !== undefined) return;
-    if (h) {
-      let area = "";
-      try { const l = p.location && p.location(); area = (l && l.areaId) || ""; } catch (e) { console.error(`[${RES}] location() failed for ${nameOf(p)}: ${e && e.message}`); }
-      if (area === "Overland" || !hasFn(p, "travelToMap")) gameCall(p, "teleport to hospital", () => p.teleport(h.x, h.y, h.z, { yaw: h.yaw, snapToGround: true }));
-      else gameCall(p, "travelToMap to hospital", () => p.travelToMap(OVERLAND, { position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw }));
-    } else console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
-    const hp = hpOf(p), max = hp ? hp.max : Number(p.maxHealth) || 0;
-    if (hasFn(p, "setHealth")) gameCall(p, "setHealth on revive", () => p.setHealth(max > 0 ? Math.max(1, Math.round(max * st.wakeHpPct / 100)) : "max"));
-    needsAdd(p, "food", st.reviveFood);
-    needsAdd(p, "water", st.reviveWater);
-    setRecovery(p, nativeRegen());
-    sayStatus(p, h ? "You woke up at the hospital." : "You woke up.");
-    pushState(p, true);
-  };
-  setTimeout(after, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่ก่อนวาร์ป
+  if (!st.hospital) {
+    console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they fell`);
+    if (hasFn(p, "setRagdoll")) gameCall(p, "setRagdoll(false)", () => p.setRagdoll(false));
+    setTimeout(() => { if (here(p)) wakeVitals(p, "You woke up."); }, 3000); // ragdoll ต้องใช้เวลาลุกสักครู่
+  } else toHospital(p, st.hospital);
   console.log(`[${RES}] ${nameOf(p)} revived after collapsing`);
 }
 // ---------------------------------------------------------------------
@@ -518,9 +557,9 @@ function reviveDead(p, st, opts) {
   if (opts.here || !h) {
     ok = hasFn(p, "revive") && gameCall(p, "revive (stand up where they died)", () => p.revive({ health: "max" })) !== false;
     if (!h && !opts.here) console.error(`[${RES}] hospital point is not set (/sethospital): ${nameOf(p)} wakes up where they died`);
-  } else ok = hasFn(p, "respawn") && gameCall(p, "respawn at hospital", () => p.respawn({ position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw })) !== false;
+  } else { dim(p, true); ok = hasFn(p, "respawn") && gameCall(p, "respawn at hospital", () => p.respawn({ position: { x: h.x, y: h.y, z: h.z }, yaw: h.yaw })) !== false; }
   if (!ok) { // ArcaneMP ไม่ยอม: ปล่อยให้เกิดใหม่แบบเกม
-    wakeAfterRespawn.delete(p.id);
+    wakeAfterRespawn.delete(p.id); dim(p, false);
     gameCall(p, "setAutoRespawn(true) fallback", () => p.setAutoRespawn && p.setAutoRespawn(true));
     console.error(`[${RES}] could not bring ${nameOf(p)} back from death, falling back to the game's respawn`);
   }
@@ -538,6 +577,7 @@ function afterDeathWake(p) {
   needsAdd(p, "water", st.reviveWater);
   setRecovery(p, nativeRegen());
   pushState(p, true);
+  if (!w.here) setTimeout(() => { if (here(p)) dim(p, false); }, 700);
 }
 Events.on("playerDownedEnded", (p) => { try { afterDeathWake(p); } catch (e) { console.error(`[${RES}] playerDownedEnded failed: ${e && e.message}`); } });
 Events.on("playerDied", (p, killerNpcId) => {
@@ -559,6 +599,7 @@ Events.on("playerDied", (p, killerNpcId) => {
 });
 function starveTick(p, r, doDamage) {
   const st = config.starve;
+  if (arriving.has(p.id)) return; // กำลังย้ายไปห้องพยาบาล
   if (r.down) {
     r.down.leftMs -= TICK_MS;
     if (r.down.leftMs <= 0) return revive(p, r);
@@ -848,8 +889,8 @@ const hudApi = {
   refresh(p) { try { pushState(p); } catch (e) { console.error(`[${RES}] refresh failed: ${e && e.message}`); } return true; },
   refill(p) { const r = rec(p); r.mana = r.max; updateBlock(r); save("players"); pushState(p); return true; },
   // v2.3.0 ให้แอดมินปลุกคนที่ล้มจากความหิว (ฟื้นทันที ที่โรงพยาบาล)
-  wake(p, opts) { const r = rec(p); if (!r.down) return false; revive(p, r, opts && opts.here ? { here: true } : {}); return true; },
-  isDown: (p) => !!rec(p).down,
+  wake(p, opts) { const r = rec(p), ar = arriving.get(p.id); if (ar) { ar.finish(); return true; } if (!r.down) return false; revive(p, r, opts && opts.here ? { here: true } : {}); return true; },
+  isDown: (p) => !!rec(p).down || arriving.has(p.id),
   // v2.8.0 sixski-dungeon เรียกเมื่อแก้ตารางเลือด / มานา: ตัดมานาที่เกินค่าเต็มใหม่ แล้วส่ง HUD ให้ทุกคนทันที
   refreshMana() {
     let n = 0;
@@ -863,7 +904,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("playerDisconnected", (p) => { const ar = arriving.get(p.id); if (ar) { clearTimeout(ar.timer); arriving.delete(p.id); rec(p).down = { leftMs: 1000 }; save("players"); } /* ออกกลางทาง = เข้าใหม่แล้วไปห้องพยาบาลต่อ */ notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => { notes.register(); fprompt.registerPage(); }, 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; fprompt.unregisterRes(name); return; }
