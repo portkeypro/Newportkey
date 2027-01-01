@@ -20,7 +20,7 @@ const { makePack } = require("./pack.js");
 const { makeParty, NOT_PARTY } = require("./party.js");
 
 const RES = "Portkey_Book";
-const VERSION = "3.1.0";
+const VERSION = "3.1.1";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
