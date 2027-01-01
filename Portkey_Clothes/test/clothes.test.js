@@ -1076,4 +1076,53 @@ t("v1.8.1 mod outfit over a uniform when the game refills the slot: uniform is r
   eq(p.cos, {}); eq(p.worn.Outfit, "Outfit_022_Common", "uniform back over the default");
 });
 
+// ---------------- v1.13.0 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ ----------------
+const PIN = ["Outfit_106_Epic", "Back_006_Common", "Head_046_Common"], PGEAR = [...PIN, "Outfit_106_Legendary"];
+const pinSet = (o = {}) => { const x = setup({ gear: PGEAR, lines: { s1: PIN.map((id, i) => ({ id, name: "p" + i, price: 100, houses: [] })) }, ...o }); x.g = x.w.mkP(9, { name: "Luna", gender: "female", house: "Slytherin", at: { x: 50, y: 0, z: 95 }, ...(o.g || {}) }); x.w.bag.run("acct")(x.g).money = 1000; x.adm = x.w.mkP(8, { name: "Admin8", gender: "female", ...(o.adm || {}) }); return x; };
+const wornAll = (p) => ["Outfit", "Back", "Head"].map((s) => p.worn[s] || "");
+t("v1.13.0 /settest: admin only; wears all three at once, off puts the old clothes back and takes the lent pieces out", async () => {
+  const { w, p, adm } = pinSet();
+  chat(w, p, "/settest", []); await flush(); yes(/admins only/.test(vestSaid(w, p)));
+  adm.inv.set("Outfit_022_Common", 1); adm.worn.Outfit = "Outfit_022_Common"; w.clo.run("rec")(adm).owned.push("Outfit_022_Common");
+  chat(w, adm, "/settest", []); await flush(200);
+  const text = vestSaid(w, adm); yes(/Dress: OK, Outfit_106_Epic[\s\S]*Cape: OK, Back_006_Common[\s\S]*Beret: OK, Head_046_Common[\s\S]*3 of 3 worn/.test(text), text); yes(!/[^\x20-\x7e\n]/.test(text), "no Thai in the game chat");
+  eq(wornAll(adm), PIN); eq(w.C().owned(adm), ["Outfit_022_Common", ...PIN]);
+  chat(w, adm, "/settest", ["off"]); await flush(100);
+  eq(wornAll(adm), ["Outfit_022_Common", "", ""]); eq(w.C().owned(adm), ["Outfit_022_Common"]); for (const id of PIN) yes(!adm.inv.has(id), id);
+  chat(w, adm, "/settest", ["off"]); await flush(); yes(/nothing to take off/.test(vestSaid(w, adm)));
+});
+t("v1.13.0 /settest: one piece refused → says so and uses a stand-in, the others are worn; repeat keeps the real old clothes", async () => {
+  const { w, adm } = pinSet({ adm: { noNative: ["Back_006_Common"] } });
+  adm.inv.set("Outfit_022_Common", 1); adm.worn.Outfit = "Outfit_022_Common"; w.clo.run("rec")(adm).owned.push("Outfit_022_Common");
+  for (let i = 0; i < 2; i++) { chat(w, adm, "/settest", []); await flush(300); }
+  const text = vestSaid(w, adm); yes(/Cape: real Back_006_Common: NATIVE_APPLY_FAILED/.test(text) && /Cape: OK, Back_006_Common worn through Back_003_Common/.test(text), text);
+  eq(adm.worn.Back, "Back_003_Common"); eq(adm.ov.Back, "Back_006_Common");
+  chat(w, adm, "/settest", ["off"]); await flush(100); eq(wornAll(adm), ["Outfit_022_Common", "", ""]);
+});
+t("v1.13.0 /settest: pieces missing from the game list, and a piece the admin already owns is kept after off", async () => {
+  let x = setup({}); const a = x.w.mkP(8, { name: "AdminM", gender: "male" }); chat(x.w, a, "/settest", []); await flush(60);
+  yes(/female characters/.test(vestSaid(x.w, a)) && /Dress: FAILED, not in the game/.test(vestSaid(x.w, a)) && /0 of 3/.test(vestSaid(x.w, a)), vestSaid(x.w, a));
+  x = pinSet(); x.w.clo.run("rec")(x.adm).owned.push(PIN[2]); chat(x.w, x.adm, "/settest", []); await flush(200); chat(x.w, x.adm, "/settest", ["off"]); await flush(100); eq(x.w.C().owned(x.adm), [PIN[2]]);
+});
+t("v1.13.0 shop: girls can try and buy all three and wear them together, men do not see them; refused = no money taken", async () => {
+  let x = pinSet(); const { open, cli } = x;
+  const m = x.w.mkP(10, { name: "M", gender: "male", at: { x: 50, y: 0, z: 95 } }); x.w.bag.run("acct")(m).money = 1000;
+  const see = (q) => x.w.clo.run("shopView")(q, "s1").items.map((i) => i.id); eq(see(m), []); eq(see(x.g), PIN);
+  open(x.g); for (const id of PIN) { cli("pkclo:buy", x.g, { id }); await flush(100); }
+  eq(wornAll(x.g), PIN); eq(x.w.C().owned(x.g), PIN); eq(x.w.B().money(x.g), 700);
+  open(m); cli("pkclo:buy", m, { id: PIN[0] }); await flush(60); eq(x.w.B().money(m), 1000);
+  const q = x.w.mkP(11, { name: "Q", gender: "female", noNative: [PIN[0]], at: { x: 50, y: 0, z: 95 } }); x.w.bag.run("acct")(q).money = 1000; open(q); cli("pkclo:buy", q, { id: PIN[0] }); await flush(150); eq(x.w.B().money(q), 1000); eq(x.w.C().owned(q), []);
+});
+t("v1.13.0 someone who already had the game's old pieces keeps wearing them (men too), also after joining again", async () => {
+  const { w } = pinSet({ data: { "players.json": { "c:55": { name: "L", owned: [...PIN], trial: null, look: { Outfit: PIN[0], Back: PIN[1], Head: PIN[2] } } } } });
+  const a = w.mkP(31, { cid: 55, gender: "male" }); w.fire("Portkey_Clothes", "hmp:character:loaded", { session: { player: a }, character: { id: 55 } }); await flush(200);
+  eq(wornAll(a), PIN); await w.clo.run("wear")(a, PIN[0]); eq(a.worn.Outfit, PIN[0]); eq(a.inv.get(PIN[0]), 1);
+});
+t("v1.13.0 admin: cannot sell before trying on, can after; /clothescheck names every piece", async () => {
+  const { w, adm } = pinSet({ lines: {} }); const act = (k, d) => w.page("clothes").act(adm, k, d);
+  const r = act("lineSave", { shop: "s1", id: PIN[0], name: "x", price: 5 }); yes(/ลองใส่/.test((r && r.error) || ""), JSON.stringify(r));
+  act("tryOn", { id: PIN[0] }); await flush(120); eq(adm.worn.Outfit, PIN[0]); yes(!(act("lineSave", { shop: "s1", id: PIN[0], name: "x", price: 5 }) || {}).error);
+  w.fire("Portkey_Clothes", "chatCommand", adm, "/clothescheck", "clothescheck"); yes(/Pinafore set: Dress Outfit_106_Epic ready, wearing ✅ · Cape Back_006_Common not tested, type \/settest · Beret/.test(vestSaid(w, adm)), vestSaid(w, adm));
+});
+
 done();

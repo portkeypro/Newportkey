@@ -1,4 +1,4 @@
-// portkey_models v1.0.17 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
+// portkey_models v1.0.18 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
 const VEST = "/Game/RiggedObjects/Characters/Human/Clothing/Upper_F/Jacket_ArcaneVest01/SK_HUM_F_Upp_ArcaneVest01_Master.SK_HUM_F_Upp_ArcaneVest01_Master";
 let shown = [], timer = null;
 function clear() { if (timer) clearTimeout(timer); timer = null; for (const h of shown) { try { Blueprints.destroy(h); } catch { /* หายไปแล้ว */ } } shown = []; }
@@ -11,4 +11,22 @@ Events.on("pkmodels:vest", () => {
     shown = h.filter(Boolean); timer = setTimeout(clear, 20000);
     Events.emitServer("pkmodels:vest", { ok: h[0] > 0 });
   } catch (e) { clear(); console.warn(`[portkey_models] vest: ${e && e.message}`); Events.emitServer("pkmodels:vest", { err: true }); }
+});
+
+// v1.0.18 /setcheck: ชุดเอี๊ยม ผ้าคลุมไหล่ เบเรต์ ตั้งเรียงกันตรงหน้า 20 วินาที (เห็นคนเดียว)
+const C = "/Game/RiggedObjects/Characters/Human/Clothing/";
+const SET = [[`${C}Upper_F/Jacket_PeriodDress01/`, "SK_HUM_F_Upp_PeriodDress01_Master", -90], [`${C}Robe_F/DruidCape/`, "sk_hum_f_robe_druidcape_master_clothjoint", -90], [`${C}Hat_F/Beret01/`, "SK_HUM_F_Hat_Beret01_Master", 20]];
+Events.on("pkmodels:set", () => {
+  clear();
+  try {
+    const p = LocalPlayer.getPosition(), r = LocalPlayer.getRotation() || {}, yaw = Number(r.yaw) || 0, a = yaw * Math.PI / 180, ok = [];
+    SET.forEach(([dir, n, up], i) => {
+      const side = (i - 1) * 110; let h = 0;
+      try { h = Number(Blueprints.spawnMesh(`${dir}${n}.${n}`, p.x + Math.cos(a) * 200 - Math.sin(a) * side, p.y + Math.sin(a) * 200 + Math.cos(a) * side, p.z + up, { yaw: yaw + 90 })) || 0; } catch { h = 0; }
+      if (h > 0) shown.push(h);
+      ok.push(h > 0);
+    });
+    timer = setTimeout(clear, 20000);
+    Events.emitServer("pkmodels:set", { ok });
+  } catch (e) { clear(); console.warn(`[portkey_models] set: ${e && e.message}`); Events.emitServer("pkmodels:set", { err: true }); }
 });

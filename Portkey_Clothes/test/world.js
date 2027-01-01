@@ -11,6 +11,7 @@ const slotOf = (id) => (id === "Vest1_Common" ? "Outfit" : SLOTS.find((s) => id.
 
 // opts: { shops: [...], clothesData: { "lines.json": ... }, perms: (player, key) => bool, noShop, noClothes, noCore, noDorm }
 function world(opts = {}) {
+  const ALL = [...GEAR, ...(opts.gear || [])];   // v1.13.0 gear = ชุดเพิ่มในรายการของเกม
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "clothes-"));
   const mkRes = (name) => { const d = path.join(tmp, "resources", name); fs.mkdirSync(path.join(d, "defaults"), { recursive: true }); fs.writeFileSync(path.join(d, "package.json"), "{}");
     // ระบบที่มี economy.js: เทสชุดนี้ใช้ค่าเดิม (ถือว่าใส่ค่าปรับสมดุลไปแล้ว)
@@ -32,7 +33,7 @@ function world(opts = {}) {
   };
   const dormApi = {
     version: "0.3.43", houseOf: (p) => p.houseName || "",
-    gearCatalog: () => { const o = {}; for (const s of SLOTS) o[s] = GEAR.filter((id) => slotOf(id) === s); return o; },
+    gearCatalog: () => { const o = {}; for (const s of SLOTS) o[s] = ALL.filter((id) => slotOf(id) === s); return o; },
     gearHidden: (g) => hidden[g].slice(), hideGear: (g, id) => { if (hidden[g].includes(id)) return false; hidden[g].push(id); return true; },
     ...(opts.base ? { baseOutfit: (g) => opts.base[g] || {} } : {}),
     unhideGear: (g) => { const n = hidden[g].length; hidden[g] = []; return n; },
@@ -61,7 +62,7 @@ function world(opts = {}) {
       Imports: { get: (n) => (n === "hmp-core" && !opts.noCore ? core : null) },
       PlayerManager: { getAll: () => players },
       Chat: { sendToPlayer: (p, text) => chat.push([p.id, text]) },
-      InventoryCatalog: { list: () => GEAR.map((itemId) => ({ itemId })) },
+      InventoryCatalog: { list: () => ALL.map((itemId) => ({ itemId })) },
       Character: { create: () => ({ setVirtualWorld() {} }), destroy() {}, isAllowed: () => true },
     };
     vm.runInNewContext(fs.readFileSync(file, "utf8"), ctx, { filename: name + ".js" });
