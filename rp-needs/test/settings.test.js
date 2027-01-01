@@ -38,7 +38,7 @@ function boot(env) {
 test('ตั้งค่าแล้ว restart ค่ายังอยู่', () => {
   const env = setup();
   let api = boot(env);
-  const r = api.setConfig({ warnAt: 45, critAt: 15, decayPerMinute: { food: 2.5 }, freeConsume: false });
+  const r = api.setConfig({ warnAt: 45, critAt: 15, decayPerMinute: { food: 2.5 } });
   assert.strictEqual(r.ok, true);
   api._stop();
   api = boot(env);
@@ -46,14 +46,16 @@ test('ตั้งค่าแล้ว restart ค่ายังอยู่',
   assert.strictEqual(c.warnAt, 45);
   assert.strictEqual(c.critAt, 15);
   assert.strictEqual(c.decayPerMinute.food, 2.5);
-  assert.strictEqual(c.freeConsume, false);
   api._stop();
 });
 
 test('อัปเดตเขียน config.json ทับ ค่าที่ตั้งในเกมยังอยู่', () => {
   const env = setup();
   let api = boot(env);
-  api.setConfig({ warnAt: 40, decayPerMinute: { water: 3 }, items: [{ id: 'bread', label: 'ขนมปัง', food: 20 }] });
+  api.setConfig({ warnAt: 40, decayPerMinute: { water: 3 } });
+  // ค่าเก่าจากรุ่นก่อน (ของกิน + กินฟรี) ในไฟล์เดิม: ข้ามไป ไม่พัง
+  const sf = path.join(env.root, 'data', 'rp-needs', 'settings.json'), old = JSON.parse(fs.readFileSync(sf, 'utf8'));
+  fs.writeFileSync(sf, JSON.stringify({ ...old, freeConsume: true, items: { bread: { label: 'ขนมปัง', food: 20 } } }));
   api._stop();
   fs.copyFileSync(path.join(SRC, 'config.json'), path.join(env.res, 'config.json')); // เหมือน update-all / git ทับไฟล์
   api = boot(env);
@@ -61,7 +63,7 @@ test('อัปเดตเขียน config.json ทับ ค่าที่
   assert.strictEqual(c.warnAt, 40);
   assert.strictEqual(c.decayPerMinute.water, 3);
   assert.strictEqual(c.decayPerMinute.food, JSON.parse(fs.readFileSync(path.join(SRC, 'config.json'), 'utf8')).decayPerMinute.food);
-  assert.deepStrictEqual(c.items.map((i) => i.id), ['bread']);
+  assert.ok(!('items' in c) && !('freeConsume' in c));
   assert.ok(fs.existsSync(path.join(env.root, 'data', 'rp-needs', 'settings.json')), 'settings.json อยู่ใน data/rp-needs');
   api._stop();
 });

@@ -18,7 +18,7 @@ const path = require("path");
   ok("old dungeon: needs 1.7.0 note", /ต้องใช้ sixski-dungeon v1\.7\.0/.test(await txt()));
   // ตารางจริง: hp ตั้ง Lv1=100 Lv5=300 · mp ว่าง
   const rows = []; for (let l = 1; l <= 10; l++) { const hp = l >= 5 ? 300 : Math.round(100 + 50 * (l - 1)); rows.push({ lv: l, hp, mp: null, hpSet: l === 1 || l === 5, mpSet: false }); }
-  const view = { available: true, maxLv: 10, max: 1000, set: { hp: { 1: 100, 5: 300 }, mp: {} }, rows, hpPerLevel: 5, hpOn: true };
+  const view = { available: true, maxLv: 10, max: 1000, set: { hp: { 1: 100, 5: 300 }, mp: {} }, rows };
   await fire("ui:data", { kind: "lvTable", data: view });
   ok("summary shows counts", /เลือด ตั้งไว้ 2 เลเวล/.test(await txt()) && /มานา ยังไม่ตั้ง/.test(await txt()), await txt());
   ok("table hidden by default", !(await page.$("[data-lvcell]")));

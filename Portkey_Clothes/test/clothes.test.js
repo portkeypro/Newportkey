@@ -387,13 +387,15 @@ t("admin try-on that does not show → says so, not hidden by itself (v1.12.0); 
   w.page("clothes").act(a2, "gearHide", { id: "Face_004_Common", g: "M" });
   eq(w.page("clothes").state(a2).hidden.M, ["Face_004_Common"]);
 });
-t("v1.17.0 ป้าย F: ระยะรายจุดเดิมอยู่ครบ · เปลี่ยนค่ากลางของตู้ = ตู้ทุกจุด ร้านตัดผมไม่เปลี่ยน", async () => {
+t("v1.19.0 ระยะมาจากหน้าป้าย F ที่เดียว: ค่ารายจุดเดิมไม่มีผล · ตู้กับร้านตัดผมคนละค่า", async () => {
   const { w, act } = setup();
   act("here", { kind: "wardrobe" }); act("here", { kind: "barber" });
-  const pts = w.clo.run("pointsData").list; act("ptSave", { id: pts[0].id, name: "ตู้หอ", rangeCm: 300 });
+  const pts = w.clo.run("pointsData").list, r = () => pts.map((x) => w.clo.run(`rangeOf(pointsData.list.find((x) => x.id === "${x.id}"))`));
+  pts[0].rangeCm = 300; act("ptSave", { id: pts[0].id, name: "ตู้หอ", rangeCm: 900 });
   const set = (k, m) => w.clo.run(`fpLive["Portkey_Clothes.${k}"] = { key: "g", rangeM: ${m} }; fpChanged("Portkey_Clothes.${k}")`);
-  set("wardrobe", 2); set("barber", 1.5); eq(pts.map((x) => x.rangeCm), [300, 150]);
-  set("wardrobe", 4); eq(pts.map((x) => x.rangeCm), [400, 150]);
+  set("wardrobe", 2); set("barber", 1.5); eq(r(), [200, 150]);
+  set("wardrobe", 4); eq(r(), [400, 150]);
+  w.clo.run('delete fpLive["Portkey_Clothes.wardrobe"]'); eq(r(), [400, 150]);   // sixski-hud ปิดอยู่ = ใช้ค่าล่าสุดที่จำไว้
 });
 t("admin points: create here, rename, range, delete; settings: bad key refused", async () => {
   const { w, act } = setup();
@@ -402,8 +404,8 @@ t("admin points: create here, rename, range, delete; settings: bad key refused",
   const pts = w.clo.run("pointsData").list;
   eq(pts.map((x) => x.kind), ["wardrobe", "barber"]);
   yes(pts[1].seat, "barber has a seat");
-  act("ptSave", { id: pts[0].id, name: "ตู้หอ", rangeCm: 300 });
-  eq([pts[0].name, pts[0].rangeCm], ["ตู้หอ", 300]);
+  act("ptSave", { id: pts[0].id, name: "ตู้หอ" });
+  eq(pts[0].name, "ตู้หอ");
   act("ptDel", { id: pts[0].id });
   eq(w.clo.run("pointsData").list.length, 1);
   yes(act("settingsSave", { keys: { wheel: "t" } }).error, "T = chat");

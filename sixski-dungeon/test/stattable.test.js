@@ -67,15 +67,17 @@ t("change re-applies max HP to online players + calls hud refreshMana + saves fi
   const s = JSON.parse(fs.readFileSync(path.join(w.tmp, "data", "sixski-dungeon", "settings.json"), "utf8"));
   eq(s.statTable.hp, { 1: 333 });
 });
-t("clearing table falls back to game HP + hpPerLevel", () => {
+t("clearing table falls back to game HP", () => {
   const w = world({ players: [{ id: 1, acc: "a", max: 100 }] });
   run(w, "applyPerks(PlayerManager.getAll()[0])"); eq(w.players[0].maxHealth, 100);
   w.api.setStatTable({ set: { kind: "hp", lv: 1, value: 500 } }); eq(w.players[0].maxHealth, 500);
   w.api.setStatTable({ clear: "hp" }); eq(w.players[0].maxHealth, 100);
 });
-t("table applies even when hpOn is off", () => {
-  const w = world({ players: [{ id: 1, acc: "a", max: 100 }], settings: { hpOn: false } });
+t("v1.16.0 no table: max HP is never touched, old hpOn/hpPerLevel in the saved file do nothing", () => {
+  const w = world({ players: [{ id: 1, acc: "a", max: 100 }], settings: { hpOn: true, hpPerLevel: 50 } });
+  run(w, "applyPerks(PlayerManager.getAll()[0])"); eq(w.players[0].set.length, 0);
   w.api.setStatTable({ set: { kind: "hp", lv: 1, value: 250 } }); eq(w.players[0].maxHealth, 250);
+  eq("hpPerLevel" in w.api.statTable(), false);
 });
 t("bad saved table is cleaned on load", () => {
   const w = world({ settings: { statTable: { hp: { 1: 5000, 2: 200, x: 3 }, mp: "bad" } } });

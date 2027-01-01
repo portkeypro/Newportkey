@@ -121,7 +121,7 @@ test("ข้อมูลเดิม 1.0.0 อยู่ครบหลังอ�
 });
 test("/checkfloo ตอบในแชท ผู้เล่นไม่เห็นจำนวนเสา", () => {
   const w = boot({ stations: (F, D) => [...D, F("post", 300, { floo: false })], pins: (P) => [P("pin", 5000)] }), a = w.join("a"); w.items.a = 4; w.houses.a = "Gryffindor"; w.tick(); w.fire("chatCommand", a, "/checkfloo", "checkfloo", []);
-  assert.match(a.chat[0], /v1\.6\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
+  assert.match(a.chat[0], /v1\.7\.0 - powder item: OK - you have 4/); assert.match(a.chat[1], /Gryffindor - fireplaces you can see: 2 - walked to: 1/); assert.match(a.chat[2], /5 m .*house system: OK - game map travel for you: OFF/); assert.match(a.chat[3], /Fireplaces \(Alt\): 3 - nearest: 0\.0 m \(height 0\.0 m\), key Alt/);
   w.fire("chatCommand", a, "hi", "other", []); assert.equal(a.chat.length, 6); assert.match(a.chat[4], /Last trip: none yet/); assert.match(a.chat[5], /Places: 3 approved, 0 waiting/);
   const s = w.join("s", 300); w.admins.add("s"); w.fire("chatCommand", s, "", "checkfloo"); assert.match(s.chat.join("|"), /staff: sees all.*travel for you: ON.*Alt\): 3 - admin posts \(F\): 1 - pinned places: 1 - nearest: 0\.0 m .*key F/);
   const v = boot({ bag: false, dorm: false }), b = v.join("b"); v.fire("chatCommand", b, "", "checkfloo"); assert.match(b.chat[0], /FAIL/);

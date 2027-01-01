@@ -31,10 +31,6 @@ test('ระดับ ok / warn / crit / out', () => {
   assert.deepStrictEqual([50, 29, 9, 0].map((v) => core.level(v, cfg)), ['ok', 'warn', 'crit', 'out']);
 });
 
-test('กินของแล้วไม่เกิน 100', () => {
-  assert.strictEqual(core.applyItem({ food: 90, water: 10, energy: 10 }, cfg.items.pumpkin_pie).food, 100);
-});
-
 function sim(extra = {}) {
   const handlers = {};
   const sent = [];
@@ -69,7 +65,12 @@ test('เซิร์ฟเวอร์จำลอง: เข้า → ลด 
   assert.ok(s.chats.some((m) => m.includes('คอแห้ง')), 'ควรเตือนน้ำ');
   assert.strictEqual(s.sent.at(-1).d.water, 23);
 
-  s.handlers.cmd(p, 'drink', ['butterbeer']);
+  // v1.11.0 ไม่มี /eat /drink /use แล้ว: พิมพ์แล้วค่าไม่เปลี่ยน ไม่มีข้อความ
+  const said = s.chats.length;
+  for (const c of ['eat', 'drink', 'use']) s.handlers.cmd(p, c, ['butterbeer']);
+  assert.strictEqual(s.sent.at(-1).d.water, 23); assert.strictEqual(s.chats.length, said);
+  assert.strictEqual(s.api.consume, undefined);
+  s.api.add(p, 'water', 25);   // ไอเท็มในกระเป๋าเติมผ่าน api.add เหมือนเดิม
   assert.strictEqual(s.sent.at(-1).d.water, 48);
 
   s.handlers.leave(p);

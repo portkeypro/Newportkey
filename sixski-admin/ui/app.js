@@ -503,12 +503,7 @@ const RENDER = {
       row('data-nd="warn"', `<span class="ic">🟡</span>`, "เตือนสีเหลือง", "ขึ้นข้อความเตือนในแชต", `<span class="v">ต่ำกว่า ${c.warnAt}%</span><span class="ch">›</span>`),
       row('data-nd="crit"', `<span class="ic">🔴</span>`, "วิกฤต (สีแดงกะพริบ)", "เดินช้าลงจนกว่าจะกิน/ดื่ม", `<span class="v">ต่ำกว่า ${c.critAt}%</span><span class="ch">›</span>`),
       `<div class="sec">ทั่วไป</div>`,
-      row("", `<span class="ic">💤</span>`, "หยุดลดตอนออฟไลน์", "ออกเกมแล้วค่าไม่ลด", sw(c.pauseWhileOffline, 'data-ndsw="pauseWhileOffline"'), false),
-      row("", `<span class="ic">🆓</span>`, "กิน/ดื่มฟรีด้วยคำสั่ง", "/eat /drink ใช้ได้โดยไม่ต้องซื้อ (ปิดเมื่อมีร้านค้า)", sw(c.freeConsume, 'data-ndsw="freeConsume"'), false),
-      `<div class="sec">ของกิน / ของดื่ม · กดเพื่อแก้</div>`);
-    c.items.forEach((it, i) => out.push(row(`data-nditem="${i}"`, `<span class="ic">${esc(it.icon || (it.water > it.food ? "💧" : "🍽"))}</span>`, esc(it.label), `/eat ${esc(it.id)}`,
-      `<span class="v">${it.food ? `<span class="chip">🍗 ${it.food > 0 ? "+" : ""}${it.food}</span>` : ""}${it.water ? `<span class="chip">💧 ${it.water > 0 ? "+" : ""}${it.water}</span>` : ""}${it.energy ? `<span class="chip">⚡ ${it.energy > 0 ? "+" : ""}${it.energy}</span>` : ""}</span><span class="ch">›</span>`)));
-    out.push(`<div class="add" data-nditem="-1">＋ เพิ่มของกิน / ของดื่ม</div>`);
+      row("", `<span class="ic">💤</span>`, "หยุดลดตอนออฟไลน์", "ออกเกมแล้วค่าไม่ลด", sw(c.pauseWhileOffline, 'data-ndsw="pauseWhileOffline"'), false));
     return out.join("");
   },
 
@@ -521,7 +516,7 @@ const RENDER = {
     const editing = S.scEdit && S.scEdit.page === id;
     const btns = editing ? S.scEdit.buttons : (S.menu.shortcuts || {})[id] || [];
     const G = [["w", "📍 วาร์ป", "ไป"], ["a", "📢 ประกาศ", "ส่ง"], ["s", "⚙️ ตั้งค่าชุด", "ใช้"]];
-    const desc = (b) => (b.k === "w" ? `${b.who === "all" ? "ดึงทุกคน" : "วาร์ปตัวเอง"} · ${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)}` : b.k === "a" ? b.text : presetText(b));
+    const desc = (b) => (b.k === "w" ? `${b.who === "all" ? "ดึงทุกคน" : "วาร์ปตัวเอง"} · ${b.place ? (b.pn ? `📍 ${b.pn}` : "⚠️ สถานที่นี้ถูกลบแล้ว กดแก้เพื่อเลือกใหม่") : `${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)}`}` : b.k === "a" ? b.text : presetText(b));
     const head = S.head ? (editing ? `<button class="btn" data-sc="cancel">ยกเลิก</button><button class="btn p" data-sc="save">✓ บันทึก</button>` : `<button class="btn" data-sc="edit">✎ แก้หน้านี้</button>`) : "";
     let body = G.map(([k, g, verb]) => {
       const L = btns.filter((b) => b.k === k);
@@ -665,7 +660,9 @@ function buttonForm(k, b, done) {
   const seasons = ["ใบไม้ผลิ", "ฤดูร้อน", "ใบไม้ร่วง", "ฤดูหนาว"];
   let f = `<h4>${b.id ? "แก้ปุ่ม" : "ปุ่มใหม่"}: ${{ w: "วาร์ปไปจุด", a: "ประกาศสำเร็จรูป", s: "ตั้งค่าชุด" }[k]}</h4>
     <div class="r2"><div><div class="fl">ไอคอน</div><input id="bf-icon" class="in" maxlength="4" value="${esc(b.icon || { w: "📍", a: "📢", s: "⚙️" }[k])}" /></div><div><div class="fl">ชื่อปุ่ม</div><input id="bf-name" class="in" maxlength="40" value="${esc(b.name || "")}" placeholder="เช่น ห้องโถงใหญ่" /></div></div>`;
-  if (k === "w") f += `<div class="fl">พิกัด</div><div style="display:flex;gap:6px"><input id="bf-xyz" class="in" value="${b.x != null ? `${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)}` : ""}" placeholder="x, y, z" /><button class="btn" data-ok data-bfpos="1">📍 ตอนนี้</button></div>
+  const pins = S.warpPins || [];
+  if (k === "w" && !pins.length && b.x == null) return pickList(S.warpPins ? "ยังไม่มีสถานที่ที่ปักไว้" : "ยังอ่านรายชื่อสถานที่ไม่ได้", [["go", "📍 ไปหน้าสถานที่", "ปักสถานที่ที่แท็บ แอดมิน ก่อน แล้วกลับมาเพิ่มปุ่ม"]], "", () => go("warp"));
+  if (k === "w") f += `<div class="fl">สถานที่ (ปักและย้ายได้ที่หน้าสถานที่)</div><select id="bf-place" class="in">${b.x != null && !b.place ? `<option value="" selected>พิกัดเดิมของปุ่มนี้ (${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)})</option>` : b.place && !pins.some((p) => p.id === b.place) ? `<option value="" selected>เลือกสถานที่…</option>` : ""}${[...new Set(pins.map((p) => p.cat))].map((c) => `<optgroup label="${esc(c || "อื่นๆ")}">${pins.filter((p) => p.cat === c).map((p) => `<option value="${esc(p.id)}" ${p.id === b.place ? "selected" : ""}>${esc(`${p.icon} ${p.name}`)}</option>`).join("")}</optgroup>`).join("")}</select>
     <div class="fl">ใครวาร์ป</div><select id="bf-who" class="in"><option value="me" ${b.who !== "all" ? "selected" : ""}>ตัวเอง (ต้องมีสิทธิ์วาร์ป)</option><option value="all" ${b.who === "all" ? "selected" : ""}>ดึงผู้เล่นทุกคนไปที่นั่น (ต้องมีสิทธิ์ดึงมา)</option></select>`;
   if (k === "a") f += `<div class="fl">ข้อความประกาศ</div><textarea id="bf-text" class="in" rows="3" maxlength="300">${esc(b.text || "")}</textarea>`;
   if (k === "s") f += `<div class="fl">เลือกเฉพาะที่จะเปลี่ยน (อันไหนไม่เปลี่ยนให้ปล่อยว่าง)</div><div class="r2">
@@ -675,10 +672,13 @@ function buttonForm(k, b, done) {
     <div><div class="fl">ฤดู</div><select id="bf-season" class="in"><option value="">ไม่เปลี่ยน</option>${seasons.map((n, i) => `<option value="${i}" ${b.season === i ? "selected" : ""}>${n}</option>`).join("")}</select></div></div>`;
   f += `<div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>บันทึก</button></div>`;
   openSheet(f, (_, el) => {
-    if (el && el.dataset.bfpos) { pendingPosField = "bf-xyz"; emit("getPos"); return false; }
     const out = { id: b.id || "b" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), k, icon: $("bf-icon").value.trim(), name: $("bf-name").value.trim() };
     if (!out.name) { $("bf-name").classList.add("bad"); $("bf-name").focus(); return false; }
-    if (k === "w") { const c = parseCoords($("bf-xyz").value); if (!c) { $("bf-xyz").classList.add("bad"); return false; } Object.assign(out, c, { who: $("bf-who").value }); }
+    if (k === "w") {
+      const pin = pins.find((p) => p.id === $("bf-place").value);
+      if (!pin && (b.x == null || b.place)) { $("bf-place").classList.add("bad"); return false; }
+      Object.assign(out, pin ? { place: pin.id, pn: pin.name, x: null, y: null, z: null } : { x: b.x, y: b.y, z: b.z }, { who: $("bf-who").value });
+    }
     if (k === "a") { out.text = $("bf-text").value.trim(); if (!out.text) { $("bf-text").classList.add("bad"); return false; } }
     if (k === "s") {
       const t = $("bf-time").value.trim(); if (t && !parseTime(t)) { $("bf-time").classList.add("bad"); return false; }
@@ -814,7 +814,7 @@ new MutationObserver((list) => { if (list.some((m) => m.type === "childList")) {
 // คลิก
 // ---------------------------------------------------------------------
 $("content").addEventListener("click", (e) => {
-  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-nditem],[data-hd],[data-hdspell],[data-sec],[data-lvt],.add");
+  const el = e.target.closest("button,[data-nav-go],[data-pl],[data-rank],[data-color],[data-set],[data-warp-who],[data-run],[data-mrk],[data-assign],[data-nd],[data-hd],[data-hdspell],[data-sec],[data-lvt],.add");
   if (!el || el.disabled) return;
   const d = el.dataset;
   if (d.navGo === "give") return goGive(d.giveTab || "", "");
@@ -863,8 +863,7 @@ $("content").addEventListener("click", (e) => {
   if (d.hdsw) { const on = !el.classList.contains("on"); return emit("hdSet", { patch: d.hdsw === "block" ? { mana: { block: on } } : d.hdsw === "starveOn" ? { starve: { on } } : d.hdsw === "starveChat" ? { starve: { chat: on } } : ["deathDown", "snd", "sndRed", "banner"].includes(d.hdsw) ? { starve: { [d.hdsw]: on } } : d.hdsw === "lockLayout" ? { lockLayout: on } : { hud: { [d.hdsw]: on } }, what: `${{ block: "มานาหมดแล้วร่ายไม่ได้", starveOn: "หิว/กระหายแล้วเลือดลด", starveChat: "แจ้งเตือนหิว/กระหายในแชท", deathDown: "ตายทุกแบบแล้วล้มรอ", snd: "เสียงเจ็บตอนหิว/กระหาย", sndRed: "ขอบจอแดงวาบ", banner: "ป้ายเตือนหิว/กระหาย", hideNativeHealth: "ซ่อนแถบเลือดเดิม", hideAllNative: "ซ่อน UI เกมทั้งหมด", showId: "แสดง ID บน HUD", sway: "หลอดและโลโก้พลิ้วไหว", showLabel: "ชื่อเหนือหลอด", lockLayout: "ล็อกจัดวาง HUD ทุกคน" }[d.hdsw]} = ${on ? "เปิด" : "ปิด"}` }); }
   // อาหาร / น้ำ
   if (d.nd) return needsPick(d.nd);
-  if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: d.ndsw === "freeConsume" ? "กินฟรีด้วยคำสั่ง" : "หยุดลดตอนออฟไลน์" });
-  if (d.nditem !== undefined) return needsItem(+d.nditem);
+  if (d.ndsw) return emit("ndSet", { patch: { [d.ndsw]: !el.classList.contains("on") }, what: "หยุดลดตอนออฟไลน์" });
   // ปุ่มลัด
   if (d.run) return emit("scRun", { page: S.page.slice(3), btn: d.run });
   if (d.sc) return shortcutEdit(d.sc);
@@ -970,10 +969,10 @@ function settingPick(k) {
 // หน้าปุ่มลัด: แก้ไข
 function shortcutEdit(what) {
   const id = S.page.slice(3);
-  if (what === "edit") { S.scEdit = { page: id, buttons: JSON.parse(JSON.stringify((S.menu.shortcuts || {})[id] || [])) }; return renderAll(); }
+  if (what === "edit") { emit("scPins"); S.scEdit = { page: id, buttons: JSON.parse(JSON.stringify((S.menu.shortcuts || {})[id] || [])) }; return renderAll(); }
   if (what === "cancel") { S.scEdit = null; return renderAll(); }
   if (what === "save") { emit("scSave", { page: id, buttons: S.scEdit.buttons }); S.scEdit = null; return; }
-  if (what === "add") return pickList("เพิ่มปุ่มแบบไหน", [["w", "📍 วาร์ปไปจุด", "บันทึกพิกัด · วาร์ปตัวเอง หรือดึงทุกคนไปที่นั่น"], ["a", "📢 ประกาศสำเร็จรูป", "ตั้งข้อความไว้ กดแล้วประกาศทันที"], ["s", "⚙️ ตั้งค่าชุด", "เวลา / ความยาววัน / อากาศ / ฤดู ในกดเดียว"]], "", (k) => { setTimeout(() => buttonForm(k, null, (b) => { S.scEdit.buttons.push(b); renderAll(); }), 0); });
+  if (what === "add") return pickList("เพิ่มปุ่มแบบไหน", [["w", "📍 วาร์ปไปจุด", "เลือกจากหน้าสถานที่ · วาร์ปตัวเอง หรือดึงทุกคนไปที่นั่น"], ["a", "📢 ประกาศสำเร็จรูป", "ตั้งข้อความไว้ กดแล้วประกาศทันที"], ["s", "⚙️ ตั้งค่าชุด", "เวลา / ความยาววัน / อากาศ / ฤดู ในกดเดียว"]], "", (k) => { setTimeout(() => buttonForm(k, null, (b) => { S.scEdit.buttons.push(b); renderAll(); }), 0); });
 }
 function shortcutBtn(d) {
   const L = S.scEdit.buttons;
@@ -1017,12 +1016,12 @@ function renderHudCfg() {
   if (!h) return `<div class="empty">กำลังโหลด…</div>`;
   if (!h.available) return `<div class="sec h">✨ มานา / HUD</div><div class="empty">ไม่พบ sixski-hud<br><span class="mu">ติดตั้ง resource sixski-hud เพื่อใช้มานาและ HUD</span></div>`;
   const m = h.cfg.mana, u = h.cfg.hud;
-  const full = m.regen > 0 ? Math.round(m.max / m.regen) : 0;
+  const lv1 = S.lvTable && S.lvTable.available && (S.lvTable.rows || [])[0], mx = (lv1 && lv1.mp) || m.max;   // มานาเต็มมาจากตารางตามเลเวล
+  const full = m.regen > 0 ? Math.round(mx / m.regen) : 0;
   const posTxt = { bl: "ล่างซ้าย", tl: "บนซ้าย", br: "ล่างขวา", bc: "ล่างกลาง", custom: "กำหนดเอง" }[u.pos] || u.pos;
   const nCustom = Object.keys(m.costs || {}).length;
   const out = [`<div class="sec h">✨ มานา</div><div class="sec">ร่ายเวทใช้มานา · ฟื้นเองตามเวลา · มีผลทุกคนทันที</div>`,
-    row('data-hd="max"', `<span class="ic">💠</span>`, "มานาเต็ม", "ค่าสูงสุดของทุกคน", `<span class="v">${m.max}</span><span class="ch">›</span>`),
-    row('data-hd="regen"', `<span class="ic">🔄</span>`, "ฟื้นต่อวินาที", full ? `จาก 0 ถึงเต็มใน ${full >= 60 ? hm(Math.round(full / 60)) : full + " วินาที"}` : "ไม่ฟื้นเอง", `<span class="v">${m.regen} / วินาที</span><span class="ch">›</span>`),
+    row('data-hd="regen"', `<span class="ic">🔄</span>`, "ฟื้นต่อวินาที", full ? `${lv1 && lv1.mp ? "Lv 1 " : ""}จาก 0 ถึงเต็มใน ${full >= 60 ? hm(Math.round(full / 60)) : full + " วินาที"}` : "ไม่ฟื้นเอง", `<span class="v">${m.regen} / วินาที</span><span class="ch">›</span>`),
     row('data-hd="defaultCost"', `<span class="ic">🪄</span>`, "ร่ายเวท 1 ครั้งใช้", "ค่ากลาง ใช้กับเวทที่ไม่ได้ตั้งแยก", `<span class="v">${m.defaultCost}</span><span class="ch">›</span>`),
     row('data-hd="spells"', `<span class="ic">📜</span>`, "ตั้งแยกรายเวท", nCustom ? `ตั้งไว้ ${nCustom} เวท` : "ยังไม่ได้ตั้ง (ทุกเวทใช้ค่ากลาง)", `<span class="v">${S.spellList ? "ซ่อน" : "แสดง"}</span><span class="ch">${S.spellList ? "⌄" : "›"}</span>`),
   ];
@@ -1074,13 +1073,13 @@ function renderLvTable() {
   if (!t) return head + `<div class="empty">กำลังโหลด…</div>`;
   if (!t.available) return head + row("", `<span class="ic">⚠️</span>`, t.reason === "old" ? "ต้องใช้ sixski-dungeon v1.7.0 ขึ้นไป" : t.reason === "error" ? "อ่านตารางไม่ได้ ดู console เซิร์ฟ" : "ไม่พบ sixski-dungeon", "อัปเดตแล้ว restart sixski-dungeon", "", false);
   const nHp = Object.keys(t.set.hp).length, nMp = Object.keys(t.set.mp).length;
-  const sum = (n, k) => (n ? `${LVT_KIND[k]} ตั้งไว้ ${n} เลเวล` : `${LVT_KIND[k]} ยังไม่ตั้ง (${k === "hp" ? `เลือดเกม + ${t.hpPerLevel} ต่อเลเวล${t.hpOn ? "" : " · ปิดอยู่"}` : "ใช้มานาเต็มด้านบน"})`);
+  const sum = (n, k) => (n ? `${LVT_KIND[k]} ตั้งไว้ ${n} เลเวล` : `${LVT_KIND[k]} ยังไม่ตั้ง (${k === "hp" ? "ใช้เลือดเดิมของตัวละคร" : `ทุกเลเวล ${((S.hudCfg || {}).cfg || { mana: {} }).mana.max || 100}`})`);
   const out = [head + `<div class="sec">ใส่ค่าเองต่อเลเวล ${1}–${t.max} · ใส่แค่บางเลเวลได้ เลเวลระหว่างกลางคิดไล่ระดับให้ (ตัวจาง) · แก้แล้วคนที่ออนไลน์เปลี่ยนทันที</div>`,
     row('data-lvt="toggle"', `<span class="ic">📈</span>`, `ตาราง Lv 1–${t.maxLv}`, `${sum(nHp, "hp")} · ${sum(nMp, "mp")}`, `<span class="v">${S.lvtOpen ? "ซ่อน" : "แสดง"}</span><span class="ch">${S.lvtOpen ? "⌄" : "›"}</span>`),
     row('data-lvt="fill"', `<span class="ic">🪄</span>`, "เติมอัตโนมัติ", "ค่าเริ่มที่ Lv 1 + เพิ่มทีละเท่าไรต่อเลเวล (แทนค่าเดิมของชนิดนั้น)", `<span class="ch">›</span>`),
-    row('data-lvt="clear"', `<span class="ic">🗑</span>`, "ล้างตาราง", "เลือด = กลับไปใช้เลือดเกม + เพิ่มต่อเลเวล · มานา = กลับไปใช้มานาเต็มด้านบน", `<span class="ch">›</span>`)];
+    row('data-lvt="clear"', `<span class="ic">🗑</span>`, "ล้างตาราง", "เลือด = กลับไปใช้เลือดเดิมของตัวละคร · มานา = เท่ากันทุกเลเวล", `<span class="ch">›</span>`)];
   if (S.lvtOpen) {
-    const hudMax = S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.mana ? S.hudCfg.cfg.mana.max : 0; // ตารางมานาว่าง = มานาเต็มด้านบน
+    const hudMax = S.hudCfg && S.hudCfg.cfg && S.hudCfg.cfg.mana ? S.hudCfg.cfg.mana.max : 0; // ตารางมานาว่าง = ค่าเดียวกันทุกเลเวล
     const cell = (r, k) => `<input class="in lvc${r[k + "Set"] ? " set" : ""}" data-keep="no" data-lvcell="${k}:${r.lv}" inputmode="numeric" maxlength="4" value="${r[k + "Set"] ? r[k] : ""}" placeholder="${r[k] != null ? r[k] : k === "mp" && hudMax ? hudMax : "—"}" />`;
     out.push(`<div class="lvt"><div class="lvh"><span>Lv</span><span>${LVT_KIND.hp}</span><span>${LVT_KIND.mp}</span></div>${t.rows.map((r) => `<div class="lvr"><span class="lvn">${r.lv}</span>${cell(r, "hp")}${cell(r, "mp")}</div>`).join("")}</div>`);
   }
@@ -1144,7 +1143,6 @@ function hudPick(k) {
   const h = S.hudCfg && S.hudCfg.cfg; if (!h) return;
   const m = h.mana, u = h.hud;
   const setM = (patch, what) => emit("hdSet", { patch: { mana: patch }, what });
-  if (k === "max") return numberPick("มานาเต็ม", [50, 100, 150, 200, 300], m.max, "", (n) => setM({ max: n }, `มานาเต็ม ${n}`));
   if (k === "regen") return numberPick("ฟื้นต่อวินาที", [0.5, 1, 2, 3, 5], m.regen, " ต่อวินาที", (n) => setM({ regen: n }, `มานาฟื้น ${n}/วินาที`));
   if (k === "defaultCost") return numberPick("ร่ายเวท 1 ครั้งใช้มานา (ค่ากลาง)", [5, 10, 15, 20, 30], m.defaultCost, "", (n) => setM({ defaultCost: n }, `ร่ายเวทใช้ ${n}`));
   if (k === "unblockAt") return numberPick("ร่ายได้อีกครั้งเมื่อฟื้นถึง", [5, 10, 20, 30, 50], m.unblockAt, "", (n) => setM({ unblockAt: Math.max(1, n) }, `ปลดบล็อกที่ ${n}`));
@@ -1207,26 +1205,6 @@ function needsPick(k) {
   }
   if (k === "warn") return pickList("เตือนสีเหลือง เมื่อต่ำกว่า", [20, 25, 30, 40, 50].map((v) => [v, `${v}%`]), c.warnAt, (v) => emit("ndSet", { patch: { warnAt: +v }, what: `เตือนที่ ${v}%` }));
   if (k === "crit") return pickList("วิกฤต เมื่อต่ำกว่า", [5, 10, 15, 20].map((v) => [v, `${v}%`]), c.critAt, (v) => emit("ndSet", { patch: { critAt: +v }, what: `วิกฤตที่ ${v}%` }));
-}
-function needsItem(i) {
-  const c = S.needsCfg && S.needsCfg.cfg; if (!c) return;
-  const it = i >= 0 ? c.items[i] : { icon: "🍞", label: "", id: "", food: 0, water: 0, energy: 0 };
-  openSheet(`<h4>${i >= 0 ? "แก้" : "เพิ่ม"}ของกิน / ของดื่ม</h4>
-    <div style="display:grid;grid-template-columns:64px 1fr;gap:6px"><div><div class="fl">ไอคอน</div><input id="ni-icon" class="in" maxlength="4" value="${esc(it.icon || "")}" /></div><div><div class="fl">ชื่อที่แสดง</div><input id="ni-label" class="in" maxlength="40" value="${esc(it.label)}" /></div></div>
-    <div class="fl">ชื่อในคำสั่ง (/eat ชื่อนี้ · ภาษาอังกฤษ ตัวเลข _)</div><input id="ni-id" class="in" maxlength="32" value="${esc(it.id)}" placeholder="เช่น bread" />
-    <div class="fl">เติมค่า (ติดลบ = ลด)</div><div class="r3"><div><div class="fl">🍗 อาหาร</div><input id="ni-food" class="in" value="${it.food}" /></div><div><div class="fl">💧 น้ำ</div><input id="ni-water" class="in" value="${it.water}" /></div><div><div class="fl">⚡ พลังงาน</div><input id="ni-energy" class="in" value="${it.energy}" /></div></div>
-    <div class="ba">${i >= 0 ? `<button class="btn d" data-ok data-nidel="1">ลบ</button>` : ""}<button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>บันทึก</button></div>`,
-    (_, el) => {
-      const items = c.items.map((x) => ({ ...x }));
-      if (el && el.dataset.nidel) { items.splice(i, 1); emit("ndSet", { patch: { items }, what: `ลบ ${it.label}` }); return; }
-      const id = $("ni-id").value.trim().toLowerCase().replace(/\s+/g, "_").replace(/[^a-z0-9_]/g, "");
-      const label = $("ni-label").value.trim();
-      if (!label) { $("ni-label").classList.add("bad"); return false; }
-      if (!id || items.some((x, j) => x.id === id && j !== i)) { $("ni-id").classList.add("bad"); toast(id ? "มีชื่อในคำสั่งนี้แล้ว" : "ใส่ชื่อในคำสั่ง", false); return false; }
-      const nv = { id, label, icon: $("ni-icon").value.trim(), food: Number($("ni-food").value) || 0, water: Number($("ni-water").value) || 0, energy: Number($("ni-energy").value) || 0 };
-      if (i >= 0) items[i] = nv; else items.push(nv);
-      emit("ndSet", { patch: { items }, what: `${i >= 0 ? "แก้" : "เพิ่ม"} ${label}` });
-    });
 }
 
 // ---------------------------------------------------------------------

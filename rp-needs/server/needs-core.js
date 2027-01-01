@@ -61,12 +61,6 @@ function levelChanges(prev, next, cfg) {
   return list;
 }
 
-function applyItem(needs, item) {
-  const out = { ...needs };
-  for (const s of STATS) out[s] = clamp(out[s] + (Number(item[s]) || 0));
-  return out;
-}
-
 function addStat(needs, stat, amount) {
   if (!STATS.includes(stat)) throw new Error('unknown stat: ' + stat);
   return { ...needs, [stat]: clamp(needs[stat] + Number(amount)) };
@@ -79,4 +73,4 @@ function snapshot(needs) {
 
 const anyAt = (needs, cfg, lv) => STATS.some((s) => level(needs[s], cfg) === lv);
 
-module.exports = { ACTS, ACT_DEFAULT, activityOf, cleanActivity, STATS, LABEL, clamp, createNeeds, tick, level, levelChanges, applyItem, addStat, snapshot, anyAt };
+module.exports = { ACTS, ACT_DEFAULT, activityOf, cleanActivity, STATS, LABEL, clamp, createNeeds, tick, level, levelChanges, addStat, snapshot, anyAt };
