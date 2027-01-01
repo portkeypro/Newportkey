@@ -160,7 +160,7 @@ test("ชุดเอี๊ยม: ทุกช่องสีในแผ่น
   assert.ok(map, "แผ่นช่องสี"); const used = new Set(map.subarray(0, 1024 * 1024)), look = [0, 1, 2, 3].map(() => []); assert.ok(used.size > 5 && !used.has(0) && Math.max(...used) <= 15);
   for (const z of used) for (const k of ["Color_Tint_High", "Color_Tint_Low"]) {
     const i = ga.names.indexOf(`${k}[${z}]`), key = Buffer.alloc(8), v = []; assert.ok(i >= 0, `${k}[${z}]`); key.writeUInt32LE(i, 0);
-    for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push([0, 4, 8].map((o) => ga.b.readFloatLE(p + 8 + o)));
+    for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) if (ga.b.readFloatLE(p + 20) === 1) /* ท้ายค่าสีเป็น 1 เสมอ ไม่ใช่เลขขนาดข้อมูลที่บังเอิญตรงกับลำดับชื่อ */ v.push([0, 4, 8].map((o) => ga.b.readFloatLE(p + 8 + o)));
     assert.strictEqual(v.length, 5, `${k}[${z}] ต้องมีค่าตั้งต้น + 4 บ้าน`); assert.ok(v.flat().every((x) => x >= 0 && x <= 1));
     const light = v.slice(1).map((c) => c[0] + c[1] + c[2] > 1.8); if (![1, 3, 5, 7].includes(z)) light.forEach((x, h) => look[h].push(x ? 1 : 0));
   }
@@ -200,7 +200,7 @@ test("/vestcheck: คำสั่งอื่นไม่ทำอะไร · �
 const WORE = { Outfit: { itemId: "Outfit_106_Epic" }, Back: { itemId: "Back_006_Common" }, Head: { itemId: "Head_046_Basic" } };
 test("/setcheck: ใส่ครบ 3 ชิ้น = OK หมด · โมเดลโชว์ตรงกับไฟล์ในชุด หายเองครบ", () => {
   const w = vest({ gear: WORE, load: [11, 12, 13] }); w.sv.chatCommand(w.p, "/setcheck", "setcheck");
-  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Dress: Outfit_106_Epic OK[\s\S]*Cape: Back_006_Common OK[\s\S]*Beret: Head_046_Basic OK[\s\S]*Files: 3 models/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Dress: Outfit_106_Epic OK[\s\S]*Cape: Back_006_Common OK[\s\S]*Beret: Head_046_Basic OK[\s\S]*Files: 3 models[\s\S]*crest at chest height/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
   assert.strictEqual(w.spawned.length, 3); w.timers[0](); assert.deepStrictEqual([...w.gone], [11, 12, 13]);
   const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); for (const [m] of w.spawned) assert.ok(names.includes(m.split(".")[0].toLowerCase()), m);
 });
