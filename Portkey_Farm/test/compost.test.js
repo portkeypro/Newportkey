@@ -17,7 +17,7 @@ function setup(harvest = {}) {
   return { w, B, admin, bin };
 }
 const ready = (w) => w.farm.run("binData.list[0].job.readyAt = Date.now() - 1000");
-const harvest = (w, p, id) => { call(w, p, "pkfarm:harvestBegin", { id }); call(w, p, "pkfarm:harvest", { id }); };
+const harvest = (w, p, id) => { call(w, p, "pkfarm:harvestBegin", { id }); call(w, p, "pkfarm:harvest", { id }); w.runTimers(2000); };   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
 
 t("แอดมินวางถัง: บันทึกไฟล์ + ส่งเป็นจุดกดในแมพ (ข้อความปุ่ม หมักปุ๋ย)", () => {
   const { w, bin } = setup();

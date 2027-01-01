@@ -143,7 +143,7 @@ t("ไล่ทัน = ผลผลิตครบ · คนอื่นช่�
   eq(w.farm.run("raidsByPot.size"), 0);
   w.farm.run("plantsData.list.forEach((x) => { x.ripe = true; x.ripeAt = Date.now(); x.wDue = Date.now() + 600000; })");
   w.farm.run("settings.harvest.mode = 'tap'");
-  call(w, p, "pkfarm:harvestBegin", { id: "pt1" }); call(w, p, "pkfarm:harvest", { id: "pt1" });
+  call(w, p, "pkfarm:harvestBegin", { id: "pt1" }); call(w, p, "pkfarm:harvest", { id: "pt1" }); w.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   eq(B.count(p, "crop_test"), 8);
 });
 t("ไล่ไม่ทัน = ผลผลิตหาย 50% (ต้นละครั้ง ไม่มาซ้ำ) · เจ้าของได้ข้อความ", () => {
@@ -157,7 +157,7 @@ t("ไล่ไม่ทัน = ผลผลิตหาย 50% (ต้นล�
   eq(w.farm.run("raidStart(pointById('pt1'))"), "กระถางนี้ไม่มีพืชกลางคืนให้โนมกิน");
   w.farm.run("plantsData.list.forEach((x) => { x.ripe = true; x.ripeAt = Date.now(); x.wDue = Date.now() + 600000; })");
   w.farm.run("settings.harvest.mode = 'tap'");
-  call(w, p, "pkfarm:harvestBegin", { id: "pt1" }); call(w, p, "pkfarm:harvest", { id: "pt1" });
+  call(w, p, "pkfarm:harvestBegin", { id: "pt1" }); call(w, p, "pkfarm:harvest", { id: "pt1" }); w.runTimers(2000);   // v3.22.0 กดทีเดียว = ได้ของตอนจบท่า
   eq(B.count(p, "crop_test"), 4);
 });
 t("เก็บต้นไปก่อนโนมกิน = เอาโนมออก", () => {

@@ -98,7 +98,9 @@ on("labels:frame", (f) => {
     if (it.kind === "harvest") {
       const text = holdText(hv.text, it.name);
       const pct = Math.round((it.prog || 0) * 100);
-      html = hv.style === "bar"
+      html = hv.mode === "tap"   // v3.22.0 กดทีเดียว = ไม่มีวง / แถบกดค้าง
+        ? `<span class="row">${k}<span class="lbl">${esc(text)}</span></span>`
+        : hv.style === "bar"
         ? `<span class="row">${k}<span class="lbl">${esc(text)}</span></span>${pct > 0 ? `<div class="hold"><i style="width:${pct}%"></i></div>` : ""}`
         : `<span class="row"><span class="kr"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" class="bg"/><circle cx="18" cy="18" r="16" class="fg" pathLength="100" style="stroke-dasharray:${pct} 100"/></svg>${k}</span><span class="lbl">${esc(text)}</span></span>`;
       cls += ` hv-${hv.style === "bar" ? "bar" : "ring"} hc-${hv.color || "gold"} hb-${hv.bg || "game"}`;
