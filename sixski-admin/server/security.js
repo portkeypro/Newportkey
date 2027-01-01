@@ -13,7 +13,7 @@ const EVENTS = {
   cheat: "แจ้งเตือนโกง",
   give: "แอดมินให้ไอเทม / เงิน",
   rank: "เปลี่ยนยศ",
-  admin: "คำสั่งแอดมินอื่น ๆ (ฮีล วาร์ป เวลา ฯลฯ)",
+  admin: "คำสั่งแอดมินอื่น ๆ (เติมเลือด วาร์ป เวลา ฯลฯ)",
   join: "ผู้เล่นเข้า / ออก",
 };
 const DEFAULT_ON = { ban: true, kick: true, banTry: true, cheat: true, give: true, rank: true, admin: false, join: false };

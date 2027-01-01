@@ -79,7 +79,7 @@ const sidOf = (p) => p.got.length; // noop
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
   await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
-  await fire("ui:boot", { pos: null, perms: { ban: true }, me: { name: "A", id: "1" }, state: {}, players: [{ id: 2, nickname: "Cheater", lv: 9 }] });
+  await fire("ui:boot", { pos: null, perms: { ban: true, dash: true }, me: { name: "A", id: "1" }, state: {}, players: [{ id: 2, nickname: "Cheater", lv: 9 }] });
   await page.evaluate(() => go("bans"));
   await fire("ui:data", { kind: "bans", data: [{ acc: "acc20000000000", name: "Cheater", reason: "เสกของ", by: "Admin", at: new Date().toISOString(), has: ["steam", "epic", "hw"], alts: 2, ipBan: false, tries: 4 }] });
   const t = await page.$eval("#content", (e) => e.textContent);

@@ -13,14 +13,14 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.33.0";
+const VERSION = "2.34.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
 // admin() คืนตัวแปลงที่มีคำสั่งชุดเดียวกับ Portkey_Admin เดิม โค้ดส่วนอื่นจึงไม่ต้องเปลี่ยน
 // ---------------------------------------------------------------------
 const HOST = "sixski-admin";
-const PAGE_ID = "bag", NEW_PAGE = "newplayer";   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่
+const PAGE_ID = "bag", BOX_PAGE = "adminbox", NEW_PAGE = "newplayer";   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่
 let hostApi = null;
 function host() {
   if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } }
@@ -50,7 +50,7 @@ const adapter = {
   sendToAdminUI: (p, event, data) => { try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ } },
   buildKeys: () => ({ ...BAG_DEFAULT_BUILD_KEYS }),
   miniDone: (p) => { try { host() && host().release(p, PAGE_ID); } catch { /* ไม่เป็นไร */ } },
-  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); host().refreshPage(NEW_PAGE); } catch { /* ไม่เป็นไร */ } },
+  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); host().refreshPage(NEW_PAGE); host().refreshPage(BOX_PAGE); } catch { /* ไม่เป็นไร */ } },
   registerPerms(list) { try { host().registerPerms(RES, (list || []).map(([k, l]) => [k, l]), "กระเป๋า"); } catch (e) { console.warn(`[${RES}] perms: ${e.message}`); } },
   registerExtension(def) {
     pageDef = def;
@@ -71,9 +71,15 @@ const adapter = {
       show: (p) => adapter.can(p, "bagSettings"), state: newPlayerState,
       act: (p, type, data) => (type === "save" ? newPlayerSave(p, data || {}) : null),
     });
+    host().registerPage({
+      id: BOX_PAGE, name: "กล่องแอดมิน", resource: RES,
+      script: `/${RES}/ui/adminbox.js?v=${VERSION}`, style: `/${RES}/ui/adminbox.css?v=${VERSION}`,
+      show: (p) => adapter.can(p, "boxLog"), state: boxPage,
+      act: (p, type, data) => (type === "burn" ? boxBurn(p, data || {}) : null),
+    });
     return done;
   },
-  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); host().unregisterPage(NEW_PAGE); } catch { /* ไม่เป็นไร */ } },
+  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); host().unregisterPage(NEW_PAGE); host().unregisterPage(BOX_PAGE); } catch { /* ไม่เป็นไร */ } },
 };
 const fxCanEdit = (p) => { try { const e = Exports.get("Portkey_Effects", "api"); return !!(e && typeof e.canEdit === "function" && e.canEdit(p)); } catch { return false; } };
 function admin() { return host() ? adapter : null; }
@@ -1079,6 +1085,7 @@ const BAG_PERMS = [
   ["library", "จัดการคลังท่าทางและของในมือ", []],
   ["images", "จัดการคลังรูป (ตั้งชื่อเล่นรูป)", []],
   ["bagSettings", "แก้ตั้งค่ากระเป๋า", []],
+  ["boxLog", "ดูหน้ากล่องแอดมิน (ประวัติและของในกล่อง)", []],
 ];
 
 function extState(player) {
@@ -1121,6 +1128,82 @@ function target(actor, sid, perm) {
   if (!t) return err(`ไม่พบผู้เล่น ID ${sid}`);
   if (!samePlayer(t.player, actor) && !admin().outranks(actor, t.accountId)) return err("จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้");
   return t;
+}
+// ---------------------------------------------------------------------
+// v2.34.0 📦 กล่องแอดมิน: กล่องกลางใช้ร่วมกันทุกคน ไม่จำกัดน้ำหนัก (data/Portkey_Bag/adminbox.json)
+// เก็บเข้า = สิทธิ์ viewBag · เอาออกให้ผู้เล่น = สิทธิ์ items · ทำลายทั้งกล่อง = Head_Admin · ทุกครั้งลงประวัติ
+// ---------------------------------------------------------------------
+const BOX_LOG_MAX = 1000;
+const box = store("adminbox", { items: {}, log: [] });
+if (!box.items || typeof box.items !== "object" || Array.isArray(box.items)) box.items = {};
+if (!Array.isArray(box.log)) box.log = [];
+const isHeadP = (p) => { try { return !!host().isHead(p); } catch { return false; } };
+const picOf = () => {   // รูปจากเว็บที่ยังไม่ restart แสดงจากเว็บไปก่อน
+  const web = webImgOf(), fresh = new Set(imageList.filter((x) => x.isNew).map((x) => x.path));
+  return (p) => (p && web[p] && fresh.has(p) ? WEB_IMG + web[p] : p || "");
+};
+function boxItems() {
+  const pic = picOf();
+  return Object.entries(box.items).filter(([, n]) => n > 0).map(([id, n]) => { const d = (ownKey(catalog, id) && catalog[id]) || {}; return { id, count: n, label: d.label || id, icon: d.icon || "📦", image: pic(d.image), gone: !d.label }; });
+}
+function boxNote(k, actor, t, id, n, more) {
+  box.log.unshift({ t: Date.now(), k, by: charOf(actor, String(actor.nickname || "")), ba: String(actor.accountId || ""), ...(t ? { to: charOf(t.player, t.name), sid: t.sid, acc: t.accountId } : {}), ...(id ? { id, label: (catalog[id] || {}).label || id } : {}), n, ...more });
+  if (box.log.length > BOX_LOG_MAX) box.log.length = BOX_LOG_MAX;
+  save("adminbox");
+  try { host().refreshPage(BOX_PAGE); } catch { /* ไม่เป็นไร */ }
+}
+/** ใส่ได้กี่ชิ้นจาก n (เต็มสแตค / น้ำหนัก) */
+function fitCount(a, id, n) {
+  for (let i = 0; i < 3 && n > 0; i++) { const r = canAdd(a, id, n); if (r.ok) return n; n = Math.max(0, Math.min(n - 1, Number(r.room) || 0)); }
+  return 0;
+}
+function boxPage(p) { const pic = picOf(); return { items: boxItems(), head: isHeadP(p), log: box.log.slice(0, 500).map(({ ba, acc, ...x }) => { const d = (x.id && ownKey(catalog, x.id) && catalog[x.id]) || {}; return { ...x, icon: d.icon || "📦", image: pic(d.image) }; }) }; }
+/** หน้าต่าง ดูกระเป๋า / ให้ไอเท็ม: กระเป๋าของผู้เล่น + กล่องแอดมิน */
+function boxView(actor, sid, perm) {
+  const t = target(actor, sid, perm || "viewBag"); if (t.error) return t;
+  const v = adminBagView(t), pic = picOf();
+  return { sid: t.sid, name: v.name, weight: v.weight, maxWeight: v.maxWeight, canTake: can(actor, "viewBag"), canGive: can(actor, "items"), box: boxItems(),
+    items: v.items.map((x) => ({ id: x.id, count: x.count, label: x.label, icon: x.icon, image: pic(x.image), fixed: !!x.virtual, max: x.max })) };
+}
+/** dir "in" = จากผู้เล่นเข้ากล่อง · "out" = จากกล่องให้ผู้เล่น (ใส่ไม่หมด = ให้เท่าที่ใส่ได้) */
+function boxMove(actor, p) {
+  const out = p.dir === "out", t = target(actor, p.sid, out ? "items" : "viewBag"); if (t.error) return t;
+  const id = String(p.itemId || ""), a = acct(t.player); let n = Math.trunc(Number(p.qty));
+  if (!okItemId(id) || !(n > 0) || n > 1e6) return err("จำนวนไม่ถูกต้อง");
+  const label = (ownKey(catalog, id) && catalog[id].label) || id, have = out ? (ownKey(box.items, id) ? box.items[id] : 0) : (ownKey(a.items, id) ? a.items[id] : 0);
+  if (!have) return err(out ? `ในกล่องไม่มี ${label} แล้ว` : `${t.name} ไม่มี ${label} ให้ย้าย`);
+  const want = n = Math.min(n, have);
+  const before = ownKey(a.items, id) ? a.items[id] : 0;
+  if (out) {
+    if (!ownKey(catalog, id)) return err("ไอเท็มนี้ถูกลบออกจากระบบแล้ว ให้ผู้เล่นไม่ได้");
+    n = fitCount(a, id, n);
+    if (!n) return err(`ให้ไม่ได้: ${canAdd(a, id, 1).msg || "กระเป๋าเต็ม"}`);
+    if (!addItem(a, id, n).ok) return err("ให้ไม่ได้");
+    box.items[id] = have - n; if (box.items[id] <= 0) delete box.items[id];
+  } else {
+    if (!takeItem(a, id, n)) return err(storeCount(a, id) > 0 ? `ในกระเป๋า ${label} ยังมีของอยู่ ต้องเอาของออกก่อน` : "ย้ายไม่ได้");
+    box.items[id] = (ownKey(box.items, id) ? box.items[id] : 0) + n;
+  }
+  save("adminbox");
+  boxNote(out ? "out" : "in", actor, t, id, n);
+  const after = ownKey(a.items, id) ? a.items[id] : 0;
+  log("item", actor, { sid: t.sid, name: t.name, accountId: t.accountId }, { itemId: id, label, qty: after - before, before, after, box: true });
+  if (out) noteTo(t.player, "gain", itemNote(id, n), `ได้รับ ${label} x${n}`);
+  else chat(t.player, `แอดมินเก็บ ${label} x${n} ไป`, false);
+  refreshBag(t.player);
+  return { n, label, text: `${out ? "ให้" : "เก็บ"} ${label} x${n} ${out ? `แก่ ${charOf(t.player, t.name)}` : "เข้ากล่องแล้ว"}${n < want ? ` · ใส่ได้แค่นี้ เหลือ ${want - n} ในกล่อง` : ""}` };
+}
+function boxBurn(actor, p) {
+  if (!isHeadP(actor)) return err("เฉพาะ Head_Admin เท่านั้น");
+  if (String(p.word || "").trim() !== "ทำลาย") return err('พิมพ์คำว่า "ทำลาย" เพื่อยืนยัน');
+  const list = boxItems(), n = list.reduce((s, x) => s + x.count, 0);
+  if (!n) return err("กล่องว่างอยู่แล้ว");
+  box.items = {};
+  save("adminbox");
+  const what = list.map((x) => `${x.label} x${x.count}`).join(", ");
+  boxNote("burn", actor, null, "", n, { what: what.slice(0, 2000) });
+  log("boxBurn", actor, null, { kinds: list.length, n, what: what.slice(0, 900) });
+  return `ทำลายของในกล่อง ${list.length} ชนิด รวม ${n} ชิ้นแล้ว`;
 }
 const ID_RX = /^[a-z0-9_]{2,30}$/;
 const ID_MSG = "รหัสต้องเป็นภาษาอังกฤษตัวเล็ก ตัวเลข หรือ _ (2-30 ตัว)";
@@ -2239,9 +2322,12 @@ onClient("pkbag:hot", (player, p) => {
 const bagApi = {
   version: VERSION,
   /** ไอเท็มทั้งหมด [{ id, label, icon, image, category }] */
-  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category, desc: it.desc || "" })); },
+  items() { return Object.entries(catalog).map(([id, it]) => ({ id, label: it.label, icon: it.icon || "📦", image: it.image || "", category: it.category, desc: it.desc || "", max: Math.max(1, Number(it.maxStack) || 10) })); },
   /** v2.2.2 หมวดไอเท็ม [{ id, label, icon }] (หน้า ผู้เล่น › 🎁 ให้ไอเทม ของ sixski-admin ใช้ทำแท็บ) */
   categories() { return settings.categories.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })); },
+  /** v2.34.0 หน้า ผู้เล่น ของ sixski-admin: กระเป๋าผู้เล่น + กล่องแอดมิน (ตรวจสิทธิ์และยศที่นี่) */
+  boxView(actor, sid, perm) { return boxView(actor, sid, perm === "items" ? "items" : "viewBag"); },
+  boxMove(actor, d) { return boxMove(actor, d || {}); },
   itemLabel(id) { return catalog[id] ? catalog[id].label : id; },
   count(player, id) { return acct(player).items[id] || 0; },
   /** v2.12.1 ใช้ไอเทมแทนผู้เล่น (เหมือนกดใช้ในกระเป๋า: คำสั่งแรก · เช็กจำนวน คูลดาวน์ ผล) คืน true ถ้าใช้สำเร็จ */

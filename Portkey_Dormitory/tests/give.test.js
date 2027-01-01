@@ -99,3 +99,11 @@ test("v0.12.0 Log ของเว็บ: คัดเสร็จจดทัน
   w.host.logHouses = (r) => { lists.push(JSON.parse(JSON.stringify(r))); return r.length; }; w.later.length = 0; for (const f of w.on.resourceStart || []) f("sixski-admin"); w.later.forEach((f) => f());
   const rows = lists.at(-1); assert.deepEqual(rows.map((r) => [r.acc, r.house, r.given]), [["acc-anna", "Gryffindor", false], ["acc-ben", "Ravenclaw", true]]); assert.equal(rows[0].at, l[3].at); assert.ok(rows.every((r) => /^\d+$/.test(r.cid) && r.name));
 });
+
+test("v0.14.0 members: คนที่คัดสรรแล้วทุกคน รวมคนออฟไลน์", () => {
+  const w = boot(), a = w.join("anna"); w.join("ben");
+  assert.equal(w.m.api.members().length, 0);
+  w.act(w.admin, "give", { key: "acc-anna", house: "Ravenclaw" });
+  w.all.splice(w.all.indexOf(a), 1); w.m._online().delete(a);
+  const l = w.m.api.members(); assert.equal(l.length, 1); assert.equal(l[0].key, "acc-anna"); assert.equal(l[0].house, "Ravenclaw"); assert.ok(l[0].at > 0);
+});

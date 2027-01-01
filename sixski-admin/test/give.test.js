@@ -20,9 +20,10 @@ function world(bag, opts = {}) {
     PlayerManager: { getAll: () => players }, setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, JSON, Date, Math,
   };
   vm.createContext(ctx);
+  const dd = path.join(root, "data", "sixski-admin"); fs.mkdirSync(dd, { recursive: true }); fs.writeFileSync(path.join(dd, "ranks.json"), JSON.stringify({ ranks: [], members: { acc10000000000: { rank: "head", name: "Admin" } }, topics: [], topicOf: {} }));
   const src = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
   vm.runInContext(src + "\n;globalThis.__A = ACTIONS; globalThis.__perms = permsFor;", ctx, { filename: "main.js" });
-  const mk = (id, name) => { const p = { id, nickname: name, got: [], emit(e, d) { p.got.push([e, JSON.parse(d)]); } }; players.push(p); return p; };
+  const mk = (id, name) => { const p = { id, nickname: name, accountId: `acc${id}0000000000`, got: [], emit(e, d) { p.got.push([e, JSON.parse(d)]); } }; players.push(p); return p; };
   return { A: ctx.__A, perms: ctx.__perms, api: () => api, errors, mk };
 }
 const lastData = (p, kind) => p.got.filter((g) => g[0] === "sixski:data" && g[1].kind === kind).map((g) => g[1].data).pop();
@@ -64,11 +65,10 @@ const notes = (p) => p.got.filter((g) => /notify|toast/.test(g[0])).map((g) => J
   await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
   const fire = (name, detail) => page.evaluate(([n, d]) => window.dispatchEvent(new CustomEvent(n, { detail: d })), [name, detail]);
   const players = [{ id: 1, nickname: "Admin", rank: "Admin", lv: 1 }, { id: 3, nickname: "Luna", rank: "", lv: 99 }];
-  await fire("ui:boot", { pos: null, perms: { bagItems: true, bagMoney: true, heal: true }, head: false, lv: 1, rank: { name: "Admin", color: "#7a2e1c" }, me: { name: "Admin", id: "1" }, state: {}, players, menu: { items: [{ id: "give", kind: "page", page: "give", name: "แจกของ", ranks: [] }, { id: "players", kind: "page", page: "players", name: "ผู้เล่น" }], shortcuts: {} } });
+  await fire("ui:boot", { pos: null, perms: { bagItems: true, bagMoney: true, heal: true, dash: true }, head: false, lv: 1, rank: { name: "Admin", color: "#7a2e1c" }, me: { name: "Admin", id: "1" }, state: {}, players, menu: { items: [{ id: "give", kind: "page", page: "give", name: "แจกของ", ranks: [] }, { id: "players", kind: "page", page: "players", name: "ผู้เล่น" }], shortcuts: {} } });
   await page.evaluate(() => { S.players = arguments[0]; }, players).catch(() => {});
-  await page.evaluate((pl) => { S.players = pl; S.page = "players"; S.sel = "3"; renderAll(); }, players);
+  await page.evaluate((pl) => { S.players = pl; S.page = "players"; goGive("item", "3"); }, players);
   const sent = async (a) => (await page.evaluate(() => window.sent)).filter((x) => x.action === a).pop();
-  await page.click('[data-pa="give"]');
   ok("ui: 🎁 แจกของ opens the give page for that player", (await page.evaluate(() => S.page)) === "give" && (await page.$eval("#gp-who", (e) => e.value)) === "3");
   ok("ui: asks server for item list", !!(await sent("giveList")));
   ok("ui: loading shown first", /กำลังโหลดรายการไอเทม/.test(await page.$eval("#content", (e) => e.textContent)));
@@ -101,8 +101,8 @@ const notes = (p) => p.got.filter((g) => /notify|toast/.test(g[0])).map((g) => J
   ok("ui: higher rank target -> nothing to press", !(await page.$('[data-md="money"]')) && /ยศเท่าหรือสูงกว่า/.test(await page.$eval("#content", (e) => e.textContent)));
   await page.selectOption("#gp-who", "1");
   ok("ui: self always allowed", !!(await page.$('[data-md="money"]')));
-  await page.evaluate(() => { S.perms = { heal: true }; go("players"); });
-  ok("ui: no bag perms -> give page hidden, button off", (await page.evaluate(() => !SX.sees("give"))) && await page.$eval('[data-pa="give"]', (e) => e.disabled));
+  await page.evaluate(() => { S.perms = { heal: true, dash: true }; go("players"); document.querySelector('[data-px-row="i3"]').click(); document.querySelector('[data-px="more"]').click(); });
+  ok("ui: no bag perms -> give page hidden, no button", (await page.evaluate(() => !SX.sees("give"))) && !(await page.$('[data-px="give"]')));
   ok("ui: no page errors", errs.length === 0, errs.join("|"));
   await b.close();
   console.log(`\n${pass}/${pass + fail} passed`);

@@ -83,10 +83,10 @@ const H = 3600e3;
   ok("old pages are gone", ["overview", "activity"].every((k) => !w.INFO_ACTIONS[k] && !w.MENU_ACTIONS[k]));
 }
 { // v1.32.0 ต้องจัดการ ในหน้า คำสั่งตัวเอง · เฉพาะเรื่องที่คนนั้นมีสิทธิ์
-  const A = "sixski-admin.", ranks = { ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: [A + "ban", A + "logs"] }, { id: "aid", name: "Aid", color: "#333333", perms: [A + "heal", A + "logs"] }],
+  const A = "sixski-admin.", ranks = { ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: [A + "ban", A + "dash", A + "logs"] }, { id: "aid", name: "Aid", color: "#333333", perms: [A + "heal", A + "logs"] }],
     members: { acc10000000000: { rank: "head", name: "Head" }, acc20000000000: { rank: "mod", name: "Mod" }, acc30000000000: { rank: "aid", name: "Aid" } }, topics: [], topicOf: {} };
   const w = world({ realRanks: true, files: { "ranks.json": ranks } }), head = w.mk(1, "Head"), mod = w.mk(2, "Mod"), aid = w.mk(3, "Aid"), bad = w.mk(4, "Bad");
-  const todo = (p) => { w.MENU_ACTIONS.selfInfo[1](p, {}); return data(p, "selfInfo").todo.map((x) => x.kind); };
+  const todo = (p) => { w.INFO_ACTIONS.dash[1](p, {}); return data(p, "dash").todo.map((x) => x.kind); };
   ok("nothing pending = empty", !todo(mod).length && !todo(aid).length, JSON.stringify([todo(mod), todo(aid)]));
   ok("head sees perms no rank has", todo(head).includes("perms"));
   w.ACTIONS.ban(head, { targetId: bad.id, reason: "x", mins: 0 }); w.sv.frozen = true;
@@ -100,7 +100,7 @@ const H = 3600e3;
   const w = world({ files: { "menu.json": { layout: 2, items: [pg("self", "ของฉัน"), pg("overview", "สรุป"), pg("bag", "ไอเท็ม"), pg("activity", "กิจกรรมแอดมิน")], shortcuts: {} } } });
   const ids = (l) => l.items.map((i) => i.page || i.id), sv = ids(JSON.parse(fs.readFileSync(path.join(w.data, "menu.json"), "utf8")));
   ok("removed pages gone from menu and file", [ids(w.menu), sv].every((l) => !l.includes("overview") && !l.includes("activity")), JSON.stringify(sv));
-  ok("own names kept", w.menu.items.find((i) => i.page === "self").name === "ของฉัน" && w.menu.items.find((i) => i.page === "bag").name === "ไอเท็ม");
+  ok("own names kept", w.menu.items[0].page === "dash" && !w.menu.items.some((i) => i.page === "self") && w.menu.items.find((i) => i.page === "bag").name === "ไอเท็ม");
   ok("second start changes nothing", JSON.stringify(ids(world({ root: w.root }).menu)) === JSON.stringify(sv));
 }
 { // เมนูเก่าจัดหมวดครั้งเดียว ของที่ตั้งเองอยู่ครบ
@@ -108,7 +108,7 @@ const H = 3600e3;
     { id: "bans", kind: "page", page: "bans", name: "รายชื่อแบน", ranks: [], hidden: true }, { id: "zz", kind: "page", page: "myOwn", name: "ระบบใหม่", ranks: [] }, { id: "sc1", kind: "short", name: "ปุ่มลัดฉัน", ranks: [] }];
   const w = world({ files: { "menu.json": { items, shortcuts: { sc1: { buttons: [] } } } } });
   const by = (id) => w.menu.items.find((i) => i.page === id || i.id === id);
-  ok("custom names, hidden and ranks kept", by("self").name === "ของฉัน" && by("farm").name === "ฟาร์มจ้า" && by("farm").ranks[0] === "mod" && by("bans").hidden === true);
+  ok("custom names, hidden and ranks kept", !by("self") && !!by("dash") && by("farm").name === "ฟาร์มจ้า" && by("farm").ranks[0] === "mod" && by("bans").hidden === true);
   ok("unknown page and shortcuts kept", !!by("myOwn") && !!by("sc1") && !!w.menu.shortcuts.sc1);
   const at = (id) => w.menu.items.indexOf(by(id));
   ok("farm sits under กิจกรรม", at("farm") > at("mg4") && at("farm") < at("mg5"));
@@ -152,6 +152,6 @@ const H = 3600e3;
   fs.mkdirSync(path.join(w.root, "resources", "Portkey_Shop"), { recursive: true }); fs.writeFileSync(path.join(w.root, "resources", "Portkey_Shop", "package.json"), '{"version":"1.6.0"}');
   w.fire("chatCommand", n, "/admincheck", "admincheck"); ok("/admincheck: players without a rank see nothing", !chat.length);
   w.needs = { setFrozen: () => true }; w.ACTIONS.godmode(a, {}); w.fire("chatCommand", a, "/admincheck", "admincheck");
-  ok("/admincheck: version, god mode, old systems", chat.length === 7 && chat[0].includes("v" + require("../package.json").version) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.14\.0\)/.test(chat[6]) && /Web log: OK/.test(chat[5]) && /Weather: RANDOM/.test(chat[4]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
+  ok("/admincheck: version, god mode, old systems", chat.length === 8 && chat[0].includes("v" + require("../package.json").version) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.14\.0\)/.test(chat[7]) && /Web log: OK/.test(chat[6]) && /Weather: RANDOM/.test(chat[5]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
 }
 console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

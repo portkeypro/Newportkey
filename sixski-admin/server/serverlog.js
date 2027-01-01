@@ -30,7 +30,7 @@ const join = (...x) => x.filter(Boolean).join(" · ");
 // c = { t: ชื่อคนที่ถูกทำ, admin: คนทำมียศ, item(id), name(ชนิด, id), diff(ก่อน, หลัง), rest(d) คำอธิบายทั่วไป, sys(ชื่อ resource) }
 // ---------------------------------------------------------------------
 const why = (r) => (r ? `เหตุผล: ${r}` : "");
-const MOVE = { heal: "ฮีล", needs: "ฟื้นฟูอาหารและน้ำ", revive: "ชุบ", goto: "ไปหา", bring: "ดึงมาหา" };
+const MOVE = { heal: "เติมเลือด", needs: "ฟื้นฟูอาหารและน้ำ", revive: "ช่วยชีวิต", goto: "ไปหา", bring: "ดึงมาหา" };
 const CASH = { "Portkey_Book quest": "รางวัลภารกิจ", "sixski-pets:buy": "ซื้อของสัตว์เลี้ยง", "sixski-pets:refund": "คืนเงินของสัตว์เลี้ยง", "sixski-pets:sell": "ขายของสัตว์เลี้ยง", api: "" };
 const set = (x, s) => ({ k: "admin.set", x, s });
 const place = (x, s) => ({ k: "admin.place", x, s });
@@ -39,6 +39,7 @@ const BY_TYPE = {
   item: (d, c) => ({ k: "admin.give", x: `${n(d.qty) < 0 ? "ยึดคืน" : "เสกของ"} ${d.label || c.item(d.itemId)} x${Math.abs(n(d.qty))} ${n(d.qty) < 0 ? "จาก" : "ให้"} ${c.t}`, s: d.after == null ? "" : `เดิมมี ${n(d.before)} ตอนนี้ ${n(d.after)}` }),
   money: (d, c) => (c.t ? { k: "admin.give", x: `${n(d.amount) < 0 ? "หักเงิน" : "ให้เงิน"} ${Math.abs(n(d.amount))} ${d.currency || ""} ${n(d.amount) < 0 ? "จาก" : "แก่"} ${c.t}`, s: d.after == null ? "" : `เดิมมี ${n(d.before)} ตอนนี้ ${n(d.after)}` }
     : { k: "item.cash", x: `${n(d.amount) < 0 ? "จ่ายเงิน" : "ได้เงิน"} ${Math.abs(n(d.amount))}`, s: join(d.reason in CASH ? CASH[d.reason] : d.reason, d.after == null ? "" : `เหลือ ${n(d.after)}`) }),
+  boxBurn: (d) => ({ k: "admin.give", x: `ทำลายของทั้งกล่องแอดมิน ${n(d.n)} ชิ้น`, s: d.what || "" }),
   viewBag: (d, c) => ({ k: "admin.bag", x: `ดูกระเป๋าของ ${c.t}` }),
   rank: (d, c) => ({ k: "admin.rank", x: `ตั้งยศ ${c.t} เป็น ${d.rank}` }), ranks: (d) => ({ k: "admin.rank", x: d.msg || "แก้ยศ" }),
   teleport: (d, c) => ({ k: "admin.move", x: `วาร์ป ${c.t || "ตัวเอง"} ไป ${d.place || `พิกัด ${Math.round(n(d.x))}, ${Math.round(n(d.y))}, ${Math.round(n(d.z))}`}` }),

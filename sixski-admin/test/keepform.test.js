@@ -8,7 +8,7 @@ const path = require("path");
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
   await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
-  await fire("ui:boot", { perms: {}, me: { name: "A", id: "1" }, state: {}, players: [], exts: [{ id: "tx", name: "ทดสอบ" }], menu: { items: [{ kind: "page", page: "tx", name: "ทดสอบ" }, { kind: "page", page: "self", name: "ตัวเอง" }], shortcuts: {} } });
+  await fire("ui:boot", { perms: { heal: true }, me: { name: "A", id: "1" }, state: {}, players: [], exts: [{ id: "tx", name: "ทดสอบ" }], menu: { items: [{ kind: "page", page: "tx", name: "ทดสอบ" }, { kind: "page", page: "players", name: "ตัวเอง" }], shortcuts: {} } });
   // หน้าเสริมแบบกระเป๋า: วาด #content เองด้วย innerHTML ทุกครั้งที่ข้อมูลมา
   await page.evaluate(() => {
     window.srv = { key: "ctrl+1", tone: "dark", anim: true, show: true, sw: false };
@@ -53,7 +53,7 @@ const path = require("path");
   ok("after บันทึก the server value shows", v.k === "ctrl+1" && v.anim === true, JSON.stringify(v));
   // page change forgets
   await set("#k", "9"); await page.waitForTimeout(20);
-  await page.evaluate(() => go("self")); await page.waitForTimeout(20); await page.evaluate(() => go("tx")); await page.waitForTimeout(50);
+  await page.evaluate(() => go("players")); await page.waitForTimeout(20); await page.evaluate(() => go("tx")); await page.waitForTimeout(50);
   v = await get();
   ok("leaving the page forgets edits", v.k === "ctrl+1", JSON.stringify(v));
   ok("no page errors", !errs.length, errs.join(" | "));

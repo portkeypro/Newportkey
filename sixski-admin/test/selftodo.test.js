@@ -10,13 +10,13 @@ const path = require("path");
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
   const text = () => page.$eval("#content", (e) => e.textContent);
   await fire("ui:boot", { pos: null, head: true, perms: {}, me: { name: "Admin", id: "1" }, state: {}, players: [], bans: 2, page: "overview" });
-  ok("removed page remembered: opens self", (await page.evaluate(() => S.page)) === "self");
+  ok("removed page remembered: opens dashboard", (await page.evaluate(() => S.page)) === "dash");
   const nav = await page.$eval("#nav", (e) => e.textContent);
   ok("menu has no overview / activity", !/ภาพรวม|กิจกรรมแอดมิน/.test(nav), nav);
-  await fire("ui:data", { kind: "selfInfo", data: { hp: 90, food: 80, water: 70, id: 1, todo: [] } });
+  await fire("ui:data", { kind: "dash", data: { online: 1, max: 40, total: 5, noHouse: 0, banned: 2, wxAuto: true, houses: [], todo:  [] } });
   ok("nothing pending: section hidden", !/ต้องจัดการ/.test(await text()));
-  await fire("ui:data", { kind: "selfInfo", data: { hp: 90, food: 80, water: 70, id: 1, todo: [{ kind: "frozen", tag: "ตั้งค่าค้าง", color: "b", title: "เวลาในเกมหยุดอยู่", sub: "หยุดที่ 12:00", count: "", page: "settings", go: "ไปตั้งค่า" }, { kind: "bans", tag: "แบนวันนี้", color: "r", title: "ผู้เล่นถูกแบนวันนี้", sub: "ล่าสุด: Tom โดย Admin", count: "1 คน", page: "bans", go: "ดูรายชื่อ" }] } });
-  const t = await text(); ok("pending: on top of the commands", t.indexOf("ต้องจัดการ") >= 0 && t.indexOf("ต้องจัดการ") < t.indexOf("คำสั่ง") && /2 เรื่อง/.test(t) && !/undefined/.test(t), t.slice(0, 200));
+  await fire("ui:data", { kind: "dash", data: { online: 1, max: 40, total: 5, noHouse: 0, banned: 2, wxAuto: true, houses: [], todo:  [{ kind: "frozen", tag: "ตั้งค่าค้าง", color: "b", title: "เวลาในเกมหยุดอยู่", sub: "หยุดที่ 12:00", count: "", page: "settings", go: "ไปตั้งค่า" }, { kind: "bans", tag: "แบนวันนี้", color: "r", title: "ผู้เล่นถูกแบนวันนี้", sub: "ล่าสุด: Tom โดย Admin", count: "1 คน", page: "bans", go: "ดูรายชื่อ" }] } });
+  const t = await text(); ok("pending: listed", t.indexOf("ต้องจัดการ") >= 0 && /เวลาในเกมหยุดอยู่/.test(t) && !/undefined/.test(t), t.slice(0, 200));
   if (process.argv[2]) await page.screenshot({ path: process.argv[2] });
   if (process.argv[3]) { await fire("ui:dark", { on: true }); await page.screenshot({ path: process.argv[3] }); }
   await page.click('[data-nav-go="settings"]');

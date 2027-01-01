@@ -8,7 +8,7 @@ const path = require("path");
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => { const d = p ? JSON.parse(p) : null; if (d) window.sent.push(d); }; });
   await page.goto("file://" + path.join(__dirname, "..", "ui", "index.html"));
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
-  await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "bag", script: "", style: "" }], menu: { items: [{ id: "self", kind: "page", page: "self", name: "คำสั่งตัวเอง", ranks: [] }, { id: "bag", kind: "page", page: "bag", name: "ไอเท็ม", ranks: [] }], shortcuts: {} } });
+  await fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [], exts: [{ id: "bag", script: "", style: "" }], menu: { items: [{ id: "dash", kind: "page", page: "dash", name: "แดชบอร์ด", ranks: [] }, { id: "bag", kind: "page", page: "bag", name: "ไอเท็ม", ranks: [] }], shortcuts: {} } });
   // หน้าเสริมแบบกระเป๋า: กล่องเลื่อนได้ข้างใน
   await page.evaluate(() => {
     window.draws = 0;
@@ -18,7 +18,7 @@ const path = require("path");
   await page.$eval(".wgal", (e) => { e.scrollTop = 900; });
   await page.evaluate(() => renderAll());
   ok("inner box keeps scroll after redraw", (await page.$eval(".wgal", (e) => e.scrollTop)) === 900, await page.$eval(".wgal", (e) => e.scrollTop));
-  await page.evaluate(() => go("self"));
+  await page.evaluate(() => go("dash"));
   await page.evaluate(() => go("bag"));
   ok("new page visit starts at top", (await page.$eval(".wgal", (e) => e.scrollTop)) === 0);
   // ข้อมูลซ้ำ
