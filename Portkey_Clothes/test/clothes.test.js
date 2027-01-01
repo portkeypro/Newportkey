@@ -1036,14 +1036,14 @@ t("v1.8.1 F4: take off uniform, game puts its default outfit on, press again = u
   eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", true], "wheel offers the uniform back");
   // กดถอดซ้ำ (เผื่อ) = ไม่ถอดชุดตั้งต้น ไม่ลืมชุดนักเรียน
   cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
-  eq(w.clo.run("offMemo").get(p.id).Outfit, "Outfit_022_Common");
+  eq(w.clo.run("offOf")(p).Outfit, "Outfit_022_Common");
   w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
   const text = w.chat.filter((x) => x[0] === p.id).map((x) => x[1]).join("\n");
   yes(/ถอดค้างไว้รอใส่คืน: ชุด Outfit 022 Common \(เกมใส่ Outfit 001 Common แทน\)/.test(text), text);
   cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
   eq(p.worn.Outfit, "Outfit_022_Common", "uniform back over the default");
   eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", false]);
-  eq(w.clo.run("offMemo").get(p.id).auto, {});
+  eq(w.clo.run("offOf")(p).auto, {});
   // ถอดอีกรอบ / ใส่คืนอีกรอบ ยังได้
   cli("pkclo:segOff", p, { slot: "Outfit" }); await flush(); eq(p.worn.Outfit, DEF);
   cli("pkclo:segOn", p, { slot: "Outfit" }); await flush(); eq(p.worn.Outfit, "Outfit_022_Common");
@@ -1152,6 +1152,103 @@ t("v1.16.0 long sleeve dress: sold to girls only, tried before selling, a boy wh
   w.clo.run("rec")(m).owned.push(LONGV); await w.clo.run("wear")(m, LONGV); eq(m.worn.Outfit, LONGV);
   w.fire("Portkey_Clothes", "chatCommand", x.adm, "/clothescheck", "clothescheck"); yes(/Long sleeve dress: Outfit_054_Common not tested, type \/dress3/.test(vestSaid(w, x.adm)));
   const b = w.mkP(12, { name: "AdminB", gender: "male" }); w.clo.run("rec")(b); chat(w, b, "/dress3", []); await flush(150); if (/admins only/.test(vestSaid(w, b))) throw new Error("admin expected"); yes(/winter sweater/.test(vestSaid(w, b)), vestSaid(w, b));
+});
+
+// ---------------- v1.16.1 ชุดตั้งต้นที่เกมใส่ให้ทีหลัง · จำชุดที่ถอดไว้กับตัวละคร ----------------
+t("v1.16.1 F4: the game puts its default outfit on LATE (after the take-off) → still offered back, press = uniform back", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, undefined);
+  p.inv.set(DEF, 1); p.worn.Outfit = DEF;   // เกมใส่ชุดตั้งต้นทีหลัง
+  cli("pkclo:wheelOpen", p);
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", true]);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(w.clo.run("offOf")(p).Outfit, "Outfit_022_Common", "pressing off again does not forget the uniform");
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common");
+  eq(w.clo.run("offOf")(p).Outfit, undefined);
+});
+t("v1.16.1 the dormitory's basic uniform filled in later also counts as empty", async () => {
+  const { w, p, cli } = setup({ lines: {}, base: { M: { Outfit: "Outfit_014_Common" }, F: {} } });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  p.inv.set("Outfit_014_Common", 1); p.worn.Outfit = "Outfit_014_Common";
+  cli("pkclo:wheelOpen", p);
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", true]);
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, "Outfit_022_Common");
+});
+t("v1.16.1 leave the game after taking it off: the character still remembers it, F4 puts it back after rejoining", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  p.inv.set("Neck_005_Common", 1); p.worn.Neck = "Neck_005_Common"; r.owned.push("Neck_005_Common");
+  autoDefault(p);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  cli("pkclo:segOff", p, { slot: "Neck" }); await flush();
+  w.fire("Portkey_Clothes", "playerDisconnect", p);
+  yes(w.clo.run("playersData")["c:1002"].off.Outfit === "Outfit_022_Common", "saved with the character");
+  load(w, p); await flush(); await flush();
+  eq([p.worn.Outfit, p.worn.Neck], [DEF, undefined], "comes back as it was left");
+  cli("pkclo:wheelOpen", p);
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], ["Outfit_022_Common", true]);
+  eq(last(p, "pkclo:wheel").slots.find((x) => x.id === "Neck").item.back, true);
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
+  cli("pkclo:segOn", p, { slot: "Neck" }); await flush();
+  eq([p.worn.Outfit, p.worn.Neck], ["Outfit_022_Common", "Neck_005_Common"]);
+  w.fire("Portkey_Clothes", "chatCommand", p, "/clothescheck", "clothescheck");
+  const text = w.chat.filter((x) => x[0] === p.id).map((x) => x[1]).join("\n");
+  yes(/ถอดค้างไว้รอใส่คืน: ไม่มี/.test(text), text);
+});
+t("v1.16.1 another character does not get this character's taken-off outfit", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  const o = w.mkP(5);
+  o.inv.set(DEF, 1); o.worn.Outfit = DEF;
+  cli("pkclo:wheelOpen", o);
+  eq(last(o, "pkclo:wheel").slots.find((x) => x.id === "Outfit").item.id, DEF);
+  cli("pkclo:segOn", o, { slot: "Outfit" }); await flush();
+  eq(o.worn.Outfit, DEF);
+});
+t("v1.16.1 wearing something new in that slot (wardrobe, set) = the old taken-off piece is forgotten", async () => {
+  const { w, p, cli } = setup({ data: WARD });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  p.inv.set(DEF, 1); r.owned.push(DEF);
+  autoDefault(p);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(w.clo.run("offOf")(p).Outfit, "Outfit_022_Common");
+  // ใส่ชุดตั้งต้นเองจากตู้ = เลือกเอง ลืมชุดเก่า วงล้อขึ้นว่าใส่ชุดนี้อยู่
+  cli("pkclo:open", p, { id: "w1" });
+  cli("pkclo:wear", p, { id: DEF }); await flush();
+  eq(w.clo.run("offOf")(p).Outfit, undefined);
+  cli("pkclo:closed", p); await flush();
+  cli("pkclo:wheelOpen", p);
+  eq([wheelOutfit(p).id, !!wheelOutfit(p).back], [DEF, false]);
+  // เซต
+  p.worn.Outfit = "Outfit_022_Common";
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  eq(w.clo.run("offOf")(p).Outfit, "Outfit_022_Common");
+  w.clo.run("setsData").sx = { owner: "c:1002", name: "X", gear: { Outfit: DEF }, inBag: false };
+  await w.clo.run("wearSet")(p, "sx", true);
+  eq(w.clo.run("offOf")(p).Outfit, undefined, "set forgets it");
+});
+t("v1.16.1 sold / lost since: not put back, forgotten", async () => {
+  const { w, p, cli } = setup({ lines: {} });
+  const r = w.clo.run("rec")(p);
+  p.inv.set("Outfit_022_Common", 1); p.worn.Outfit = "Outfit_022_Common"; r.owned.push("Outfit_022_Common");
+  autoDefault(p);
+  cli("pkclo:segOff", p, { slot: "Outfit" }); await flush();
+  r.owned.splice(r.owned.indexOf("Outfit_022_Common"), 1); p.inv.delete("Outfit_022_Common");
+  cli("pkclo:wheelOpen", p);
+  eq(wheelOutfit(p).id, DEF, "nothing to put back");
+  cli("pkclo:segOn", p, { slot: "Outfit" }); await flush();
+  eq(p.worn.Outfit, DEF);
 });
 
 done();
