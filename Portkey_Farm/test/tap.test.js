@@ -48,6 +48,12 @@ t("กระถางถูกเก็บไปก่อนจบท่า = �
   b.f(); a.f();
   eq(w.B().count(other, "crop_test") + w.B().count(me, "crop_test"), 2, "ได้คนเดียว");
 });
+t("v3.24.0 การ์ด \"ได้รับ\" ขึ้นทุกครั้ง แม้ค่าเก่าตั้งปิดไว้", () => {
+  const { w, me } = mk();
+  w.farm.run("settings.harvest.got.on = false");
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" }); w.runTimers(2000);
+  eq(last(me, "pkfarm:got").items.length, 1);
+});
 t("กดค้าง (hold) ยังเหมือนเดิม: ไม่ล็อก · ได้ของตอนครบเวลา", () => {
   const { w, me } = mk();
   w.farm.run('settings.harvest.mode = "hold"; settings.harvest.holdSec = 0');

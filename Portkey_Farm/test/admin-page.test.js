@@ -136,6 +136,15 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     const manaTxt = await page.textContent("#pkf-page");
     ok("v3.18.0 แท็บมานาไม่มีตารางปุ๋ยแล้ว", /มานาที่ใช้ปลูก/.test(manaTxt) && !(await page.$("[data-fp-fadd]")));
   }
+  // v3.24.0 แท็บเก็บเกี่ยว: ไม่มีกล่อง 🎁 แจ้งเตือนตอนเก็บแล้ว · ยังมี ✨ เอฟเฟกต์ตอนเก็บเสร็จ
+  {
+    await page.click("[data-fp-settab='hv']"); await page.waitForTimeout(60);
+    if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
+    const hvTxt = await page.textContent("#pkf-page");
+    ok("v3.24.0 เก็บเกี่ยว: ไม่มีกล่องแจ้งเตือนตอนเก็บ/ตำแหน่งการ์ด · มีเอฟเฟกต์ตอนเก็บเสร็จ", !/แจ้งเตือนตอนเก็บ/.test(hvTxt) && !(await page.$("[data-fp-gotpos]")) && !(await page.$("[data-fp-gotsec]")) && /เอฟเฟกต์ตอนเก็บเสร็จ/.test(hvTxt) && !!(await page.$("select[data-fp-hv='fx']")));
+    await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(60);
+    if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
+  }
   // v3.8.0 ถังหมักปุ๋ย · v3.18.0 อยู่ในแท็บ 🧪 ปุ๋ย รวมกับปุ๋ยที่ใช้ปลูก + เอฟเฟกต์ปุ๋ย
   if (await page.$("[data-fp-settab='fert']")) {
     await page.click("[data-fp-settab='fert']"); await page.waitForTimeout(60);
