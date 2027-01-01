@@ -1,5 +1,5 @@
-// portkey_models v1.0.24 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กไฟล์ชุด /dresscheck1 /dresscheck2 /dresscheck3 (ชื่อเดิม /vestcheck /setcheck ใช้ได้) · หุ่นชุดผู้ชาย /maleshow
-const VERSION = "1.0.24";
+// portkey_models v1.0.25 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กไฟล์ชุด /dresscheck1 /dresscheck2 /dresscheck3 (ชื่อเดิม /vestcheck /setcheck ใช้ได้) · หุ่นชุดผู้ชาย /maleshow
+const VERSION = "1.0.25";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -67,7 +67,7 @@ Events.onClient("pkmodels:set", (player, raw) => {
   if (!d || d.err === true || !Array.isArray(d.ok)) return say(player, "Files: could not test on your PC, send a picture", false);
   const bad = SET.filter((_, i) => d.ok[i] !== true).map((x) => x[2]);
   if (bad.length) return say(player, `Files: NOT loaded: ${bad.join(", ")} -> leave the game and join again`, false);
-  if (t.m) return say(player, "Files: 3 boys' models stand in front of you for 20 seconds (their colours are not the real ones). Plain vest with a crest over a shirt and tie, tartan ankle-length trousers + short all-black open cape with one raised line along the edge, a thin chain and a small hanging crest + plain round beret = new files OK. A tartan edge on the cape, a coat or a long cape = old files, restart the game");
+  if (t.m) return say(player, "Files: 3 boys' models stand in front of you for 20 seconds (their colours are not the real ones). Plain vest with a crest over a shirt and tie, tartan ankle-length trousers + short all-black open cape with one raised line along the edge, a thin chain with a small hanging crest, and a full-width house crest right below it + plain round beret = new files OK. A narrow squeezed crest near the arm, a tartan edge on the cape, a coat or a long cape = old files, restart the game");
   say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Knee-length tartan skirt dress, hem level all around, with a crest on the shirt + short cape with a big bow and the crest at chest height (beside the bow) + plain round beret = new files OK. A skirt longer at the back, a long old dress or a long cape = old files, restart the game");
 });
 // v1.0.19 /maleshow: หุ่นใส่ชุดผู้ชาย 4 บ้าน ยืนเรียงตรงหน้า 5 นาที ให้เดินดูรอบตัวได้ (ทุกคนแถวนั้นเห็น) · /maleshow off เก็บ
