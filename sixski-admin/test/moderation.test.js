@@ -9,7 +9,7 @@ function world(o = {}) {
   const root = o.root || fs.mkdtempSync(path.join(os.tmpdir(), "adm-"));
   const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "..", "package.json"), path.join(resDir, "package.json"));
-  for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
+  for (const f of ["security.js", "snapshots.js", "serverlog.js", "weather.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
   const data = path.join(root, "data", "sixski-admin"); fs.mkdirSync(data, { recursive: true });
   for (const [f, v] of Object.entries(o.files || {})) fs.writeFileSync(path.join(data, f), JSON.stringify(v));
   const errors = [], players = [], on = {}, w = { needs: null, root, data };
@@ -152,6 +152,6 @@ const H = 3600e3;
   fs.mkdirSync(path.join(w.root, "resources", "Portkey_Shop"), { recursive: true }); fs.writeFileSync(path.join(w.root, "resources", "Portkey_Shop", "package.json"), '{"version":"1.6.0"}');
   w.fire("chatCommand", n, "/admincheck", "admincheck"); ok("/admincheck: players without a rank see nothing", !chat.length);
   w.needs = { setFrozen: () => true }; w.ACTIONS.godmode(a, {}); w.fire("chatCommand", a, "/admincheck", "admincheck");
-  ok("/admincheck: version, god mode, old systems", chat.length === 6 && chat[0].includes("v" + require("../package.json").version) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.14\.0\)/.test(chat[5]) && /Web log: OK/.test(chat[4]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
+  ok("/admincheck: version, god mode, old systems", chat.length === 7 && chat[0].includes("v" + require("../package.json").version) && /God mode: ON.*stop: OK/.test(chat[1]) && /OLD Portkey_Shop 1\.6\.0 \(need 1\.14\.0\)/.test(chat[6]) && /Web log: OK/.test(chat[5]) && /Weather: RANDOM/.test(chat[4]) && !/[\u0E00-\u0E7F]/.test(chat.join("")), chat.join(" | "));
 }
 console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

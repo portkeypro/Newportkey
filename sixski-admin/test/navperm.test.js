@@ -8,7 +8,7 @@ function world(ranks, uipos) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "adm-"));
   const resDir = path.join(root, "resources", "sixski-admin"); fs.mkdirSync(path.join(resDir, "server"), { recursive: true });
   fs.copyFileSync(path.join(__dirname, "..", "package.json"), path.join(resDir, "package.json"));
-  for (const f of ["security.js", "snapshots.js", "serverlog.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
+  for (const f of ["security.js", "snapshots.js", "serverlog.js", "weather.js"]) fs.copyFileSync(path.join(__dirname, "..", "server", f), path.join(resDir, "server", f));
   const data = path.join(root, "data", "sixski-admin"); fs.mkdirSync(data, { recursive: true });
   fs.writeFileSync(path.join(data, "ranks.json"), JSON.stringify(ranks));
   if (uipos) fs.writeFileSync(path.join(data, "uipos.json"), JSON.stringify(uipos));
