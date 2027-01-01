@@ -766,6 +766,8 @@
   const abFx = (ab) => Object.keys(ab || {}).filter((k) => FAB_FX[k]).map((k) => FAB_FX_SHORT[k]);
   const abSum = (ab) => [...Object.entries(ab || {}).filter(([k]) => FAB[k]).map(([k, v]) => `${FAB[k][0].replace(/ [+×]$/, "")} ${k === "yield" ? `×${v}` : k === "keep" ? `+${v} นาที` : `${v}%`}`), ...abFx(ab)].join(" · ");
   const BAD_KEYS = ["t", "pageup", "page_up", "prior"];
+  // v3.19.0 ป้าย F ตัวกลาง (sixski-hud 3.12.0+): ปุ่ม ชื่อป้าย หน้าตา ความสูง ระยะ ของปุ่ม F ตั้งที่หน้า "ป้าย F" ที่เดียว
+  const FP_NOTE = `<div class="omut fp-fpnote" style="margin:4px 0">🅵 ปุ่ม ชื่อป้าย หน้าตา ความสูง และระยะของปุ่ม F ย้ายไปตั้งที่หน้า <b>ป้าย F</b> ในเมนู ADMIN แล้ว (ตั้งแยกได้ทั้ง ฟาร์ม · ปลูก / เก็บเกี่ยว / รดน้ำ / ถังหมักปุ๋ย)</div>`;
   let setTab = "mana", fertOpen = -1;
   // v2.5.0 หน้าตาตามหน้าจำลอง: ตารางปุ๋ย (# · ชื่อ+ความสามารถ · รูป · ไอเท็ม · ลบ)
   function fertTable(s) {
@@ -848,7 +850,7 @@
         <div class="omut">ค่าเริ่มต้นคือถังหมักของห้องสมุนไพร · เว้นว่าง = ค่าเริ่มต้น · ถังที่ตั้งโมเดลเองในตารางด้านบนจะใช้ของถังนั้น</div></div>
       <div class="ob"><h3>📍 ตำแหน่งป้ายบนถัง <small>· หน้าตาป้ายใช้ของแท็บ 🏷️ ป้าย & ปุ่ม · ที่นี่ตั้งแค่ความสูง ขนาด ระยะ</small></h3><div class="mflex">
         ${`<div class="mkv w"><span class="k">ความสูงป้าย</span><span class="olab"><input type="number" step="5" min="-200" max="1000" class="oin" data-fp-cpl="zCm" value="${esc(bl.zCm)}"> ซม. จากฐานถัง</span></div>`}
-        ${`<div class="mkv w"><span class="k">ความสูงปุ่ม ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())}</span><span class="olab"><input type="number" step="5" min="-200" max="1000" class="oin" data-fp-cpl="promptZ" value="${esc(bl.promptZ)}"> ซม. จากฐานถัง</span></div>`}
+        ${f.fpShared ? "" : `<div class="mkv w"><span class="k">ความสูงปุ่ม ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())}</span><span class="olab"><input type="number" step="5" min="-200" max="1000" class="oin" data-fp-cpl="promptZ" value="${esc(bl.promptZ)}"> ซม. จากฐานถัง</span></div>`}
         ${`<div class="mkv w"><span class="k">ขนาดตอนยืนใกล้</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="near" value="${esc(bl.near)}"> เท่า</span></div>`}
         ${`<div class="mkv w"><span class="k">ขนาดตอนยืนไกล</span><span class="olab"><input type="number" step="0.05" min="0.2" max="4" class="oin" data-fp-cpl="far" value="${esc(bl.far)}"> เท่า</span></div>`}
         ${`<div class="mkv w"><span class="k">ระยะที่ป้ายขึ้น</span><span class="olab"><input type="number" step="1" min="1" max="50" class="oin" data-fp-cpl="rangeM" value="${esc(bl.rangeM)}"> ม.</span></div>`}</div>
@@ -967,22 +969,23 @@
       body = `<div class="mg2">
         <div class="mcard"><div class="t">🖐️ การกดปุ่ม</div>
           <div class="mzone"><b class="g">🌱 ปลูก</b>
-            ${kv("ปุ่มที่ใช้", `<span class="olab"><input class="oin" data-fp-key="plant" value="${esc(String(s.keys.plant).toUpperCase())}" style="width:60px"> กดครั้งเดียว เปิดหน้าต่างปลูก ${keyWarn(s.keys.plant)}</span>`)}
-            ${kv("ข้อความบนปุ่ม", `<input class="oinL" data-fp-pr="plantText" value="${esc(s.prompt.plantText || "ปลูก")}" maxlength="30">`)}</div>
+            ${f.fpShared ? FP_NOTE : `${kv("ปุ่มที่ใช้", `<span class="olab"><input class="oin" data-fp-key="plant" value="${esc(String(s.keys.plant).toUpperCase())}" style="width:60px"> กดครั้งเดียว เปิดหน้าต่างปลูก ${keyWarn(s.keys.plant)}</span>`)}
+            ${kv("ข้อความบนปุ่ม", `<input class="oinL" data-fp-pr="plantText" value="${esc(s.prompt.plantText || "ปลูก")}" maxlength="30">`)}`}</div>
           <div class="mzone"><b>🧺 เก็บ</b>
-            ${kv("ปุ่มที่ใช้", `<span class="olab"><input class="oin" data-fp-key="harvest" value="${esc(String(s.keys.harvest).toUpperCase())}" style="width:60px"> เก็บต้นที่โตเต็ม ${keyWarn(s.keys.harvest)}</span>`)}
+            ${f.fpShared ? "" : kv("ปุ่มที่ใช้", `<span class="olab"><input class="oin" data-fp-key="harvest" value="${esc(String(s.keys.harvest).toUpperCase())}" style="width:60px"> เก็บต้นที่โตเต็ม ${keyWarn(s.keys.harvest)}</span>`)}
             ${kv("วิธีกด", `<div class="orow" style="margin:0">${pill((h.mode || "hold") === "hold", 'data-fp-hvset="mode:hold"', "⏺ กดค้าง")}${pill(h.mode === "tap", 'data-fp-hvset="mode:tap"', "👆 กดทีเดียว")}</div>`)}
             ${h.mode === "tap" ? "" : kv("กดค้างนาน", `<span class="olab"><input type="number" step="0.5" min="0" class="oin" data-fp-hv="holdSec" value="${esc(h.holdSec)}" style="width:60px"> วินาที</span>`)}
-            ${kv("ข้อความบนปุ่ม", `<input class="oinL" data-fp-hv="text" value="${esc(h.text)}" maxlength="40">`)}
-            <div style="color:var(--m-mut);font-size:12px">{ชื่อ} = ชื่อพืช · ตั้งเป็นปุ่มเดียวกันก็ได้ · ถ้าเป็นปุ่มอื่นในเกม (เช่น T, PgUp) จะขึ้นเตือนว่าชนกัน</div></div></div>
+            ${f.fpShared ? "" : `${kv("ข้อความบนปุ่ม", `<input class="oinL" data-fp-hv="text" value="${esc(h.text)}" maxlength="40">`)}
+            <div style="color:var(--m-mut);font-size:12px">{ชื่อ} = ชื่อพืช · ตั้งเป็นปุ่มเดียวกันก็ได้ · ถ้าเป็นปุ่มอื่นในเกม (เช่น T, PgUp) จะขึ้นเตือนว่าชนกัน</div>`}</div></div>
         <div class="mcard"><div class="t">🎨 หน้าตาป้ายและปุ่ม F</div>
-          ${kv("สไตล์", `<div class="orow" style="margin:0">${[["ring", "⭕ วงรอบปุ่ม"], ["bar", "▬ แถบใต้ข้อความ"]].map(([k, t]) => pill(h.style === k, `data-fp-hvset="style:${k}"`, t)).join("")}</div>`)}
+          ${f.fpShared ? FP_NOTE : `          ${kv("สไตล์", `<div class="orow" style="margin:0">${[["ring", "⭕ วงรอบปุ่ม"], ["bar", "▬ แถบใต้ข้อความ"]].map(([k, t]) => pill(h.style === k, `data-fp-hvset="style:${k}"`, t)).join("")}</div>`)}
           ${h.style === "ring" ? `${kv("ขนาดวง", `<span class="olab"><button class="obtn alt mini" data-fp-ringsz="-0.2">−</button><b style="min-width:40px;text-align:center">×${Number(h.ringSz || 1).toFixed(1)}</b><button class="obtn alt mini" data-fp-ringsz="0.2">+</button><span class="omut" style="margin:0">วงใหญ่ขึ้น = ห่างจากตัวอักษร F มากขึ้น ไม่บัง</span></span>`)}
           ${kv("ความหนาวง", `<div class="orow" style="margin:0">${[[1, "บาง"], [2, "กลาง"], [3, "หนา"]].map(([k, t]) => pill((Number(h.ringW) || 2) === k, `data-fp-hvset="ringW:${k}"`, t)).join("")}</div>`)}` : ""}
           ${kv("สี", `<div style="display:flex;flex-direction:column;gap:6px;flex:1"><div class="fp-hue">${HUE.map((c) => `<button class="${holdCol(h) === c ? "on" : ""}" style="background:${c}" data-fp-hex="${c}" title="${c}"></button>`).join("")}</div>
             <div class="orow" style="margin:0;align-items:center"><span class="fp-sw" style="background:${holdCol(h)}"></span><input class="oin" data-fp-hexin="1" value="${esc(holdCol(h).toUpperCase())}" style="width:84px;font-family:monospace;text-transform:uppercase"><span class="omut" style="margin:0">สีที่ใช้บ่อย</span>${HOLD_COL.map(([k, t, col]) => `<button class="fp-fav ${!h.hex && h.color === k ? "on" : ""}" style="background:${col}" data-fp-hvset="color:${k}" title="${t}"></button>`).join("")}</div></div>`)}
           ${kv("พื้นหลังปุ่ม F", `<div class="orow" style="margin:0">${[["game", "แบบในเกม"], ["gold", "กรอบทอง"], ["image", "รูปของฉัน"]].map(([k, t]) => pill(h.bg === k, `data-fp-hvset="bg:${k}"`, t)).join("")}</div>`)}
           ${h.bg === "image" ? kv("รูปพื้นหลัง", imgField("hvbg", h.bgImage)) : ""}
+`}
           ${kv("กรอบป้ายสถานะ", `<div class="orow" style="margin:0">${FRAME_TH.map(([k, t]) => pill(s.frame === k, `data-fp-setframe="${k}"`, t)).join("")}<span style="color:var(--m-mut);font-size:12px">ค่าเริ่มต้น · พืชไหนตั้งกรอบเองจะใช้ของพืชนั้น</span></div>`)}
           <div class="omut" style="margin:0">ตัวปุ่มแสดงเป็นตัวอังกฤษพิมพ์ใหญ่เสมอ (เช่น F) ไม่ว่าภาษาแป้นพิมพ์ในเครื่องจะเป็นอะไร</div></div>
         <div class="mcard"><div class="t">📏 ความสูงและขนาด <small style="font-size:11px;color:var(--m-mut);font-weight:400">ดูอย่างเดียว</small></div>
@@ -998,7 +1001,7 @@
     }
     if (setTab === "gen") body = `<div class="mflex" style="gap:14px;align-items:stretch">
         <div class="mcard dim" style="min-width:300px"><div class="st">📏 ระยะ</div>
-          ${kv("ระยะกด F", `<span class="olab"><input type="number" step="0.5" class="oin" data-fp-s="reachM" value="${esc(s.reachM)}"> ม.</span>`, 1)}
+          ${f.fpShared ? `<div class="omut" style="margin:0">ระยะกด F ตั้งที่หน้า ป้าย F</div>` : kv("ระยะกด F", `<span class="olab"><input type="number" step="0.5" class="oin" data-fp-s="reachM" value="${esc(s.reachM)}"> ม.</span>`, 1)}
           ${kv("เห็นป้ายสถานะในระยะ", `<span class="olab"><input type="number" class="oin" data-fp-s="labelRangeM" value="${esc(s.labelRangeM)}"> ม.</span>`, 1)}
           ${kv("👁 ตัวอย่างพืชห่างจากตัว", `<span class="olab"><input type="number" step="10" class="oin" data-fp-s="previewCm" value="${esc(s.previewCm || 120)}"> ซม.</span>`, 1)}</div>
         <div class="mcard dim" style="min-width:300px"><div class="st">🪟 หน้าต่างปลูก</div>

@@ -106,7 +106,13 @@ on("labels:frame", (f) => {
       // v2.6.5 สีเอง · ขนาดวง · ความหนาวง
       el.style.setProperty("--hc", /^#[0-9a-f]{6}$/i.test(String(hv.hex || "")) ? hv.hex : "");
       el.style.setProperty("--rs", String(Number(hv.ringSz) || 1)); el.style.setProperty("--rw", String([1.5, 2.5, 4][(Number(hv.ringW) || 2) - 1] || 2.5));
-    } else { html = `<span class="row">${k}<span class="lbl">${esc(it.text || "ปลูก")}</span></span>`; cls += " hb-game"; }
+    } else {
+      html = `<span class="row">${k}<span class="lbl">${esc(it.text || "ปลูก")}</span></span>`;
+      // v3.19.0 ป้าย F ตัวกลาง: ปุ่มปลูก/รดน้ำ/ถัง ใช้พื้นหลังเดียวกับปุ่มเก็บ
+      const bg = defs.fpShared ? hv.bg || "game" : "game";
+      cls += ` hb-${bg}`;
+      if (bg === "image" && hv.bgImage) html += `<style>.fprompt.hb-image{background-image:url("${esc(img(hv.bgImage))}")}</style>`;
+    }
     if (el._k !== html) { el._k = html; el.innerHTML = html; }
     el.className = cls;
     el.style.display = "";

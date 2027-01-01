@@ -109,7 +109,7 @@ function sendDefs() {
   if (view === null || !viewReady || !st) return;
   const plants = st.plants.map((p) => ({ id: p.id, type: p.type, name: p.name, fert: p.fert, total: p.total, done: p.done, cur: p.cur, from: p.from, ripe: p.ripe, stage: p.stage, stages: p.stages, bin: !!p.bin }));
   if (hpPrev) plants.push({ id: "__hp", type: hpPrev.type, name: hpPrev.name, fert: "", total: 1, done: 1, cur: 0, from: 0, ripe: true, stage: 1, stages: 2 });
-  Web.emit(view, "labels:defs", { offset: timeOffset, styles: st.styles, imageBase: st.imageBase, hv: st.hv || {}, promptScale: st.promptScale || 1, plants });
+  Web.emit(view, "labels:defs", { offset: timeOffset, styles: st.styles, imageBase: st.imageBase, hv: st.hv || {}, promptScale: st.promptScale || 1, fpShared: !!st.fpShared, plants });
 }
 function keyLabel(k) {
   k = String(k || "");
@@ -159,7 +159,8 @@ function frame() {
       let d = Infinity;
       for (const q of [pot, ...pts]) d = Math.min(d, Math.hypot(q.x - me.x, q.y - me.y, q.z - feet));
       if (pot.state === "ripe" || dry) for (const p of st.plants) if (p.pot === pot.id) d = Math.min(d, Math.hypot(p.x - me.x, p.y - me.y, p.z - feet));
-      if (d <= reach + 100 && (!goal || d < goal.d)) goal = { kind: dry ? "water" : pot.state === "ripe" ? "harvest" : "plant", id: pot.id, d, pot };
+      const kind = dry ? "water" : pot.state === "ripe" ? "harvest" : "plant", rb = st.reachBy || {}, r0 = Number(rb[fpKind(kind, pot.bin)]) || reach;   // v3.19.0 ระยะแยกตามชนิด
+      if (d <= r0 + 100 && (!goal || d < goal.d)) goal = { kind, id: pot.id, d, pot, bin: !!pot.bin };
     }
     if (goal) {
       try { Events.emit("portkey:fClaim", { res: RES, d: goal.d }); } catch { /* ไม่เป็นไร */ }
@@ -206,10 +207,10 @@ function frame() {
     if (goal) {
       const g = goal, pts = g.kind === "harvest" || g.kind === "water" ? st.plants.filter((p) => p.pot === g.id) : g.pot.slots;
       const c = pts.length ? pts.reduce((a, p) => ({ x: a.x + p.x / pts.length, y: a.y + p.y / pts.length, z: Math.max(a.z, p.z + (p.h || 0) * 0.45) }), { x: 0, y: 0, z: -Infinity }) : g.pot;
-      const at = proj({ x: c.x, y: c.y, z: c.z + (g.kind === "harvest" ? Number(st.harvestZ ?? 45) : Number(st.plantZ ?? 45)) });
+      const at = proj({ x: c.x, y: c.y, z: c.z + (g.bin ? 0 : g.kind === "harvest" ? Number(st.harvestZ ?? 45) : g.kind === "water" ? Number(st.waterZ ?? st.harvestZ ?? 45) : Number(st.plantZ ?? 45)) });   // v3.19.0 ถัง: ความสูงอยู่ในตำแหน่งแล้ว
       const prog = press && press.harvest ? Math.min(1, (now - press.t) / Math.max(1, st.harvestHoldMs)) : 0;
       const nm = g.kind === "harvest" ? [...new Set(pts.map((p) => p.name))].join(", ") : "";
-      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind)), prog, name: nm, text: g.kind === "plant" ? (g.pot && g.pot.text) || st.plantText || "ปลูก" : g.kind === "water" ? "💧 รดน้ำ" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
+      if (at) prompts.push({ kind: g.kind, x: at.x, y: at.y, key: keyLabel(keyOf(g.kind, g.bin)), prog, name: nm, text: g.kind === "plant" ? (g.pot && g.pot.text) || st.plantText || "ปลูก" : g.kind === "water" ? st.waterText || "💧 รดน้ำ" : "", s: g.kind === "harvest" ? Number(st.harvestScale) || 1 : Number(st.promptScale) || 1 });
     }
   }
   if (hpPrev && cam && cam.position && cam.rotation) {   // ตัวอย่างตอนแอดมินปรับ (หน้าต่างแอดมินเปิดอยู่ก็โชว์)
@@ -240,12 +241,14 @@ function frame() {
 // v2.3.4 ปุ่มปลูก / ปุ่มเก็บ ตั้งแยกกันได้ · เก็บแบบกดค้าง (hold) หรือกดทีเดียว (tap)
 // ---------------------------------------------------------------------
 let press = null;
-const keyOf = (kind) => { const k = (st && st.keys) || {}; return String((kind === "harvest" ? k.harvest : k.plant) || k.act || "f").toLowerCase(); };
+// v3.19.0 ป้าย F ตัวกลาง: ปุ่มแยกตามชนิด (ปลูก / เก็บ / รดน้ำ / ถังหมัก) · goal.bin = ถังหมัก
+const fpKind = (kind, bin) => (bin ? "bin" : kind);
+const keyOf = (kind, bin) => { const k = (st && st.keys) || {}; const s = fpKind(kind, bin); return String((s === "harvest" ? k.harvest : s === "water" ? k.water || k.plant : s === "bin" ? k.bin || k.plant : k.plant) || k.act || "f").toLowerCase(); };
 const isDown = (k) => { try { return !!Key.isDown(k); } catch { return null; } };
 function keyDown(key) {
   if (press || uiBlocked() || !st || !goal) return;
   const g = goal;
-  if (keyOf(g.kind) !== key) return;
+  if (keyOf(g.kind, g.bin) !== key) return;
   press = { key, t: Date.now(), harvest: "" };
   if (g.kind === "harvest") {
     Events.emitServer("pkfarm:harvestBegin", { id: g.id });
@@ -272,7 +275,7 @@ function bindKeys(keys) {
   for (const [k, h, mode] of bound) { try { Key.unbind(k, mode, h); } catch { /* ไม่เป็นไร */ } }
   bound.length = 0;
   press = null;
-  const list = [...new Set([keys.plant || keys.act || "f", keys.harvest || keys.act || "f"].map((x) => String(x).toLowerCase()))];
+  const list = [...new Set([keys.plant || keys.act || "f", keys.harvest || keys.act || "f", keys.water || keys.plant || "f", keys.bin || keys.plant || "f"].map((x) => String(x).toLowerCase()))];
   for (const k of list) {
     const h = (key, state) => {
       const down = state === undefined || state === "down" || state === true || state === 1 || state === "pressed";
