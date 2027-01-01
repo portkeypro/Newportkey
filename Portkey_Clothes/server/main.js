@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.17.0";
+const VERSION = "1.18.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -723,6 +723,64 @@ async function restoreLook(player) {
 }
 
 // ---------------------------------------------------------------------
+// v1.18.0 ชุดที่คนอื่นเห็นต้องตรงกับชุดที่ใส่จริง
+// เจ้าตัวเห็นชุดจากของในกระเป๋าเกม แต่คนอื่นเห็นจาก look.gear · ใส่หน้าตาที่บันทึกไว้กลับ (setLook) = ชุดเก่าที่ติดมากับหน้าตาไปโผล่ให้คนอื่นเห็น
+// ไม่ตรง = ถอดแล้วใส่ชิ้นเดิมคืน เกมจะส่งชุดจริงให้ทุกคนใหม่ · แบบเดิมแก้แล้วไม่หาย 2 ครั้ง = หยุด (ไม่ถอดใส่วน)
+// ---------------------------------------------------------------------
+const SHOWN_MS = 2500, SHOWN_TRIES = 2, shownState = new Map();   // player.id -> { timer, tried: Map, fixed, fail }
+const shownOf = (p) => { let s = shownState.get(p.id); if (!s) shownState.set(p.id, (s = { timer: null, tried: new Map(), fixed: 0, fail: "" })); return s; };
+// "GA_Outfit_014_F" / "Outfit_014_Common" -> { slot: "outfit", n: 14 } · อ่านไม่ออก = null (ไม่ตัดสิน)
+const gearNo = (id) => { const m = /^(?:GA_)?([A-Za-z]+)_(\d+)(?:_|$)/.exec(String(id || "")); return m ? { slot: m[1].toLowerCase(), n: Number(m[2]) } : null; };
+/** ช่องที่คนอื่นเห็นไม่ตรงกับที่ใส่จริง [{ slot, real, seen }] · null = ยังอ่านไม่ได้ */
+function shownDiff(player) {
+  let look = null;
+  try { look = typeof player.getLook === "function" ? player.getLook() : null; } catch { look = null; }
+  if (!look || !look.presets || !Object.keys(look.presets).length || !Array.isArray(look.gear) || !gearReady(player)) return null;
+  const seen = {}; for (const g of look.gear) { const k = gearNo(g); if (k) seen[k.slot] = { n: k.n, id: g }; }
+  const out = [];
+  for (const { id: slot } of SLOTS) {
+    const w = wornId(player, slot), s = seen[slot.toLowerCase()];
+    if (w && w.itemId) {
+      const k = gearNo(w.itemId); if (!k || k.slot !== slot.toLowerCase()) continue;   // ชุดม็อดที่รหัสไม่มีเลข = เทียบไม่ได้
+      if (!s || s.n !== k.n) out.push({ slot, real: w.itemId, seen: s ? s.id : "" });
+    } else if (s && slot !== "Face" && !(slot === "Outfit" && s.n === 1)) out.push({ slot, real: "", seen: s.id });   // แว่นของหน้าตา / ชุดชั้นในตั้งต้น = ปกติ
+  }
+  return out;
+}
+const creatorBusy = (player) => { try { const c = Exports.get("Portkey_creator", "api"); return !!(c && typeof c.editing === "function" && c.editing(player)); } catch { return false; } };
+const animalNow = (player) => { try { return typeof player.getAnimalForm === "function" && !!player.getAnimalForm(); } catch { return false; } };
+function checkShownSoon(player) {
+  if (!player || player.connected === false) return;
+  const s = shownOf(player);
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => { s.timer = null; queued(player, () => fixShown(player)).catch((e) => console.error(`[${RES}] check shown outfit of ${nameOf(player)} failed: ${errText(e)}`)); }, SHOWN_MS);
+}
+async function fixShown(player) {
+  if (player.connected === false || !recKey(player)) return false;
+  if (trials.has(player.id) || busy.has(player.id) || openUi.has(player.id) || pendingLook.has(player.id) || creatorBusy(player) || animalNow(player)) return false;   // กำลังแต่งตัวอยู่: ปิดแล้วเช็กใหม่เอง
+  const s = shownOf(player), diff = shownDiff(player);
+  if (!diff) return false;
+  if (!diff.length) { s.fail = ""; return false; }
+  const key = JSON.stringify(diff), n = s.tried.get(key) || 0;
+  const what = diff.map((d) => `${d.slot}: wears ${d.real || "nothing"}, others saw ${d.seen || "nothing"}`).join(" / ");
+  if (n >= SHOWN_TRIES) { if (s.fail !== what) { s.fail = what; console.error(`[${RES}] ${nameOf(player)}: outfit still differs for other players after ${n} tries (${what})`); } return false; }
+  s.tried.set(key, n + 1);
+  // ถอดใส่เฉพาะช่องที่ต่าง · ต่างแค่ช่องที่ไม่ได้ใส่อะไร = ขยับชิ้นอื่นหนึ่งชิ้น เกมส่งชุดทั้งตัวใหม่
+  let slots = diff.filter((d) => d.real).map((d) => d.slot);
+  if (!slots.length) slots = SLOTS.map((x) => x.id).filter((x) => wornId(player, x)).sort((a, b) => (a === "Outfit") - (b === "Outfit")).slice(0, 1);
+  let done = 0;
+  for (const slot of slots) {
+    const w = wornId(player, slot); if (!w) continue;
+    try { await unequipP(player, slot); } catch (e) { console.warn(`[${RES}] resend ${slot} of ${nameOf(player)}: take off failed: ${errText(e)}`); continue; }
+    const back = () => (isLook(w.itemId) ? wear(player, w.itemId) : equipP(player, w.itemId, w.variation));
+    try { await back(); done++; } catch { await wait(700); try { await back(); done++; } catch (e) { console.error(`[${RES}] resend ${slot} of ${nameOf(player)}: could not put ${w.itemId} back: ${errText(e)}`); } }
+  }
+  if (done) { s.fixed++; console.log(`[${RES}] ${nameOf(player)}: sent the real outfit to other players again (${what})`); checkShownSoon(player); }
+  return done > 0;
+}
+for (const ev of ["playerAppearanceChanged", "playerGearChanged"]) Events.on(ev, checkShownSoon);
+
+// ---------------------------------------------------------------------
 // ลองใส่ (ร้านชุด / แอดมินลองก่อนวางขาย): ใส่ชั่วคราว ปิดร้านแล้วคืนชิ้นเดิม
 // ---------------------------------------------------------------------
 async function endTrial(player, keep) {
@@ -867,7 +925,7 @@ onClient("pkclo:closed", (player) => {
   const o = openUi.get(player.id);
   openUi.delete(player.id);
   if (o && o.mode === "barber") { freeSeat(player); return; }
-  queued(player, () => endTrial(player, false)).catch(() => {});
+  queued(player, () => endTrial(player, false)).catch(() => {}).then(() => checkShownSoon(player));
 });
 
 // ---- ร้านตัดผม: นั่งเก้าอี้ แล้วแก้ผม หนวด ผิวหน้า คิ้ว (ทำบนเครื่องผู้เล่นด้วย Creator ของ ArcaneMP) ----
@@ -1404,11 +1462,11 @@ function afterLoad(player, tries = 0) {
   // v1.4.0 มีชุดที่จำไว้ = ใส่ให้ตรงตามนั้น (ช่องที่ถอดไว้ก็ถอด) · ยังไม่มี = ใส่เซตล่าสุดแบบเดิม
   queued(player, async () => { const r = rec(player); if (r && r.look) await restoreLook(player); else await restoreLastSet(player); await syncNat(player); })
     .catch((e) => console.warn(`[${RES}] restore outfit failed: ${errText(e)}`))
-    .then(() => checkYear(player)).catch(() => {});
+    .then(() => checkYear(player)).catch(() => {}).then(() => checkShownSoon(player));
   // เกมเปลี่ยนชุดตามบ้านช้า (hmp-houses) = เช็กอีกรอบ ถ้าผู้เล่นยังไม่ได้เปิดตู้/ร้าน
   setTimeout(() => {
     if (player.connected === false || busy.has(player.id) || openUi.has(player.id)) return;
-    queued(player, () => restoreLook(player)).then((n) => { if (n) console.log(`[${RES}] ${nameOf(player)}: put back ${n} slot(s) of the saved outfit`); }).catch(() => {});
+    queued(player, () => restoreLook(player)).then((n) => { if (n) console.log(`[${RES}] ${nameOf(player)}: put back ${n} slot(s) of the saved outfit`); }).catch(() => {}).then(() => checkShownSoon(player));
   }, LOOK_RECHECK_MS);
 }
 const LOOK_RECHECK_MS = 9000;
@@ -1438,6 +1496,7 @@ Events.on("loadingFinished", (player) => {
 Events.on("playerDisconnect", (player) => {
   try { testing.delete(player.id); } catch { /* ไม่เป็นไร */ }
   // ออกระหว่างลองใส่: rec.trial ยังอยู่ เข้ามาใหม่จะเอาออกให้
+  { const s = shownState.get(player.id); if (s) clearTimeout(s.timer); shownState.delete(player.id); }
   trials.delete(player.id); openUi.delete(player.id); busy.delete(player.id); charOf.delete(player.id); charmOn.delete(player.id);
   freeSeat(player); pendingLook.delete(player.id); seatEditing.delete(player.id); fitG.delete(player.id); yearBusy.delete(player.id);
   schemaWait.delete(player.id);
@@ -1935,6 +1994,8 @@ function checkLines(player) {
   const fl = Object.keys(flyOutfit(player)).length;
   out.push(`ชุดการบิน: ไอเท็มในกระเป๋า ${flyCount(player)} ชิ้น · ${flying(player) ? "ใส่อยู่ 🧹" : "ไม่ได้ใส่"} · ชุดของ${genderOf(player) === "F" ? "ผู้หญิง" : "ผู้ชาย"} ${fl ? `${fl} ช่อง` : "ยังไม่ได้ตั้ง"}`);
   out.push(`ชุดที่ซื้อแล้ว ${r ? r.owned.length : 0} ชิ้น · ในตู้ทั้งหมด ${wardrobeItems(player).length} ชิ้น · ใส่อยู่: ${worn.join(", ") || "ไม่มี"}`);
+  // v1.18.0 คนอื่นเห็นชุดตรงกับที่ใส่จริงไหม (แชทในเกมไม่มีฟอนต์ไทย)
+  { const d = shownDiff(player), s = shownOf(player); out.push(`Others see: ${!d ? "not readable yet, try again in a few seconds" : d.length ? `DIFFERENT ❌ ${d.map((x) => `${x.slot} you ${x.real || "none"} / others ${x.seen || "none"}`).join(" · ")}` : "same as you wear ✅"} · fixed ${s.fixed} time(s) this visit`); if (d && d.length) { s.tried.clear(); checkShownSoon(player); } }
   // v1.4.0 ชุดที่จำไว้ (เข้าเกมใหม่ใส่ให้ตามนี้ · หอพักไม่เติมชุดประจำบ้านทับ)
   if (r && r.look) {
     const diff = SLOTS.filter((x) => { const w = wornId(player, x.id); return (w ? w.itemId : "") !== (r.look[x.id] || ""); }).length;

@@ -1259,4 +1259,45 @@ t("v1.16.1 sold / lost since: not put back, forgotten", async () => {
   eq(p.worn.Outfit, DEF);
 });
 
+// v1.18.0 ชุดที่คนอื่นเห็น (look.gear) ต้องตรงกับที่ใส่จริง
+function seenSetup(stuck) {
+  const x = setup({ lines: {} }), { w, p } = x, ga = () => Object.values(p.worn).map((id) => "GA_" + id.split("_").slice(0, 2).join("_") + "_M");
+  for (const id of ["Outfit_014_Common", "Back_003_Common"]) { p.inv.set(id, 1); p.worn[id.split("_")[0]] = id; }
+  p.look = { presets: { hairStyle: "H1" }, gear: ga() }; p.getLook = () => p.look; p.ops = [];
+  const eqp = p.gear.equip, un = p.gear.unequip, pub = () => { if (!stuck) p.look = { ...p.look, gear: ga() }; };
+  p.gear.equip = (id, o, cb) => { p.ops.push("+" + id); eqp(id, o, (e) => { pub(); cb(e); }); };
+  p.gear.unequip = (s, cb) => { p.ops.push("-" + s); un(s, (e) => { pub(); cb(e); }); };
+  return { ...x, event: async () => { w.fire("Portkey_Clothes", "playerAppearanceChanged", p, p.look); await flush(60); }, diff: () => w.clo.run("shownDiff")(p) };
+}
+t("v1.18.0 old outfit in the saved look: only that slot is sent again, then stops", async () => {
+  const { p, event, diff } = seenSetup();
+  await event(); eq(p.ops, [], "same = nothing happens");
+  p.look = { ...p.look, gear: ["GA_Outfit_030_M", "GA_Back_003_M_Hufflepuff"] };
+  eq(diff(), [{ slot: "Outfit", real: "Outfit_014_Common", seen: "GA_Outfit_030_M" }]);
+  await event(); eq(p.ops, ["-Outfit", "+Outfit_014_Common"]); eq(diff(), []); eq([p.worn.Outfit, p.worn.Back], ["Outfit_014_Common", "Back_003_Common"]);
+});
+t("v1.18.0 others see a hat the player does not wear: one piece moves, outfit kept", async () => {
+  const { p, event, diff } = seenSetup();
+  p.look = { ...p.look, gear: [...p.look.gear, "GA_Head_010"] }; await event();
+  eq(p.ops, ["-Back", "+Back_003_Common"]); eq(diff(), []);
+});
+t("v1.18.0 game never updates: two tries, no endless undressing", async () => {
+  const { p, w, event } = seenSetup(true);
+  p.look = { ...p.look, gear: ["GA_Outfit_030", "GA_Back_003"] };
+  for (let i = 0; i < 5; i++) await event();
+  eq(p.ops.filter((x) => x[0] === "-").length, 2); eq(p.worn.Outfit, "Outfit_014_Common"); yes(w.logs.some((l) => /still differs/.test(l)));
+});
+t("v1.18.0 not while shopping / before the look is ready / default underwear and glasses are fine", async () => {
+  const { p, w, event, diff } = seenSetup(), good = p.look;
+  p.look = { presets: {}, gear: [] }; eq(diff(), null); await event(); eq(p.ops, []);
+  p.look = { ...good, gear: ["GA_Outfit_030", "GA_Back_003"] };
+  w.clo.run("openUi").set(p.id, { mode: "wardrobe" }); await event(); eq(p.ops, []);
+  w.clo.client["pkclo:closed"](p, {}); await flush(60); eq(p.ops, ["-Outfit", "+Outfit_014_Common"], "checked again when closed");
+  delete p.worn.Outfit; p.look = { ...good, gear: ["GA_Outfit_001", "GA_Back_003", "GA_Face_004"] }; eq(diff(), []);
+});
+t("v1.18.0 /clothescheck tells if others see the same outfit", async () => {
+  const { p, w } = seenSetup(), lines = () => w.clo.run("checkLines")(p).find((l) => l.startsWith("Others see"));
+  yes(/same as you wear/.test(lines())); p.look = { ...p.look, gear: ["GA_Outfit_030", "GA_Back_003"] }; yes(/DIFFERENT.*Outfit_014_Common.*GA_Outfit_030/.test(lines()), lines());
+});
+
 done();
