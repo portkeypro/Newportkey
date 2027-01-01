@@ -814,11 +814,12 @@
       const odd = i % 2 ? " odd" : "", j = b.job;
       const st = !j ? `<span style="color:var(--m-mut)">ว่าง</span>` : b.ready ? `✅ เสร็จแล้ว · ${esc(j.ownerName || "?")} · ${esc(itemName(j.out))} ${j.n} ถุง` : `⏳ ${esc(j.ownerName || "?")} หมัก ${esc(itemName(j.out))} · อีก ${hm(j.readyAt - now)}`;
       return `<div class="d${odd}" style="display:block"><input class="min name" data-fp-binname="${esc(b.id)}" value="${esc(b.name)}" maxlength="40">
-          <input class="min" style="width:100%;margin-top:4px;font-size:11px" data-fp-binmodel="${esc(b.id)}" value="${esc(b.ownModel || "")}" placeholder="โมเดลของถังนี้ (ว่าง = ใช้โมเดลกลาง)" title="พาธโมเดลเต็ม /Game/...  เว้นว่าง = ใช้โมเดลกลางด้านล่าง"></div>
+          <div class="orow" style="margin:4px 0 0;flex-wrap:nowrap;gap:4px"><button class="pill ${b.ownModel !== "none" ? "on" : ""}" data-fp-binnone="${esc(b.id)}:0" title="มีโมเดลถัง">🪣 มีโมเดล</button><button class="pill ${b.ownModel === "none" ? "on" : ""}" data-fp-binnone="${esc(b.id)}:1" title="ไม่สร้างโมเดล แต่งจุดเองด้วยของตกแต่ง · ป้ายและปุ่ม F ยังอยู่">📍 จุดอย่างเดียว</button></div>
+          ${b.ownModel === "none" ? "" : `<input class="min" style="width:100%;margin-top:4px;font-size:11px" data-fp-binmodel="${esc(b.id)}" value="${esc(b.ownModel || "")}" placeholder="โมเดลของถังนี้ (ว่าง = ใช้โมเดลกลาง)" title="พาธโมเดลเต็ม /Game/...  เว้นว่าง = ใช้โมเดลกลางด้านล่าง">`}</div>
         <div class="d${odd}" style="color:var(--m-mut);font-size:12px">${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)} · ${esc(b.areaId || "Overland")}</div>
         <div class="d${odd}"><input type="number" step="0.1" min="0.05" max="10" class="min num" style="width:64px" data-fp-binscale="${esc(b.id)}" value="${esc(b.scale || 1)}"></div>
         <div class="d${odd}">${st}</div>
-        <div class="d${odd}" style="gap:6px"><button class="obtn alt mini" data-fp-binhere="${esc(b.id)}" title="ย้ายถังมาตรงหน้าตัวเอง">📍 ย้ายมาหน้าตัว</button>${j ? `<button class="obtn alt mini" data-fp-binclear="${esc(b.id)}" title="ล้างของในถัง (ไม่คืนของ)">🧹 ล้าง</button>` : ""}<button class="mdel" data-fp-bindel="${esc(b.id)}" title="ลบถังนี้">🗑️</button></div>`;
+        <div class="d${odd}" style="gap:6px"><button class="obtn alt mini" data-fp-binhere="${esc(b.id)}" title="ย้ายถังมาตรงหน้าตัวเอง">📍 ย้ายมาหน้าตัว</button><button class="obtn alt mini" data-fp-binping="${esc(b.id)}" title="ขึ้นถังเล็กที่จุดนี้ 15 วินาที ไว้ดูว่าจุดอยู่ตรงไหน">👁️ ชี้จุด</button>${j ? `<button class="obtn alt mini" data-fp-binclear="${esc(b.id)}" title="ล้างของในถัง (ไม่คืนของ)">🧹 ล้าง</button>` : ""}<button class="mdel" data-fp-bindel="${esc(b.id)}" title="ลบถังนี้">🗑️</button></div>`;
     };
     const ingRow = (r, ri) => (r.ings || []).map((g, gi) => `<div class="orow" style="margin:0 0 4px;flex-wrap:nowrap"><select data-fp-cpi="${ri}:${gi}:itemId" data-search="1" style="flex:1;min-width:0">${itemOpts(g.itemId, "(เลือกของ)")}</select>
         <span class="olab">× <input type="number" min="1" max="99" class="min num" style="width:56px" data-fp-cpi="${ri}:${gi}:n" value="${esc(g.n)}"></span><button class="mdel" style="width:30px;height:28px" data-fp-cpidel="${ri}:${gi}" title="เอาออก">✕</button></div>`).join("");
@@ -842,7 +843,8 @@
       <div class="ob"><h3>⚙️ กติกา</h3><div class="mflex">
         ${`<div class="mkv w"><span class="k">ข้อความปุ่มที่ถัง</span><input class="oin" style="width:160px" maxlength="30" data-fp-cps="text" value="${esc(cp.text)}"></div>`}
         ${`<div class="mkv w"><span class="k">หมักพร้อมกันได้ต่อคน</span><span class="olab"><input type="number" min="1" max="20" class="oin" data-fp-cps="perPlayer" value="${esc(cp.perPlayer)}"> ถัง</span></div>`}
-        ${`<div class="mkv w" style="flex:1 1 100%"><span class="k">โมเดลถังกลาง</span><input class="oin" style="flex:1;min-width:320px" data-fp-cps="model" value="${esc(cp.model || f.binDefault || "")}" placeholder="${esc(f.binDefault || "")}"></div>`}</div>
+        ${`<div class="mkv w" style="flex:1 1 100%"><span class="k">โมเดลถังกลาง</span><span class="olab"><button class="pill ${cp.model !== "none" ? "on" : ""}" data-fp-cpnone="0">🪣 มีโมเดล</button><button class="pill ${cp.model === "none" ? "on" : ""}" data-fp-cpnone="1" title="ถังที่ไม่ได้ตั้งโมเดลเองจะเป็นจุดเปล่า">📍 จุดอย่างเดียว</button></span>${cp.model === "none" ? "" : `<input class="oin" style="flex:1;min-width:320px" data-fp-cps="model" value="${esc(cp.model || f.binDefault || "")}" placeholder="${esc(f.binDefault || "")}">`}</div>`}</div>
+        <div class="omut">📍 จุดอย่างเดียว = ไม่สร้างโมเดลถัง (ไม่มีป้ายของเกมหรือเสียงติดมา) แต่ป้าย สถานะ และปุ่ม ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())} ยังอยู่ · เอาของตกแต่งจากคลังของตกแต่งมาวางทับจุดเอง · ย้ายของแต่งแล้วต้องกด 📍 ย้ายมาหน้าตัว ให้จุดตามไปด้วย · กด 👁️ ชี้จุด เพื่อดูว่าจุดอยู่ตรงไหน</div>
         <div class="omut">1 ถังใช้ได้ทีละคน · หมักเสร็จแล้วกด${esc(String((s.keys && s.keys.harvest) || "f").toUpperCase())}ค้างเก็บ · คนอื่นเก็บ (ขโมย) ได้ตามกติกา "ใครเก็บได้" ในแท็บ 🧺 เก็บเกี่ยว และเจ้าของได้ข้อความแจ้ง · เวลานับต่อแม้ออกเกมหรือรีสตาร์ทเซิร์ฟ</div>
         <div class="omut">ค่าเริ่มต้นคือถังหมักของห้องสมุนไพร · เว้นว่าง = ค่าเริ่มต้น · ถังที่ตั้งโมเดลเองในตารางด้านบนจะใช้ของถังนั้น</div></div>
       <div class="ob"><h3>🏷️ ป้ายบนถัง <small>· ตั้งให้ป้ายของเราทับป้ายของเกมพอดี</small></h3><div class="mflex">
@@ -1371,6 +1373,9 @@
     // v3.8.0 🪣 ถังหมักปุ๋ย
     if (d.fpBinadd) { act("binPlace", {}); return true; }
     if (d.fpBinhere) { act("binSave", { id: d.fpBinhere, here: true }); return true; }
+    if (d.fpBinnone) { const [id, v] = d.fpBinnone.split(":"); act("binSave", { id, model: v === "1" ? "none" : "" }); return true; }   // v3.17.0 📍 ถังแบบจุด
+    if (d.fpBinping) { act("binPing", { id: d.fpBinping }); return true; }
+    if (d.fpCpnone !== undefined && setDraft) { setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) }; setDraft.compost.model = d.fpCpnone === "1" ? "none" : ""; A.render(); return true; }
     if (d.fpBinclear) { const b = (F().bins || []).find((x) => x.id === d.fpBinclear); if (await A.confirm(`ล้างของใน ${(b && b.name) || "ถังนี้"}? ของที่ใส่ไปจะหายและไม่ได้ปุ๋ย`)) act("binClear", { id: d.fpBinclear }); return true; }
     if (d.fpBindel) { const b = (F().bins || []).find((x) => x.id === d.fpBindel); if (await A.confirm(`ลบ ${(b && b.name) || "ถังนี้"}?${b && b.job ? " ของที่หมักอยู่ในถังจะหายด้วย" : ""}`)) act("binDelete", { id: d.fpBindel }); return true; }
     if (setDraft && (d.fpCpradd || d.fpCprdel !== undefined || d.fpCpiadd !== undefined || d.fpCpidel)) {

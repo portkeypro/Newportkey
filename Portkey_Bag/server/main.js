@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.30.1";
+const VERSION = "2.31.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -468,7 +468,8 @@ let shippedImages = null;
 const IMG_NAMES = { "img/items/snap_deck_black.webp": "กล่องไพ่ไฟ (ดำ)", "img/items/snap_deck_white.webp": "กล่องไพ่ไฟ (ขาว)", "img/items/chess_set.webp": "ชุดหมากรุกพกพา",
   "shipped/daisy_bouquet.webp": "ช่อเดซี่", "shipped/lace_parasol.webp": "ร่มลูกไม้", "shipped/black_umbrella.webp": "ร่มสุภาพบุรุษ", "shipped/lace_fan.webp": "พัดลูกไม้", "shipped/moon_lantern.webp": "โคมไฟดาวจันทร์", "shipped/travel_pack.webp": "เป้นักเดินทาง",
   "shipped/book_satchel.webp": "กระเป๋าตำราเวท", "shipped/doctor_bag.webp": "กระเป๋าหนังทรงหมอ", "shipped/velvet_bag.webp": "กระเป๋ากำมะหยี่ดาว",
-  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`shipped/withered_leaf_${String(i + 1).padStart(2, "0")}.webp`, `ใบเหี่ยว ${i + 1}`])) };   // v2.30.0 รูปใบเหี่ยว 12 แบบ
+  ...Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`shipped/withered_leaf_${String(i + 1).padStart(2, "0")}.webp`, `ใบเหี่ยว ${i + 1}`])),   // v2.30.0 รูปใบเหี่ยว 12 แบบ
+  ...Object.fromEntries(["เบจ", "เขียว", "ฟ้า", "ม่วง", "แดง", "ทอง"].map((c, i) => [`shipped/fertilizer_bag_${String(i + 1).padStart(2, "0")}.webp`, `ถุงปุ๋ย ${c}`])) };   // v2.31.0 รูปถุงปุ๋ย 6 สี
 function scanImages() {
   const out = [];
   const add = (cat, rel) => out.push({ path: rel, cat, file: rel.split("/").pop(), name: imageNames[rel] || IMG_NAMES[rel] || "" });
