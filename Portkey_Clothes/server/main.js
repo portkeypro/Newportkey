@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.13.0
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.14.0
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -346,8 +346,8 @@ const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(l
 // v1.7.0 ชุดจากม็อดที่ตั้งเพศไว้ (เช่น กอธิค = ชาย) ก็เหมือนกัน
 const genderOnly = (id) => (isCharm(id) ? CHARMS.get(id).g : isLook(id) ? LOOKS.get(id) || "" : (MOD.get(String(id || "")) || {}).g) || "";
 const fitsBody = (player, id) => { const g = genderOnly(id); return !g || g === genderOf(player); };
-// v1.13.0 ชุดเอี๊ยม ผ้าคลุม เบเรต์: โมเดลใหม่มีแต่ของผู้หญิง ผู้ชายซื้อไปจะได้ชุดเดิมของเกม = ขายเฉพาะผู้หญิง (คนที่มีอยู่แล้วยังใส่ได้)
-const shopFits = (player, id) => fitsBody(player, id) && !(setPiece(id) && genderOf(player) !== "F");
+// v1.13.0 ชุดเอี๊ยม ผ้าคลุม เบเรต์: โมเดลใหม่มีแต่ของผู้หญิง v1.14.0 มีของผู้ชายแล้ว (portkey_models 1.0.22) = ขายทั้งสองเพศ
+const shopFits = (player, id) => fitsBody(player, id);
 const shopSees = (player, line) => shopFits(player, line.id) && (forPlayer(line, player) || can(player, "manage"));
 // ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
 // ทับกันทีละช่อง: ทุกบ้าน › ทุกบ้าน เฉพาะเพศ › บ้าน › บ้าน เฉพาะเพศ
@@ -886,6 +886,8 @@ function refundBarber(player, n) {
 async function saveLook(player, cid, look) {
   const core = hmpCore();
   if (!cid || !core || !core.metadata || typeof core.metadata.setCharacter !== "function") return false;
+  // v1.14.0 แปลงร่างอยู่ (Portkey_creator 1.13.0) = เก็บลงร่างแปลง ไม่ทับหน้าตาจริง
+  try { const cr = Exports.get("Portkey_creator", "api"); if (cr && typeof cr.saveFormLook === "function" && cr.saveFormLook(player, look)) return true; } catch { /* ไม่มี Portkey_creator */ }
   let next = look;
   // หน้าตาใหม่ไม่มีเพศตัวละคร (pronoun) ที่ Portkey_creator เก็บไว้ = ใส่ของเดิมคืน
   try {
@@ -1499,7 +1501,7 @@ function adminTry(actor, id) {
       if (isLook(id) && !lookTested(id)) { await endTrial(me, false); if (!(await findHost(me, id))) throw new Error(`เกมยังไม่รับชุดนี้ พิมพ์ ${setPiece(id) ? "/settest" : "/vesttest"} ดูรายละเอียด`); }
       await tryOn(me, id);
       if (!isLook(id)) { await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; }
-      else if (!shopFits(me, id)) adminToast(actor, `ชุดนี้ขายเฉพาะตัวละครหญิง บนตัวผู้ชายจะเห็นเป็น${setPiece(id) ? "ชุด" : "กั๊ก"}เดิมของเกม`, false); } catch (e) { bad = errText(e); }
+      else if (!shopFits(me, id)) adminToast(actor, `ชุดนี้ขายเฉพาะตัวละครหญิง บนตัวผู้ชายจะเห็นเป็นกั๊กเดิมของเกม`, false); } catch (e) { bad = errText(e); }
     if (bad) {
       await endTrial(me, false).catch(() => {});
       // v1.12.0 ไม่ซ่อนให้เองแล้ว (บางครั้งใส่ไม่ได้แค่ชั่วคราว ชุดดี ๆ เลยหายไปจากรายการ)
@@ -2027,7 +2029,7 @@ Events.on("chatCommand", (player, message, command, args) => {
     if (r.fly && r.fly.on) return say(player, "settest: take off your flying outfit first", false);
     if (testing.has(player.id)) { try { player.setCosmetic(TEST_KEY, null); } catch { /* ไม่เป็นไร */ } testing.delete(player.id); }
     say(player, `settest: Portkey_Clothes v${VERSION}, please wait (up to 30 seconds)`);
-    if (genderOf(player) !== "F") say(player, "settest: the new models are for female characters, on you the old game outfit shows", false);
+    say(player, `settest: ${genderOf(player) === "F" ? "girls' set: tartan skirt dress, short cape, beret" : "boys' set: shirt + tie + tartan trousers, black cape, beret"}`);
     const t = r.setTest = { on: {}, prev: {}, added: [] };
     let ok = 0;
     for (const x of SET) {

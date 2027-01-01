@@ -131,12 +131,13 @@ test("ชุดกั๊ก: ชุด → ชิ้นส่วน → โม�
 // ---- v1.0.18 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ ----
 const SETP = {
   portkeypinafore_p: { ga: "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_106_F", dir: `${CL}Upper_F/Jacket_PeriodDress01/`, sk: ["", "_A", "_B", "_C"].map((k) => `SK_HUM_F_Upp_PeriodDress01_Master${k}`), tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Upp_PeriodDress01_${k}`) },
-  portkeycapelet_p: { ga: "/Game/Data/GearAppearances/Back/DA_GA_Back_006_F", dir: `${CL}Robe_F/DruidCape/`, sk: ["SK_hum_f_robe_druidcape_master_clothjoint"], tx: ["D", "N", "MRO"].map((k) => `T_HUM_F_Robe_DruidCape_${k}`) },
-  portkeyberet_p: { ga: "/Game/Data/GearAppearances/Head/DA_GA_Head_046_F", dir: `${CL}Hat_F/Beret01/`, sk: ["SK_HUM_F_Hat_Beret01_Master"], tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Hat_Beret01_${k}`) },
+  portkeyboyset_p: { ga: "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_106_M", dir: `${CL}Upper_M/Jacket_PortraitJacket01/`, sk: ["", "_A", "_B", "_C"].map((k) => `SK_HUM_M_Upp_PortraitJacket01_Master${k}`), tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_M_Upp_PortraitJacket01_${k}`) },
+  portkeycapelet_p: { ga: "/Game/Data/GearAppearances/Back/DA_GA_Back_006_F", dir: `${CL}Robe_F/DruidCape/`, ga2: "DA_GA_Back_006_M", sk: ["SK_hum_f_robe_druidcape_master_clothjoint", "sk_hum_m_robe_druidcape_master_clothjoint"], tx: ["D", "N", "MRO"].map((k) => `T_HUM_F_Robe_DruidCape_${k}`) },
+  portkeyberet_p: { ga: "/Game/Data/GearAppearances/Head/DA_GA_Head_046_F", dir: `${CL}Hat_F/Beret01/`, ga2: "DA_GA_Head_046_M", sk: ["SK_HUM_F_Hat_Beret01_Master", "SK_HUM_M_Hat_Beret01_Master"], tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Hat_Beret01_${k}`) },
 };
 const pkgsOf = (n) => chunksOf(n).filter((x) => x.type === 2).map((x) => ({ ...x, names: namesOf(x.b), low: namesOf(x.b).map((y) => y.toLowerCase()) }));
 for (const [n, c] of Object.entries(SETP)) test(`${n}: ทุกชิ้นไม่เสีย · ทับไฟล์เดิมของเกมครบ ไม่มีชื่อใหม่ · ไม่ซ้ำกับไฟล์ชุดอื่น`, () => {
-  const all = pkgsOf(n), toc = fs.readFileSync(path.join(root, `paks/${n}.utoc`), "latin1").toLowerCase(), files = [...c.sk, ...c.tx, c.ga.split("/").pop()];
+  const all = pkgsOf(n), toc = fs.readFileSync(path.join(root, `paks/${n}.utoc`), "latin1").toLowerCase(), files = [...c.sk, ...c.tx, c.ga.split("/").pop(), ...(c.ga2 ? [c.ga2] : [])];
   assert.strictEqual(all.length, files.length); assert.strictEqual(chunksOf(n).filter((x) => x.type === 3).length, c.tx.length);
   for (const f of files) { assert.ok(toc.includes(`${f.toLowerCase()}.uasset`), f); assert.ok(all.some((x) => x.low.includes(f.toLowerCase())), f); }
   for (const x of all) assert.ok(!x.names.some((y) => /Portkey/i.test(y)), x.names[0]);
@@ -153,6 +154,8 @@ test("ชุดเอี๊ยม ผ้าคลุม เบเรต์: ม�
     for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), `${n} ${h}`);
     if (n === "portkeycapelet_p") { const v = floats(ga, "UV scale"); assert.strictEqual(v.length, 5); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.01)); }
     if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes"), "ถุงเท้าเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น"); }
+    if (n === "portkeyboyset_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Shoes") && !has("Socks"), "ผู้ชายใช้รองเท้าของเกม"); }
+    if (n === "portkeypinafore_p" || n === "portkeyboyset_p") { const v = floats(ga, "Overlay_Opacity[1]"); assert.ok(v.length >= 1 && v.every((x) => x === 0), `${n} ผ้าเทาของเกมต้องไม่ทับสี ${v}`); }
   }
 });
 test("ชุดเอี๊ยม: ทุกช่องสีในแผ่นลาย (รวมตราบ้าน) มีสีกำหนดครบทุกบ้าน · ตราแต่ละบ้านไม่เหมือนกัน", () => {
@@ -206,9 +209,15 @@ test("/setcheck: ใส่ครบ 3 ชิ้น = OK หมด · โมเ�
 });
 test("/setcheck: ชิ้นที่ไม่ได้ใส่ ตัวแทน โมเดลไม่โหลด ผู้ชาย เครื่องลองไม่ได้ ข้อมูลเพี้ยน = บอกตรงจุด ไม่พัง", () => {
   let w = vest({ gear: { Back: { itemId: "Back_003_Common" } }, load: [11, 0, 13], p: { gender: "male", inventory: { list: () => [null, { itemId: "Back_003_Common", equipped: true, appearanceOverride: "Back_006_Common" }] } } }); w.sv.chatCommand(w.p, "", "setcheck");
-  for (const r of [/Dress: none -> wear Outfit 106/, /Cape: Back_006_Common OK/, /Beret: none/, /female characters only/, /NOT loaded: Cape ->/]) assert.match(w.text(), r);
+  assert.ok(!/female/.test(w.text())); for (const r of [/Dress: none -> wear Outfit 106/, /Cape: Back_006_Common OK/, /Beret: none/, /NOT loaded: Cape ->/]) assert.match(w.text(), r);
   w = vest({ p: { gear: null }, noPos: true }); w.sv.chatCommand(w.p, "", "setcheck"); assert.match(w.text(), /Dress: could not read it[\s\S]*could not test on your PC/);
   w = vest({ silent: true }); w.sv["pkmodels:set"](w.p, { ok: [true] }); assert.strictEqual(w.chat.length, 0); w.sv.chatCommand(w.p, "", "setcheck"); const k = w.chat.length; w.sv["pkmodels:set"](w.p, "{bad"); w.sv["pkmodels:set"](w.p, { ok: [] }); assert.strictEqual(w.chat.length, k + 1);
+});
+test("v1.0.22 /setcheck ตัวละครชาย: โชว์โมเดลของผู้ชาย มีในไฟล์ของเราจริง", () => {
+  const w = vest({ gear: WORE, load: [11, 12, 13], p: { gender: "male" } }); w.sv.chatCommand(w.p, "/setcheck", "setcheck");
+  assert.match(w.text(), /3 boys' models[\s\S]*trousers/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); assert.strictEqual(w.spawned.length, 3);
+  for (const [m] of w.spawned) { assert.match(m, /_M\//); assert.ok(names.includes(m.split(".")[0].toLowerCase()), m); }
 });
 /** เซิร์ฟจำลองของ /maleshow */
 function show(o = {}) {

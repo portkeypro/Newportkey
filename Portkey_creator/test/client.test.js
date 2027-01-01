@@ -470,6 +470,29 @@ test("v1.12.0 เกมบอกว่าหน้าตาตรง แต่�
   await wait(1100);
 });
 
+test("v1.13.0 แปลงร่าง: สลับเป็นแบบ BodyMale ตัวแรก · จำร่างเดิม = ใส่เลย · บันทึกระหว่างสลับไม่ได้ · เกมไม่สลับ = บอก", async () => {
+  const o = [Creator.getSchema, Creator.getState, Creator.applyPatch, Creator.exportLook];
+  const st = { preset: "BodyFemale01", hairStyle: "HF" }; let gender = "female", stuck = false; const imported = [];
+  Creator.getSchema = () => ({ categories: { preset: { options: ["BodyFemale01", "BodyMale01", "BodyMale02"] }, hairStyle: { options: ["HF", "HM"] } } });
+  Creator.getState = () => ({ selections: { ...st } });
+  Creator.applyPatch = (p) => { patches.push(p); if (p.preset && !stuck) setTimeout(() => { st.preset = p.preset; gender = /^BodyMale/.test(p.preset) ? "male" : "female"; }, 200); return 1; };
+  Creator.exportLook = () => ({ version: 5, gender, presets: { ...st } });
+  Creator.importLook = (l) => { imported.push(l); gender = l.gender; Object.assign(st, l.presets); };
+  const go = (form) => { patches.length = 0; handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], name: "Luna", height: 100, heightOk: true, form })); ui("ck:ready"); };
+  go({ gender: "male", look: null, on: false });
+  assert.deepStrictEqual(patches, [{ preset: "BodyMale01" }]);
+  toServer.length = 0; ui("ck:save", {}); assert.ok(!toServer.some((x) => x[0] === "pkcreator:save"), "รอสลับร่างก่อน");
+  await wait(1000); ui("ck:save", {}); await wait(600);
+  const sv = toServer.find((x) => x[0] === "pkcreator:save"); assert.ok(sv && sv[1].gender === "male"); handlers.get("pkcreator:close")("{}");
+  gender = "female"; Object.assign(st, { preset: "BodyFemale01", hairStyle: "HF" });
+  go({ gender: "male", look: { gender: "male", presets: { preset: "BodyMale02", hairStyle: "HM" } }, on: false });
+  assert.strictEqual(imported.length, 1); assert.strictEqual(patches.length, 0); await wait(1000); handlers.get("pkcreator:close")("{}");
+  go({ gender: "male", look: null, on: true }); assert.strictEqual(patches.length, 0, "แปลงอยู่แล้ว ไม่สลับซ้ำ"); handlers.get("pkcreator:close")("{}");
+  gender = "female"; st.preset = "BodyFemale01"; stuck = true; go({ gender: "male", look: null, on: false }); await wait(5800);
+  toServer.length = 0; ui("ck:save", {}); await wait(600); assert.ok(toServer.some((x) => x[0] === "pkcreator:save"), "ไม่ค้าง"); handlers.get("pkcreator:close")("{}");
+  [Creator.getSchema, Creator.getState, Creator.applyPatch, Creator.exportLook] = o; delete Creator.importLook;
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

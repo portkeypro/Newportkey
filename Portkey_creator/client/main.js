@@ -1,5 +1,6 @@
 // =====================================================================
-// Portkey_creator (ฝั่งผู้เล่น)  v1.12.0
+// Portkey_creator (ฝั่งผู้เล่น)  v1.13.0
+// - v1.13.0 แปลงร่าง: เปิดหน้าแต่งตัวที่ร่างอีกเพศ (cfg.form) หรือร่างแปลงที่จำไว้
 // - v1.12.0 แบบสำเร็จรูปเฉพาะที่แอดมินเลือก · ปรับส่วนสูงแล้วใส่ตัวที่แต่งไว้กลับทั้งตัวทุกครั้ง · ปิดหน้าแล้วแจ้งผลในแชต
 // - v1.11.0 จำตัวที่แต่งไว้ล่าสุด: ปรับส่วนสูง / ก่อนบันทึก ถ้าเกมเปลี่ยนตัวละครไป (เช่น กลายเป็นผู้ชาย) ใส่ตัวที่แต่งไว้กลับ
 // - v1.9.0 ส่วนสูง 90–110% (เซิร์ฟย่อขยายตัว) · ปุ่มย้อนกลับ 20 ขั้น · /hairinfo · เอาแถบแต่งหน้าออก
@@ -137,7 +138,7 @@ function buildData() {
   const c = caps() || {};
   const voice = state.voice && typeof state.voice === "object" ? { tone: Number(state.voice.tone) || 0, pitch: Number(state.voice.pitch) || 0 } : null;
   return {
-    create: !!sess.cfg.create, pronoun: c.pronoun === true, currentPronoun: c.pronoun === true ? currentPronoun() : "",
+    create: !!sess.cfg.create, form: !!sess.cfg.form, pronoun: c.pronoun === true && !sess.cfg.form, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
     tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
     thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, height: sess.heightPct, heightOk: sess.cfg.heightOk !== false, heightLater: !!sess.cfg.heightLater, undo: sess.undo.length, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
@@ -194,13 +195,13 @@ function open(cfg) {
   try { id = Web.createView(UI, { focus: true, zIndex: 130 }); } catch (e) { fail("create view failed", e); close(false); Events.emitServer("pkcreator:openFailed", { reason: "createView failed" }); return; }
   sess.view = id;
   uiOpen(true);
-  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; if (!sess.kept) keepNow(); push(); applyCamera(); setTimeout(applyCamera, 500); });
+  Web.on(id, "ck:ready", () => { if (!sess || sess.view !== id) return; sess.ready = true; if (!sess.formDone) formStart(); if (!sess.kept) keepNow(); push(); applyCamera(); setTimeout(applyCamera, 500); });
   Web.on(id, "ck:cam", (raw) => { if (!sess || sess.view !== id) return; const sh = Number(parse(raw).shift); if (Number.isFinite(sh)) { sess.shift = Math.max(-200, Math.min(200, sh)); applyCamera(); } });
   Web.on(id, "ck:opt", (raw) => { if (sess && sess.view === id) pick(parse(raw)); });
   Web.on(id, "ck:hex", (raw) => { if (sess && sess.view === id) pickHex(parse(raw)); });
   Web.on(id, "ck:undo", () => { if (sess && sess.view === id) undo(); });
   Web.on(id, "ck:height", (raw) => {
-    if (!sess || sess.view !== id || sess.cfg.heightOk === false) return;
+    if (!sess || sess.view !== id || sess.cfg.heightOk === false || sess.swapping) return;
     const pct = cleanHeight(parse(raw).pct);
     if (pct === null || pct === sess.heightPct) return;
     remember();
@@ -219,6 +220,7 @@ function open(cfg) {
   Web.on(id, "ck:save", (raw) => {
     if (!sess || sess.view !== id || sess.saving) return;
     const d = parse(raw);
+    if (sess.swapping) { Web.emit(sess.view, "ck:toast", { msg: "กำลังเปลี่ยนร่าง รอสักครู่นะ", ok: false }); return; }
     sess.saving = true;
     // เพิ่งเลือกแบบ (ยังไม่ได้จำ) = รอจำก่อน แล้วค่อยเช็ก
     if (sess.keepPending) { const s0 = sess; setTimeout(() => { if (sess !== s0) return; saveNow(d); }, KEEP_MS + 100); return; }
@@ -251,6 +253,39 @@ function open(cfg) {
     try { if (typeof Creator.previewVoice === "function") Creator.previewVoice(); } catch { /* ฟังตัวอย่างไม่ได้ก็ไม่เป็นไร */ }
   });
   Web.on(id, "ck:skip", () => { if (sess && sess.view === id) Events.emitServer("pkcreator:skip", {}); });
+}
+// v1.13.0 แปลงร่าง: ใส่ร่างแปลงที่จำไว้ หรือแบบสำเร็จรูปตัวแรกของอีกเพศ (รหัสแบบขึ้นต้น BodyMale / BodyFemale)
+const SWAP_MS = 900, SWAP_TRIES = 6;
+function formStart() {
+  const s = sess, f = s && s.cfg.form;
+  if (!f) return;
+  s.formDone = true;
+  if (f.on) return;   // แปลงอยู่แล้ว = แต่งต่อจากตัวที่เห็น
+  const want = f.gender === "female" ? "female" : "male";
+  let n = 0;
+  if (f.look && typeof Creator.importLook === "function") { try { Creator.importLook(f.look); n = 1; } catch (e) { fail("importLook of the transformed look failed", e); } }
+  if (!n) {
+    let opts = [];
+    try { opts = Creator.getSchema().categories.preset.options || []; } catch (e) { fail("read body presets failed", e); }
+    const id = opts.find((o) => (want === "male" ? /^bodymale/i : /^bodyfemale/i).test(o)) || opts.find((o) => (want === "male" ? /(^|[^e])male/i : /female/i).test(o));
+    if (id) { try { n = Creator.applyPatch({ preset: id }); } catch (e) { fail("apply body preset failed", e); n = 0; } }
+  }
+  if (n === false || n < 1) { formMiss(want); return; }
+  s.swapping = true;
+  let left = SWAP_TRIES;
+  const look = () => {
+    if (sess !== s) return;
+    const g = genderNow(), ok = !g || g === (f.look ? f.look.gender || want : want);
+    if (!ok && --left > 0) { setTimeout(look, SWAP_MS); return; }
+    s.swapping = false; clearTimeout(s.keepTimer); s.keepPending = false; s.undo.length = 0;
+    keepNow(); push(); applyCamera();
+    if (!ok) formMiss(want);
+  };
+  setTimeout(look, SWAP_MS);
+}
+function formMiss(want) {
+  fail(`the game did not switch the body to ${want}`);
+  if (sess && sess.ready) Web.emit(sess.view, "ck:toast", { msg: `เกมยังไม่สลับร่างให้ เลือกแบบสำเร็จรูปของ${want === "male" ? "ผู้ชาย" : "ผู้หญิง"}ในแถบ I เองได้เลย`, ok: false });
 }
 // keep = commit แล้ว (ไม่ต้อง cancel)
 function close(keep) {
@@ -338,7 +373,7 @@ function applyTime() {
   try { World.setLocalOverride(o); } catch (e) { fail("set local time failed", e); }
 }
 function pick(d) {
-  if (!sess || !d) return;
+  if (!sess || !d || sess.swapping) return;
   let schema = null;
   try { schema = Creator.getSchema(); } catch (e) { return fail("read schema failed", e); }
   const key = String(d.key || "");

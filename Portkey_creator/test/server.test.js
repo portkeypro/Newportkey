@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.12.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.13.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -785,6 +785,66 @@ test("v1.12.0 แบบสำเร็จรูปที่ให้เลือ
   S.openFor(p, null);
   assert.strictEqual(last(p, "pkcreator:open")[1].presets, null);
   S.finish(p, false);
+});
+
+// ---- v1.13.0 แปลงร่าง ----
+const GIRL = { version: 5, gender: "female", pronoun: "witch", presets: { preset: "BodyFemale01", hairStyle: "HF1" }, scale: 1 };
+const BOY = { version: 5, gender: "male", pronoun: "witch", presets: { preset: "BodyMale03", hairStyle: "HM9" }, scale: 1.04 };
+function mkForm(id, cid) {
+  const p = mkPlayer(id); p.look = JSON.parse(JSON.stringify(GIRL)); p.gender = "female"; p.sets = [];
+  p.getLook = () => p.look; p.setScale = () => {};
+  p.setLook = (l, cb) => { p.sets.push(l); if (p.refuse) return cb({ code: "TIMEOUT" }); setTimeout(() => { p.look = JSON.parse(JSON.stringify(l)); cb(null, { revision: 2 }); handlers.get("playerAppearanceChanged")(p, l, 2); }, 5); };
+  loaded(p, cid, "2020-01-01T00:00:00Z"); perms.set(id, new Set(["Portkey_creator.open"]));
+  return p;
+}
+const commitAs = (p, look, d = {}) => { client.get("pkcreator:save")(p, JSON.stringify(d)); p.look = JSON.parse(JSON.stringify(look)); handlers.get("playerAppearanceChanged")(p, look, 3); };
+const page = () => pages.get("pkcreator");
+test("v1.13.0 แปลงร่าง: ครั้งแรกเปิดหน้าแต่งตัวอีกเพศ บันทึกแยก หน้าตาจริงไม่ถูกแตะ · กลับร่างเดิม · ครั้งสองแปลงเลย", async () => {
+  const p = mkForm(501, 5001), n = metaCalls.length, before = JSON.stringify(S.chars()["5001"] || null);
+  assert.strictEqual(page().state(p).form.to, "ชาย");
+  assert.strictEqual(typeof page().act(p, "formOn", {}), "string");
+  let o = last(p, "pkcreator:open")[1];
+  assert.deepStrictEqual(o.form, { gender: "male", look: null, on: false }); assert.strictEqual(o.thaiRequired, false); assert.strictEqual(o.presets, null);
+  assert.ok(page().act(p, "formOn", {}).error, "เปิดซ้อนไม่ได้");
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 104 }));
+  commitAs(p, BOY, { thai: "ปลอม", birthDay: 1, birthMonth: 1, nationality: "Thai" });
+  await wait(20);
+  assert.strictEqual(metaCalls.length, n, "ไม่เขียน Foundations"); assert.strictEqual(JSON.stringify(S.chars()["5001"] || null), before, "ชื่อ วันเกิด ส่วนสูงจริงไม่เปลี่ยน");
+  const f = S.forms()["5001"]; assert.ok(f.on); assert.strictEqual(f.look.pronoun, "wizard"); assert.strictEqual(f.height, 104); assert.strictEqual(f.real.gender, "female"); assert.strictEqual(p.gender, "male");
+  assert.ok(!S.sessions.has(501) && last(p, "pkcreator:close")); assert.ok(JSON.parse(fs.readFileSync(path.join(DATA, "forms.json"), "utf8"))["5001"].on);
+  assert.ok(S.openFor(p, null).error, "แต่งแบบปกติไม่ได้ระหว่างแปลง"); assert.ok(page().act(p, "formOn", {}).error);
+  assert.strictEqual(page().act(p, "formOff", {}), "กำลังกลับร่างเดิม…"); assert.ok(page().act(p, "formOff", {}).error, "กดซ้ำระหว่างรอ"); await wait(30);
+  assert.strictEqual(p.look.gender, "female"); assert.strictEqual(p.look.presets.hairStyle, "HF1"); assert.strictEqual(p.look.scale, 1); assert.strictEqual(p.gender, "female"); assert.ok(!f.on);
+  page().act(p, "formOn", {}); await wait(30);
+  assert.strictEqual(p.look.presets.hairStyle, "HM9"); assert.strictEqual(p.look.scale, 1.04); assert.ok(f.on); assert.strictEqual(p.gender, "male"); assert.ok(!S.sessions.has(501));
+  assert.strictEqual(metaCalls.length, n);
+  // แต่งต่อระหว่างแปลง แล้วข้าม = ไม่เปลี่ยน
+  page().act(p, "formEdit", {}); o = last(p, "pkcreator:open")[1]; assert.strictEqual(o.form.on, true); assert.strictEqual(o.height, 104);
+  client.get("pkcreator:skip")(p); assert.ok(f.on && !S.sessions.has(501));
+  page().act(p, "formOff", {}); await wait(30);
+  page().act(p, "formEdit", {}); o = last(p, "pkcreator:open")[1]; assert.strictEqual(o.form.look.presets.hairStyle, "HM9"); client.get("pkcreator:cancel")(p); assert.ok(!f.on);
+});
+test("v1.13.0 แปลงร่าง: ไม่มีสิทธิ์ เกมไม่ตอบ หน้าตายังไม่มา = บอก ไม่ค้าง · คำสั่งแชต", async () => {
+  const p = mkForm(502, 5002); perms.delete(502); assert.ok(page().act(p, "formOn", {}).error); perms.set(502, new Set(["Portkey_creator.open"]));
+  p.look = { version: 5, presets: {} }; assert.ok(page().act(p, "formOn", {}).error); p.look = JSON.parse(JSON.stringify(GIRL));
+  S.forms()["5002"] = { on: false, look: { ...BOY }, height: 100 }; p.refuse = true;
+  const cmd = handlers.get("chatCommand"); cmd(p, "", "transform"); await wait(20);
+  assert.ok(!S.forms()["5002"].on); assert.ok(chat.some((c) => c[0] === 502 && /แปลงร่างไม่สำเร็จ/.test(c[1])));
+  p.refuse = false; cmd(p, "/แปลงร่าง", "แปลงร่าง"); await wait(20); assert.ok(S.forms()["5002"].on);
+  p.refuse = true; cmd(p, "off", "transform"); await wait(20); assert.ok(S.forms()["5002"].on, "กลับไม่สำเร็จ = ยังจำว่าแปลงอยู่ กดใหม่ได้");
+  p.refuse = false; cmd(p, "/แปลงร่าง กลับ", "แปลงร่าง"); await wait(20); assert.strictEqual(p.look.gender, "female");
+  cmd(p, "", "checkcreator"); assert.ok(chat.some((c) => c[0] === 502 && /แปลงร่าง: ร่างจริง/.test(c[1])));
+});
+test("v1.13.0 ออกเกมทั้งที่แปลงร่าง: เข้าใหม่ = ร่างจริง · ระบบอื่นบันทึกทับ = ใส่คืน · ร้านตัดผมเก็บลงร่างแปลง", async () => {
+  const p = mkForm(503, 5003); page().act(p, "formOn", {}); commitAs(p, BOY); await wait(10);
+  const api = exportsMap.get("api"), cut = { ...BOY, presets: { ...BOY.presets, hairStyle: "HM2" } };
+  assert.ok(api.formActive(p) && api.saveFormLook(p, cut)); assert.strictEqual(S.forms()["5003"].look.presets.hairStyle, "HM2");
+  const saved = { 5003: cut }; core.metadata.getCharacter = async (cid) => saved[cid]; const n = metaCalls.length;
+  handlers.get("playerDisconnect")(p); p.connected = false; await wait(10);
+  assert.ok(metaCalls.length === n + 1 && metaCalls[n][1] === "look" && metaCalls[n][2].gender === "female", "ใส่หน้าตาจริงคืนใน Foundations"); saved[5003] = metaCalls[n][2];
+  const q = mkForm(504, 5003); q.look = JSON.parse(JSON.stringify(cut)); spawn(q); await wait(4100);
+  assert.strictEqual(q.look.gender, "female", "ยังเป็นร่างแปลง = ใส่ร่างจริงให้"); assert.ok(!S.forms()["5003"].on && !api.formActive(q)); assert.strictEqual(api.saveFormLook(q, GIRL), false);
+  delete core.metadata.getCharacter;
 });
 
 (async () => {

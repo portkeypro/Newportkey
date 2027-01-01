@@ -1,5 +1,5 @@
-// portkey_models v1.0.21 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck · หุ่นชุดผู้ชาย /maleshow
-const VERSION = "1.0.21";
+// portkey_models v1.0.22 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck · หุ่นชุดผู้ชาย /maleshow
+const VERSION = "1.0.22";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -35,7 +35,7 @@ Events.onClient("pkmodels:vest", (player, raw) => {
   if (loaded) say(player, "Files: a model stands in front of you for 20 seconds. Red vest dress with black strap shoes = new files OK. No shoes or a blue swirl vest = old files, restart the game");
   else say(player, "Files: NOT loaded -> leave the game and join again", false);
 });
-// v1.0.18 /setcheck: ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ (วางทับ Outfit_106 / Back_006 / Head_046 ของตัวละครหญิง)
+// v1.0.18 /setcheck: ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ (วางทับ Outfit_106 / Back_006 / Head_046 · v1.0.22 มีทั้งตัวละครหญิงและชาย)
 const SET = [["Outfit", /^Outfit_106(_|$)/i, "Dress", "Outfit 106"], ["Back", /^Back_006(_|$)/i, "Cape", "Back 006"], ["Head", /^Head_046(_|$)/i, "Beret", "Head 046"]];
 const askedSet = new Map(); // player.id → เวลาที่ถาม ใช้แค่ตอนรอคำตอบ
 /** ชิ้นที่ใส่อยู่ช่องนั้น นับชุดตัวแทนที่โชว์หน้าตานี้ด้วย · null = อ่านไม่ได้ */
@@ -53,17 +53,17 @@ Events.on("chatCommand", (player, message, command) => {
   say(player, `portkey_models v${VERSION}`);
   for (const [slot, rx, en, want] of SET) { const id = wornOf(player, slot, rx), on = rx.test(id || ""); say(player, `${en}: ${id === null ? "could not read it" : on ? `${id} OK` : `${id || "none"} -> wear ${want}`}`, on); }
   say(player, HOUSES.includes(house) ? `House: ${house} (the set should be in this colour)` : "House: none -> the set shows in Gryffindor red", HOUSES.includes(house));
-  if (player.gender === "male") say(player, "This set is for female characters only", false);
-  askedSet.set(player.id, Date.now());
-  player.emit("pkmodels:set", "{}");
+  askedSet.set(player.id, { at: Date.now(), m: player.gender === "male" });
+  player.emit("pkmodels:set", JSON.stringify({ m: player.gender === "male" }));
 });
 Events.onClient("pkmodels:set", (player, raw) => {
-  const t = askedSet.get(player.id); if (!t || Date.now() - t > WAIT) return;
+  const t = askedSet.get(player.id); if (!t || Date.now() - t.at > WAIT) return;
   askedSet.delete(player.id);
   let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
   if (!d || d.err === true || !Array.isArray(d.ok)) return say(player, "Files: could not test on your PC, send a picture", false);
   const bad = SET.filter((_, i) => d.ok[i] !== true).map((x) => x[2]);
   if (bad.length) return say(player, `Files: NOT loaded: ${bad.join(", ")} -> leave the game and join again`, false);
+  if (t.m) return say(player, "Files: 3 boys' models stand in front of you for 20 seconds (their colours are not the real ones). Shirt with a tie and ankle-length trousers + short open cape with a double chain + plain round beret = new files OK. A coat or a long cape = old files, restart the game");
   say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Tartan skirt dress with a crest on the shirt + short cape with a big bow and the crest at chest height (beside the bow) + plain round beret = new files OK. A crest near the cape hem, a long old dress or a long cape = old files, restart the game");
 });
 // v1.0.19 /maleshow: หุ่นใส่ชุดผู้ชาย 4 บ้าน ยืนเรียงตรงหน้า 5 นาที ให้เดินดูรอบตัวได้ (ทุกคนแถวนั้นเห็น) · /maleshow off เก็บ
