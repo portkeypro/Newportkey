@@ -13,12 +13,12 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
 // ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
-// ระยะ: เปลี่ยนในหน้าป้าย F = ใช้กับทุกจุดทันที · จุดไหนอยากต่างจากจุดอื่น ตั้งต่อที่หน้าของระบบนี้ได้
+// ระยะ: ตั้งที่หน้าป้าย F ที่เดียว ใช้กับทุกจุดชนิดเดียวกัน (v1.19.0) · rangeCm ในจุดเดิมใช้เป็นค่าเริ่มตอนต่อครั้งแรกเท่านั้น
 // ---------------------------------------------------------------------
 const FP_DEF = {
   "Portkey_Clothes.wardrobe": () => ({ name: "ตู้เสื้อผ้า", key: settings.keys.use, text: "ตู้เสื้อผ้า {ชื่อ}", zCm: 140, rangeM: fpFirst("wardrobe", settings.rangeCm) }),
@@ -26,13 +26,13 @@ const FP_DEF = {
 };
 const fpLive = {};   // id -> ค่าจากตัวกลาง
 const fpOf = (id) => fpLive[id] || FP_DEF[id]();
-const fpFirst = (kind, cm) => { const p = pointsData.list.find((x) => x.kind === kind); return ((p && p.rangeCm) || cm) / 100; };
+const fpFirst = (kind, cm) => { const saved = (settings.fpRangeCm || {})[kind]; if (saved) return saved / 100; const p = pointsData.list.find((x) => x.kind === kind); return ((p && p.rangeCm) || cm) / 100; };
 const fpKind = (kind) => fpOf(`Portkey_Clothes.${kind === "barber" ? "barber" : "wardrobe"}`);
-const rangeOf = (pt) => pt.rangeCm || Math.round(fpKind(pt.kind).rangeM * 100);
+const rangeOf = (pt) => Math.round(fpKind(pt.kind).rangeM * 100);
 function fpChanged(id) {
   if (fpLive[id]) {
     const kind = id.split(".")[1], cm = Math.round(fpLive[id].rangeM * 100), saved = settings.fpRangeCm || (settings.fpRangeCm = {});
-    if (saved[kind] !== cm) { if (saved[kind] !== undefined) { for (const x of pointsData.list) if (x.kind === kind) x.rangeCm = cm; save("points"); } saved[kind] = cm; save("settings"); refreshAdmin(); }
+    if (saved[kind] !== cm) { saved[kind] = cm; save("settings"); refreshAdmin(); }
   }
   pushAll();
 }
@@ -1605,7 +1605,7 @@ function pointHere(actor, kind) {
   if (!p) return err("อ่านตำแหน่งของคุณไม่ได้");
   const n = pointsData.list.filter((x) => x.kind === kind).length + 1;
   const pt = { id: newId("p"), kind, name: `${KIND_TH[kind]} ${n}`, x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw, areaId: p.areaId,
-    rangeCm: Math.round(fpKind(kind).rangeM * 100), by: nameOf(me), at: Date.now() };
+    by: nameOf(me), at: Date.now() };
   if (kind === "barber") pt.seat = { x: p.x, y: p.y, z: p.z - FEET, yaw: p.yaw };
   pointsData.list.push(pt);
   save("points"); pushAll();
@@ -1814,7 +1814,6 @@ const actions = {
     const e = need(actor); if (e) return e;
     const pt = pointById(String(p.id || "")); if (!pt) return err("ไม่พบจุดนี้");
     const name = clean(p.name, 30); if (name) pt.name = name;
-    if (p.rangeCm !== undefined) pt.rangeCm = Math.max(50, Math.min(3000, Math.trunc(Number(p.rangeCm) || rangeOf(pt))));
     save("points"); pushAll();
     return `บันทึก${pt.name}แล้ว`;
   },

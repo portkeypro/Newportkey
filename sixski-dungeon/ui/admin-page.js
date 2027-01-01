@@ -173,8 +173,7 @@
       ${r("expMult", "✖️", "ตัวคูณ EXP ทั้งเซิร์ฟ", "เช่น ×2 ช่วงอีเวนต์", `×${s.expMult}`)}
       <div class="dn-tw"><table class="dn-t"><tr><th>เลเวล</th><th>EXP เต็มหลอด (แก้แล้วกดออกจากช่อง = บันทึก)</th><th>EXP สะสม</th></tr>${table}</table></div>
       <div class="sec h">💪 พลังจากเลเวล</div>
-      ${sw("hpOn", "❤️", "เลเวลเพิ่มเลือดสูงสุด", "ถ้าชนกับระบบอื่นที่ตั้งเลือด ให้ปิด", s.hpOn !== false)}
-      ${r("hpPerLevel", "❤️", "เลือดต่อเลเวล", "ฐาน = เลือดเดิมของตัวละคร", `+${s.hpPerLevel}`)}
+      ${SX.row(`data-nav-go="needscfg"`, `<span class="ic">❤️</span>`, "เลือดและมานาตามเลเวล", "ตั้งที่หน้าสถานะตัวละคร › ตารางเลือด / มานา", `<span class="ch">›</span>`)}
       ${sw("dmgOn", "⚔️", "เลเวลเพิ่มดาเมจ", "ใช้กับ PvP ด้วย ถ้าเซิร์ฟใช้ระบบ PvP ของ ArcaneMP", s.dmgOn !== false)}
       ${r("dmgPerLevelPct", "⚔️", "ดาเมจต่อเลเวล", "", `+${s.dmgPerLevelPct}%`)}${r("dmgCapPct", "🧱", "ดาเมจเพิ่มสูงสุด", "", `+${s.dmgCapPct}%`)}
       <div class="sec h">▬ หลอด EXP บนจอ</div>
@@ -327,7 +326,7 @@
     }
     if (a === "set") {
       const s = X.settings, k = d0.v;
-      const map = { maxLevel: ["เลเวลสูงสุด", 2, 999, ""], expMult: ["ตัวคูณ EXP", 0, 100, "เท่า"], hpPerLevel: ["เลือดต่อเลเวล", 0, 1000, ""], dmgPerLevelPct: ["ดาเมจต่อเลเวล", 0, 100, "%"], dmgCapPct: ["ดาเมจเพิ่มสูงสุด", 0, 1000, "%"], maxMobs: ["มอนสูงสุดทั้งเซิร์ฟ", 1, 1000, "ตัว"], spawnRangeM: ["ระยะเริ่มเสกมอน", 0, 500, "เมตร"], idleDespawnSec: ["ไม่มีคนนานเท่านี้ = เก็บมอน", 10, 86400, "วินาที"], minSharePct: ["ดาเมจขั้นต่ำที่ได้รางวัล", 0, 100, "%"], };
+      const map = { maxLevel: ["เลเวลสูงสุด", 2, 999, ""], expMult: ["ตัวคูณ EXP", 0, 100, "เท่า"], dmgPerLevelPct: ["ดาเมจต่อเลเวล", 0, 100, "%"], dmgCapPct: ["ดาเมจเพิ่มสูงสุด", 0, 1000, "%"], maxMobs: ["มอนสูงสุดทั้งเซิร์ฟ", 1, 1000, "ตัว"], spawnRangeM: ["ระยะเริ่มเสกมอน", 0, 500, "เมตร"], idleDespawnSec: ["ไม่มีคนนานเท่านี้ = เก็บมอน", 10, 86400, "วินาที"], minSharePct: ["ดาเมจขั้นต่ำที่ได้รางวัล", 0, 100, "%"], };
       if (map[k]) { const [t, lo, hi, u] = map[k]; askNum(t, s[k], u, lo, hi, (n) => act("settings", { [k]: n })); return true; }
       const aggroMap = { aggroM: ["ระยะไล่", 1, 200], leashM: ["ระยะกลับ", 5, 500], bossAggroM: ["ระยะไล่ของบอส", 1, 200], bossLeashM: ["ระยะกลับของบอส", 5, 500] };
       if (aggroMap[k]) { const [t, lo, hi] = aggroMap[k]; askNum(t, s[k], "เมตร", lo, hi, (n) => act("settings", { [k]: n })); return true; }

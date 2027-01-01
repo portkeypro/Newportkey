@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -115,7 +115,6 @@ const DEFAULT_SETTINGS = {
   expMult: 1,             // ตัวคูณ EXP ทั้งเซิร์ฟ (อีเวนต์)
   maxLevel: 50,
   expTable: defTable(50), // expTable[n-1] = EXP เต็มหลอดของ Lv n
-  hpOn: true, hpPerLevel: 5,
   // v1.7.0 ตารางเลือด / มานาตามเลเวล (ตั้งเอง) · { hp: { "1": 100, "20": 300 }, mp: {...} } · ว่าง = ใช้แบบเดิม (เลือดเกม + hpPerLevel · มานาค่ากลางของ sixski-hud)
   statTable: { hp: {}, mp: {} },
   dmgOn: true, dmgPerLevelPct: 1, dmgCapPct: 50,
@@ -285,13 +284,15 @@ function levelFx(p) {
 }
 // พลังจากเลเวล: เลือดสูงสุด + ดาเมจ
 const baseHp = new Map(); // player.id -> เลือดสูงสุดเดิมของตัวละคร
+const tableHp = new Set(); // player.id ที่กำลังใช้เลือดจากตาราง
 function applyPerks(p) {
   const l = levelOf(p);
   const fixed = statAt("hp", l); // v1.7.0 ตารางเลือดตามเลเวล (ใส่เอง) มาก่อน · ใช้แม้ปิดเลือดเพิ่มตามเลเวล
-  if ((settings.hpOn !== false || fixed != null) && typeof p.setMaxHealth === "function") {
+  if ((fixed != null || tableHp.has(p.id)) && typeof p.setMaxHealth === "function") {
     let base = baseHp.get(p.id);
     if (!base) { let m = 0; try { m = Number(p.maxHealth) || 0; } catch { m = 0; } if (m > 0) { base = m; baseHp.set(p.id, m); } }
-    const want = fixed != null ? fixed : base ? Math.round(base + num(settings.hpPerLevel, 0, 1000, 5) * (l - 1)) : 0;
+    const want = fixed != null ? fixed : base || 0;   // ล้างตาราง = กลับไปใช้เลือดเดิมของตัวละคร
+    if (fixed != null) tableHp.add(p.id); else tableHp.delete(p.id);
     if (want > 0) { try { p.setMaxHealth(want); } catch (e) { console.error(`[${RES}] setMaxHealth(${want}) failed for ${nameOf(p)}: ${e.message}`); } }
   }
   if (typeof p.setDamageGivenMultiplier === "function") {
@@ -1248,8 +1249,8 @@ const ADMIN = {
   settings(a, p) {
     const e = need(a, "dunSettings"); if (e) return e;
     const s = settings;
-    for (const [k, lo, hi] of [["maxMobs", 1, 1000], ["spawnRangeM", 0, 500], ["idleDespawnSec", 10, 86400], ["minSharePct", 0, 100], ["expMult", 0, 100], ["hpPerLevel", 0, 1000], ["dmgPerLevelPct", 0, 100], ["dmgCapPct", 0, 1000]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
-    for (const k of ["hpOn", "dmgOn", "groundOn", "pickSound", "gameDropOff", "autoLoot"]) if (p[k] !== undefined) s[k] = !!p[k];
+    for (const [k, lo, hi] of [["maxMobs", 1, 1000], ["spawnRangeM", 0, 500], ["idleDespawnSec", 10, 86400], ["minSharePct", 0, 100], ["expMult", 0, 100], ["dmgPerLevelPct", 0, 100], ["dmgCapPct", 0, 1000]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
+    for (const k of ["dmgOn", "groundOn", "pickSound", "gameDropOff", "autoLoot"]) if (p[k] !== undefined) s[k] = !!p[k];
     for (const [k, lo, hi] of [["groundSec", 5, 600], ["ownerSec", 0, 600], ["pickRangeM", 0.5, 10], ["dropZCm", -500, 500]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
     if (p.beam !== undefined && ["game", "fx", "none"].includes(p.beam)) s.beam = p.beam;
     // v1.10.0 🎯 มอนเลือกเป้า + ❤️ หลอดเลือดมอน
@@ -1342,7 +1343,7 @@ Exports.register("api", {
 function statView() {
   const t = settings.statTable, rows = [];
   for (let l = 1; l <= maxLv(); l++) rows.push({ lv: l, hp: statAt("hp", l), mp: statAt("mp", l), hpSet: t.hp[l] != null, mpSet: t.mp[l] != null });
-  return { maxLv: maxLv(), max: STAT_MAX, set: JSON.parse(JSON.stringify(t)), rows, hpPerLevel: settings.hpPerLevel, hpOn: settings.hpOn !== false };
+  return { maxLv: maxLv(), max: STAT_MAX, set: JSON.parse(JSON.stringify(t)), rows };
 }
 function setStatTable(patch, actor) {
   try {

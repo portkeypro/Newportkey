@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.10.0
+// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.11.0
 // v1.10.0 ตำแหน่งบนบัตร Student / Prefect (แอดมินตั้ง) · 🎓 บัตรอาจารย์อัตโนมัติ: ตัวละครที่อยู่ใน
 //         "ตั้งค่าสมุด › อาจารย์ประจำวิชา" (Portkey_Book 1.8.0+) ได้บัตรอาจารย์ สีน้ำตาล ช่อง SUBJECT = วิชาที่สอน
 //         ถอดออกจากอาจารย์ = กลับเป็นบัตรนักเรียนเดิม (ไม่เคยมี = ไม่มีบัตร) · ชื่อบนบัตรมาจากตัวละครเสมอ (ไม่ใช่ชื่อบัญชี)
@@ -26,7 +26,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";

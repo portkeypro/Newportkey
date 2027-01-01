@@ -44,7 +44,6 @@ rp-needs/
 | คำสั่ง | ใช้ทำอะไร |
 |---|---|
 | `/needs` | ดูค่าปัจจุบัน |
-| `/eat <ของ>` `/drink <ของ>` | กินหรือดื่ม เช่น `/drink butterbeer` |
 | `/rest` | นั่งพัก / ลุก (พลังงานฟื้น 8 ต่อนาที) |
 | `/setneeds <ชื่อ> <อาหาร> <น้ำ> <พลังงาน>` | แอดมินตั้งค่าให้ผู้เล่น |
 | ปุ่ม `H` | ซ่อนหรือแสดง HUD |
@@ -56,14 +55,12 @@ rp-needs/
 - `decayPerMinute` — อัตราลดต่อนาที (ค่าเริ่มต้น: อาหาร 1, น้ำ 1.4, พลังงาน 0.6 → น้ำหมดใน ~70 นาที)
 - `warnAt` / `critAt` — เกณฑ์สีเหลือง / แดง (30 / 10)
 - `pauseWhileOffline` — `true` = หยุดลดค่าระหว่างออฟไลน์
-- `freeConsume` — `true` = กินฟรีด้วยคำสั่ง (ปิดเมื่อมีระบบร้านค้าแล้ว)
 
 ## ให้ resource อื่นเรียกใช้
 
 ```js
 rpNeeds.get(player)                    // { food, water, energy }
 rpNeeds.add(player, 'food', 20)        // เช่น ห้องโถงใหญ่แจกอาหาร
-rpNeeds.consume(player, 'butterbeer')  // เช่น หลังซื้อจากร้าน
 rpNeeds.setResting(player, true)       // เช่น ตอนนอนในหอพัก
 ```
 

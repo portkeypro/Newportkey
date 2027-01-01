@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.9.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.10.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -25,13 +25,13 @@
         <div class="sch-row"><span class="sch-lb">ตำแหน่ง</span><span class="sch-tag">${p.set ? `X ${p.x} · Y ${p.y} · Z ${p.z}` : "ยังไม่ได้ตั้ง"}</span><button class="btn sm" data-sch="here" data-id="${esc(p.id)}">📍 ใช้จุดที่ฉันยืน</button></div>
         <div class="sch-row"><span class="sch-lb">แบบ</span><select id="sch-k-${esc(p.id)}">${opt("desk", p.kind, "โต๊ะ (ไม่มีคน)")}${opt("npc", p.kind, "มี NPC ยืนอยู่")}</select>
           <select id="sch-npc-${esc(p.id)}">${X.npcs.map(([id, l]) => opt(id, p.npc, l)).join("")}</select></div>
-        <div class="sch-row"><span class="sch-lb">ระยะกดปุ่ม</span><input class="in" type="number" min="0.5" max="30" step="0.5" id="sch-r-${esc(p.id)}" value="${esc(p.radiusM)}" style="width:80px"> เมตร
-          <label class="sch-mu" style="margin-left:10px"><input type="checkbox" id="sch-pr-${esc(p.id)}" ${p.promote ? "checked" : ""}> เลื่อนชั้นที่จุดนี้ได้</label></div>
+        <div class="sch-row"><label class="sch-mu"><input type="checkbox" id="sch-pr-${esc(p.id)}" ${p.promote ? "checked" : ""}> เลื่อนชั้นที่จุดนี้ได้</label></div>
         <div class="sch-lb">ลงวิชาไหนได้ที่จุดนี้ (ติ๊กหมด = ทุกวิชาในหลักสูตร)</div><div class="sch-subs">${checks}</div>
         <div class="sch-row" style="justify-content:flex-end"><button class="btn d sm" data-sch="delPt" data-id="${esc(p.id)}" data-name="${esc(p.name)}">🗑 ลบ</button><button class="btn p" data-sch="savePt" data-id="${esc(p.id)}">💾 บันทึก</button></div></div>`;
     }).join("") || `<div class="sch-card sch-mu">ยังไม่มีจุดลงทะเบียน ไปยืนตรงที่อยากวางในเกม แล้วกดปุ่มด้านล่าง</div>`;
     return `${cards}<div class="sch-card"><div class="sch-row"><input class="in" id="sch-newpt" placeholder="ชื่อจุด เช่น โต๊ะลงทะเบียน ห้องโถงใหญ่" style="flex:1"><button class="btn p" data-sch="addPt">＋ เพิ่มจุดตรงที่ฉันยืน</button></div>
-      <div class="sch-mu">ผู้เล่นเดินไปที่จุด เห็นป้าย "F ลงทะเบียนเรียน" แล้วกด F · ทำได้หลายจุด เช่น จุดใหญ่ลงได้ทุกวิชา จุดหน้าห้องเรียนลงได้วิชาเดียว</div></div>`;
+      <div class="sch-mu">ผู้เล่นเดินไปที่จุด เห็นป้าย "F ลงทะเบียนเรียน" แล้วกด F · ทำได้หลายจุด เช่น จุดใหญ่ลงได้ทุกวิชา จุดหน้าห้องเรียนลงได้วิชาเดียว</div>
+      <div class="sch-row"><span class="sch-mu" style="flex:1">ปุ่มและระยะกดของทุกจุด ตั้งที่หน้าป้าย F</span><button class="btn sm" data-nav-go="fprompt">🅵 ไปหน้าป้าย F</button></div></div>`;
   }
   function curTab() {
     const list = X.curriculum[yr] || [];
@@ -110,7 +110,7 @@
       const boxes = [...document.querySelectorAll(`[data-sch-sub="${CSS.escape(id)}"]`)];
       const on = boxes.filter((b) => b.checked).map((b) => b.value);
       act("savePoint", { id, name: $(`sch-n-${id}`).value, on: $(`sch-on-${id}`).checked, kind: $(`sch-k-${id}`).value, npc: $(`sch-npc-${id}`).value,
-        radiusM: Number($(`sch-r-${id}`).value), promote: $(`sch-pr-${id}`).checked, subjects: on.length === boxes.length ? "all" : on });
+        promote: $(`sch-pr-${id}`).checked, subjects: on.length === boxes.length ? "all" : on });
       return true;
     }
     if (a === "delPt") { SX.askText("ลบจุดลงทะเบียน", `ลบ "${d.name}"?`, null, () => act("delPoint", { id: d.id }), { ok: "ลบ", danger: true }); return true; }

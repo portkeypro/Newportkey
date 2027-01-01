@@ -306,7 +306,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (!list.length) out.push(`<div class="empty">ยังไม่มีจุด</div>`);
     for (const p of list) {
       const isB = p.kind === "barber", editing = X.seatEditing === p.id;
-      const right = `<div class="pkc-acts"><button class="btn sm" data-pkc="ptgo" data-v="${esc(p.id)}">📍 ไปดู</button><button class="btn sm" data-pkc="ptname" data-v="${esc(p.id)}">✏️</button><button class="btn sm" data-pkc="ptrange" data-v="${esc(p.id)}">📏</button><button class="btn sm" data-pkc="ptmove" data-v="${esc(p.id)}" title="ย้ายมาตรงที่ฉันยืน">🚶</button>${isB ? `<button class="btn sm ${editing ? "on" : ""}" data-pkc="seat" data-v="${esc(p.id)}">🪑 ลองนั่ง</button>` : ""}<button class="btn sm d" data-pkc="ptdel" data-v="${esc(p.id)}">ลบ</button></div>`;
+      const right = `<div class="pkc-acts"><button class="btn sm" data-pkc="ptgo" data-v="${esc(p.id)}">📍 ไปดู</button><button class="btn sm" data-pkc="ptname" data-v="${esc(p.id)}">✏️</button><button class="btn sm" data-pkc="ptmove" data-v="${esc(p.id)}" title="ย้ายมาตรงที่ฉันยืน">🚶</button>${isB ? `<button class="btn sm ${editing ? "on" : ""}" data-pkc="seat" data-v="${esc(p.id)}">🪑 ลองนั่ง</button>` : ""}<button class="btn sm d" data-pkc="ptdel" data-v="${esc(p.id)}">ลบ</button></div>`;
       out.push(SX.row("", `<span class="ic">${isB ? "✂️" : "🚪"}</span>`, esc(p.name), `${isB ? "ร้านตัดผม" : "ตู้เสื้อผ้า"} · ระยะ ${(p.r / 100).toFixed(1)} ม.${isB && !p.seat ? " · ยังไม่ได้ตั้งที่นั่ง" : ""}`, right, false));
       if (editing) {
         const nb = (k, v, l) => `<button class="btn sm" data-pkc="nudge" data-id="${esc(p.id)}" data-k="${k}" data-v="${v}">${l}</button>`;
@@ -523,11 +523,6 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "ptgo") { act("ptGo", { id: d.v }); return true; }
     if (a === "ptmove") { SX.askText("ย้ายจุด", "ย้ายจุดนี้มาตรงที่คุณยืนอยู่ตอนนี้", null, () => act("ptMove", { id: d.v }), { ok: "ย้าย" }); return true; }
     if (a === "ptname") { const p = (X.points || []).find((x) => x.id === d.v); SX.askText("ชื่อจุด", "ผู้เล่นเห็นชื่อนี้บนป้าย", "", (v) => { if (v) act("ptSave", { id: d.v, name: v }); }, { value: p ? p.name : "", max: 30, ok: "บันทึก" }); return true; }
-    if (a === "ptrange") {
-      const p = (X.points || []).find((x) => x.id === d.v);
-      SX.askText("ระยะกดปุ่ม", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } act("ptSave", { id: d.v, rangeCm: Math.round(n * 100) }); }, { value: p ? String(p.r / 100) : "2", max: 6, ok: "บันทึก" });
-      return true;
-    }
     if (a === "ptdel") { const p = (X.points || []).find((x) => x.id === d.v); SX.askText("ลบจุด", `ลบ ${p ? p.name : "จุดนี้"}? เซตชุดของผู้เล่นไม่หาย`, null, () => act("ptDel", { id: d.v }), { ok: "ลบจุด", danger: true }); return true; }
     if (a === "seat") { if (X.seatEditing === d.v) act("seatEnd"); else act("seatEdit", { id: d.v }); return true; }
     if (a === "seatend") { act("seatEnd"); return true; }

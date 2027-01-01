@@ -10,11 +10,11 @@ const playerSel = () => S.players.find((p) => String(p.id) === String(S.sel)) ||
 const mayManage = (p) => !!p && (String(p.id) === String(S.me.id) || (S.head ? p.lv > 0 : S.lv < (p.lv ?? 99)));
 
 // ---------------------------------------------------------------------
-// 🎁 แจกของ: ไอเทม / เงิน (Portkey_Bag) · สกินไม้ (Portkey_School) · บัตรนักเรียน (Portkey_studenid)
+// 🎁 แจกของ: ไอเทม / เงิน (Portkey_Bag) · สกินไม้ (Portkey_School)
 // ---------------------------------------------------------------------
 const GP = { who: "", tab: "item", cat: "", q: "", sign: "1", n: 1, style: "", handle: "", asked: 0 };
-const GIVE_EXT = { skin: "wand", card: "studenid" }; // แท็บ -> หน้าเสริมที่ให้ข้อมูล
-const giveTabsList = () => [["item", "🎒 ไอเทม", can("bagItems")], ["money", "💰 เงิน", can("bagMoney")], ["skin", "🪄 สกินไม้", !!S.exts.wand], ["card", "🪪 บัตรนักเรียน", !!S.exts.studenid]].filter((t) => t[2]);
+const GIVE_EXT = { skin: "wand" }; // แท็บ -> หน้าเสริมที่ให้ข้อมูล
+const giveTabsList = () => [["item", "🎒 ไอเทม", can("bagItems")], ["money", "💰 เงิน", can("bagMoney")], ["skin", "🪄 สกินไม้", !!S.exts.wand]].filter((t) => t[2]);
 PAGES.give = { show: () => giveTabsList().length > 0 };
 const giveImg = (p) => (!p ? "" : /^(https?:|\/|data:|fw:)/.test(p) ? p : typeof window.PKBagImg === "function" ? window.PKBagImg(p) : `/Portkey_Bag/ui/${p}`);
 const giveThumb = (it) => (it.image ? `<img src="${esc(giveImg(it.image))}" alt="" loading="lazy" data-fb="${esc(it.icon || "📦")}">` : `<span class="gi-ic">${esc(it.icon || "📦")}</span>`);
@@ -48,11 +48,6 @@ const GIVE_BODY = {
     const opt = (l, cur) => l.flatMap((s) => s.colors.map((c) => `<option value="${esc(c.code)}" ${c.code === cur ? "selected" : ""}>${esc(`${s.name} ${c.name || ""}`)}</option>`)).join("");
     return row("", `<span class="ic">🪄</span>`, "ทรงไม้", "", `<select id="gp-style" class="in">${opt(x.styles, GP.style)}</select>`, false) + row("", `<span class="ic">✋</span>`, "ด้าม", "", `<select id="gp-handle" class="in">${opt(x.handles, GP.handle)}</select>`, false)
       + `<div class="pl-end"><button class="btn p" data-md="skin">🎁 ให้สกินไม้</button></div>`;
-  },
-  card() {
-    if (!S.extData.studenid) return extWait("studenid");
-    return row("", `<span class="ic">🪪</span>`, "บัตรนักเรียน", "สำหรับคนที่ทำบัตรหาย · มีบัตรอยู่แล้วจะไม่แจกซ้ำ", `<button class="btn p" data-md="card">ให้บัตร</button>`, false)
-      + row("", `<span class="ic">👥</span>`, "ทุกคนที่ยังไม่มีบัตร", "เฉพาะคนออนไลน์ที่มีบ้านแล้ว", `<button class="btn" data-md="cardAll">ให้ทั้งหมด</button>`, false);
   },
 };
 const giveTarget = () => S.players.find((p) => String(p.id) === GP.who) || null;
@@ -225,8 +220,6 @@ const MD_CLICK = {
     el.classList.remove("bad"); emit("giveMoney", { targetId: GP.who, cur: v, amount: n * Number(GP.sign) }); el.value = "";
   },
   skin() { SX.act("wand", "giveSkin", { sid: GP.who, style: $("gp-style").value, handle: $("gp-handle").value }); },
-  card() { SX.act("studenid", "give", { sid: GP.who }); },
-  cardAll() { askText("แจกบัตร", "แจกบัตรให้ทุกคนที่ออนไลน์ มีบ้าน แต่ยังไม่เคยได้บัตร?", null, () => SX.act("studenid", "giveAll", {}), { ok: "แจกบัตร" }); },
   bag() { SX.act("bag", "viewBag", { sid: GP.who }); },
   tab(v) { MD.tab = v; renderAll(); }, hist(v) { emit("hist", { acc: v }); },
   banLeft(v) { const l = ((S.mods || {}).left || []).find((x) => x.acc === v); if (l) banSheet({ name: l.name, sub: l.sub, acc: l.acc, warns: l.warns }); },

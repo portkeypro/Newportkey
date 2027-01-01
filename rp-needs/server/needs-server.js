@@ -122,27 +122,12 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   if (typeof bridge.onStop === 'function') bridge.onStop(() => { saveAll(); timers.forEach(clearInterval); });
 
   // ---------- คำสั่ง ----------
-  const itemList = () => Object.entries(cfg.items).map(([id, it]) => id + ' (' + it.label + ')').join(', ');
-
-  function consume(st, id) {
-    const item = cfg.items[id];
-    if (!item) return bridge.chat(st.player, 'ไม่มีของชื่อ "' + id + '" — มี: ' + itemList());
-    if (!cfg.freeConsume) return bridge.chat(st.player, 'ต้องซื้อจากร้านก่อน (ระบบร้านค้ายังไม่เชื่อม)');
-    update(st, core.applyItem(st.needs, item));
-    bridge.chat(st.player, 'คุณใช้ ' + item.label);
-  }
-
   bridge.onCommand((player, cmd, args) => {
     const st = online.get(bridge.key(player));
     if (!st) return;
     switch (cmd) {
       case 'needs':
         return sendStatus(st);
-      case 'eat':
-      case 'drink':
-      case 'use':
-        if (!args[0]) return bridge.chat(player, 'ใช้: /' + cmd + ' <ชื่อของ> — มี: ' + itemList());
-        return consume(st, args[0].toLowerCase());
       case 'rest':
         st.resting = !st.resting;
         return bridge.chat(player, st.resting ? 'คุณนั่งพัก... พลังงานกำลังฟื้น (/rest อีกครั้งเพื่อลุก)' : 'คุณลุกขึ้นแล้ว');
@@ -163,7 +148,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   const api = {
     get(player) { const st = online.get(bridge.key(player)); return st ? core.snapshot(st.needs) : null; },
     add(player, stat, amount) { const st = online.get(bridge.key(player)); if (st) update(st, core.addStat(st.needs, stat, amount)); },
-    consume(player, itemId) { const st = online.get(bridge.key(player)); if (st) consume(st, itemId); },
     setResting(player, on) { const st = online.get(bridge.key(player)); if (st) st.resting = !!on; },
     // v1.8.0 หยุดลดค่า (ใช้กับโหมดอมตะของ sixski-admin) · หายเองตอนออกเกม
     setFrozen(player, on) { const st = online.get(bridge.key(player)); if (!st) return false; st.frozen = !!on; return true; },
@@ -180,8 +164,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   function getConfig() {
     return {
       decayPerMinute: { ...cfg.decayPerMinute }, activity: { ...cfg.activity }, warnAt: cfg.warnAt, critAt: cfg.critAt,
-      pauseWhileOffline: !!cfg.pauseWhileOffline, freeConsume: !!cfg.freeConsume,
-      items: Object.entries(cfg.items || {}).map(([id, it]) => ({ id, label: it.label || id, icon: it.icon || '', food: +it.food || 0, water: +it.water || 0, energy: +it.energy || 0 })),
+      pauseWhileOffline: !!cfg.pauseWhileOffline,
     };
   }
   // patch = เฉพาะช่องที่จะเปลี่ยน · คืน { ok, error? }
@@ -193,17 +176,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     if (patch.critAt !== undefined) { const v = num(patch.critAt, 0, 98); if (v != null) cfg.critAt = v; }
     if (cfg.critAt >= cfg.warnAt) cfg.critAt = Math.max(0, cfg.warnAt - 1);
     if (patch.pauseWhileOffline !== undefined) cfg.pauseWhileOffline = !!patch.pauseWhileOffline;
-    if (patch.freeConsume !== undefined) cfg.freeConsume = !!patch.freeConsume;
-    if (Array.isArray(patch.items)) {
-      const items = {};
-      for (const it of patch.items.slice(0, 100)) {
-        const id = String(it.id || '').toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
-        if (!id || items[id]) continue;
-        items[id] = { label: String(it.label || id).slice(0, 40), food: num(it.food, -100, 100) || 0, water: num(it.water, -100, 100) || 0, energy: num(it.energy, -100, 100) || 0 };
-        if (it.icon) items[id].icon = String(it.icon).slice(0, 4);
-      }
-      cfg.items = items;
-    }
     try { if (saveCfg) saveCfg(); } catch (e) { return { ok: false, error: 'บันทึกค่าไม่ได้: ' + e.message }; }
     return { ok: true };
   }
@@ -217,7 +189,6 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
       globalThis.Exports.register('api', {
         get: (player) => api.get(player),
         add: (player, stat, amount) => api.add(player, stat, amount),
-        consume: (player, itemId) => api.consume(player, itemId),
         setResting: (player, on) => api.setResting(player, on),
         setFrozen: (player, on) => api.setFrozen(player, on),
         isFrozen: (player) => api.isFrozen(player),

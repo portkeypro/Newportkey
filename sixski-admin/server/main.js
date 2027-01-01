@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.30.0";
+const VERSION = "1.31.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1418,17 +1418,27 @@ function menuSees(p, item) {
 function menuFor(p) {
   const items = menu.items.filter((i) => i.kind === "group" || menuSees(p, i)).map((i) => ({ ...i, hidden: !!i.hidden }));
   const shortcuts = {};
-  for (const i of items) if (i.kind === "short") shortcuts[i.id] = menu.shortcuts[i.id] || [];
+  for (const i of items) if (i.kind === "short") shortcuts[i.id] = withPins(menu.shortcuts[i.id] || []);
   return { items, shortcuts, head: isHead(p) };
 }
 function pushMenu() { for (const p of allPlayers()) if (rankOf(p)) send(p, "sixski:menu", menuFor(p)); }
 const clip = (v, n) => String(v == null ? "" : v).replace(/[<>]/g, "").trim().slice(0, n);
+/** สถานที่ที่แอดมินปักไว้ในหน้าสถานที่ (sixski-warp 1.7.0) · null = อ่านไม่ได้ */
+function warpPins() { try { const a = Exports.get("sixski-warp", "api"); const l = a && typeof a.pins === "function" ? a.pins() : null; return Array.isArray(l) ? l : null; } catch { return null; } }
+/** ปุ่มวาร์ปที่ผูกกับสถานที่: ใส่ชื่อสถานที่ตอนนี้ให้หน้าเมนู (ว่าง = ถูกลบแล้ว) */
+function withPins(btns) {
+  if (!btns.some((b) => b.place)) return btns;
+  const pins = warpPins() || [];
+  return btns.map((b) => (b.place ? { ...b, pn: (pins.find((p) => p.id === b.place) || {}).name || "" } : b));
+}
 function cleanButton(b) {
   const k = ["w", "a", "s"].includes(b.k) ? b.k : null;
   if (!k) return null;
   const out = { id: clip(b.id, 24) || newId("b"), k, icon: clip(b.icon, 4) || { w: "📍", a: "📢", s: "⚙️" }[k], name: clip(b.name, 40) };
   if (!out.name) return null;
-  if (k === "w") {
+  if (k === "w" && b.place) {
+    Object.assign(out, { place: clip(b.place, 32), who: b.who === "all" ? "all" : "me" });
+  } else if (k === "w") {
     const [x, y, z] = [num(b.x, NaN), num(b.y, NaN), num(b.z, NaN)];
     if (![x, y, z].every((v) => Number.isFinite(v) && Math.abs(v) < 1e7)) return null;
     Object.assign(out, { x, y, z, who: b.who === "all" ? "all" : "me" });
@@ -1538,12 +1548,19 @@ const MENU_ACTIONS = {
     log("menu", player, null, { msg: `แก้หน้าปุ่มลัด ${page.name}` });
     notify(player, `บันทึกหน้า ${page.name} แล้ว (${btns.length} ปุ่ม)`);
   }],
+  // v1.31.0 รายชื่อสถานที่ให้ปุ่มลัดเลือก
+  scPins: [true, (player) => sendData(player, "warpPins", warpPins())],
   // ใช้ปุ่มลัด
   scRun: [false, (player, d) => {
     const page = menu.items.find((i) => i.kind === "short" && i.id === String(d.page));
     if (!page || !menuSees(player, page)) return notify(player, "คุณไม่มีสิทธิ์ใช้หน้านี้", false);
-    const b = (menu.shortcuts[page.id] || []).find((x) => x.id === String(d.btn));
+    let b = (menu.shortcuts[page.id] || []).find((x) => x.id === String(d.btn));
     if (!b) return notify(player, "ไม่พบปุ่มนี้", false);
+    if (b.place) {   // ตำแหน่งล่าสุดของสถานที่ ย้ายที่หน้าสถานที่แล้วปุ่มไปที่ใหม่เอง
+      const pins = warpPins(), pin = pins && pins.find((x) => x.id === b.place);
+      if (!pin) return notify(player, pins ? "สถานที่ของปุ่มนี้ถูกลบแล้ว กดแก้หน้านี้เพื่อเลือกใหม่" : "ต้องใช้ sixski-warp v1.7.0 ขึ้นไป", false);
+      b = { ...b, x: pin.x, y: pin.y, z: pin.z };
+    }
     if (b.k === "w") {
       if (b.who === "all") {
         if (!can(player, "bring")) return notify(player, "ต้องมีสิทธิ์ ดึงผู้เล่นมาหา", false);
@@ -1613,7 +1630,7 @@ const MENU_ACTIONS = {
     perms.bagItems = r.perms.includes("Portkey_Bag.items"); perms.bagMoney = r.perms.includes("Portkey_Bag.money"); perms.bagView = r.perms.includes("Portkey_Bag.viewBag");
     const items = menu.items.filter((i) => i.kind === "group" || (i.page !== "ranks" && !i.hidden && (!Array.isArray(i.ranks) || !i.ranks.length || i.ranks.includes(r.id))));
     const shortcuts = {};
-    for (const i of items) if (i.kind === "short") shortcuts[i.id] = menu.shortcuts[i.id] || [];
+    for (const i of items) if (i.kind === "short") shortcuts[i.id] = withPins(menu.shortcuts[i.id] || []);
     send(player, "sixski:viewAs", { rank: { id: r.id, name: r.name, color: r.color }, perms, lv: rk.ranks.indexOf(r) + 1, menu: { items, shortcuts } });
   }],
   // v1.7.0 ตั้งค่ามานา + HUD (sixski-hud)
