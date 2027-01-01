@@ -11,7 +11,7 @@ const TYPE = { id: "t1", name: "มะเขือ", enabled: true, size: "m", s
 const POINT = { id: "pt1", name: "กระถางทดสอบ", propId: "", model: "", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", slots: { s: [], m: [{ r: 0, f: 0, u: 30 }], l: [] } };
 const TPL = { id: "tp1", name: "กระถางไม้", model: "/Game/Test/SM_Pot.SM_Pot", scale: 1, slots: { s: [], m: [{ r: 0, f: 0, u: 30 }], l: [] }, adj: {} };
 function serverState() {
-  const w = world({ farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] }, "templates.json": { list: [TPL] } } });
+  const w = world({ farmData: { "types.json": { list: [TYPE] }, "points.json": { list: [POINT] }, "templates.json": { list: [TPL] }, "compost.json": { list: [{ id: "bin_t1", name: "ถังทดสอบ", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", model: "", scale: 1, job: null }] } } });
   const p = w.mkP(7, "Admin");
   return w.pages.find((x) => x.id === "farm").state(p);
 }
@@ -147,6 +147,10 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await page.evaluate(() => { window.acts = []; });
     await page.click("[data-fp-binadd]"); await page.waitForTimeout(40);
     ok("กดวางถัง = สั่ง binPlace", (await page.evaluate(() => window.acts)).some((x) => x[1] === "binPlace"));
+    await page.evaluate(() => { window.acts = []; });   // v3.17.0 📍 ถังแบบจุด · 👁️ ชี้จุด
+    await page.click("[data-fp-binnone='bin_t1:1']"); await page.click("[data-fp-binping='bin_t1']"); await page.waitForTimeout(40);
+    const a17 = await page.evaluate(() => window.acts);
+    ok("v3.17.0 ถังนี้ 📍 จุดอย่างเดียว = binSave model none · 👁️ ชี้จุด = binPing", a17.some((x) => x[1] === "binSave" && x[2].id === "bin_t1" && x[2].model === "none") && a17.some((x) => x[1] === "binPing" && x[2].id === "bin_t1"), JSON.stringify(a17));
     await page.click("[data-fp-cpradd]"); await page.waitForTimeout(40);
     ok("เพิ่มสูตร = แถวใหม่ + ช่องของที่ต้องใส่ + ปุ่มบันทึกขึ้น", (await page.$$("[data-fp-cprdel]")).length === 1 && (await page.$$("[data-fp-cpi]")).length >= 2 && !(await page.$eval(".msave", (e) => e.classList.contains("clean"))));
     await page.click("[data-fp-cpiadd='0']"); await page.waitForTimeout(40);
@@ -157,9 +161,12 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     if (process.env.SHOT) { const el = await page.$("[data-fp-aqw]"); await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + "/admin-night.png" }); }
     await page.click("[data-fp-aqw='all']"); await page.click("[data-fp-rut='on:0']"); await page.click("[data-fp-rupat='zig']"); await page.click("[data-fp-rutol='100']"); await page.click("[data-fp-gnt='who:all']");
     await page.fill("[data-fp-gn='chance']", "40"); await page.dispatchEvent("[data-fp-gn='chance']", "input"); await page.dispatchEvent("[data-fp-gn='chance']", "change"); await page.waitForTimeout(40);
+    await page.click("[data-fp-cpnone='1']"); await page.waitForTimeout(40);   // v3.17.0 📍 ถังแบบจุด
+    ok("v3.17.0 เลือก 📍 จุดอย่างเดียว = ช่องพาธโมเดลกลางหายไป + มีคำอธิบาย", !(await page.$("[data-fp-cps='model']")) && /จุดอย่างเดียว = ไม่สร้างโมเดลถัง/.test(await page.textContent("#pkf-page")));
     await page.evaluate(() => { window.acts = []; }); await page.click("[data-fp-setsave]"); await page.waitForTimeout(60);
     const allActs = await page.evaluate(() => window.acts); const sv = allActs.find((x) => x[1] === "settingsSave");
     const d15 = sv && sv[2];
+    ok("v3.17.0 กดบันทึก = ส่งโมเดลกลาง none", !!d15 && d15.compost && d15.compost.model === "none", JSON.stringify(d15 && d15.compost));
     ok("v3.15.0 กดบันทึก = ส่งค่าลากเส้น/โนม/ใครรดน้ำไปด้วย", !!d15 && d15.aqua.who === "all" && d15.rune.on === false && !d15.rune.pats.includes("zig") && d15.rune.tol === 100 && d15.gnome.who === "all" && d15.gnome.chance === 40, JSON.stringify(d15 && { a: d15.aqua, r: d15.rune, g: d15.gnome }));
   } else ok("มีแท็บถังหมักปุ๋ย", false);
   // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag

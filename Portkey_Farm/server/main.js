@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.16.0";   // v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.17.0";   // v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -264,6 +264,8 @@ const FERT_MAX = 30;
 // v3.8.0 ถังหมักปุ๋ย
 const BIN_OLD = "/Game/Environment/Hogsmeade/BLDG_Honeydukes/Meshes/SM_HM_Barrel_White.SM_HM_Barrel_White";   // ถังเดิมของ v3.8.0
 const BIN_MODEL = "/Game/Gameplay/Sanctuary/Blueprints/Props/BP_Sanc_DungComposter_01_Hbgst.BP_Sanc_DungComposter_01_Hbgst_C";   // v3.10.0 ถังหมักของห้องสมุนไพร
+const BIN_NONE = "none";   // v3.17.0 ถังแบบจุด: ไม่สร้างโมเดล (แต่งจุดเองด้วย Props) · ป้าย/ปุ่ม F ยังอยู่
+const binModelOk = (m) => m === BIN_NONE || (isGamePath(m) && m !== BIN_OLD);
 // v3.10.0 ป้ายถัง: ความสูงป้าย/ปุ่ม (ซม. จากฐานถัง) · ขนาดตอนยืนใกล้/ไกล · ระยะที่ป้ายขึ้น · ตั้งให้ทับป้ายของเกมพอดี
 const BIN_LABEL = { zCm: 120, promptZ: 100, near: 0.85, far: 1, rangeM: 10 };
 const RECIPE_MAX = 20, ING_MAX = 4;
@@ -422,7 +424,7 @@ function cleanSettings(p, prev) {
   {   // v3.8.0 ถังหมักปุ๋ย: สูตร (ใส่อะไร · รอกี่นาที · ได้ปุ๋ยอะไร) · ข้อความปุ่ม · โมเดลถัง · หมักพร้อมกันได้กี่ถังต่อคน
     const cp = { ...COMPOST_DEFAULT, ...(s.compost || {}), ...(p.compost || {}) };
     const bl = { ...BIN_LABEL, ...((s.compost || {}).label || {}), ...((p.compost || {}).label || {}) };
-    s.compost = { text: String(cp.text ?? "").trim().slice(0, 30) || COMPOST_DEFAULT.text, model: isGamePath(cp.model) && cp.model !== BIN_OLD ? cp.model : BIN_MODEL,
+    s.compost = { text: String(cp.text ?? "").trim().slice(0, 30) || COMPOST_DEFAULT.text, model: binModelOk(cp.model) ? cp.model : BIN_MODEL,
       perPlayer: int(cp.perPlayer, 1, 20, 1), recipes: (Array.isArray(cp.recipes) ? cp.recipes : []).slice(0, RECIPE_MAX).map(cleanRecipe),
       label: { zCm: int(bl.zCm, -200, 1000, BIN_LABEL.zCm), promptZ: int(bl.promptZ, -200, 1000, BIN_LABEL.promptZ), near: num(bl.near, 0.2, 4, BIN_LABEL.near), far: num(bl.far, 0.2, 4, BIN_LABEL.far), rangeM: num(bl.rangeM, 1, 50, BIN_LABEL.rangeM) } };
   }
@@ -1467,11 +1469,12 @@ const BIN_PREFIX = "bin_";
 const isBinId = (id) => String(id || "").startsWith(BIN_PREFIX);
 const binById = (id) => (binData.list || []).find((b) => b.id === id) || null;
 const binKey = (b) => `${RES}-bin-${b.id}`;
-const binModel = (b) => (isGamePath(b.model) && b.model !== BIN_OLD ? b.model : (settings.compost || COMPOST_DEFAULT).model || BIN_MODEL);
+const binModel = (b) => (binModelOk(b.model) ? b.model : (settings.compost || COMPOST_DEFAULT).model || BIN_MODEL);
+const binIsPoint = (b) => binModel(b) === BIN_NONE;   // v3.17.0 ไม่มีโมเดล
 const binLbl = () => ({ ...BIN_LABEL, ...((settings.compost || {}).label || {}) });
 const binTop = (b) => b.z + binLbl().promptZ * num(b.scale, 0.05, 10, 1);   // ปุ่ม F ของถัง
 const binLz = (b) => b.z + binLbl().zCm * num(b.scale, 0.05, 10, 1);        // ป้ายสถานะของถัง
-function showBin(b) { worldObject(binKey(b), binModel(b), { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0, scale: num(b.scale, 0.05, 10, 1), collision: true, streamRange: 20000 }, b.areaId); }
+function showBin(b) { if (binIsPoint(b)) return; worldObject(binKey(b), binModel(b), { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0, scale: num(b.scale, 0.05, 10, 1), collision: true, streamRange: 20000 }, b.areaId); }
 const recipeOf = (id) => ((settings.compost || COMPOST_DEFAULT).recipes || []).find((r) => r.id === id) || null;
 const binReady = (b, now = Date.now()) => !!(b.job && now >= b.job.readyAt);
 const jobsOf = (key) => (binData.list || []).filter((b) => b.job && b.job.owner === key);
@@ -1714,6 +1717,7 @@ Events.on("chatCommand", (player, message, command, args) => {
     let best = null, bd = 1500;
     for (const b of binData.list || []) { const d = Math.hypot(b.x - at.x, b.y - at.y); if (d < bd) { bd = d; best = b; } }
     path = best ? binModel(best) : (settings.compost || COMPOST_DEFAULT).model || BIN_MODEL;
+    if (path === BIN_NONE) path = BIN_MODEL;   // v3.17.0 ถังแบบจุด = ลองกับถังหมักของเกม
   }
   const f = at ? frontOf(at, 250) : { x: 0, y: 0, z: 0, yaw: 0 };
   send(player, "pkfarm:probe", { op, path, name: String(rest[0] || ""), value: rest.slice(1).join(" "), x: f.x, y: f.y, z: f.z, yaw: f.yaw });
@@ -2038,7 +2042,7 @@ function extState(player) {
     fxSets: fxLists(), version: VERSION, gamePlants: GAME_PLANTS.map((g) => { const f = famByKey(g.key); return { key: g.key, id: gameKeyId(g.key), name: f ? f.th : g.key, stages: f ? f.stages.filter(Boolean).length : 0, size: g.size, image: g.yieldImage }; }),
     types: typesData.list, points: pointsData.list.map((pt) => { const b = basePose(pt); return { ...pt, base: b, used: plantsAt(pt).length, sizeInUse: sizeInUse(pt), model: (b && b.model) || pt.model || "" }; }),
     templates: tplData.list,
-    bins: (binData.list || []).map((b) => ({ ...b, model: binModel(b), ownModel: isGamePath(b.model) && b.model !== BIN_OLD ? b.model : "", ready: binReady(b) })), binDefault: BIN_MODEL,   // v3.8.0
+    bins: (binData.list || []).map((b) => ({ ...b, model: binModel(b), ownModel: binModelOk(b.model) ? b.model : "", point: binIsPoint(b), ready: binReady(b) })), binDefault: BIN_MODEL,   // v3.8.0
     plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: charOf(p.owner, p.ownerName), sub: subOf(p.owner, p.ownerName), ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
     settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"),
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
@@ -2347,11 +2351,21 @@ const extActions = {
     const e = need(actor, "farmPoints"); if (e) return e;
     const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
     if (p.name !== undefined) b.name = String(p.name).trim().slice(0, 40) || b.name;
-    if (p.model !== undefined) b.model = isGamePath(p.model) ? String(p.model) : "";
+    if (p.model !== undefined) { const m = String(p.model || "").trim(); b.model = m.toLowerCase() === BIN_NONE ? BIN_NONE : isGamePath(m) ? m : ""; }   // v3.17.0 "none" = ไม่มีโมเดล
     if (p.scale !== undefined) b.scale = num(p.scale, 0.05, 10, 1);
     if (p.here) { const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้"); const f = frontOf(at, 100); Object.assign(b, { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || "Overland" }); }
     save("compost"); dropObject(binKey(b)); showBin(b); pushAll();
     return `บันทึก${b.name}แล้ว`;
+  },
+  // v3.17.0 📍 ชี้จุดถัง: วางถังหมักของเกมขนาดเล็กไว้ที่จุด 15 วินาที (ไม่ชน) ไว้ดูว่าจุดอยู่ตรงไหน
+  binPing(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
+    const key = `${binKey(b)}-ping`; dropObject(key);
+    const m = binIsPoint(b) ? BIN_MODEL : binModel(b);
+    const o = worldObject(key, m, { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0, scale: 0.35, collision: false, streamRange: 20000, ttl: 15 }, b.areaId);
+    setTimeout(() => dropObject(key), 15500);
+    return o ? `📍 ${b.name}: ขึ้นถังเล็กที่จุดนี้ 15 วินาที` : err("วางเครื่องหมายไม่ได้");
   },
   binDelete(actor, p) {
     const e = need(actor, "farmPoints"); if (e) return e;
