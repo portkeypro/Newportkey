@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.7.0 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.8.0 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
 // 🔥 เตาผงฟลู (สถานีที่ floo: true): ผู้เล่นกด Alt ที่เตา เลือกไปเตาอื่นที่เคยเดินไปถึง · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ
 //    เตาของเกม 84 จุดอยู่ใน server/flames.json ใส่ให้ครั้งแรกครั้งเดียว (ft = รหัสเตาในเกม ใช้ fastTravel ไปโผล่หน้าเตา)
 // 🛡️ แอดมิน: เสา (สถานีที่ไม่ใช่เตา) กด F ไปได้ทุกที่ ไม่ใช้ผงฟลู · สถานที่ที่ปักไว้ (places) ผู้เล่นไม่เห็น
@@ -15,7 +15,7 @@ const path = require("path");
 const { makeAreas } = require("./areas.js");
 
 const RES = "sixski-warp";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -513,11 +513,9 @@ function pageState(p, opts) {
   if (!anyPerm(p)) return null;
   const at = posOf(p);
   const dm = (o) => (at && o && sameArea(at, o) ? Math.round(dist2(at, o) / 10) / 10 : null);
-  const q = String((opts && opts.q) || "").toLowerCase();
-  const online = new Map(all().map((x) => [accOf(x), x]));
-  const total = fires().length;
-  const players = Object.entries(fd.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), n: (r.ids || []).filter((id) => { const s = fireById(id); return s && s.on !== false; }).length, on: online.has(acc) }))
-    .filter((r) => !q || `${r.name} ${r.sub}`.toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.n - a.n).slice(0, 150);
+  // v1.8.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+)
+  const w = opts && opts.who && can(p, "warpPlayers") ? opts.who : null, r = w && fd.byAcc[String(w.acc || "")];
+  const who = w ? (w.gone ? { gone: true } : { acc: r ? String(w.acc) : "", ids: r ? (r.ids || []).slice() : [] }) : null;
   return {
     version: VERSION, bag: !!bag(), dorm: !!dorm(), houses: Object.entries(HOUSES),
     charApi: typeof Character !== "undefined", objApi: typeof WorldObject !== "undefined",
@@ -525,8 +523,7 @@ function pageState(p, opts) {
     stations: st.list.map((s) => ({ ...s, d: dm(s), lookName: s.look === "npc" ? lookName(s.npc) : s.look === "prop" ? ((PROP_PRESETS.find(([k]) => k === s.prop) || [0, s.prop])[1]) : "", found: isFloo(s) ? foundCount(s.id) : 0 })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
     places: pl.list.map((x) => ({ ...x, d: dm(x) })).sort((a, b) => catIndex(a.cat) - catIndex(b.cat) || (a.order || 0) - (b.order || 0) || String(a.name).localeCompare(String(b.name), "th")),
     cats: pl.cats, flooCats: FLOO_CATS, gone: FLAMES.filter((f) => !st.list.some((s) => s.ft === f.id)).map((f) => ({ id: f.id, name: f.name, en: f.en, cat: f.cat })), looks: npcLooks(), presets: PROP_PRESETS.map(([k, n]) => [k, n]),
-    settings, look: lookNow(), players, total, areas: can(p, "warpManage") ? areas.view(dm) : [], wait: areas.waiting(),
-    pdetail: opts && opts.pd && fd.byAcc[String(opts.pd)] ? { acc: String(opts.pd), name: charOf(String(opts.pd), fd.byAcc[String(opts.pd)].name), sub: subOf(String(opts.pd)), ids: (fd.byAcc[String(opts.pd)].ids || []).slice() } : null,
+    settings, look: lookNow(), who, total: fires().length, areas: can(p, "warpManage") ? areas.view(dm) : [], wait: areas.waiting(),
   };
 }
 function setKind(s, floo) { s.floo = floo; if (floo && !FLOO_CATS.includes(s.cat)) s.cat = s.house ? "หอพัก" : "เตาอื่น"; }

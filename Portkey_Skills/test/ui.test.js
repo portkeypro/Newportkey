@@ -9,27 +9,17 @@ vm.runInNewContext(SRC, { window: { SX }, document: {} });
 const spells = [{ key: "accio", en: "Accio", th: "ดึง", cat: "force", forbidden: false, always: false, starter: false, scroll: true, y1: false }, { key: "stupefy", en: "Stupefy", th: "สตัน", cat: "essential", always: false, starter: true, scroll: true, y1: true }];
 const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null, y1: true, mana: 1, manaOwn: false }];
 const X = { version: "1.0.0", bag: true, perms: { skillsGrant: true, skillsScroll: true, skillsSettings: true }, spellCats: { essential: "พื้นฐาน", force: "ผลัก" }, talentCats: { core: "Core" },
-  spells, talents, players: [{ sid: "2", name: "P2", char: "<b>x</b>", lv: 3 }], target: { sid: "2", name: "P2", char: "C", lv: 3, loaded: true, spells: ["stupefy"], talents: [], bagSpells: ["accio"], bagTalents: [], year: 1 }, nums: { y1Cap: 20, healPct1: 25, healPct2: 50, manaGain: 15, manaCd: 10 }, starter: ["stupefy"], zeroTalentPoints: true };
+  spells, talents, nums: { y1Cap: 20, healPct1: 25, healPct2: 50, manaGain: 15, manaCd: 10 }, starter: ["stupefy"], zeroTalentPoints: true };
 page.data(X);
 let pass = 0;
 const clickOn = (attrs) => page.click({ target: { closest: () => ({ dataset: attrs, classList: { contains: () => false } }) } });
-for (const tab of ["players", "scroll", "settings"]) { clickOn({ sk: "tab", v: tab }); const h = page.render(); assert.ok(h.length > 100, tab); assert.ok(!h.includes("<b>x</b>"), "escaped"); pass++; }
-clickOn({ sk: "tab", v: "players" }); clickOn({ sk: "pick", v: "2" }); clickOn({ sk: "set", k: "accio" });
-assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["set", { sid: "2", kind: "spell", key: "accio", on: true }]); pass++;
-assert.ok(page.render().includes('data-k="stupefy"  disabled') || /data-k="stupefy"[^>]*disabled/.test(page.render()), "starter locked"); pass++;
-assert.deepStrictEqual(JSON.parse(JSON.stringify(page.opts())), { sid: "2" }); pass++;
+assert.ok(page.render().length > 100 && !/data-sk="(tab|pick|set)"/.test(page.render()), "v1.21.0 หน้านี้เหลือแต่ตั้งค่า"); pass++;
 // v1.8.0 แจกคัมภีร์แยกชั้นปี + สถานะ + ตั้งค่าตัวเลข
 {
   page.data({ ...X, head: true });
   assert.ok(!page.render().includes('data-v="snap"'), "แท็บบันทึกค่าย้ายไป sixski-admin แล้ว"); pass++;
-  clickOn({ sk: "tab", v: "scroll" });
-  const h = page.render(), a = h.indexOf("คัมภีร์คาถา ปี 1 "), b = h.indexOf("คัมภีร์คาถา ปี 2 ถึงปี 7");
-  assert.ok(a > 0 && b > a && h.indexOf("Stupefy") > a && h.indexOf("Stupefy") < b && h.indexOf("Accio") > b); pass++;
-  assert.ok(h.includes("เรียนแล้ว</span>") && h.includes("มีคัมภีร์ในกระเป๋า ยังไม่กดเรียน")); pass++;
-  clickOn({ sk: "missing", y1: "1" }); assert.deepStrictEqual(JSON.parse(JSON.stringify(acts.pop())), ["scrollMissing", { sid: "2", kind: "spell", y1: true }]); pass++;
-  clickOn({ sk: "tab", v: "settings" }); assert.ok(page.render().includes("เลเวลตันของปี 1") && page.render().includes("เลเวล 5")); pass++;
+  assert.ok(page.render().includes("เลเวลตันของปี 1") && page.render().includes("เลเวล 5")); pass++;
   assert.ok(page.render().includes("💧 1 (ค่ากลาง)") && page.render().includes("Talent ใช้มานา (ค่ากลาง)")); clickOn({ sk: "tmana", k: "swift" }); assert.strictEqual(acts.pop()[0], "talentMana"); pass++;
-  page.data(X); clickOn({ sk: "tab", v: "players" });
 }
 // แถบคาถา (ui/skillbar.html)
 {

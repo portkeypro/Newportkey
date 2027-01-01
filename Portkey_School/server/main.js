@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.10.0";
+const VERSION = "1.11.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1219,29 +1219,37 @@ function npcList() {
   try { if (typeof Character.isAllowed === "function") return NPC_CANDIDATES.filter(([id]) => { try { return Character.isAllowed(id); } catch { return false; } }); } catch { /* ใช้ทั้งหมด */ }
   return NPC_CANDIDATES;
 }
-function listStudents() {
-  const on = {};
-  for (const p of onlinePlayers()) { const k = keyOf(p); if (k) { on[k] = p; stu(p, true); } }
-  return Object.entries(students).map(([k, s]) => ({ key: k, name: s.name || "?", sub: subOf(on[k] || k), year: yearOfKey(k), online: !!on[k], sid: on[k] ? sidOf(on[k]) : 0,
-    house: on[k] ? houseOf(on[k]) : "", enrolled: s.enrolled || {}, wand: wandText(s.wand) })).sort((a, b) => a.name.localeCompare(b.name));
+// v1.11.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+) · w = { sid, acc, key }
+function whoOf(opts) {
+  const w = opts && opts.who; if (!w) return null;
+  if (w.gone) return { gone: true };
+  const k = String(w.key || ""), pl = k ? playerByKey(k) : null; if (pl) stu(pl, true);
+  return { key: students[k] ? k : "", s: students[k] || {}, pl };
 }
-function regState(player) {
+function regWho(opts) {
+  const o = whoOf(opts); if (!o || o.gone) return o;
+  return o.key ? { key: o.key, year: yearOfKey(o.key), enrolled: o.s.enrolled || {} } : { key: "" };
+}
+function wandWho(opts) {
+  const o = whoOf(opts); if (!o || o.gone) return o;
+  const s = o.s, r = s.wand || s.wandResult;
+  return { key: o.key, online: !!o.pl, wand: r ? wandText(r) : "", got: !!s.wand, look: s.wand ? rowName(composeRow(s)) : "", skin: !!s.wand && wornRows(s).length > 0 };
+}
+function regState(player, opts) {
   if (!can(player, "school")) return null;
   return { version: VERSION, maxYear: MAX_YEAR, points: cfg.points, subjects: cfg.subjects, curriculum: cfg.curriculum, open: cfg.open,
     rounds: cfg.rounds.map((r) => ({ ...r, active: activeRounds().some((x) => x.id === r.id) })), openNow: activeRounds().length > 0 || cfg.open,
-    promote: cfg.promote, pending: Object.entries(pending).map(([k, v]) => ({ key: k, ...v, sub: subOf(k) })), students: listStudents(), npcs: npcList(),
+    promote: cfg.promote, pending: Object.entries(pending).map(([k, v]) => ({ key: k, ...v, sub: subOf(k) })), who: regWho(opts), npcs: npcList(),
     links: { book: !!book() && typeof (book() || {}).finishedOf === "function", studenid: !!sid() } };
 }
-function wandState(player) {
+function wandState(player, opts) {
   if (!can(player, "wand")) return null;
   const b = bag();
   let items = [];
   try { items = b && typeof b.items === "function" ? b.items().filter((x) => x && !String(x.id).startsWith(SKIN_PREFIX)).map((x) => ({ id: x.id, label: x.label || x.id })).slice(0, 600) : []; } catch { items = []; }
   return { version: VERSION, shops: wandShops().map((x) => x.name), shopOk: !!shopRes(), styles: cfg.wandStyles, handles: cfg.wandHandles, rule: cfg.wandRule, quiz: cfg.wandQuiz, traits: TRAITS, items, price: quizPriceText(),
     npcs: npcList(), ids: gameIds, links: { bag: bagOk, dorm: dormOk, skills: skillsOk },
-    owners: Object.entries(students).filter(([, s]) => s.wand || s.wandResult).map(([k, s]) => ({ key: k, name: s.name || "?", sub: subOf(k), wand: wandText(s.wand || s.wandResult), got: !!s.wand,
-      look: s.wand ? rowName(composeRow(s)) : "", skin: wornRows(s).length > 0 })),
-    online: onlinePlayers().filter(keyOf).map((p) => ({ key: keyOf(p), name: nameOf(p) || "?", sub: subOf(p) })),
+    who: wandWho(opts),
     sName: curName("s"), gName: curName("g") };
 }
 function cleanYears(a) { return [...new Set((Array.isArray(a) ? a : []).map(Number).filter((y) => y >= 1 && y <= MAX_YEAR))].sort(); }

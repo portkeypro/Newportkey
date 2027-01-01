@@ -11,19 +11,11 @@
   let X = null, tab = "pets", wildSp = "", wildBaby = false, wildN = 1;
   const P = (k) => !!(X && X.perms && X.perms[k]);
   function tabs() {
-    const T = [["pets", `🐾 สัตว์ของผู้เล่น (${X.comp.list.reduce((t, p) => t + p.pets.length, 0)})`, P("petsManage")], ["egg", "🥚 ไข่", P("petsFarm")], ["care", "🥕 การดูแล", P("petsFarm")], ["loot", "🎁 ของที่หาได้", P("petsFarm")], ["attack", "⚔️ โจมตี", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
+    const T = [["egg", "🥚 ไข่", P("petsFarm")], ["care", "🥕 การดูแล", P("petsFarm")], ["loot", "🎁 ของที่หาได้", P("petsFarm")], ["attack", "⚔️ โจมตี", P("petsFarm")], ["wild", `🌿 สัตว์ป่า (${X.wild.length})`, P("petsWild")], ["settings", "⚙️ ตั้งค่า", P("petsSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "pets";
     return `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-pt="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
   const STARS = (n) => "★".repeat(n) + "☆".repeat(3 - n);
-  function petsTab() {
-    const L = X.comp.list;
-    return `<div class="sec"><span class="grow">ผู้เล่นออนไลน์ ${L.length} คน · สัตว์ทั้งเซิร์ฟ (รวมออฟไลน์) ${X.comp.total} ตัว</span><button class="btn sm" data-pt="reload">↻</button></div>
-      ${L.map((p) => `<div class="sec h">[${esc(p.sid)}] ${esc(p.player)} · ${p.pets.length} ตัว · วันนี้หาของได้ ${p.today} ชิ้น${p.old ? ` · สัตว์แบบเก่ารอปล่อย ${p.old} ตัว` : ""}${SX.sub ? SX.sub(p.sub) : ""}</div>`
-        + p.pets.map((c) => SX.row("", `<span class="ic">${icon(c)}</span>`, `${esc(c.name)} <span class="mu" style="font-weight:500">ลูก${esc(c.th)} ${STARS(c.star)}</span>`,
-          `${c.guard ? "🛡️ " : ""}🥕 ${c.feed}% · ${esc(c.mood)} ${c.happy}% · 💞 Lv ${c.lv} · ${c.out ? "พาออกมาเดิน" : "อยู่ในสมุด"}`, `<button class="btn sm d" data-pt="compKill" data-sid="${esc(p.sid)}" data-id="${esc(c.id)}" data-nm="${esc(c.name)}">ลบ</button>`, false)).join("")).join("")
-        || `<div class="empty">ยังไม่มีผู้เล่นออนไลน์ที่มีสัตว์<br><span class="mu">ผู้เล่นซื้อไข่ที่ร้านค้าสัตว์ แล้วฟักในสมุด /petbook</span></div>`}`;
-  }
   // แถวตั้งค่า 1 ค่า (กดแล้วใส่ตัวเลข)
   const r = (v, i, a, b, val) => SX.row(`data-pt="comp" data-v="${v}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${val}</span><span class="ch">›</span>`);
   const bagWarn = () => (X.bag ? "" : `<div class="pt-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1 · ไอเทมใช้ไม่ได้จนกว่าจะติดตั้ง</div>`);
@@ -114,7 +106,7 @@
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     const warn = X.api ? "" : `<div class="pt-warn">⚠️ เซิร์ฟไม่มีระบบสัตว์ (Beast) ของ ArcaneMP: เรียกสัตว์ออกมาไม่ได้</div>`;
-    return `<div class="pt">${warn}${tabs()}${tab === "egg" ? eggTab() : tab === "care" ? careTab() : tab === "loot" ? lootTab() : tab === "attack" ? attackTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : petsTab()}</div>`;
+    return `<div class="pt">${warn}${tabs()}${tab === "egg" ? eggTab() : tab === "care" ? careTab() : tab === "loot" ? lootTab() : tab === "attack" ? attackTab() : tab === "wild" ? wildTab() : tab === "settings" ? settingsTab() : `<div class="empty">ดูและลบสัตว์ของผู้เล่น: กดชื่อในหน้าผู้เล่น › ⋯ › 🐶 สัตว์เลี้ยง</div>`}</div>`;
   }
   function askNum(title, cur, unit, lo, hi, fn) { SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" }); }
   function click(e) {
@@ -122,7 +114,6 @@
     const d = el.dataset, a = d.pt;
     if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
     if (a === "reload") { SX.get(ID); return true; }
-    if (a === "compKill") { SX.askText("ลบสัตว์ของผู้เล่น", `ลบ ${d.nm} ถาวร ผู้เล่นจะไม่ได้อะไรคืน?`, null, () => act("compKill", { sid: d.sid, id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "compYear") { act("compCfg", { byYear: !(X.comp && X.comp.byYear !== false) }); return true; }
     if (a === "atkOn") { act("compCfg", { atkOn: !(X.comp && X.comp.atkOn !== false) }); return true; }
     if (a === "atkSp") { const e = ((X.comp || {}).eggSp || []).find((x) => x.sp === d.v); if (e) act("compCfg", { atkSp: { [d.v]: !e.hurt } }); return true; }
@@ -160,5 +151,12 @@
     }
     return true;
   }
-  SX.registerPage(ID, { render, click, data(d) { X = d; return true; } });
+  // v1.21.0 หน้าต่าง 🐶 สัตว์เลี้ยง ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const who = {
+    title: "🐶 สัตว์เลี้ยง",
+    render: (w) => `<div class="adm-wh-i">มี <b>${w.pets.length} ตัว</b> · วันนี้หาของได้ ${w.today} ชิ้น${w.old ? ` · สัตว์แบบเก่ารอปล่อย ${w.old} ตัว` : ""}</div>
+      ${w.pets.map((c) => `<div class="adm-wh-l"><i>${icon(c)}</i><span><b>${esc(c.name)}</b> ลูก${esc(c.th)} ${STARS(c.star)}<small>${c.guard ? "🛡️ " : ""}🥕 ${c.feed}% · ${esc(c.mood)} ${c.happy}% · 💞 Lv ${c.lv} · ${c.out ? "พาออกมาเดิน" : "อยู่ในสมุด"}</small></span><button class="s dg" data-wh="compKill|${esc(c.id)}" data-ask="ลบถาวร กดอีกครั้ง">ลบ</button></div>`).join("") || `<div class="empty">ยังไม่มีสัตว์เลี้ยง</div>`}`,
+    act(k, v, w) { act(k, { sid: w.sid, id: v[0] }); },
+  };
+  SX.registerPage(ID, { who, render, click, data(d) { X = d; return true; } });
 })();

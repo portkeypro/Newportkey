@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.11.0
+// Portkey_studenid (ฝั่งเซิร์ฟเวอร์)  v1.12.0
 // v1.10.0 ตำแหน่งบนบัตร Student / Prefect (แอดมินตั้ง) · 🎓 บัตรอาจารย์อัตโนมัติ: ตัวละครที่อยู่ใน
 //         "ตั้งค่าสมุด › อาจารย์ประจำวิชา" (Portkey_Book 1.8.0+) ได้บัตรอาจารย์ สีน้ำตาล ช่อง SUBJECT = วิชาที่สอน
 //         ถอดออกจากอาจารย์ = กลับเป็นบัตรนักเรียนเดิม (ไม่เคยมี = ไม่มีบัตร) · ชื่อบนบัตรมาจากตัวละครเสมอ (ไม่ใช่ชื่อบัญชี)
@@ -26,7 +26,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_studenid";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "studenid";
 const ITEM_ID = "student_id_card";
@@ -546,7 +546,7 @@ function onlineByKey() {
   for (const p of onlinePlayers()) { try { const k = cardKey(p); if (k) { m[k] = p; touch(p); } } catch { /* ไม่เป็นไร */ } }
   return m;
 }
-function pageState(player) {
+function pageState(player, opts) {
   if (!can(player, "studentCard")) return null;
   const on = onlineByKey();
   const row = (k, c, o) => {
@@ -559,8 +559,10 @@ function pageState(player) {
   // v1.10.0 อาจารย์ในสมุดที่ยังไม่เคยเข้าเกมหลังอัปเดต (ยังไม่มีข้อมูลบัตร) ก็ขึ้นในรายชื่อ
   for (const t of bookTeachers()) if (!cards[t.key]) list.push(row(t.key, { name: t.name, year: 1, pos: "student" }, on[t.key]));
   list.sort((a, b) => a.name.localeCompare(b.name));
+  // v1.12.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+)
+  const w = opts && opts.who, who = w ? (w.gone ? { gone: true } : list.find((x) => x.key === w.key) || { key: "" }) : null;
   const undo = lastYear ? { by: lastYear.by, at: lastYear.at, text: changeText(lastYear.list) } : null;
-  return { version: VERSION, list, undo, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
+  return { version: VERSION, list, who, undo, bag: bagView(), settings: { range: settings.range, autoGive: !!settings.autoGive, pos: settings.pos, size: settings.size }, maxYear: MAX_YEAR, sizeMin: SIZE_MIN, sizeMax: SIZE_MAX };
 }
 /** รูปบัตร 4 บ้าน + คลังรูปของกระเป๋า สำหรับหน้าแอดมิน */
 function bagView() {

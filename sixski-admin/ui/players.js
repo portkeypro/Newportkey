@@ -1,5 +1,5 @@
 // =====================================================================
-// SIXSKI_Admin v1.34.0: หน้า แดชบอร์ด · หน้า ผู้เล่น (กดชื่อ = กางคำสั่ง) · หน้าต่าง ดูกระเป๋า / ให้ไอเท็ม
+// SIXSKI_Admin v1.35.0: หน้า แดชบอร์ด · หน้า ผู้เล่น (กดชื่อ = กางคำสั่ง) · หน้าต่าง ดูกระเป๋า / ให้ไอเท็ม
 // โหลดก่อน people.js (ใช้ S, RENDER, openSheet ... ของ app.js) · หน้าจอแค่แสดงผล สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
 const PX = { tab: "on", house: "*", q: "", open: "", more: "", info: {}, sign: 1, cur: "s", self: false, pins: null };
@@ -29,16 +29,23 @@ function pxMay(k, p) {
 }
 const pxBtn = (k, label, cls, dis) => `<button class="${cls || ""}" data-px="${k}" ${dis ? "disabled" : ""}>${label}</button>`;
 const pxRow = (name, btns) => { const l = btns.filter(Boolean); return l.length ? `<div class="adm-pl-r"><small>${name}</small>${l.join("")}</div>` : ""; };
+// v1.35.0 ปุ่มของระบบอื่น: [แถว, หน้าเสริม, ปุ่ม, สิทธิ์ (ข้อใดข้อหนึ่ง), ทำกับคนที่ไม่ออนไลน์ได้ไหม] · เนื้อในหน้าต่างอยู่ที่ registerPage(id, { who }) ของระบบนั้น
+const WHO = [["ตัวละคร", "dorm", "🏰 บ้าน", ["whoDorm"], true], ["ตัวละคร", "dungeon", "⭐ เลเวล", ["whoLevel"], true], ["ตัวละคร", "skills", "✨ สกิล", ["whoSkill", "whoScroll"], false], ["ตัวละคร", "pkcreator", "🪞 แต่งตัวใหม่", ["whoDress"], false],
+  ["การเรียน", "studenid", "🎓 ข้อมูลนักเรียน", ["whoCard"], true], ["การเรียน", "school", "📚 วิชาเรียน", ["whoSchool"], true], ["การเรียน", "wand", "🪄 ไม้กายสิทธิ์", ["whoWand"], true],
+  ["อื่นๆ", "warp", "🔥 ผงฟลู", ["whoFloo"], true], ["อื่นๆ", "pets", "🐶 สัตว์เลี้ยง", ["whoPets"], false]];
+const whoBtns = (name, p) => (pxFull() ? WHO.filter(([n, ext, , perms, off]) => n === name && S.exts[ext] && canAny(...perms) && (p.id || off)).map(([, ext, label]) => pxBtn(`who:${ext}`, label)) : []);
 /** แถบคำสั่งที่กางใต้ชื่อ (ใช้ทั้งหน้าผู้เล่นและแดชบอร์ด) */
 function pxPanel(p, i, extra) {
   const m = (k, l, c, d) => (pxMay(k, p) ? pxBtn(k, l, c, d) : ""), g = S.give || {}, n = (v) => (v == null ? "-" : `${v}%`);
   const stat = i ? [i.down ? `<b class="adm-pl-dn">💫 สลบอยู่</b>` : `❤️ เลือด ${n(i.hp)}`, `🍗 อาหาร ${n(i.food)}`, `💧 น้ำ ${n(i.water)}`, i.money != null ? `💰 ${pxNum(i.money)}` : "", i.money != null ? `🪙 ${pxNum(i.galleon)}` : "", i.warns ? `⚠️ เตือน ${i.warns} ครั้ง` : "", i.muted ? "🔇 ใบ้ไมค์อยู่" : ""].filter(Boolean) : ["กำลังโหลด…"];
+  const rows = pxRow("ตัวละคร", whoBtns("ตัวละคร", p)) + pxRow("การเรียน", whoBtns("การเรียน", p));
+  if (!p.id) return `<div class="adm-pl-in" data-px-who="">${rows}${pxRow("อื่นๆ", whoBtns("อื่นๆ", p))}<div class="mu adm-pl-of">ผู้เล่นไม่ได้ออนไลน์ ทำได้เฉพาะคำสั่งด้านบน</div></div>`;
   const down = !!(i && i.down), muted = !!(i && i.muted);
   const money = pxMay("money", p) ? `<div class="adm-pl-r adm-pl-rm"><small>เงิน</small><span class="adm-pl-seg">${pxBtn("sign:1", "+", `plus${PX.sign > 0 ? " on" : ""}`)}${pxBtn("sign:-1", "−", `minus${PX.sign < 0 ? " on" : ""}`)}</span><input id="adm-pl-amt" class="in" inputmode="numeric" placeholder="จำนวน" autocomplete="off"><span class="adm-pl-seg">${pxBtn("cur:s", esc(g.currency || "ซิกเกิ้ล"), PX.cur === "s" ? "on" : "")}${pxBtn("cur:g", esc(g.galleonName || "เกลเลียน"), PX.cur === "g" ? "on" : "")}</span>${pxBtn("money", "ตกลง", "ok")}</div>` : "";
   return `<div class="adm-pl-in" data-px-who="${esc(p.id)}"><div class="adm-pl-st">${stat.map((x) => `<span>${x}</span>`).join("")}</div>${money}
     ${pxRow("ไอเท็ม", [m("bag", "🎒 ดูกระเป๋า"), m("give", "🎁 ให้ไอเท็ม")])}
     ${pxRow("ช่วยเหลือ", [m("revive", "⟲ ช่วยชีวิต", down ? "hot" : ""), m("heal", "❤️ เติมเลือด", "", down), m("needs", "🍗 ฟื้นฟู")])}
-    ${extra || ""}${pxRow("ลงโทษ", [m("warn", "⚠️ เตือน"), m("hist", "📋 ประวัติ"), m("mute", muted ? "🔊 เลิกใบ้ไมค์" : "🔇 ใบ้ไมค์", muted ? "hot" : ""), m("kick", "👢 เตะ"), m("ban", "🚫 แบน", "dg")])}</div>`;
+    ${rows}${pxRow("อื่นๆ", whoBtns("อื่นๆ", p).concat(extra || []))}${pxRow("ลงโทษ", [m("warn", "⚠️ เตือน"), m("hist", "📋 ประวัติ"), m("mute", muted ? "🔊 เลิกใบ้ไมค์" : "🔇 ใบ้ไมค์", muted ? "hot" : ""), m("kick", "👢 เตะ"), m("ban", "🚫 แบน", "dg")])}</div>`;
 }
 
 // ---------------------------------------------------------------------
@@ -57,7 +64,7 @@ function pxList() {
     const sub = [esc(p.sub || ""), open ? esc(houseTh((i && i.house) || p.house) || "ยังไม่มีบ้าน") : "", open && i && i.level ? `เลเวล ${i.level}` : "", open && i && i.created ? `สร้าง ${dmy(i.created)}` : "", !p.id && p.seen ? `เข้าล่าสุด ${since(p.seen)}` : "", p.banned ? "ถูกแบนอยู่" : ""].filter(Boolean).join(" · ");
     const acts = !open ? (p.down ? '<span class="adm-pl-dn">💫 สลบอยู่</span>' : '<span class="adm-pl-ch">›</span>') : `<span class="adm-pl-top">${p.id
       ? `${pxMay("goto", p) ? pxBtn("goto", "🏃 ไปหา") : ""}${pxMay("bring", p) ? pxBtn("bring", "🧲 ดึงมา") : ""}${pxMay("send", p) ? pxBtn("send", "📍 ส่งไปสถานที่") : ""}${pxBtn("more", "⋯", more ? "on" : "")}`
-      : `${canAny("ban", "warn", "kick") ? pxBtn("hist", "📋 ประวัติ") : ""}${can("ban") && !p.banned && pxLower(p) ? pxBtn("banoff", "🚫 แบน", "dg") : ""}`}</span>`;
+      : `${canAny("ban", "warn", "kick") ? pxBtn("hist", "📋 ประวัติ") : ""}${can("ban") && !p.banned && pxLower(p) ? pxBtn("banoff", "🚫 แบน", "dg") : ""}${WHO.some(([n]) => whoBtns(n, p).length) ? pxBtn("more", "⋯", more ? "on" : "") : ""}`}</span>`;
     return `<div class="pl adm-pl${open ? " sel" : ""}${more ? " more" : ""}" data-px-row="${esc(key)}">${av(p.nickname, p.color)}<span class="adm-pl-nm"><i class="adm-pl-dot${p.id ? " on" : ""}"></i>${p.id ? `[${esc(p.id)}] ` : ""}${esc(p.nickname)}${rankTag(p.rank, p.color)}${p.id && pxSelf(p) ? ' <span class="mu">(คุณ)</span>' : ""}<small class="nm-sub">${sub}</small></span>${acts}</div>${more ? pxPanel(p, i) : ""}`;
   };
   return `<div class="sec">${name}${all ? `${inHouse.length} คน · ออนไลน์ ${on} คน` : `ออนไลน์ ${on} คน · กดชื่อเพื่อเปิดคำสั่ง`}</div>${hit.slice(0, 100).map(line).join("") || `<div class="empty">${q ? "ไม่พบผู้เล่น" : all ? "ยังไม่มีใคร" : "ไม่มีผู้เล่นออนไลน์"}</div>`}${hit.length > 100 ? `<div class="sec">แสดง 100 จาก ${hit.length} คน · พิมพ์ค้นหาเพื่อดูคนอื่น</div>` : ""}`;
@@ -77,8 +84,8 @@ RENDER.dash = () => {
   const d = S.dash, st = S.state || {}, r = S.head ? { name: "Head_Admin", color: "#b8860b" } : S.rank, me = { id: S.me.id, lv: S.lv };
   const tog = [["godmode", "🛡 อมตะ", st.god], ["invisible", "👻 ล่องหน", st.invisible], ["fly", "🧹 บิน", st.fly]].filter(([k]) => can(k)).map(([k, l, on]) => pxBtn(k, l, on ? "hot" : ""));
   const f = S.exts.pkcreator && (S.extData.pkcreator || {}).form;
-  const extra = pxRow("อื่นๆ", [can("warp") ? pxBtn("send", "📍 ไปสถานที่") : "", pxBtn("mytags", "🏷 ป้ายบนหัว", S.tags.mine !== false ? "hot" : ""),
-    f ? pxBtn(f.on ? "formOff" : "formOn", f.busy ? "กำลังเปลี่ยน…" : f.on ? "↩ กลับร่างเดิม" : `⚧ สลับเป็น${esc(f.to)}`, f.on ? "hot" : "", f.busy || (!f.on && !f.ok)) : "", f && f.has ? pxBtn("formEdit", "✏️ แต่งร่างแปลง", "", f.busy) : ""]);
+  const extra = [can("warp") ? pxBtn("send", "📍 ไปสถานที่") : "", pxBtn("mytags", "🏷 ป้ายบนหัว", S.tags.mine !== false ? "hot" : ""),
+    f ? pxBtn(f.on ? "formOff" : "formOn", f.busy ? "กำลังเปลี่ยน…" : f.on ? "↩ กลับร่างเดิม" : `⚧ สลับเป็น${esc(f.to)}`, f.on ? "hot" : "", f.busy || (!f.on && !f.ok)) : "", f && f.has ? pxBtn("formEdit", "✏️ แต่งร่างแปลง", "", f.busy) : ""];
   const go1 = (page, ic, a, b) => (visiblePage(page) ? `<button data-nav-go="${page}"><i>${ic}</i><span><small>${a}</small><b>${b}</b></span><em>›</em></button>` : "");
   const c = S.clock || {}, cards = go1("settings", "🕐", "เวลาในเกม", `<span data-live-clock>${clockText()}</span>`) + go1("settings", "🌦", "สภาพอากาศ", `${esc(c.weatherLabel || "-")}${d && d.wxAuto ? " · สุ่ม" : ""}`) + go1("announce", "📢", "ประกาศ", "เขียนประกาศ");
   const box = (n, l, small) => `<div><b>${n}${small || ""}</b><span>${l}</span></div>`, todo = (d && d.todo) || [];
@@ -126,6 +133,7 @@ function pxAct(k, v, p) {
   const self = pxSelf(p), T = { targetId: p.id }, label = `[${p.id}] ${p.nickname || S.me.name}`;
   if (["godmode", "invisible", "fly"].includes(k)) return emit(k);
   if (k === "mytags") return emit("myTags", { on: S.tags.mine === false });
+  if (k === "who") return openWho(v, p, p.id ? label : p.nickname);
   if (/^form/.test(k)) return SX.act("pkcreator", k, {});
   if (k === "sign") { PX.sign = Number(v); return renderAll(); }
   if (k === "cur") { PX.cur = v; return renderAll(); }
@@ -159,10 +167,63 @@ $("content").addEventListener("click", (e) => {
     const p = pxAll().find((x) => pxKey(x) === PX.open); if (p) pxAct(k, v, p);
     return;
   }
-  if (rw) { const k = rw.dataset.pxRow; PX.open = PX.open === k ? "" : k; if (PX.more && PX.open) PX.more = k[0] === "i" ? k : ""; else PX.more = ""; renderAll(); pxAskInfo(); }
+  if (rw) { const k = rw.dataset.pxRow; PX.open = PX.open === k ? "" : k; if (PX.more && PX.open) PX.more = k; else PX.more = ""; renderAll(); pxAskInfo(); }
 });
 $("content").addEventListener("input", (e) => { if (e.target.id === "adm-pl-q") { PX.q = e.target.value; $("adm-pl-list").innerHTML = pxList(); } });
 $("content").addEventListener("keydown", (e) => { if (e.target.id === "adm-pl-amt" && e.key === "Enter") { const ok = $("content").querySelector('[data-px="money"]'); if (ok) ok.click(); } });
+
+// ---------------------------------------------------------------------
+// 🧩 หน้าต่างรายคนของระบบอื่น (บ้าน เลเวล สกิล บัตร วิชา ไม้ ผงฟลู สัตว์เลี้ยง)
+//   registerPage(id, { who: { title, wide, render(w, data), act(คำสั่ง, [ค่า], w, data, val) } }) · เซิร์ฟส่ง data.who กลับมาตาม opts.who { sid, acc, key }
+//   ปุ่ม data-wh="คำสั่ง|ค่า|ค่า" · data-ask = ต้องกดซ้ำเพื่อยืนยัน · val(id) = ค่าในช่องกรอก · act คืน true = วาดใหม่
+// ---------------------------------------------------------------------
+const WH = { id: "", name: "", ask: null };
+const whoUp = () => !$("sheet").classList.contains("hidden") && !!$("sheet-box").querySelector("[data-wh-win]");
+function openWho(id, p, name) {
+  if (id === "pkcreator") return askText("ให้แต่งตัวใหม่", `เปิดหน้าสร้างตัวละครให้ ${name} ? ผู้เล่นแต่งตรงที่ยืนอยู่ ไม่ถูกวาร์ป`, null, () => SX.act(id, "openFor", { id: String(p.id) }), { ok: "เปิดให้" });
+  Object.assign(WH, { id, name, ask: null });
+  S.extData[id] = null;
+  openSheet(`<div data-wh-win="${id}"><div class="empty">กำลังโหลด…</div></div>`, () => false);
+  $("sheet-box").classList.add("adm-wh");
+  emit("xGet", { ext: id, opts: { who: p.id ? { sid: String(p.id) } : { acc: p.acc } } });
+}
+/** ข้อมูลของหน้าเสริมมาใหม่ (app.js เรียก) */
+function whoData(id) { if (id === WH.id && whoUp()) drawWho(); }
+function drawWho() {
+  const box = $("sheet-box"), def = (EXT[WH.id] || {}).who, d = S.extData[WH.id], w = d && d.who, typed = {};
+  for (const e of box.querySelectorAll("input[id],select[id]")) if (e.dataset.typed) typed[e.id] = e.value;
+  const act = document.activeElement, foc = act && box.contains(act) && act.id ? [act.id, act.selectionStart] : null, old = box.querySelector(".adm-wh-b"), top = old ? old.scrollTop : 0;
+  let body;
+  if (!d) body = `<div class="empty">เปิดไม่ได้ ระบบนี้ปิดอยู่ หรือคุณไม่มีสิทธิ์</div>`;
+  else if (!def) body = `<div class="empty">ระบบนี้ยังเป็นรุ่นเก่า อัปเดตแล้ว restart ก่อน</div>`;
+  else if (!w || w.gone) body = `<div class="empty">ผู้เล่นออกไปแล้ว</div>`;
+  else try { body = def.render(w, d); } catch (e) { console.error(e); body = `<div class="empty">แสดงหน้านี้ไม่ได้</div>`; }
+  box.classList.toggle("wide", !!(def && def.wide));
+  box.innerHTML = `<div data-wh-win="${WH.id}"><div class="adm-pl-wh"><b>${esc((def && def.title) || "ข้อมูล")} · ${esc(WH.name)}</b><button class="btn sm" data-cancel>✕</button></div><div class="adm-wh-b">${body}</div></div>`;
+  for (const [id, v] of Object.entries(typed)) { const e = $(id); if (e) { e.value = v; e.dataset.typed = "1"; } }
+  box.querySelector(".adm-wh-b").scrollTop = top;
+  if (foc && $(foc[0])) { $(foc[0]).focus(); try { $(foc[0]).setSelectionRange(foc[1], foc[1]); } catch { /* ช่องแบบอื่น */ } }
+}
+const whoVal = (id) => { const e = $(id); return e ? String(e.value).trim() : ""; };
+function whoClear() { for (const e of $("sheet-box").querySelectorAll("[data-typed]")) delete e.dataset.typed; }
+$("sheet").addEventListener("input", (e) => {
+  if (!whoUp() || !e.target.id) return;
+  e.target.dataset.typed = "1";
+  const def = (EXT[WH.id] || {}).who, d = S.extData[WH.id];
+  if (def && def.input && d && d.who && def.input(e.target, d.who, d)) drawWho();
+});
+$("sheet").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-wh]"); if (!b || b.disabled || !whoUp()) return;
+  const def = (EXT[WH.id] || {}).who, d = S.extData[WH.id]; if (!def || !d || !d.who) return;
+  if (b.dataset.ask && WH.ask !== b) {   // ปุ่มอันตราย: กดครั้งแรกแค่ถาม
+    if (WH.ask && WH.ask.isConnected) { WH.ask.textContent = WH.ask.dataset.was; WH.ask.classList.remove("sure"); }
+    WH.ask = b; b.dataset.was = b.textContent; b.textContent = b.dataset.ask; b.classList.add("sure"); return;
+  }
+  WH.ask = null;
+  const [k, ...v] = b.dataset.wh.split("|"), r = def.act(k, v, d.who, d, whoVal);
+  if (r === true) return drawWho();
+  if (r !== false) { whoClear(); pxSoon(); }
+});
 
 // ---------------------------------------------------------------------
 // 🎒 หน้าต่าง ดูกระเป๋า: กล่องแอดมิน ↔ กระเป๋าผู้เล่น (ลากข้ามกล่อง)

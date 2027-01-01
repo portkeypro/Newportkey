@@ -42,9 +42,7 @@ const STATES = {
   await open("dorm");
   if (!(await subs()).length) { const t = await page.$('#content [data-sub]:has-text("ผล")'); if (t) { await t.click(); await page.waitForTimeout(150); } }
   await shot("dorm");
-  ok("house sorting: queue, testing, no house, results", (await subs()).join("|") === ["Discord: tom", "Discord: ann", D, "Discord: " + X].join("|"), await subs());
-  ok("older sixski-admin rows still show the account name", /oldacc/.test(await text()));
-  await page.fill("#pd-find", "pepm8"); await page.waitForTimeout(150); ok("house sorting: search by Discord", /Elena/.test(await text()) && !/Draco/.test(await text()));
+  ok("house sorting: queue and testing only (results are on the players page)", (await subs()).join("|") === "Discord: tom|Discord: ann" && !/Draco/.test(await text()), await subs());
   await open("mic"); await shot("mic"); ok("mic: online and muted", (await subs()).join() === D + ",Discord: malfoy", await subs());
   await open("studenid"); await shot("studenid"); ok("student cards: both names", (await subs()).includes(D) && (await subs()).includes("Discord: malfoy"), await subs());
   ok("Discord name cannot run code", !(await page.evaluate(() => window.hacked)));

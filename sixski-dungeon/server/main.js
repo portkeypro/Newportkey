@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1041,17 +1041,16 @@ function pageState(p, opts) {
   if (!anyPerm(p)) return null;
   const at = posOf(p), B = bag();
   const dm = (o) => (at && o && sameArea(at, o) ? Math.round(dist2(at, o) / 10) / 10 : null);
-  const q = String((opts && opts.q) || "").toLowerCase();
-  const online = new Set(all().map(accOf));
-  const levels = Object.entries(lv.byAcc).map(([acc, r]) => ({ acc, name: charOf(acc, r.name), sub: subOf(acc), lv: r.lv, exp: r.exp, need: needOf(r.lv), on: online.has(acc) }))
-    .filter((r) => !q || `${r.name} ${r.sub}`.toLowerCase().includes(q)).sort((a, b) => b.on - a.on || b.lv - a.lv || b.exp - a.exp).slice(0, 150);
+  // v1.17.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+)
+  const w = opts && opts.who && can(p, "dunLevels") ? opts.who : null, r = w && lv.byAcc[String(w.acc || "")];
+  const who = w ? (w.gone ? { gone: true } : r ? { acc: String(w.acc), lv: r.lv, exp: r.exp, need: needOf(r.lv) } : w.sid ? { acc: String(w.acc), lv: 1, exp: 0, need: needOf(1) } : { acc: "" }) : null;
   return {
     version: VERSION, npcApi: hasNpcApi(), bag: !!B, currency: B && typeof B.currency === "function" ? B.currency() : "ซิกเกิ้ล",
     perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     list: dun.list.map((d) => ({ ...d, d: (d.map || null) === mapOf(p) ? dm(d) : null, st: statusFor(d), spawns: d.spawns.map((s) => ({ ...s, icon: iconOf(s.enemy), alive: slotOf(d, "s:" + s.id).ids.size, d: dm(s) })), boss: d.boss ? { ...d.boss, icon: iconOf(d.boss.enemy), d: dm(d.boss) } : null, entrances: (d.entrances || []).map((e) => ({ ...e, d: (e.map || null) === mapOf(p) ? dm(e) : null })) })).sort((a, b) => (a.d == null) - (b.d == null) || (a.d || 0) - (b.d || 0)),
     rec: can(p, "dunManage") ? recDrops() : null,
     lootDefaults: LOOT_DEFAULTS, groups: ENEMY_GROUPS, items: B && typeof B.items === "function" ? B.items().map((x) => ({ id: x.id, label: x.label, icon: x.icon })) : [],
-    settings, levels, maxLv: maxLv(), live: live.size, groundN: ground.size,
+    settings, who, maxLv: maxLv(), live: live.size, groundN: ground.size,
     modelDef: { item: DROP_MODELS_DEF.item[0], money: DROP_MODELS_DEF.money[0] },
     game: GAME_DUNGEONS.map((g) => { const real = gp.real[g[0]] || null; const w = webXY(g); return { tag: g[0], name: g[1], region: g[2], web: w, enemies: g[4], mobs: g[5], inner: !!GAME_DUN_MAPS[g[0]], real, d: real ? dm(real) : at && sameArea(at, { areaId: "Overland" }) ? Math.round(Math.hypot(at.x - w.x, at.y - w.y) / 100) : null }; }),
     points: gp.list.map((x) => ({ ...x, d: dm(x) })), swap: gp.swap, here: at ? { x: Math.round(at.x), y: Math.round(at.y), z: Math.round(at.z), areaId: at.areaId, map: mapOf(p) } : null,

@@ -828,9 +828,11 @@ test("/checkschool บอกชั้นปี วิชา ไม้ และ�
 
 test("หน้าแอดมินมีข้อมูลครบ และบันทึกลงไฟล์ (ไม่มี player id ในกุญแจ)", () => {
   const st = pages.get("school").state(boss);
-  assert.ok(st.points.length === 1 && st.students.some((x) => x.key === "c101"));
+  const W = { who: { sid: "", acc: "", key: "c101" } }, sw = pages.get("school").state(boss, W).who;
+  assert.ok(st.points.length === 1 && !st.students && !st.who && sw.key === "c101" && sw.enrolled[1].length);
+  assert.strictEqual(pages.get("school").state(boss, { who: { gone: true } }).who.gone, true); assert.strictEqual(pages.get("school").state(boss, { who: { key: "c999999" } }).who.key, "");
   const ws = pages.get("wand").state(boss);
-  assert.ok(ws.owners.some((o) => o.key === "c101") && ws.styles.length === 8 && ws.handles.length === 14);
+  assert.ok(!ws.owners && pages.get("wand").state(boss, W).who.got === true && ws.styles.length === 8 && ws.handles.length === 14);
   S.flushAll();
   const saved = JSON.parse(fs.readFileSync(path.join(DATA, "students.json"), "utf8"));
   assert.ok(Object.keys(saved).every((k) => /^c\d+$/.test(k)));

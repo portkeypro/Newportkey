@@ -23,7 +23,7 @@ function world() {
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8") + "\n;globalThis.__X = { can, rk, menu };", ctx, { filename: "main.js" });
   X.me.registerPage({ id: "bag", resource: "Portkey_Bag", state: () => ({}), act: (p, t, d) => { calls.push([t, d]); return "ok"; } });
   const mk = (id, name) => { const p = { id, nickname: name, accountId: "acc" + id, hp: 100, health: 400, maxHealth: 1000, got: [], isDead: () => false, emit(e, d) { p.got.push([e, JSON.parse(d)]); }, setHealth(v) { p.health = v; }, setPosition(...a) { p.pos = a; }, teleport(...a) { p.pos = a; }, kick(r) { p.kicked = r; } }; p.position = { x: id, y: 0, z: 0 }; players.push(p); return p; };
-  return { ...ctx.__X, calls, errors, mk, muted, act: (p, type, d = {}) => { p.got.length = 0; cl["sixski:act"](p, JSON.stringify({ type, ...d })); }, data: (p, k) => p.got.filter((g) => g[0] === "sixski:data" && g[1].kind === k).map((g) => g[1].data).pop(), notes: (p) => p.got.filter((g) => /notify/.test(g[0])).map((g) => g[1].msg).join("|") };
+  return { ...ctx.__X, reg: (x) => X.me.registerPage(x), calls, errors, mk, muted, act: (p, type, d = {}) => { p.got.length = 0; cl["sixski:act"](p, JSON.stringify({ type, ...d })); }, data: (p, k) => p.got.filter((g) => g[0] === "sixski:data" && g[1].kind === k).map((g) => g[1].data).pop(), notes: (p) => p.got.filter((g) => /notify/.test(g[0])).map((g) => g[1].msg).join("|") };
 }
 {
   const w = world(), boss = w.mk(1, "Boss"), ann = w.mk(2, "Ann"), hal = w.mk(3, "Hal"), luna = w.mk(4, "Luna");
@@ -46,6 +46,14 @@ function world() {
   w.act(ann, "sendTo", { targetId: 4, place: "p1" }); ok("sent to the place", !!luna.pos || /ส่ง/.test(w.notes(ann)), w.notes(ann));
   w.act(ann, "bagMove", { targetId: 4, dir: "in", itemId: "bread", qty: 2 }); { const b = w.data(ann, "plBag"); ok("bag move passed on, window refreshed", w.calls.at(-1)[0] === "boxMove" && b && b.done.n === 2, b); }
   w.act(ann, "bagGive", { targetId: 4, itemId: "bread", qty: 3 }); ok("give item passed on", w.calls.at(-1)[0] === "item" && w.calls.at(-1)[1].qty === 3 && w.data(ann, "plBag").mode === "give"); w.act(ann, "bagGive", { targetId: 4, itemId: "bread", qty: -3 }); ok("negative give refused", w.calls.at(-1)[1].qty === 3);
+  // v1.35.0 ปุ่มรายคนของระบบอื่น: ใครถูกส่งไปให้ระบบอื่น และ Helper สั่งไม่ได้
+  { const seen = [], did = []; w.reg({ id: "dorm", resource: "Portkey_Dormitory", state: (p, o) => { seen.push(o && o.who ? { ...o.who } : null); return { ok: 1 }; }, act: (p, t) => { did.push([p.id, t]); return "ok"; } });
+    const get = (p, who) => { seen.length = 0; w.act(p, "xGet", { ext: "dorm", opts: { who } }); return seen[0]; };
+    const a = get(ann, { sid: 4 }); ok("who: online person resolved by the server", a && a.sid === "4" && a.acc === "acc4", a);
+    const f = get(ann, { acc: "acc9", key: "c1", sid: "" }); ok("who: offline person by account, client key ignored", f && f.acc === "acc9" && f.sid === "" && f.key !== "c1", f);
+    ok("who: left the game", get(ann, { sid: 77 }).gone === true); ok("who: Helper gets nobody", !get(hal, { sid: 4 }), seen);
+    w.act(hal, "xAct", { ext: "dorm", t: "move", data: { key: "acc4", house: "Gryffindor" } }); ok("who: Helper cannot act", !did.length, did);
+    w.act(ann, "xAct", { ext: "dorm", t: "move", data: { key: "acc4", house: "Gryffindor" } }); ok("who: Admin can", did.length === 1, [did, w.notes(ann)]); }
   ok("server: no errors", !w.errors.some((e) => !/WATCH/.test(e)), w.errors.join("|"));
 }
 

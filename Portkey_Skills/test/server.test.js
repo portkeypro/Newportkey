@@ -385,16 +385,16 @@ test("/skillids: โชว์ชื่อคาถาและ Talent ของ�
   }
 });
 
-test("หน้าแอดมิน: รายชื่อผู้เล่น + สกิลของคนที่เลือก", () => {
+test("หน้าแอดมิน: สกิลของคนที่เปิดจากหน้าผู้เล่น", () => {
   const w = makeWorld({ config: START, perms: { acc1: ["Portkey_Skills.skillsGrant"] } });
   const adm = w.player(1), p = w.player(2, 600, 12);
-  const s = w.state(adm, { sid: 2 });
-  assert.strictEqual(s.players.length, 2);
-  assert.strictEqual(s.target.char, "Char600");
-  assert.strictEqual(s.target.lv, 12);
-  assert.ok(s.target.spells.includes("protego"));
+  const s = w.state(adm, { who: { sid: "2" } });
+  assert.strictEqual(s.players, undefined);
+  assert.strictEqual(s.who.sid, "2");
+  assert.strictEqual(s.who.lv, 12);
+  assert.ok(s.who.spells.includes("protego"));
   assert.strictEqual(s.perms.skillsScroll, false);
-  assert.strictEqual(w.state(adm, { sid: 99 }).target, null);
+  assert.strictEqual(w.state(adm, { who: { sid: "99" } }).who.gone, true);
 });
 
 test("ไม่มี Portkey_Bag: ระบบอื่นยังทำงาน · แจกคัมภีร์ไม่ได้", () => {
@@ -569,7 +569,7 @@ test("ให้คัมภีร์ที่ยังขาด: ปี 1 คา
   assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /7 เล่ม/);
   assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "spell", y1: true }), /ไม่มีคัมภีร์ที่ยังขาด/);
   assert.match(w.admin(a, "scrollMissing", { sid: 2, kind: "talent", y1: true }), /3 เล่ม/);
-  const t = w.state(a, { sid: 2 }).target; assert.strictEqual(t.bagSpells.length, 7); assert.strictEqual(t.bagTalents.length, 3);
+  const t = w.state(a, { who: { sid: "2" } }).who; assert.strictEqual(t.bagSpells.length, 7); assert.strictEqual(t.bagTalents.length, 3);
   assert.match(w.admin(p, "scrollMissing", { sid: 2, kind: "spell", y1: true }).error, /สิทธิ์/);
 });
 

@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "dun", open = "", lq = "", lqTimer = 0;
+  let X = null, tab = "dun", open = "";
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const fmt = (n) => Number(n || 0).toLocaleString("en-US");
@@ -16,7 +16,7 @@
   const askNum = (title, cur, unit, lo, hi, fn) => SX.askText(title, `ตัวเลข ${lo}–${hi} ${unit}`, String(cur), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) { SX.toast(`ต้องเป็นตัวเลข ${lo}–${hi}`, false); return false; } fn(n); }, { value: String(cur), ok: "บันทึก" });
 
   function tabs() {
-    const T = [["dun", "🗺️ ดันเจียน", P("dunManage")], ["game", "🏰 ดันเจียนเกม", P("dunManage")], ["lv", "📈 เลเวล", P("dunLevels")], ["set", "⚙️ ตั้งค่า", P("dunSettings")]].filter((t) => t[2]);
+    const T = [["dun", "🗺️ ดันเจียน", P("dunManage")], ["game", "🏰 ดันเจียนเกม", P("dunManage")], ["set", "⚙️ ตั้งค่า", P("dunSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "dun";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-dn="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -152,15 +152,6 @@
       return false;
     });
   }
-  // ---------------- 📈 เลเวล ----------------
-  function lvTab() {
-    const rows = X.levels.map((r) => `<div class="rw dn-row"><span class="ic">${r.on ? "🟢" : "⚪"}</span>
-      <div class="t"><div class="a">${esc(r.name)} <span class="dn-bp lv">Lv ${r.lv}</span>${SX.sub ? SX.sub(r.sub) : ""}</div><div class="b">${r.lv >= X.maxLv ? "MAX" : `${fmt(r.exp)} / ${fmt(r.need)} EXP`}</div></div>
-      <button class="btn sm p" data-dn="expadd" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">± EXP</button><button class="btn sm" data-dn="lvset" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">ตั้งเลเวล</button><button class="btn sm d" data-dn="lvreset" data-acc="${esc(r.acc)}" data-n="${esc(r.name)}">รีเซ็ต</button></div>`).join("");
-    return `<div class="dn-tip">ออนไลน์ขึ้นก่อน · เลเวลสูงสุด Lv ${X.maxLv} · ตาราง EXP ตั้งที่แท็บ ⚙️</div>
-      <input class="in" id="dn-lq" placeholder="ค้นหาชื่อผู้เล่น" value="${esc(lq)}" style="margin:6px 4px;width:calc(100% - 8px)">
-      ${rows || `<div class="empty">ยังไม่มีข้อมูล</div>`}`;
-  }
   // ---------------- ⚙️ ตั้งค่า ----------------
   function setTab() {
     const s = X.settings, r = (k, i, a, b, v) => SX.row(`data-dn="set" data-v="${k}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
@@ -216,7 +207,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="dg">${tabs()}${tab === "lv" ? lvTab() : tab === "set" ? setTab() : tab === "game" ? gameTab() : dunTab()}</div>`;
+    return `<div class="dg">${tabs()}${tab === "set" ? setTab() : tab === "game" ? gameTab() : dunTab()}</div>`;
   }
 
   // ---------------- 🏰 v1.3.0 ดันเจียนของเกม + จุดที่จดเอง ----------------
@@ -310,9 +301,7 @@
     if (a === "mobdel") { SX.askText("ลบ", d0.s === "boss" ? "ลบบอสของดันเจียนนี้?" : "ลบจุดเกิดนี้?", null, () => act("spawnDel", { id: d.id, spawn: d0.s }), { ok: "ลบ", danger: true }); return true; }
     if (a === "entdel") { act("entDel", { id: d.id, ent: d0.e }); return true; }
     // 📈 เลเวล
-    if (a === "expadd") { SX.askText(`± EXP · ${d0.n}`, "ใส่ตัวเลข (ติดลบ = หัก) เช่น 500 หรือ -200", "", (t) => { const n = Number(t); if (!Number.isFinite(n) || !n) { SX.toast("ใส่ตัวเลข", false); return false; } act("expAdd", { acc: d0.acc, n }); }, { max: 12, ok: "ยืนยัน" }); return true; }
-    if (a === "lvset") { askNum(`ตั้งเลเวล · ${d0.n}`, 1, "", 1, X.maxLv, (n) => act("lvSet", { acc: d0.acc, lv: n })); return true; }
-    if (a === "lvreset") { SX.askText("รีเซ็ตเลเวล", `ให้ ${d0.n} กลับเป็น Lv 1 · 0 EXP?`, null, () => act("lvSet", { acc: d0.acc, lv: 1 }), { ok: "รีเซ็ต", danger: true }); return true; }
+
     // ⚙️
     if (a === "sw") {
       const s = X.settings, k = d0.v;
@@ -369,14 +358,30 @@
     return false;
   }
   function input(e) {
-    if (e.target.id === "dn-lq") { lq = e.target.value; clearTimeout(lqTimer); lqTimer = setTimeout(() => SX.get(ID), 300); return true; }
     return !!(e.target.classList && e.target.classList.contains("dn-exp"));
   }
-  SX.registerPage(ID, {
+  // v1.17.0 หน้าต่าง ⭐ เลเวล ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const who = {
+    title: "⭐ เลเวล",
+    render(w, d) {
+      if (!w.acc) return `<div class="empty">คนนี้ยังไม่มีข้อมูลเลเวล</div>`;
+      const max = w.lv >= d.maxLv;
+      return `<div class="adm-wh-i">ตอนนี้ <b>เลเวล ${w.lv}</b> / ${d.maxLv} · ${max ? "เต็มแล้ว" : `EXP ${fmt(w.exp)} / ${fmt(w.need)}`}</div><div class="adm-wh-bar"><i style="width:${max ? 100 : Math.max(0, Math.min(100, Math.round((w.exp / Math.max(1, w.need)) * 100)))}%"></i></div>
+        <div class="adm-wh-h">ให้หรือหัก EXP</div><div class="adm-wh-a"><input id="dn-w-exp" class="in" inputmode="numeric" placeholder="จำนวน" autocomplete="off"><button class="g" data-wh="exp|1">+ ให้</button><button class="dg" data-wh="exp|-1">− หัก</button></div>
+        <div class="adm-wh-h">ตั้งเลเวล</div><div class="adm-wh-a"><input id="dn-w-lv" class="in" inputmode="numeric" placeholder="1 ถึง ${d.maxLv}" autocomplete="off"><button data-wh="lv">ตั้ง</button><button class="dg" data-wh="zero" data-ask="กดอีกครั้งเพื่อรีเซ็ต">รีเซ็ตเป็นเลเวล 1</button></div>`;
+    },
+    act(k, v, w, d, val) {
+      const num = (id, hi) => { const n = Math.trunc(Number(val(id).replace(/[, ]/g, ""))); if (n >= 1 && n <= hi) return n; SX.toast(`ใส่ตัวเลข 1 ถึง ${fmt(hi)}`, false); return 0; };
+      if (k === "zero") { act("lvSet", { acc: w.acc, lv: 1 }); return undefined; }
+      const n = k === "exp" ? num("dn-w-exp", 1e7) : num("dn-w-lv", d.maxLv); if (!n) return false;
+      if (k === "exp") act("expAdd", { acc: w.acc, n: n * Number(v[0]) }); else act("lvSet", { acc: w.acc, lv: n });
+      return undefined;
+    },
+  };
+  SX.registerPage(ID, { who,
     render, click, change, input,
-    opts: () => ({ q: lq }),
     data(d) {
-      const typing = document.activeElement && (document.activeElement.classList.contains("dn-exp") || document.activeElement.id === "dn-lq");
+      const typing = document.activeElement && document.activeElement.classList.contains("dn-exp");
       X = d; return !typing;
     },
   });

@@ -42,15 +42,7 @@ def.change({ target: { dataset: { sidPick: "c1" }, checked: true } });
 assert.ok(!def.render().includes('data-sid="apply"'), "แก้เสร็จแล้วล็อกเอง");
 def.click(btn({ sid: "none" }));
 // แท็บบัตร / ตั้งค่า
-def.click(btn({ sid: "tab", v: "cards" }));
-assert.match(def.render(), /บัตรทั้งหมด 2 ใบ/);
-assert.ok(!/OWL|undefined/.test(def.render()), "ไม่มี OWL POST ในหน้าบัตรทั้งหมด");
-assert.ok(def.render().includes("482913"), "v1.6.0 คอลัมน์ Student ID");
-assert.ok(def.render().includes("12 March") && def.render().includes("British"), "v1.9.0 คอลัมน์วันเกิด / เชื้อชาติ");
-def.input({ target: { id: "sid-q2", value: "4829", selectionStart: 4, selectionEnd: 4 } });
-assert.match(def.render(), /&#60;b&#62;Alice/, "ค้นด้วย Student ID เจอ");
-assert.ok(!def.render().includes(">Bob<"), "คนอื่นไม่ขึ้น");
-def.input({ target: { id: "sid-q2", value: "", selectionStart: 0, selectionEnd: 0 } });
+assert.ok(!def.render().includes('data-v="cards"'), "v1.12.0 บัตรรายคนดูที่หน้าผู้เล่น");
 def.click(btn({ sid: "tab", v: "set" }));
 assert.match(def.render(), /ตำแหน่งบัตรบนจอ/);
 def.click(btn({ sid: "pos", v: "bl" }));
@@ -108,15 +100,6 @@ assert.deepStrictEqual(acts.pop(), ["studenid", "setPos", { keys: ["c1"], pos: "
 def.click(btn({ sid: "none" }));
 def.click(btn({ sid: "posMany", v: "prefect" }));
 assert.strictEqual(toasts.pop()[1], false, "ยังไม่เลือกใคร = เตือน");
-def.click(btn({ sid: "tab", v: "cards" }));
-html = def.render();
-assert.ok(html.includes("🎓 Professor") && html.includes("Potions, &#60;x&#62;"), "อาจารย์ + วิชา (escape)");
-assert.ok(!html.includes('data-key="c3" data-name="Snape">🪪'), "อาจารย์ไม่มีปุ่มแจกบัตรนักเรียน");
-assert.ok(html.includes('data-sid="pos1" data-key="c1"') && html.includes("⭐ เป็น Prefect"));
-assert.ok(html.includes('data-sid="pos1" data-key="c2"') && html.includes("เป็น Student"));
-assert.ok(!html.includes('data-sid="pos1" data-key="c3"'), "เปลี่ยนตำแหน่งอาจารย์ไม่ได้");
-def.click(btn({ sid: "pos1", key: "c2", v: "student", name: "Bob" }));
-assert.deepStrictEqual(acts.pop(), ["studenid", "setPos", { keys: ["c2"], pos: "student" }]);
 assert.ok(!/undefined/.test(html));
 process.stdout.write("admin page: all checks passed\n");
 // หน้าบัตร (card.html) ไม่มี OWL POST

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.10.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
+// Portkey_School v1.11.0: หน้า "ลงทะเบียนเรียน" ในเมนู Home (sixski-admin)
 //   📍 จุดลงทะเบียน · 📚 หลักสูตร · 🗓 ช่วงเปิดลง · 🎓 เลื่อนชั้น · 📋 ใครลงอะไร
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
 // =====================================================================
@@ -10,9 +10,9 @@
   const act = (t, d) => SX.act(ID, t, d);
   const $ = (id) => document.getElementById(id);
   const yl = (y) => (Number(y) >= 8 ? "จบแล้ว" : `Year ${y}`);
-  let X = null, tab = "pts", yr = 1, q = "";
+  let X = null, tab = "pts", yr = 1;
 
-  const tabs = () => `${SX.links ? SX.links([["studenid", "🪪 ไปหน้าบัตรนักเรียน"]]) : ""}<div class="tabs">${[["pts", "📍 จุดลงทะเบียน"], ["cur", "📚 หลักสูตร"], ["time", "🗓 ช่วงเปิดลง"], ["up", `🎓 เลื่อนชั้น${X.pending.length ? ` (${X.pending.length})` : ""}`], ["who", "📋 ใครลงอะไร"]]
+  const tabs = () => `${SX.links ? SX.links([["studenid", "🪪 ไปหน้าบัตรนักเรียน"]]) : ""}<div class="tabs">${[["pts", "📍 จุดลงทะเบียน"], ["cur", "📚 หลักสูตร"], ["time", "🗓 ช่วงเปิดลง"], ["up", `🎓 เลื่อนชั้น${X.pending.length ? ` (${X.pending.length})` : ""}`]]
     .map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sch="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
 
@@ -78,22 +78,9 @@
         <div class="sch-mu">เลื่อนชั้นแล้วชั้นปีบนบัตรนักเรียนเปลี่ยนให้เอง · ปี 7 เลื่อนแล้วเป็น "จบแล้ว"${X.links.book ? "" : ` · <b style="color:var(--te3b93c, #e3b93c)">ยังไม่เจอสมุดเวทมนตร์ (Portkey_Book) ระหว่างนี้ทุกคำขอต้องรอแอดมินอนุมัติ</b>`}${X.links.studenid ? "" : ` · <b style="color:var(--te3b93c, #e3b93c)">ไม่เจอบัตรนักเรียน (Portkey_studenid 1.4.0+)</b>`}</div></div>
       <div class="sch-card"><div class="sch-h">รออนุมัติ ${X.pending.length} คน</div><table class="sch-t"><tr><th>นักเรียน</th><th>บ้าน</th><th>จาก → ไป</th><th></th></tr>${rows}</table></div>`;
   }
-  function whoTab() {
-    const s = q.trim().toLowerCase();
-    const list = X.students.filter((x) => !s || `${x.name} ${x.sub || ""}`.toLowerCase().includes(s) || String(x.sid) === s).slice(0, 150);
-    const rows = list.map((x) => {
-      const mine = (x.enrolled[x.year] || []);
-      return `<tr><td>${esc(x.name)}${x.online ? ` <span class="sch-on">●</span>` : ""}${SX.sub ? SX.sub(x.sub) : ""}</td><td>${yl(x.year)}</td>
-        <td>${mine.map((n) => `<span class="sch-tag">${esc(n)} <button class="sch-x" data-sch="unen" data-key="${esc(x.key)}" data-y="${x.year}" data-v="${esc(n)}" data-name="${esc(x.name)}" title="เอาออก (กรณีลงผิด)">✕</button></span>`).join(" ") || `<span class="sch-mu">-</span>`}</td>
-        <td>${esc(x.wand || "-")}</td></tr>`;
-    }).join("") || `<tr><td colspan="4" class="sch-mu">ไม่พบ</td></tr>`;
-    return `<div class="sch-card"><div class="sch-row"><input id="sch-q" class="in" placeholder="🔍 ค้นชื่อหรือ ID" value="${esc(q)}" style="flex:1" autocomplete="off"></div>
-      <table class="sch-t"><tr><th>นักเรียน</th><th>ปี</th><th>วิชาที่ลงในปีนี้</th><th>ไม้กายสิทธิ์</th></tr>${rows}</table>
-      <div class="sch-mu">ข้อมูลผูกกับตัวละคร ออกเกมเข้าใหม่ยังอยู่ · ✕ = แอดมินเอาวิชาออกกรณีลงผิด (ผู้เล่นถอนเองไม่ได้)</div></div>`;
-  }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    const body = tab === "cur" ? curTab() : tab === "time" ? timeTab() : tab === "up" ? upTab() : tab === "who" ? whoTab() : ptsTab();
+    const body = tab === "cur" ? curTab() : tab === "time" ? timeTab() : tab === "up" ? upTab() : ptsTab();
     return `<div class="sch">${tabs()}${body}</div>`;
   }
 
@@ -126,17 +113,17 @@
     if (a === "delRound") { SX.askText("ลบรอบ", `ลบรอบ "${d.name}"?`, null, () => act("delRound", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "savePr") { act("savePromote", { needAll: $("sch-pa").checked, minSubjects: Number($("sch-pm").value), needApprove: $("sch-pp").checked, onlyOpen: $("sch-po").checked }); return true; }
     if (a === "ok") { act("approve", { key: d.key, ok: d.v === "1" }); return true; }
-    if (a === "unen") { SX.askText("เอาวิชาออก", `เอาวิชา ${d.v} ออกจาก ${d.name}? (ใช้กรณีลงผิดเท่านั้น)`, null, () => act("unenroll", { key: d.key, year: Number(d.y), subject: d.v }), { ok: "เอาออก", danger: true }); return true; }
     return false;
   }
-  function input(e) {
-    const t = e.target;
-    if (t && t.id === "sch-q") {
-      const cp = t.selectionStart; q = t.value; SX.renderAll();
-      const el = $("sch-q"); if (el) { try { el.focus(); el.setSelectionRange(cp, cp); } catch { /* ไม่เป็นไร */ } }
-      return true;
-    }
-    return false;
-  }
-  SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
+  // v1.11.0 หน้าต่าง 📚 วิชาเรียน ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const who = {
+    title: "📚 วิชาเรียน",
+    render(w) {
+      if (!w.key) return `<div class="empty">คนนี้ยังไม่เคยลงทะเบียนเรียน</div>`;
+      const ys = Object.keys(w.enrolled).map(Number).filter((y) => (w.enrolled[y] || []).length).sort((a, b) => b - a);
+      return `<div class="adm-wh-i">ตอนนี้ <b>${yl(w.year)}</b> · ข้อมูลผูกกับตัวละคร · ผู้เล่นถอนวิชาเองไม่ได้ เอาออกให้กรณีลงผิด</div>${ys.includes(w.year) ? "" : `<div class="adm-wh-h">${yl(w.year)}</div><div class="adm-wh-i">ยังไม่ได้ลงวิชาของปีนี้</div>`}${ys.map((y) => `<div class="adm-wh-h">${yl(y)} (${w.enrolled[y].length} วิชา)</div>${w.enrolled[y].map((n, i) => `<div class="adm-wh-l"><span>${esc(n)}</span><button class="s dg" data-wh="un|${y}|${i}" data-ask="กดอีกครั้งเพื่อเอาออก">เอาออก</button></div>`).join("")}`).join("")}`;
+    },
+    act(k, v, w) { const n = (w.enrolled[v[0]] || [])[Number(v[1])]; if (!n) return false; act("unenroll", { key: w.key, year: Number(v[0]), subject: n }); return undefined; },
+  };
+  SX.registerPage(ID, { who, render, click, data(d) { X = d; return true; } });
 })();
