@@ -155,6 +155,17 @@ test("ชุดเอี๊ยม ผ้าคลุม เบเรต์: ม�
     if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes"), "ถุงเท้าเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น"); }
   }
 });
+test("ชุดเอี๊ยม: ทุกช่องสีในแผ่นลาย (รวมตราบ้าน) มีสีกำหนดครบทุกบ้าน · ตราแต่ละบ้านไม่เหมือนกัน", () => {
+  const all = pkgsOf("portkeypinafore_p"), ga = all.find((x) => x.names.includes("OutfitItems")), map = chunksOf("portkeypinafore_p").filter((x) => x.type === 3).map((x) => x.b).find((b) => b.length === 1392640);
+  assert.ok(map, "แผ่นช่องสี"); const used = new Set(map.subarray(0, 1024 * 1024)), look = [0, 1, 2, 3].map(() => []); assert.ok(used.size > 5 && !used.has(0) && Math.max(...used) <= 15);
+  for (const z of used) for (const k of ["Color_Tint_High", "Color_Tint_Low"]) {
+    const i = ga.names.indexOf(`${k}[${z}]`), key = Buffer.alloc(8), v = []; assert.ok(i >= 0, `${k}[${z}]`); key.writeUInt32LE(i, 0);
+    for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push([0, 4, 8].map((o) => ga.b.readFloatLE(p + 8 + o)));
+    assert.strictEqual(v.length, 5, `${k}[${z}] ต้องมีค่าตั้งต้น + 4 บ้าน`); assert.ok(v.flat().every((x) => x >= 0 && x <= 1));
+    const light = v.slice(1).map((c) => c[0] + c[1] + c[2] > 1.8); if (![1, 3, 5, 7].includes(z)) light.forEach((x, h) => look[h].push(x ? 1 : 0));
+  }
+  assert.strictEqual(new Set(look.map((x) => x.join(""))).size, 4, "ตรา 4 บ้านต้องต่างกัน");
+});
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
 function vest(o = {}) {
   const vm = require("vm"), chat = [], sv = {}, cl = {}, spawned = [], gone = [], timers = [];
