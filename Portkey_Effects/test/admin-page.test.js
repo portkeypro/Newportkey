@@ -1,8 +1,9 @@
-// เทสหน้า 🎬 ชุดเอฟเฟกต์ ในเมนู ADMIN (bridge + admin-ext.js จริง + dd.js ของ sixski-admin) กับเซิร์ฟจำลอง
-// node Portkey_Effects/test/admin-page.test.js [ภาพ.png]
+// เทสหน้า ชุดเอฟเฟกต์ / คลังเสียง / คลังเอฟเฟกต์ ในหน้า กระเป๋า ของเมนู ADMIN
+// (bridge ของ Portkey_Bag + Portkey_Effects จริง + dd.js ของ sixski-admin) กับเซิร์ฟจำลอง
+// node Portkey_Effects/test/admin-page.test.js [โฟลเดอร์ภาพ]
 const { chromium } = require("playwright");
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
-const ROOT = path.join(__dirname, ".."), REPO = path.join(ROOT, "..");
+const ROOT = path.join(__dirname, ".."), REPO = path.join(ROOT, ".."), OUT = process.argv[2] || "";
 
 function server() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pkfxui-"));
@@ -13,122 +14,121 @@ function server() {
   for (const f of fs.readdirSync(path.join(ROOT, "ui", "sounds"))) fs.copyFileSync(path.join(ROOT, "ui", "sounds", f), path.join(resDir, "ui", "sounds", f));
   const pages = [], events = [];
   const host = { registerPage: (d) => { pages.push(d); return true; }, can: () => true, log() {}, notify() {}, sidOf: (p) => p.id, menuKey: () => "home",
-    pageEvent: (p, id, ev, d) => events.push([ev, d]), hold() { host.held = true; }, release() {}, refreshPage() {}, registerPerms() {}, unregisterPage() {} };
-  const lib = { anims: [{ name: "ดื่ม", path: "/Game/A/Drink.Drink", cat: "กิน" }], props: [{ name: "ขวดยา", path: "/Game/P/Bottle.Bottle", cat: "ของ" }] };
-  const bag = { library: () => lib, holdOf: () => ({}), equip() {}, items: () => [], registerEffect() {}, count: () => 0 };
+    pageEvent: (p, id, ev, d) => events.push([ev, d]), hold() { host.held = true; }, release() {}, refreshMenus() {}, refreshPage() {}, registerPerms() {}, unregisterPage() {} };
+  const lib = { anims: [{ name: "ถือเค้ก", path: "/Game/A/HoldPose.HoldPose", cat: "ถือ" }, { name: "ดื่ม", path: "/Game/A/Drink.Drink", cat: "กิน" }], props: [{ name: "คัพเค้ก", path: "/Game/P/Cake.Cake", cat: "ของกิน", hold: { hand: "r", pose: "/Game/A/HoldPose.HoldPose" } }, { name: "ขวดยา", path: "/Game/P/Bottle.Bottle", cat: "ของ" }] };
+  const bag = { library: () => lib, holdOf: () => ({}), equip() {}, items: () => [{ id: "glove", label: "ถุงมือ" }], catalog: () => ({ cake: { label: "คัพเค้ก", cmds: [{ name: "กิน", effects: [{ type: "fxset", set: "combo:demo" }] }] } }), savedPose: (x) => (/Cake/.test(x) ? "/Game/A/HoldPose.HoldPose" : ""), registerEffect() {}, count: () => 0 };
   const p = { id: 7, nickname: "Admin", location: () => ({ x: 0, y: 0, z: 0, yaw: 0 }), emit() {}, clearProp() {} };
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON,
-    Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "Portkey_Bag") return bag; throw new Error("no"); }, register() {} },
+    Fx: { create: () => ({}), destroy() {}, catalog: () => [{ path: "/Game/FX/Glow.Glow", name: "Glow" }, { path: "/Game/VFX/Crumbs.Crumbs", name: "Crumbs" }] }, Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "Portkey_Bag") return bag; throw new Error("no"); }, register() {} },
     PlayerManager: { getAll: () => [p] } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
   const page = pages[0];
   return { host, state: () => page.state(p), act: (t, d) => { events.length = 0; const r = page.act(p, t, d); return { r, events: events.splice(0) }; }, run: (c) => vm.runInContext(c, ctx) };
 }
-const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/sixski-admin/ui/style.css"><link rel="stylesheet" href="/Portkey_Effects/ui/sixski-bridge.css"></head><body style="background:#345">
-<div id="app" class="app"><main><div id="content" class="content"></div></main></div>
+function bagState() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bagp-"));
+  const resDir = path.join(tmp, "resources", "Portkey_Bag");
+  fs.mkdirSync(path.join(resDir, "defaults"), { recursive: true });
+  fs.writeFileSync(path.join(resDir, "package.json"), "{}");
+  for (const f of ["items.json", "library.json"]) fs.copyFileSync(path.join(REPO, "Portkey_Bag", "defaults", f), path.join(resDir, "defaults", f));
+  const pages = [];
+  const host = { registerPage: (d) => { pages.push(d); return true; }, can: () => true, log() {}, notify() {}, sidOf: (p) => p.id, findPlayer: () => null, outranks: () => true, pageEvent() {}, release() {}, hold() {}, refreshPage() {}, registerPerms() {}, menuKey: () => "home" };
+  const p = { id: 7, nickname: "Admin", accountId: "a7", location: () => ({ x: 0, y: 0, z: 0, yaw: 0 }), emit() {} };
+  const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
+    setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, Date, Math, JSON,
+    Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r !== "sixski-admin") throw new Error("no"); return host; }, register() {} },
+    PlayerManager: { getAll: () => [p] }, Character: { create: () => ({}), destroy() {} } };
+  vm.runInNewContext(fs.readFileSync(path.join(REPO, "Portkey_Bag", "server", "main.js"), "utf8"), ctx);
+  vm.runInContext(`startUp();`, ctx);
+  return pages[0].state(p);
+}
+
+const SHELL = (look, first) => `<!doctype html><html data-look="1" ${look}><head><meta charset="utf-8"><link rel="stylesheet" href="/sixski-admin/ui/pridi.css"><link rel="stylesheet" href="/sixski-admin/ui/style.css"><link rel="stylesheet" href="/sixski-admin/ui/themes.css"><link rel="stylesheet" href="/sixski-admin/ui/dark.css"><link rel="stylesheet" href="/Portkey_Bag/ui/sixski-bridge.css"><link rel="stylesheet" href="/Portkey_Effects/ui/admin-ext.css"></head><body>
+<div id="app" class="app" style="width:1240px!important;height:820px!important;max-width:none!important;max-height:none!important"><aside class="side"></aside><main class="main"><section id="content" class="content"></section></main></div>
 <script>
-  window.acts = [];
+  window.acts = []; window.EXT = {}; window.toasts = [];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  window.SX = { esc, S: { page: "effects" }, toast: (m) => (window.toasts = (window.toasts || []).concat(m)),
-    act: (id, t, d) => (window.acts.push([id, t, d]), window.srv(t, d).then((j) => { const o = JSON.parse(j); for (const [ev, x] of o.events) window.PAGE.event(ev, x); if (typeof o.r === "string") window.toasts = (window.toasts || []).concat(o.r); window.PAGE.data(o.state); })),
-    registerPage: (id, def) => { window.PAGE = def; } };
-  for (const ev of ["click", "input", "change", "keydown"]) document.getElementById("content").addEventListener(ev, (e) => window.PAGE && window.PAGE[ev] && window.PAGE[ev](e));
+  const draw = () => { const f = EXT[SX.S.page]; if (f) (f.draw || (() => { document.getElementById("content").innerHTML = f.render(); }))(); };
+  window.SX = { esc, S: { page: "bag" }, toast: (m) => toasts.push(m), go: (p) => { SX.S.page = p; draw(); }, get() {},
+    act: (id, t, d) => (acts.push([id, t, d]), id !== "effects" ? null : window.srv(t, d).then((j) => { const o = JSON.parse(j); for (const [ev, x] of o.events) EXT.effects.event(ev, x); const m = typeof o.r === "string" ? o.r : o.r && (o.r.error || o.r.msg); if (m) toasts.push(m); EXT.effects.data(o.state); })),
+    registerPage: (id, def) => { EXT[id] = def; } };
+  for (const ev of ["click", "input", "change", "keydown"]) document.getElementById("content").addEventListener(ev, (e) => EXT[SX.S.page] && EXT[SX.S.page][ev] && EXT[SX.S.page][ev](e));
 </script>
-<script src="/Portkey_Effects/ui/sixski-bridge.js"></script><script src="/sixski-admin/ui/dd.js"></script></body></html>`;
+${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script src="/Portkey_${x}/ui/sixski-bridge.js"></script>`).join("")}<script src="/sixski-admin/ui/dd.js"></script></body></html>`;
 
 (async () => {
-  const S = server();
-  const b = await chromium.launch(); const page = await b.newPage({ viewport: { width: 1300, height: 860 } });
-  const errs = []; page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error") errs.push(m.text()); });
-  await page.exposeFunction("srv", (t, d) => { const o = S.act(t, d); return JSON.stringify({ r: o.r, events: o.events, state: S.state() }); });
-  await page.route("http://sx.test/**", (route) => {
-    const u = new URL(route.request().url());
-    if (u.pathname === "/") return route.fulfill({ body: SHELL, contentType: "text/html" });
-    const f = path.join(REPO, decodeURIComponent(u.pathname));
-    if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
-    return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".mp3") ? "audio/mpeg" : "application/javascript" });
-  });
-  await page.goto("http://sx.test/");
-  let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info || ""); } };
-  await page.waitForFunction(() => window.PAGE && window.PKFxAdmin);
-  await page.evaluate((st) => { window.PAGE.data(st); document.getElementById("content").innerHTML = window.PAGE.render(); }, S.state());
-  await page.waitForSelector("[data-sub]");
-  const subs = await page.$$eval("[data-sub]", (x) => x.map((e) => e.textContent.trim()));
-  ok("9 sub tabs: 7 kinds + 2 libraries", subs.length === 9 && subs.includes("📚 คลังเสียง") && subs.includes("📚 คลังเอฟเฟกต์"), subs.join(" | "));
-  await page.click('[data-sub="fxlib:anim"]');
-  await page.click("[data-fx-new]");
-  ok("new anim set: one step with ✋ ✨ 🔊 row", !!(await page.$('[data-fx-f="0:prop"]')) && !!(await page.$('[data-fx-f="0:fx"]')) && !!(await page.$('[data-fx-f="0:snd"]')));
+  const b = await chromium.launch(); let pass = 0, fail = 0;
+  const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info === undefined ? "" : typeof info === "string" ? info : JSON.stringify(info)); } };
+  const errs = [];
+  async function open(look, first, bagState) {
+    const S = server();
+    S.run(`data.sets.push({ ...cleanSet({ name: "กินเค้ก", parts: [{ t: "hold", prop: "/Game/P/Cake.Cake", sec: 3, d: 0 }, { t: "snd", file: "pop.mp3", vol: 70, hear: "near", range: 15, d: 0.5 }, { t: "fx", path: "/Game/FX/Glow.Glow", where: "me", sec: 2, d: 1 }, { t: "st", k: "hp", v: 5, d: 0 }] }), id: "demo" })`);
+    const page = await b.newPage({ viewport: { width: 1300, height: 860 }, deviceScaleFactor: OUT ? 2 : 1 });
+    page.setDefaultTimeout(5000); page.on("pageerror", (e) => errs.push(e.message)); page.on("console", (m) => { if (m.type() === "error" && !/404/.test(m.text())) errs.push(m.text()); });
+    await page.exposeFunction("srv", (t, d) => { const o = S.act(t, d); return JSON.stringify({ r: o.r, events: o.events, state: S.state() }); });
+    await page.route("http://sx.test/**", (route) => {
+      const u = new URL(route.request().url());
+      if (u.pathname === "/") return route.fulfill({ body: SHELL(look, first), contentType: "text/html" });
+      const f = path.join(REPO, decodeURIComponent(u.pathname));
+      if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
+      return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".mp3") ? "audio/mpeg" : "application/javascript" });
+    });
+    await page.goto("http://sx.test/");
+    await page.waitForFunction(() => window.EXT.bag && window.EXT.effects && window.PKFx && window.PKFx.loaded && window.PKBagAdmin);
+    await page.waitForTimeout(450);
+    await page.evaluate(([bs, st]) => { EXT.bag.data(bs); EXT.effects.data(st); SX.go("bag"); }, [bagState, S.state()]);
+    return { S, page };
+  }
+  const subs = (page) => page.$$eval("[data-sub]", (x) => x.map((e) => e.textContent.trim()));
+  // คนที่แก้ได้เฉพาะชุด (ไม่มีสิทธิ์ไอเท็ม): เห็นแค่ชุด + คลังเสียง/เอฟเฟกต์
+  const { S, page } = await open("", "fx", { ext: null, perms: {} });
+  await page.waitForSelector("[data-fx-sel]");
+  ok("fx-only admin: bag page opens on the set tab", (await page.$$("[data-fx-sel]")).length >= 5);
+  ok("list shows where a set is used", /คัพเค้ก/.test(await page.textContent('[data-fx-sel="demo"]')), await page.textContent('[data-fx-sel="demo"]'));
+  await page.click('[data-fx-sel="demo"]');
+  ok("one page with every part", (await page.$$(".fxs-row:not(.fxs-h)")).length === 4);
+  ok("held item: saved pose is the default, no position fields", (await page.$eval('[data-fx-f="0:clip"]', (e) => e.options[e.selectedIndex].textContent)) === "ท่า: ตามที่บันทึกไว้กับของ" && /มาจากหน้าไอเท็ม/.test(await page.textContent(".fxs-note")));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "light.png") });
+  await page.fill('[data-fx-f="1:d"]', "1.4");
+  ok("typing keeps focus and marks unsaved", await page.evaluate(() => document.activeElement.dataset.fxF === "1:d" && /ยังไม่บันทึก/.test(document.getElementById("fx-dirty").textContent)));
+  await page.click('[data-fx-f="0:clip"]');
+  ok("sixski-admin dropdown opens", await page.evaluate(() => window.SXdd && window.SXdd.isOpen())); await page.keyboard.press("Escape");
   await page.selectOption('[data-fx-f="0:clip"]', "/Game/A/Drink.Drink");
-  await page.selectOption('[data-fx-f="0:prop"]', "/Game/P/Bottle.Bottle");
-  ok("pick prop: hand select appears", !!(await page.$('[data-fx-f="0:hand"]')));
-  await page.selectOption('[data-fx-f="0:hand"]', "l");
-  await page.selectOption('[data-fx-f="0:snd"]', "pop.mp3");
-  ok("pick sound: volume + listen", !!(await page.$('[data-fx-f="0:vol"]')) && !!(await page.$("[data-fx-hears]")));
-  ok("auto name = ท่า + ของ", (await page.inputValue('[data-fx-s="name"]')) === "ดื่ม + ขวดยา");
-  // dropdown ของ sixski-admin เปิดได้ในหน้านี้
-  await page.click('[data-fx-f="0:prop"]');
-  ok("sixski-admin dropdown opens on this page", await page.evaluate(() => window.SXdd && window.SXdd.isOpen()));
-  await page.keyboard.press("Escape");
-  await page.click("[data-fx-save]");
-  await page.waitForTimeout(250);
-  const saved = S.run("data.anim[data.anim.length-1]");
-  ok("saved to server with step extras", saved && saved.name === "ดื่ม + ขวดยา" && saved.items[0].prop === "/Game/P/Bottle.Bottle" && saved.items[0].hand === "l" && saved.items[0].snd === "pop.mp3", JSON.stringify(saved));
-  await page.click("[data-fx-try]");
-  await page.waitForTimeout(150);
-  ok("▶ ลอง: menu shrinks to side panel, setTry sent", !!(await page.$("#pkf-shrink")) && (await page.evaluate(() => window.acts.some((a) => a[1] === "setTry"))));
-  await page.keyboard.press("Escape");
-  ok("Esc: back to full menu, stopTry sent", !(await page.$("#pkf-shrink")) && (await page.evaluate(() => window.acts.some((a) => a[1] === "stopTry"))));
-  // ---- v2.1.0 🧩 ชุดรวม: 📚 จากคลัง + ▶ ลองทีละส่วน ----
-  await page.evaluate(() => { window.played = []; window.Audio = function (src) { window.played.push(src); return { play: () => Promise.resolve(), pause() {}, volume: 1 }; }; });
-  await page.click('[data-sub="fxlib:combo"]');
-  await page.click("[data-fx-new]");
-  const groups = await page.$eval('[data-fx-f="0:id"]', (s) => [...s.querySelectorAll("optgroup")].map((g) => g.label));
-  ok("combo part list: ชุดที่สร้างไว้ + 📚 จากคลัง", groups.includes("ชุดที่สร้างไว้") && groups.includes("📚 จากคลัง"), groups.join(","));
-  await page.selectOption('[data-fx-f="0:id"]', "lib:pop.mp3"); await page.waitForTimeout(150);
-  ok("pick library sound: plays in menu, no game try", (await page.evaluate(() => window.played.some((x) => /pop\.mp3$/.test(x)))) && !(await page.evaluate(() => window.acts.slice(-1)[0][1] === "setTry")));
-  ok("▶ button on the row", !!(await page.$('[data-fx-ctry="0"]')));
-  await page.selectOption('[data-fx-f="0:k"]', "anim"); await page.waitForTimeout(150);
-  ok("anim part lists library anims", await page.$eval('[data-fx-f="0:id"]', (s) => [...s.options].some((o) => o.value === "lib:/Game/A/Drink.Drink")));
-  const nTry = await page.evaluate(() => window.acts.filter((a) => a[1] === "setTry").length);
-  await page.$eval('[data-fx-f="0:id"]', (el) => el.scrollIntoView({ block: "center" })); await page.waitForTimeout(150);
-  await page.$eval('[data-fx-f="0:id"]', (el) => el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }))); await page.waitForTimeout(100);
-  await page.keyboard.press("ArrowDown"); await page.waitForTimeout(250);
-  const lastTry = await page.evaluate(() => window.acts.filter((a) => a[1] === "setTry").pop());
-  ok("↓ in list = tries that part right away, menu not shrunk", (await page.evaluate(() => window.acts.filter((a) => a[1] === "setTry").length)) > nTry && lastTry[2].kind === "combo" && lastTry[2].set.items.length === 1 && !(await page.$("#pkf-shrink")), JSON.stringify(lastTry));
-  ok("list stays open after ↓", await page.evaluate(() => window.SXdd.isOpen()));
-  await page.keyboard.press("Enter"); await page.waitForTimeout(150);
-  await page.selectOption('[data-fx-f="0:id"]', "lib:/Game/A/Drink.Drink"); await page.waitForTimeout(150);
-  const nT = await page.evaluate(() => window.acts.length);
-  await page.$eval('[data-fx-ctry="0"]', (b) => b.click()); await page.waitForTimeout(150);
-  ok("▶ on row: shrinks menu + setTry that part", !!(await page.$("#pkf-shrink")) && (await page.evaluate((n) => window.acts.slice(n).some((a) => a[1] === "setTry" && a[2].set.items[0].id === "lib:/Game/A/Drink.Drink"), nT)));
-  await page.keyboard.press("Escape"); await page.waitForTimeout(100);
-  const picked = await page.$eval('[data-fx-f="0:id"]', (s) => s.value);
-  await page.click("[data-fx-save]"); await page.waitForTimeout(250);
-  ok("save combo with library part", S.run("data.combo[data.combo.length-1].items[0].id") === picked && picked.startsWith("lib:"), picked);
-  // v2.1.1 ✋ ของในมือจากคลัง: ช่องเลือกมือ
-  await page.click('[data-sub="fxlib:combo"]'); await page.click("[data-fx-new]"); await page.waitForTimeout(100);
-  ok("no hand select for non-hand rows", !(await page.$('[data-fx-f="0:hand"]')));
-  await page.selectOption('[data-fx-f="0:k"]', "hand"); await page.waitForTimeout(150);
-  await page.selectOption('[data-fx-f="0:id"]', "lib:/Game/P/Bottle.Bottle"); await page.waitForTimeout(150);
-  const hopts = await page.$eval('[data-fx-f="0:hand"]', (s) => [...s.options].map((o) => o.value + "=" + o.textContent));
-  ok("lib prop row: hand select ตามคลัง/ขวา/ซ้าย/สองมือ, default ตามคลัง", hopts.length === 4 && hopts[0] === "=ตามคลัง" && (await page.$eval('[data-fx-f="0:hand"]', (s) => s.value)) === "", hopts.join(","));
-  await page.selectOption('[data-fx-f="0:hand"]', "l"); await page.waitForTimeout(150);
-  const nH = await page.evaluate(() => window.acts.length);
-  await page.$eval('[data-fx-ctry="0"]', (b) => b.click()); await page.waitForTimeout(150);
-  ok("▶ sends chosen hand", await page.evaluate((n) => window.acts.slice(n).some((a) => a[1] === "setTry" && a[2].set.items[0].hand === "l"), nH));
-  await page.keyboard.press("Escape"); await page.waitForTimeout(100);
-  await page.click("[data-fx-save]"); await page.waitForTimeout(250);
-  ok("save keeps hand l", S.run("data.combo[data.combo.length-1].items[0].hand") === "l", S.run("JSON.stringify(data.combo[data.combo.length-1].items[0])"));
-  await page.click('[data-sub="fxlib:anim"]'); await page.waitForTimeout(100);
-  await page.click("[data-fx-game]");
-  await page.waitForTimeout(150);
-  ok("🎛️ ตั้งค่าในเกม: editStart + __mini (menu closed)", (await page.evaluate(() => window.acts.map((a) => a[1]).join(","))).includes("editStart") && (await page.evaluate(() => window.acts.some((a) => a[1] === "__mini"))) && S.host.held === true);
-  await page.click('[data-sub="fxlib:fxsnd"]');
-  ok("📚 คลังเสียง lists sounds", (await page.$$("[data-fxl-hear]")).length >= 7);
-  if (process.argv[2]) { await page.click('[data-sub="fxlib:anim"]'); await page.waitForTimeout(100); await page.screenshot({ path: process.argv[2] }); }
-  ok("no page errors", errs.length === 0, errs.join(" | "));
-  console.log(`\n${pass} passed, ${fail} failed`);
-  await b.close(); process.exit(fail ? 1 : 0);
-})();
+  await page.click('[data-fx-add="obj"]'); ok("add part", (await page.$$(".fxs-row:not(.fxs-h)")).length === 5);
+  await page.click('[data-fx-pick="4"]'); await page.waitForFunction(() => document.querySelectorAll("#fx-pres [data-fx-pk]").length > 0, null, { timeout: 8000 });
+  await page.fill("#fx-pq", "cauldron"); const nm = await page.textContent("#fx-pres [data-fx-pk] b"); await page.click("#fx-pres [data-fx-pk]");
+  ok("object picker searches game models", /cauldron/i.test(nm) && /cauldron/i.test(await page.textContent('[data-fx-pick="4"]')), nm);
+  await page.click('[data-fx-aadd="4:fx"]'); await page.selectOption('[data-fx-a="4:0:path"]', "/Game/FX/Glow.Glow"); await page.selectOption('[data-fx-a="4:0:pos"]', "top");
+  await page.click("[data-fx-save]"); await page.waitForTimeout(200);
+  const sv = S.run('JSON.stringify(data.sets.find((s) => s.id === "demo"))'), J = JSON.parse(sv);
+  ok("saved to server", J.parts.length === 5 && J.parts[0].clip === "/Game/A/Drink.Drink" && J.parts[1].d === 1.4 && J.parts[4].att[0].fu === 40, sv);
+  ok("after save: same set, nothing pending", (await page.$eval("[data-fx-sel].on", (e) => e.dataset.fxSel)) === "demo" && !/ยังไม่บันทึก/.test(await page.textContent(".fxs-foot")));
+  await page.click("[data-fx-try]"); await page.waitForTimeout(100);
+  ok("try: menu shrinks", !!(await page.$("#pkb-shrink")) && (await page.evaluate(() => acts.some((a) => a[1] === "setTry"))));
+  await page.click("#pkb-shrink button"); await page.waitForTimeout(100);
+  await page.click("[data-fx-copy]"); await page.waitForTimeout(200);
+  ok("copy opens the copy", /สำเนา/.test(await page.inputValue('[data-fx-s="name"]')));
+  await page.click("[data-fx-new]"); await page.fill('[data-fx-s="name"]', "โบกมือ"); await page.click('[data-fx-add="hold"]'); await page.selectOption('[data-fx-f="0:clip"]', "/Game/A/Drink.Drink"); await page.click("[data-fx-save]"); await page.waitForTimeout(200);
+  ok("new set saved and selected", S.run('data.sets.some((s) => s.name === "โบกมือ")') && (await page.inputValue('[data-fx-s="name"]')) === "โบกมือ");
+  await page.fill("#fx-q", "กินเค้ก"); ok("search sets", (await page.$$("[data-fx-sel]")).length >= 1 && (await page.$$("[data-fx-sel]")).length <= 3);
+  // ปุ่มจากหน้าฟาร์ม
+  await page.evaluate(() => { SX.S.page = "farm"; document.getElementById("content").innerHTML = ""; const b = document.createElement("button"); b.dataset.fxsetGo = "demo"; b.id = "go"; document.body.append(b); b.click(); });
+  ok("button on another page opens the set", await page.evaluate(() => SX.S.page === "bag" && document.querySelector("[data-fx-sel].on") ? document.querySelector('[data-fx-s="name"]').value === "กินเค้ก" : false), await page.evaluate(() => [SX.S.page, (document.querySelector('[data-fx-s="name"]') || {}).value, document.querySelectorAll("[data-fx-sel].on").length, document.getElementById("fx-dirty")?.textContent]));
+  await page.evaluate(() => { PKBagAdmin.setSub("bag-lib", "fxsnd"); SX.go("bag"); }); await page.waitForTimeout(50);
+  let tb = await page.$$eval(".tabs button", (x) => x.map((e) => e.textContent.trim()));
+  await page.click('.tabs button:has-text("ค้นหาคลัง")'); ok("sound + effect libraries next to the others", JSON.stringify(await subs(page)).includes("เสียง") && JSON.stringify(await subs(page)).includes("เอฟเฟกต์"), [tb, await subs(page)]);
+  ok("sound library lists files", (await page.$$("[data-fxl-hear]")).length >= 7);
+  await page.click('[data-sub]:has-text("เอฟเฟกต์")'); await page.fill("#fxl-q", "glow"); ok("effect library search", (await page.$$(".fxl-row")).length === 1);
+  // โหมดมืด + แอดมินเต็มสิทธิ์ (โหลดสคริปต์สลับลำดับ)
+  const B = bagState(); const d2 = await open('data-dark="1"', "bag", B); await d2.page.click('.tabs button:has-text("ไอเท็ม")');
+  const s2 = await subs(d2.page); ok("full admin: set tab after the item tabs", s2.length === 4 && /ชุดเอฟเฟกต์/.test(s2[3]), s2);
+  await d2.page.click('[data-sub]:has-text("ชุดเอฟเฟกต์")'); await d2.page.click('[data-fx-sel="demo"]');
+  if (OUT) await d2.page.screenshot({ path: path.join(OUT, "dark.png") });
+  await d2.page.click('.tabs button:has-text("ค้นหาคลัง")'); const s3 = await subs(d2.page);
+  ok("library order: poses, held, sounds, effects, pictures", s3.length === 6 && /เสียง/.test(s3[2]) && /เอฟเฟกต์/.test(s3[3]), s3);
+  ok("no page errors", errs.length === 0, errs);
+  await b.close(); console.log(`\n${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
+

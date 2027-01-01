@@ -149,16 +149,13 @@
       <div class="num"><span>เพิ่มต่อต้น</span><button class="b" data-cstep="per:-0.5">−</button><b id="cPer">-</b><button class="b" data-cstep="per:0.5">+</button><span>วินาที</span></div>
       <div class="m" id="cTotal"></div>
       <div class="hr"></div>
-      <label>🎬 ชุดจากคลังเอฟเฟกต์</label>
+      <label>ชุดเอฟเฟกต์</label>
       <div id="setsOff" class="m">ต้องเปิด Portkey_Effects ก่อน จึงเลือกชุดได้</div>
       <div id="setsOn">
-        <div class="m">ท่าทางตอนปลูก</div><select id="setAnim" data-cset2="anim"></select>
-        <div class="m">ชุดเสียง</div><select id="setSnd" data-cset2="snd"></select>
-        <div class="m">✨ เอฟเฟกต์ตอนปลูกเสร็จ</div><select id="setDone" data-cset2="done"></select>
-        <div class="m">✋ ชุดของในมือ</div><select id="setHand" data-cset2="hand"></select>
-        <div class="m">📦 ชุดของโผล่ (ขึ้นที่กระถาง)</div><select id="setObj" data-cset2="obj"></select>
-        <div class="m">🧩 ชุดรวม (เลือกแล้วช่องแยกด้านบนไม่ถูกใช้)</div><select id="setCombo" data-cset2="combo"></select>
-        <div class="m">ถ้าเลือกชุดท่าทาง จะใช้แทนท่าด้านล่าง · สร้างหรือแก้ชุดได้ใน F6 › 🎬 คลังเอฟเฟกต์</div>
+        <div class="m">ชุดตอนปลูก</div><select id="setOne" data-cset2="one"></select>
+        <div class="m" id="setMore"></div>
+        <div class="m">ชุดตอนปลูกเสร็จ</div><select id="setDone" data-cset2="done"></select>
+        <div class="m">ถ้าชุดมีท่า จะใช้แทนท่าด้านล่าง · สร้างหรือแก้ชุดได้ที่เมนู ADMIN › กระเป๋า › ไอเท็ม › ชุดเอฟเฟกต์</div>
       </div>
       <div class="hr"></div>
       <label>ท่าผู้เล่นตอนปลูก (แบบเดิม)</label>
@@ -326,8 +323,10 @@
       $("cTotal").textContent = noCan && noW ? "ไม่ใช้ทั้งบัวและสายน้ำ = ปลูกทันที ไม่มีอะไรลอย" : `ปลูก 1 ต้น ${tot(1)} วิ · 4 ต้น ${tot(4)} วิ · 9 ต้น ${tot(9)} วิ (รวมสูงสุด 15 วิ)`;
       const fs = st.fxSets;
       $("setsOff").style.display = fs ? "none" : ""; $("setsOn").style.display = fs ? "" : "none";
-      if (fs) for (const [id, k] of [["setAnim", "anim"], ["setSnd", "snd"], ["setDone", "done"], ["setHand", "hand"], ["setObj", "obj"], ["setCombo", "combo"]]) {
-        const li = fs[k] || [], cur = (c.sets || {})[k] || "", key = li.map((x) => x.id + x.name).join("|") + "#" + cur;
+      const cs = c.sets || {}, csOn = ["combo", "anim", "snd", "hand", "obj"].filter((k) => cs[k]);   // v3.23.0 ช่องเดียว · เลือกไว้หลายชุดแบบเดิมยังเล่นครบ
+      if (fs) $("setMore").textContent = csOn.length > 1 ? `เลือกไว้เดิมอีก ${csOn.length - 1} ชุด เล่นพร้อมกัน · เลือกใหม่แล้วเหลือชุดเดียว` : "";
+      if (fs) for (const [id, k] of [["setOne", "combo"], ["setDone", "done"]]) {
+        const li = fs[k] || [], cur = k === "done" ? cs.done || "" : csOn.length ? cs[csOn[0]] : "", key = li.map((x) => x.id + x.name).join("|") + "#" + cur;
         if ($(id)._k !== key) { $(id)._k = key; $(id).innerHTML = `<option value="">(ไม่ใช้)</option>${cur && !li.some((x) => x.id === cur) ? `<option value="${esc(cur)}">(ชุดที่ถูกลบ)</option>` : ""}${li.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`).join("")}`; }
         $(id).value = cur;
       }
@@ -477,7 +476,7 @@
     if (e.target.id === "rClip") send("g:op", { op: "rset", v: { k: "clip", val: e.target.value } });   // v3.14.0
     if (e.target.id === "fxSel" && e.target.value !== "") send("g:op", { op: "fxPick", v: Number(e.target.value) });
     if (e.target.id === "canSel" && e.target.value) send("g:op", { op: "set", v: { k: "model", val: e.target.value } });
-    if (e.target.dataset && e.target.dataset.cset2) send("g:op", { op: "set", v: { k: `set:${e.target.dataset.cset2}`, val: e.target.value } });
+    if (e.target.dataset && e.target.dataset.cset2) send("g:op", { op: "set", v: { k: e.target.dataset.cset2 === "one" ? "oneSet" : `set:${e.target.dataset.cset2}`, val: e.target.value } });
     if (e.target.id === "clipSel") send("g:op", { op: "set", v: { k: "clip", val: e.target.value } });
   });
   // ---- dropdown ทำเอง: ซ่อน <select> แล้วใช้ปุ่ม + รายการ (ค้นหาได้) แทน ----

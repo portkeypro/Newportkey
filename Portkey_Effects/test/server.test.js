@@ -1,5 +1,5 @@
-// เทสเซิร์ฟจำลอง Portkey_Effects v2.1.0: node Portkey_Effects/test/server.test.js
-// หน้า ADMIN (sixski-admin) · สิทธิ์ · ชุดท่าทางซ้อน ของ/เอฟเฟกต์/เสียง · ผล 🎬 เล่นชุด ในกระเป๋า · api ที่ฟาร์มใช้
+// เทสเซิร์ฟจำลอง Portkey_Effects v3.0.0: node Portkey_Effects/test/server.test.js
+// ชุดแบบเดียว · แปลงชุดเก่า · เล่นตามเวลา · สิทธิ์ · ผล เล่นชุด ในกระเป๋า · api ที่ฟาร์ม/แล็บตกปลาใช้
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const ROOT = path.join(__dirname, "..");
 let pass = 0, fail = 0; const ok = (n, c, info) => { if (c) { pass++; console.log("ok  ", n); } else { fail++; console.log("FAIL", n, info === undefined ? "" : JSON.stringify(info)); } };
@@ -12,6 +12,9 @@ function boot(opts) {
   fs.mkdirSync(path.join(resDir, "ui", "sounds"), { recursive: true });
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   for (const f of fs.readdirSync(path.join(ROOT, "ui", "sounds"))) fs.copyFileSync(path.join(ROOT, "ui", "sounds", f), path.join(resDir, "ui", "sounds", f));
+  const dataDir = path.join(tmp, "data", "Portkey_Effects"), setsFile = path.join(dataDir, "sets.json");
+  if (opts.old !== undefined) { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(setsFile, typeof opts.old === "string" ? opts.old : JSON.stringify(opts.old)); }
+  const handlers = {}, clientOn = {}, fxMade = [], objMade = [];
   const pages = [], perms = [], effects = new Map(), equips = [], pageEvents = [];
   let clock = 0; const timers = [];
   const fakeSet = (fn, ms) => { const t = { at: clock + (ms || 0), fn, id: timers.length + 1 }; timers.push(t); return t; };
@@ -26,148 +29,138 @@ function boot(opts) {
     props: [{ name: "ขวดยา", path: "/Game/P/Bottle.Bottle", pose: "/Game/A/HoldPose.HoldPose" }, { name: "ไม้กวาด", path: "/Game/P/Broom.Broom" }] };
   const bag = {
     library: () => library, holdOf: () => ({ hand: "r", scale: 1, ox: 0, oy: 0, rp: 0, ry: 0 }),
-    equip: (pl, prop, o) => equips.push([clock, prop, o.hand]), items: () => [], count: () => 0, itemLabel: (x) => x,
+    equip: (pl, prop, o) => equips.push([clock, prop, o.hand || ""]), items: () => [], count: () => opts.guard || 0, catalog: () => opts.catalog || {}, savedPose: (x) => (library.props.find((y) => y.path === x) || {}).pose || "", itemLabel: (x) => x,
     registerEffect: (d) => effects.set(d.type, d), unregisterEffect: (t) => effects.delete(t),
   };
-  const sent = [];
+  const sent = [], chats = [];
   const p = { id: 3, nickname: "Admin", accountId: "a3", health: 100, location: () => ({ x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }),
-    emit: (ev, d) => sent.push([clock, ev, JSON.parse(d)]), clearProp: () => equips.push([clock, "(clear)"]), equipProp() {}, setHealth(h) { this.health = h; } };
+    emit: (ev, d) => sent.push([clock, ev, JSON.parse(d)]), sendChat: (m) => chats.push(m), clearProp: () => equips.push([clock, "(clear)"]), equipProp() {}, setHealth(h) { this.health = h; } };
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
     setInterval: () => 0, clearInterval() {}, setTimeout: fakeSet, clearTimeout: (t) => { if (t) t.done = true; }, Date: { now: () => clock }, Math, JSON,
-    Events: { on() {}, onClient() {}, emit() {} },
+    Events: { on: (n, f) => (handlers[n] = handlers[n] || []).push(f), onClient: (n, f) => { clientOn[n] = f; }, emit() {} },
+    Fx: { catalog: () => [], create: (k, pth, o) => { fxMade.push([clock, pth, o]); return {}; }, destroy() {} },
+    WorldObject: { create: (k, m) => { objMade.push([clock, m]); return {}; }, destroy() {} },
     Exports: { get: (r) => { if (r === "sixski-admin" && !opts.noHost) return host; if (r === "Portkey_Bag" && !opts.noBag) return bag; throw new Error("no"); }, register() {} },
     PlayerManager: { getAll: () => [p] } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
-  return { ctx, host, pages, perms, effects, equips, sent, p, run, tmp, R: (c) => vm.runInContext(c, ctx), act: (t, d) => pages[0].act(p, t, d) };
+  return { chats,  handlers, clientOn, fxMade, objMade, setsFile, dataDir, ctx, host, pages, perms, effects, equips, sent, p, run, tmp, R: (c) => vm.runInContext(c, ctx), act: (t, d) => pages[0].act(p, t, d) };
 }
+
+const J = (x) => JSON.parse(JSON.stringify(x));
+const near = (a, b) => Math.abs(a - b) < 0.01;
+const DRINK = "/Game/A/Drink.Drink", OPEN = "/Game/A/Open.Open", POSE = "/Game/A/HoldPose.HoldPose", BOTTLE = "/Game/P/Bottle.Bottle", BROOM = "/Game/P/Broom.Broom", GLOW = "/Game/FX/Glow.Glow";
+const eq = (S) => S.equips.map(([t, a, h]) => `${t / 1000}:${a === "(clear)" ? "clear" : a.split("/").pop().split(".")[0] + (h ? ":" + h : "")}`).join(" ");
+const reset = (S) => { S.run(700); S.equips.length = 0; S.sent.length = 0; S.fxMade.length = 0; S.objMade.length = 0; };
+// เล่นแล้วคืนเวลาเทียบกับตอนเริ่ม
+const play = (S, refs, sec = 60) => { const t0 = S.R("Date.now()"); const len = S.R("api").play(S.p, refs, { at: { x: 5, y: 5, z: 5, areaId: "Overland" } }); S.run(sec); for (const l of [S.equips, S.sent, S.fxMade, S.objMade]) for (const r of l) r[0] -= t0; return len; };
 
 // ---- หน้า ADMIN / สิทธิ์ ----
 let S = boot();
-const pg = S.pages[0];
-ok("registers page 🎬 ชุดเอฟเฟกต์ on sixski-admin", pg && pg.id === "effects" && pg.name === "ชุดเอฟเฟกต์" && /\/Portkey_Effects\/ui\/sixski-bridge\.js\?v=2\.1\.6$/.test(pg.script), pg && pg.script);
-ok("perm fxLib under group ชุดเอฟเฟกต์", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0][0] === "fxLib" && g === "ชุดเอฟเฟกต์"));
-const st = pg.state(S.p);
-ok("state: sets + library anims/props + sounds", st.ext && st.ext.sets && st.ext.anims.length === 2 && st.ext.props.length === 2 && st.ext.sounds.length >= 7 && st.perms.fxLib === true);
-// v2.1.2 เสียงที่ผู้ใช้ส่งมา 4 ไฟล์ อยู่ในคลังเสียงเลือกได้
-ok("sounds: 4 user files in library", ["sound-effect-287.mp3", "sound-effect-1674.mp3", "sound-effect-3006.mp3", "sound-effect-3007.mp3"].every((f) => st.ext.sounds.some((x) => x.file === f)));
-// v2.1.3 api.sounds() ให้ระบบอื่นเลือกเสียงจากคลังกลาง
-{ const A0 = S.R("api"), sl = A0 && typeof A0.sounds === "function" ? JSON.parse(JSON.stringify(A0.sounds())) : null; ok("api.sounds(): file + Thai name", sl && sl.some((x) => x.file === "water.mp3" && /น้ำ/.test(x.name)) && sl.some((x) => x.file === "sound-effect-287.mp3")); ok("v2.1.6 fish splash sounds named", sl && sl.some((x) => x.file === "fish-splash.mp3" && /ปลากระโดดน้ำ/.test(x.name))); }
-ok("starter sets made (sound + status)", st.ext.sets.snd.length >= 5 && st.ext.sets.st.length >= 2);
+const pg = S.pages[0], VER = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+ok("page data registered without its own menu", pg && pg.id === "effects" && pg.inMenu === false && pg.script === `/Portkey_Effects/ui/sixski-bridge.js?v=${VER}` && S.R("VERSION") === VER, pg && pg.script);
+ok("perm fxLib kept", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0][0] === "fxLib" && g === "ชุดเอฟเฟกต์"));
+const st = J(pg.state(S.p).ext);
+ok("state: one list of sets + libraries", Array.isArray(st.sets) && st.sets.length === 5 && st.anims.length === 2 && st.props.length === 2 && st.sounds.length >= 7 && st.props[0].pose === POSE);
+ok("user sound files still in library", ["sound-effect-287.mp3", "sound-effect-1674.mp3"].every((f) => st.sounds.some((x) => x.file === f)));
 const S2 = boot({ can: (p, k) => k !== "Portkey_Effects.fxLib" });
-ok("no perm: page hidden, state null, actions refused", S2.pages[0].show(S2.p) === false && S2.pages[0].state(S2.p).ext === null && S2.act("setSave", { kind: "anim", set: {} }).error);
-ok("bridge-style prefix fxlib.xxx still works", !S.act("fxlib.stopTry", {}));
+ok("no perm: hidden, state null, every action refused", S2.pages[0].show(S2.p) === false && S2.pages[0].state(S2.p).ext === null && S2.R("api").canEdit(S2.p) === false && ["setSave", "setCopy", "setDelete", "setTry", "editStart"].every((a) => S2.act(a, { id: "x", set: {} }).error));
 
-// ---- ชุดท่าทาง ซ้อน ของ/เอฟเฟกต์/เสียง ----
-const set = { name: "ดื่มยา", auto: false, items: [
-  { clip: "/Game/A/Open.Open", sec: 2, loop: 1, d: 0, prop: "/Game/P/Bottle.Bottle", hand: "r", snd: "pop.mp3", vol: 80 },
-  { clip: "/Game/A/Drink.Drink", sec: 1.5, loop: 2, d: 0.5, prop: "/Game/P/Bottle.Bottle", fx: "/Game/FX/Glow.Glow", fxScale: 2, fxWhere: "front" },
-  { clip: "", sec: 2, loop: 1, d: 0, prop: "/Game/P/Bottle.Bottle", hand: "l" },
-  { clip: "/Game/A/Drink.Drink", sec: 1, loop: 1, d: 0 },
-  { clip: "javascript:x", prop: "../../etc", snd: "../x.mp3", fx: "bad", sec: 99, loop: 9, d: -1 },
-] };
-const r = S.act("setSave", { kind: "anim", set });
-ok("save anim set", typeof r === "string" && /ดื่มยา/.test(r), r);
-const saved = S.R("data.anim[data.anim.length - 1]");
-ok("step extras kept (prop/hand/snd/vol/fx/fxScale/fxWhere)", saved.items[0].prop === "/Game/P/Bottle.Bottle" && saved.items[0].snd === "pop.mp3" && saved.items[0].vol === 80 && saved.items[1].fx === "/Game/FX/Glow.Glow" && saved.items[1].fxScale === 2 && saved.items[1].fxWhere === "front" && saved.items[2].hand === "l", saved.items.slice(0, 3));
-const bad = saved.items[4];
-ok("bad values cleaned (paths, ranges)", bad.clip === "" && !bad.prop && !bad.snd && !bad.fx && bad.sec === 15 && bad.loop === 5 && bad.d === 0, bad);
-ok("set length = steps one after another", Math.abs(S.R(`setLength("anim", data.anim[data.anim.length-1])`) - (2 + 0.5 + 3 + 2 + 1 + 75)) < 1e-9);
-S.R("data.anim[data.anim.length-1].items.pop(); 0");
-S.sent.length = 0; S.equips.length = 0;
-const len = S.R(`play(PlayerManager.getAll()[0], { anim: data.anim[data.anim.length-1].id }, {})`);
-ok("play returns set length", Math.abs(len - 8.5) < 1e-9, len);
-const anim = S.sent.find((x) => x[1] === "pkfx:anim");
-ok("anims sent in order, empty-clip step uses prop's hold pose", anim && anim[2].steps.map((x) => x.clip).join(",") === "/Game/A/Open.Open,/Game/A/Drink.Drink,/Game/A/HoldPose.HoldPose,/Game/A/Drink.Drink", anim && anim[2].steps);
-ok("anim gaps (d) match real start times", anim && anim[2].steps.map((x) => x.d).join(",") === "0,0.5,0,0", anim && anim[2].steps.map((x) => x.d));
-S.run(20);
-const eq = S.equips.map(([t, a, h]) => `${t / 1000}:${a === "(clear)" ? "clear" : a.split("/").pop() + ":" + h}`);
-ok("prop: equip at 0 (right), switch to left hand at step 3 (5.5s), cleared when step 4 starts (7.5s)", eq.join(" ") === "0:clear 0:Bottle.Bottle:r 5.5:clear 5.5:Bottle.Bottle:l 7.5:clear", eq);
-const snd = S.sent.filter((x) => x[1] === "pkfx:snd");
-ok("sound of step 1 plays at 0s with its volume", snd.length === 1 && snd[0][0] === 0 && snd[0][2].items[0].file === "pop.mp3" && snd[0][2].items[0].vol === 80, snd);
-ok("auto name joins anim + prop", S.R(`cleanSet("anim", { auto: true, items: [{ clip: "/Game/A/Drink.Drink", prop: "/Game/P/Bottle.Bottle" }, { prop: "/Game/P/Broom.Broom" }] }).name`) === "ดื่ม + ขวดยา › ไม้กวาด");
-ok("old anim sets (clip only) still play as before", (() => { S.sent.length = 0; S.R(`data.anim.push(cleanSet("anim", { name: "x", items: [{ clip: "/Game/A/Drink.Drink", sec: 2, loop: 1, d: 0 }] }))`); S.R(`play(PlayerManager.getAll()[0], { anim: data.anim[data.anim.length-1].id }, {})`); const a = S.sent.find((x) => x[1] === "pkfx:anim"); return a && a[2].steps.length === 1; })());
+// ---- สร้าง / แก้ / สำเนา / ลบ ----
+const cake = { name: "กินเค้ก", parts: [{ t: "hold", prop: BOTTLE, sec: 3, d: 0 }, { t: "snd", file: "pop.mp3", vol: 70, d: 0.5 }, { t: "fx", path: GLOW, d: 1, where: "me" }] };
+ok("save new set", /สร้าง/.test(S.act("setSave", { set: cake })));
+const id = S.R("data.sets[data.sets.length-1].id");
+reset(S); let len = play(S, { combo: id });
+ok("held item: hand/position/pose all from the item page", eq(S) === "0:Bottle 3:clear" && S.sent.some(([t, e, d]) => e === "pkfx:anim" && d.steps.length === 1 && d.steps[0].clip === POSE && d.steps[0].hold && d.steps[0].sec === 3) && len === 3, [eq(S), S.sent, len]);
+ok("sound and effect start at their own time", S.sent.some(([t, e, d]) => e === "pkfx:snd" && d.items[0].d === 0.5) && S.fxMade.length === 1 && S.fxMade[0][0] === 1000);
+S.act("setSave", { id, set: { ...cake, parts: [{ ...cake.parts[0], clip: DRINK, loop: 2, sec: 1.5 }] } }); reset(S); play(S, { combo: id });
+ok("another pose can override the saved one", S.sent.find((x) => x[1] === "pkfx:anim")[2].steps[0].clip === DRINK && S.sent.find((x) => x[1] === "pkfx:anim")[2].steps[0].loop === 2 && eq(S) === "0:Bottle 3:clear");
+ok("bad values are cleaned", (() => { const c = J(S.R("cleanSet")({ name: "x".repeat(99), parts: [{ t: "hold", clip: "javascript:x", prop: "../../etc", sec: 999, d: -5 }, { t: "snd", file: "../a.mp3" }, { t: "nope" }, null] })); return c.name.length === 40 && c.parts.length === 2 && c.parts[0].clip === "" && c.parts[0].prop === "" && c.parts[0].sec === 60 && c.parts[0].d === 0 && c.parts[1].file === ""; })());
+S.act("setCopy", { id }); const n0 = S.R("data.sets.length");
+ok("copy gets its own id", new Set(J(S.R("data.sets.map((s) => s.id)"))).size === n0 && /สำเนา/.test(S.R("data.sets[data.sets.length-1].name")));
+S.act("setDelete", { id: S.R("data.sets[data.sets.length-1].id") }); ok("delete", S.R("data.sets.length") === n0 - 1);
+ok("saving a set deleted by someone else = error, not a new set", S.act("setSave", { id: "gone", set: cake }).error && S.R("data.sets.length") === n0 - 1);
 
-// ---- ผล 🎬 เล่นชุด ในกระเป๋า ----
-const fxset = S.effects.get("fxset");
-ok("registers bag effect 🎬 fxset with a set picker", fxset && fxset.icon === "🎬" && fxset.fields[0].kind === "select");
-const optsList = fxset.fields[0].options();
-ok("picker lists anim sets and combos", optsList.some(([v, t]) => v === `anim:${saved.id}` && /ดื่มยา/.test(t)));
-ok("check: missing set -> message", fxset.check(S.p, { set: "anim:nope" }) && fxset.check(S.p, { set: `anim:${saved.id}` }) === null);
-S.sent.length = 0;
-fxset.run(S.p, { set: `anim:${saved.id}` });
-ok("run plays the set", S.sent.some((x) => x[1] === "pkfx:anim"));
-S.R("data.st[0].chance = 100; 0"); S.R(`data.combo.push(cleanSet("combo", { name: "c", items: [{ k: "anim", id: ${JSON.stringify(saved.id)}, d: 0 }, { k: "st", id: data.st[0].id }] }))`);
-const cid = S.R("data.combo[data.combo.length-1].id");
-S.sent.length = 0;
-fxset.run(S.p, { set: `combo:${cid}` });
-S.run(30);
-ok("combo: plays then its status after the set ends", S.sent.some((x) => x[1] === "pkfx:anim") && S.sent.some((x) => x[1] === "pkfx:screen" && x[0] >= 8500));
-S.R("startUp.call && 0");
-// ---- api ที่ฟาร์มใช้ ----
-const api = S.R("api");
-ok("api: list/get/length/play/stop/status/comboStatus/registerUsage", ["list", "get", "length", "play", "stop", "status", "comboStatus", "registerUsage"].every((k) => typeof api[k] === "function") && api.list("anim").length >= 1);
-api.registerUsage("Portkey_Farm", () => [{ kind: "anim", id: saved.id, where: "ฟาร์ม › แมนเดรก" }]);
-ok("usage shows in state", (pg.state(S.p).ext.used[saved.id] || []).includes("ฟาร์ม › แมนเดรก"));
-// ---- 🎛️ ตั้งค่าในเกม: ยืมจอเมนู ----
-S.act("__mini", {});
-ok("__mini: holds the menu", !!S.host.held && typeof S.host.held.onMenuKey === "function");
-S.act("editStart", { kind: "snd", set: { name: "x", items: [{ file: "pop.mp3" }] } });
-ok("edit opens in-game panel", S.sent.some((x) => x[1] === "pkfx:edit" && x[2].kind === "snd"));
-S.host.held.onMenuKey(S.p);
-ok("menu key during edit: closes panel and reopens page", S.sent.some((x) => x[1] === "pkfx:edit" && x[2].close) && S.host.released === "effects");
-// ---- v2.1.0 🧩 ชุดรวมเลือกจาก 📚 คลังได้ ----
-{
-  const L = boot();
-  const r = L.act("setSave", { kind: "combo", set: { name: "ลองคลัง", items: [
-    { k: "anim", id: "lib:/Game/A/Drink.Drink", d: 0 }, { k: "snd", id: "lib:pop.mp3", d: 0.5 }, { k: "hand", id: "lib:/Game/P/Bottle.Bottle", d: 0 },
-    { k: "fx", id: "lib:/Game/FX/Glow.Glow", d: 1 }, { k: "obj", id: "lib:/Game/X/Y.Y", d: 0 } ] } });
-  const c = L.R(`JSON.stringify(data.combo.find((x) => x.name === "ลองคลัง"))`);
-  const cs = JSON.parse(c || "null");
-  ok("combo saves lib: ids for anim/snd/hand/fx", cs && cs.items.length === 5 && cs.items[0].id === "lib:/Game/A/Drink.Drink" && cs.items[1].id === "lib:pop.mp3" && cs.items[3].id === "lib:/Game/FX/Glow.Glow", c);
-  ok("lib: not allowed for ของโผล่ (cleared)", cs && cs.items[4].id === "");
-  L.act("setSave", { kind: "combo", set: { name: "แย่", items: [{ k: "snd", id: "lib:../../evil.mp3" }, { k: "anim", id: "lib:C:/x" }] } });
-  ok("bad lib: ids cleared", JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === "แย่").items.map((x) => x.id))`)).every((x) => x === ""));
-  L.sent.length = 0; L.equips.length = 0;
-  const len = L.R(`api.play(PlayerManager.getAll()[0], { combo: ${JSON.stringify(cs.id)} })`);
-  L.run(5);
-  ok("play: lib anim sent", L.sent.some((x) => x[1] === "pkfx:anim" && x[2].steps.some((y) => y.clip === "/Game/A/Drink.Drink")));
-  ok("play: lib sound sent at 0.5s", L.sent.some((x) => x[1] === "pkfx:snd" && x[0] === 500 && JSON.stringify(x[2]).includes("pop.mp3")), L.sent.filter((x) => x[1] === "pkfx:snd"));
-  ok("play: lib prop held then cleared", L.equips.some((x) => x[1] === "/Game/P/Bottle.Bottle") && L.equips.some((x) => x[1] === "(clear)"));
-  ok("combo length counts lib parts (3s)", len >= 3, len);
-  L.sent.length = 0;
-  L.act("setTry", { kind: "combo", set: { name: "x", items: [{ k: "anim", id: "lib:/Game/A/Open.Open", d: 0 }] } });
-  ok("▶ ลองส่วนเดียว (setTry combo with one lib part)", L.sent.some((x) => x[1] === "pkfx:anim" && x[2].steps.some((y) => y.clip === "/Game/A/Open.Open")));
-}
-// ---- v2.1.1 ✋ ของในมือจากคลังในชุดรวม เลือกมือได้ ----
-{
-  const L = boot();
-  const P = "lib:/Game/P/Bottle.Bottle";
-  const save = (name, hand) => { L.act("setSave", { kind: "combo", set: { name, items: [{ k: "hand", id: P, d: 0, ...(hand === undefined ? {} : { hand }) }] } }); return JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === ${JSON.stringify(name)}))`)); };
-  const handOf = (c) => { L.equips.length = 0; L.R(`api.play(PlayerManager.getAll()[0], { combo: ${JSON.stringify(c.id)} })`); L.run(1); const e = L.equips.find((x) => x[1] === "/Game/P/Bottle.Bottle"); return e ? e[2] : "(none)"; };
-  const c0 = save("ตามคลัง"), cL = save("ซ้าย", "l"), cB = save("สองมือ", "both"), cX = save("แปลก", "zzz");
-  ok("saved hand: default = '' (ตามคลัง)", c0.items[0].hand === "", c0.items[0]);
-  ok("saved hand: l / both kept, bad value -> ''", cL.items[0].hand === "l" && cB.items[0].hand === "both" && cX.items[0].hand === "");
-  ok("ตามคลัง: no hand override sent to bag (bag uses library hand)", handOf(c0) === undefined, handOf(c0));
-  ok("มือซ้าย: bag.equip gets hand l", handOf(cL) === "l");
-  ok("สองมือ: bag.equip gets hand b", handOf(cB) === "b");
-  L.act("setSave", { kind: "combo", set: { name: "ชุดเอง", items: [{ k: "snd", id: "lib:pop.mp3", d: 0, hand: "l" }] } });
-  ok("hand field only kept on ✋ lib rows", JSON.parse(L.R(`JSON.stringify(data.combo.find((x) => x.name === "ชุดเอง").items[0])`)).hand === undefined);
-  L.equips.length = 0;
-  L.act("setTry", { kind: "combo", set: { name: "x", items: [{ k: "hand", id: P, d: 0, hand: "l" }] } });
-  L.run(1);
-  ok("▶ ลองส่วนนี้ uses chosen hand", L.equips.some((x) => x[1] === "/Game/P/Bottle.Bottle" && x[2] === "l"), L.equips);
-  // ชุดของในมือที่สร้างเอง ตั้งสองมือ = ส่ง b ให้กระเป๋า (เดิมกลายเป็นมือขวา)
-  L.act("setSave", { kind: "hand", set: { name: "ถือสองมือ", items: [{ prop: "/Game/P/Box.Box", hand: "both", sec: 2, d: 0 }] } });
-  const hs = JSON.parse(L.R(`JSON.stringify(data.hand.find((x) => x.name === "ถือสองมือ"))`));
-  L.equips.length = 0; L.R(`api.play(PlayerManager.getAll()[0], { hand: ${JSON.stringify(hs.id)} })`); L.run(1);
-  ok("hand set with 🙌 สองมือ -> bag hand b", L.equips.some((x) => x[1] === "/Game/P/Box.Box" && x[2] === "b"), L.equips);
-}
-// ---- ไม่มีกระเป๋า / ไม่มี sixski-admin ----
-const S3 = boot({ noBag: true });
-ok("no Portkey_Bag: still starts, page works, no libraries", S3.pages.length === 1 && S3.pages[0].state(S3.p).ext.anims.length === 0);
-const S4 = boot({ noHost: true });
-ok("no sixski-admin: starts without page (api still there)", S4.pages.length === 0 && typeof S4.R("api.play") === "function");
-ok("data saved to data/Portkey_Effects/sets.json (not in resource folder)", (() => { S.R("flush()"); return fs.existsSync(path.join(S.tmp, "data", "Portkey_Effects", "sets.json")); })());
+// ---- ท่า/ของซ้อนเวลา ----
+const hold = (parts, sec) => { reset(S); const s = S.R("cleanSet")({ parts: parts.map((x) => ({ t: "hold", ...x })) }); S.R("data.sets").push(s); play(S, { combo: s.id }, sec); S.R("data.sets").pop(); const a = S.sent.find((x) => x[1] === "pkfx:anim"); return [eq(S), a ? a[2].steps.map((x) => `${x.clip.split(".").pop()} d${+x.d.toFixed(2)} s${+x.sec.toFixed(2)}`).join(", ") : ""]; };
+let r = hold([{ prop: BOTTLE, clip: OPEN, sec: 2, d: 0 }, { prop: BOTTLE, clip: DRINK, sec: 2, d: 2 }]);
+ok("same item across two parts: not dropped in between", r[0] === "0:Bottle 4:clear" && r[1] === "Open d0 s2, Drink d0 s2", r);
+r = hold([{ prop: BOTTLE, sec: 2, d: 0 }, { prop: BROOM, sec: 2, d: 2 }]);
+ok("item swap: old one cleared first", /^0:Bottle (2:clear )+2:Broom 4:clear$/.test(r[0]), r);
+r = hold([{ prop: BOTTLE, sec: 4, d: 0 }, { prop: BROOM, sec: 2, d: 1 }]);
+ok("overlap: the one still held comes back", r[0] === "0:Bottle 1:Broom 3:clear 3:Bottle 4:clear", r);
+r = hold([{ clip: DRINK, sec: 3, d: 0 }, { prop: BOTTLE, sec: 3, d: 0 }]);
+ok("chosen pose wins over the saved pose at the same time", r[1] === "Drink d0 s3", r);
+r = hold([{ clip: DRINK, sec: 4, d: 0 }, { clip: OPEN, sec: 2, d: 1 }]);
+ok("overlapping poses: next one cuts the first", r[1] === "Drink d0 s1, Open d0 s2", r);
+r = hold([{ clip: DRINK, sec: 1, d: 0.5 }, { clip: OPEN, sec: 2, d: 4 }]);
+ok("gap between poses kept", r[1] === "Drink d0.5 s1, Open d2.5 s2", r);
+
+// ---- แปลงชุดเก่า ----
+const old = { version: "2.1.6", starters: true,
+  anim: [{ id: "a1", name: "ดื่มยา", auto: true, items: [{ clip: OPEN, sec: 2, loop: 1, d: 0, prop: BOTTLE, hand: "r", snd: "pop.mp3", vol: 80 }, { clip: DRINK, sec: 1.5, loop: 2, d: 0.5, prop: BOTTLE, hand: "r", fx: GLOW, fxScale: 2, fxWhere: "front" }, { clip: "", sec: 2, loop: 1, d: 0, prop: BOTTLE, hand: "l" }] }],
+  snd: [{ id: "s1", name: "กรี๊ด", hear: "near", range: 20, items: [{ file: "scream.mp3", vol: 85, from: 0.5, to: 2, d: 2.2 }] }],
+  fx: [{ id: "f1", name: "แสง", items: [{ path: GLOW, scale: 1.5, sec: 3, where: "spot", yaw: 90, pitch: 10, d: 1 }] }, { id: "dup", name: "ซ้ำ", items: [{ path: GLOW, d: 0 }] }],
+  hand: [{ id: "h1", name: "ถือ", items: [{ prop: BOTTLE, hand: "r", scale: 1, sec: 4, d: 0 }] }, { id: "h2", name: "ถือปรับเอง", items: [{ prop: BROOM, hand: "both", scale: 1.5, sec: 2, d: 0, own: true, ox: 3, oy: 4, rp: 5, ry: 6 }] }],
+  st: [{ id: "st1", name: "โดนกัด", chance: 25, noDie: false, guard: "glove", items: [{ k: "hp", v: 15, d: 0 }, { k: "anim", v: "a1", d: 1 }] }],
+  obj: [{ id: "o1", name: "บัว", items: [{ model: "/Game/M/SM_Can.SM_Can", where: "spot", u: 50, sec: 5, move: "tilt", amt: 40, d: 0, att: [{ t: "fx", path: GLOW, fo: 40, fu: 10 }, { t: "snd", file: "water.mp3", d: 1 }] }] }],
+  combo: [{ id: "c1", name: "รวม", items: [{ k: "anim", id: "a1", d: 1 }, { k: "snd", id: "s1", d: 0.5 }, { k: "st", id: "st1", d: 0 }, { k: "obj", id: "o1", d: 0 }, { k: "fx", id: "deleted", d: 0 }] },
+    { id: "c2", name: "คลัง", items: [{ k: "snd", id: "lib:pop.mp3", d: 0 }, { k: "hand", id: `lib:${BOTTLE}`, hand: "l", d: 2 }] }, { id: "dup", name: "ซ้ำรวม", items: [{ k: "fx", id: "f1", d: 0 }] }] };
+const M = boot({ old, catalog: { potion: { label: "น้ำยา", cmds: [{ name: "ดื่ม", effects: [{ type: "fxset", set: "anim:a1" }] }] }, cake: { label: "เค้ก", cmds: [{ name: "กิน", effects: [{ type: "fxset", set: "combo:c1" }] }] } } });
+const A = M.R("api"), by = (x) => J(M.R("data.sets")).find((s) => s.id === x);
+ok("every old set converted, same ids", ["a1", "s1", "f1", "h1", "h2", "st1", "o1", "c1", "c2", "dup"].every(by) && M.R("data.sets.length") === 11, J(M.R("data.sets")).map((s) => s.id));
+ok("old file kept as backup, new file is the new form", JSON.parse(fs.readFileSync(path.join(M.dataDir, "sets-before-v3.json"), "utf8")).anim.length === 1 && Array.isArray(JSON.parse(fs.readFileSync(M.setsFile, "utf8")).sets));
+let p = by("a1").parts;
+ok("old pose steps become parts with real start times", p.map((x) => `${x.t}@${x.d}`).join(" ") === "hold@0 snd@0 hold@2.5 fx@2.5 hold@5.5" && p[1].vol === 80 && p[3].scale === 2 && p[3].where === "front" && p[3].sec === 3 && p[4].hand === "l" && !p[0].hand, p);
+reset(M); play(M, { anim: "a1" });
+ok("old pose set plays with the same timing", /^0:Bottle 2:clear 2.5:Bottle (5.5:clear )+5.5:Bottle:l 7.5:clear$/.test(eq(M)) && M.sent.find((x) => x[1] === "pkfx:anim")[2].steps.length === 3, eq(M));
+p = by("s1").parts[0]; ok("sound: trim, hearing range kept", p.from === 0.5 && p.to === 2 && p.hear === "near" && p.range === 20 && p.d === 2.2, p);
+p = by("f1").parts[0]; ok("effect: rotation, place, size kept", p.yaw === 90 && p.pitch === 10 && p.where === "spot" && p.scale === 1.5 && p.sec === 3, p);
+p = by("h2").parts[0]; ok("own hold values kept until switched to the item page", p.own && p.ox === 3 && p.ry === 6 && p.hand === "both" && p.scale === 1.5, p);
+p = by("st1"); ok("status: chance, can die, guard kept", p.chance === 25 && p.noDie === false && p.guard === "glove" && p.parts.length === 2, p);
+p = by("o1").parts[0]; ok("object: move + attached effect/sound kept", p.move === "tilt" && p.amt === 40 && p.u === 50 && p.att.length === 2 && p.att[0].fo === 40, p);
+p = by("c1"); ok("combined set: parts copied in with the offset, missing ones skipped", p.parts.filter((x) => x.t === "hold").map((x) => x.d).join() === "1,3.5,6.5" && p.parts.find((x) => x.file === "scream.mp3").d === 2.7 && p.chance === 25 && p.guard === "glove" && p.parts.filter((x) => x.t === "st").length === 2, p);
+p = by("c2"); ok("combined set from libraries", p.parts[0].file === "pop.mp3" && p.parts[1].prop === BOTTLE && p.parts[1].hand === "l" && p.parts[1].d === 2, p);
+ok("same id used by two kinds: both still found", A.get("combo", "dup").name === "ซ้ำรวม" && A.get("fx", "dup").name === "ซ้ำ");
+const again = boot({ old: JSON.parse(fs.readFileSync(M.setsFile, "utf8")) });
+ok("restart: nothing changes, not converted twice", JSON.stringify(again.R("data.sets")) === JSON.stringify(M.R("data.sets")) && !fs.existsSync(path.join(again.dataDir, "sets-before-v3.json")) && again.R("api").get("fx", "dup").name === "ซ้ำ");
+const bad = boot({ old: "{broken" }); ok("broken file: kept aside, server still starts", fs.readFileSync(path.join(bad.dataDir, "sets-broken.json"), "utf8") === "{broken" && bad.pages.length === 1);
+
+// ---- api ที่ฟาร์ม / แล็บตกปลา ใช้ ----
+reset(M); play(M, { anim: "a1", snd: "s1", fx: "f1" });
+ok("old-style call with several sets plays them together", M.sent.filter((x) => x[1] === "pkfx:snd").length === 2 && M.fxMade.length === 2 && M.sent.some((x) => x[1] === "pkfx:anim"), M.fxMade);
+ok("list(kind) = only sets with that part, list() = all", A.list("st").map((x) => x.id).sort().join() === "c1,st1" && A.list("combo").length === 11 && A.list().length === 11 && A.list("obj").length === 2);
+ok("get().items tells which parts exist", A.get("combo", "c1").items.map((x) => x.k).sort().join() === "anim,fx,hand,obj,snd,st" && A.get("combo", "s1").items.map((x) => x.k).join() === "snd" && A.get("combo", "zz") === null);
+ok("comboStatus", A.comboStatus("c1") === "c1" && A.comboStatus("s1") === "");
+reset(M); M.R("Math").random = () => 0; ok("status runs by id, play never runs it", A.status(M.p, "st1") === true); M.run(5);
+ok("status: hp + next set", M.p.health === 85 && M.sent.some((x) => x[1] === "pkfx:anim"));
+M.R("Math").random = () => 0.5; ok("status chance respected", A.status(M.p, "st1") === false);
+A.registerUsage("Farm", () => [{ kind: "anim", id: "a1", where: "ฟาร์ม › แมนเดรก" }]);
+ok("used-at list: items + farm", JSON.stringify(M.pages[0].state(M.p).ext.used.a1) === JSON.stringify(["ไอเท็ม น้ำยา", "ฟาร์ม › แมนเดรก"]), M.pages[0].state(M.p).ext.used);
+
+// ---- ไอเท็มในกระเป๋า ----
+const E = M.effects.get("fxset"), opts = J(E.fields[0].options());
+ok("item choice: every set once + old value still shown by name", opts.filter((o) => o[0].startsWith("combo:")).length === 11 && opts.some((o) => o[0] === "anim:a1" && o[1] === "ดื่มยา"));
+M.R("Math").random = () => 0; M.p.health = 100;
+ok("item plays old and new values", E.check(M.p, { set: "anim:a1" }) === null && E.check(M.p, { set: "combo:c1" }) === null && /ถูกลบ/.test(E.check(M.p, { set: "combo:none" })));
+reset(M); E.run(M.p, { set: "combo:c1" }); M.run(30); ok("item: status after the action", M.p.health === 85 && M.equips.length > 0 && M.objMade.length === 1);
+
+// ---- ลอง + ปรับในเกม ----
+reset(M); M.p.health = 100; M.act("setTry", { set: { parts: [{ t: "st", k: "hp", v: 5, d: 0 }] } }); M.run(1); ok("try a status-only set", M.p.health === 95);
+M.act("editStart", { id: "f1", set: by("f1") });
+ok("in-game edit: menu lent, panel opened, preview + ring shown", M.host.held && M.sent.some((x) => x[1] === "pkfx:edit" && x[2].set && x[2].set.id === "f1") && M.sent.some((x) => x[1] === "pkfx:edit" && x[2].ring && x[2].ring.part === "fx"));
+const op = (d) => M.clientOn["pkfx:editOp"](M.p, JSON.stringify(d));
+const ed = by("f1"); ed.parts[0].yaw = 45; ed.parts.push({ t: "hold", prop: BOTTLE, sec: 2, d: 0 });
+op({ op: "sel", set: ed, i: 1, part: "obj" }); ok("hold part: no ring", M.sent[M.sent.length - 1][2].ring === null);
+M.host.released = ""; op({ op: "save", set: { ...ed, id: "a1" } });
+ok("save from the panel: right set, back to the bag page", by("f1").parts[0].yaw === 45 && by("f1").parts.length === 2 && by("a1").parts.length === 5 && M.host.released === "bag", M.host.released);
+M.act("editStart", { id: "", set: { name: "ใหม่", parts: [] } }); const c0 = M.R("data.sets.length"); op({ op: "play", set: { parts: [] }, only: -1 }); op({ op: "save", set: { name: "ใหม่", parts: [] } });
+ok("new set can be saved from the panel", M.R("data.sets.length") === c0 + 1);
+M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.held.onMenuKey(M.p); ok("menu key = cancel, page comes back", M.host.released === "bag" && M.R("editing.size") === 0);
+
+// ---- /fxcheck ----
+for (const f of M.handlers.chatCommand) f(M.p, "/fxcheck", "fxcheck");
+ok("/fxcheck in plain English", M.chats.length === 5 && M.chats.every((x) => /^[\x20-\x7e]+$/.test(x)) && /converted: OK - 11/.test(M.chats[1]), M.chats);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

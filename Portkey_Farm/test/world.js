@@ -32,6 +32,7 @@ function world(opts = {}) {
   const exportsMap = {};
   if (!opts.noHost) exportsMap["sixski-admin"] = host;
   if (!opts.noHud) exportsMap["sixski-hud"] = hud;
+  if (opts.effects) exportsMap["Portkey_Effects"] = opts.effects;   // v3.23.0
   if (opts.skills) exportsMap["Portkey_Skills"] = opts.skills;
   if (opts.gnome) exportsMap["Portkey_Gnome"] = opts.gnome;   // v3.15.0 🐾
   const logs = [];
