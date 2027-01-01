@@ -229,7 +229,7 @@ function open(cfg) {
     if (!sess || sess.view !== id) return;
     sess.saving = true;
     // ก่อนบันทึก: หน้าตายังเป็นตัวที่แต่งไว้ไหม (ไม่ตรง = ใส่กลับแล้วรอเกมใส่ให้ก่อน)
-    const fixed = sess.kept ? restoreKept("save", !!sess.rescaled) : 0;
+    const fixed = sess.kept ? restoreKept("save", !!sess.rescaledFull) : 0;
     if (fixed < 0 && sess.ready) Web.emit(sess.view, "ck:toast", { msg: "หน้าตาไม่ตรงกับที่แต่งไว้ ลองเลือกแบบใหม่อีกครั้งก่อนบันทึก", ok: false });
     if (fixed < 0) { sess.saving = false; return; }
     const go = () => { if (sess && sess.view === id) sendSave(d); };
@@ -474,20 +474,22 @@ const KEEP_MS = 300, RESCALE_QUIET_MS = 2500;
 // หน้าตาทั้งตัวที่จำไว้ + หมวดที่เลือกหลังจำ + ส่วนสูงตามแถบตอนนี้
 function lookFromKept(k) {
   const full = { ...k.full, presets: { ...((k.full && k.full.presets) || {}) }, scale: sess.heightPct / 100, scaleMode: "full" };
+  // v1.18.0 เสื้อผ้า = ตามที่ใส่อยู่ตอนนี้ (ไม่ใส่ชุดที่จำไว้ตอนเปิด ซึ่งอาจเป็นชุดเริ่มต้นผู้ชาย)
+  const now = fullLook();
+  if (now && Array.isArray(now.gear)) full.gear = now.gear; else delete full.gear;
   for (const [key, v] of Object.entries(k.look)) {
     if (OUTSIDE[key]) full[OUTSIDE[key]] = v;
     else full.presets[key] = v;
   }
   return full;
 }
-// v1.17.0 ส่งส่วนสูงพร้อมหน้าตาที่แต่งอยู่ทั้งตัว: เซิร์ฟใส่ทั้งสองอย่างในครั้งเดียว ร่างไม่กลับเป็นตัวเริ่มต้น (ผู้ชาย)
-// ช่วงหลังย่อขยายตัวไม่อ่านหน้าตาจากจอ (อาจเป็นตัวที่เกมสร้างใหม่) ใช้ตัวที่จำไว้แทน
+// v1.18.0 ส่งแค่ส่วนสูง (เซิร์ฟย่อขยายแบบให้เห็นอย่างเดียวระหว่างแต่ง) ไม่ส่งหน้าตา / เสื้อผ้า
+// (v1.17.0 ส่งหน้าตาทั้งตัว = เสื้อผ้าชุดเริ่มต้นผู้ชายติดไปด้วย)
 function sendHeight() {
   if (!sess) return;
   if (!(sess.rescaleAt && Date.now() - sess.rescaleAt < RESCALE_QUIET_MS)) keepNow();
-  const look = sess.kept && sess.kept.full ? lookFromKept(sess.kept) : null;
   sess.rescaleAt = Date.now();
-  Events.emitServer("pkcreator:height", look ? { pct: sess.heightPct, look } : { pct: sess.heightPct });
+  Events.emitServer("pkcreator:height", { pct: sess.heightPct });
 }
 function genderNow() {
   try { const l = Creator.exportLook(); return l && (l.gender === "male" || l.gender === "female") ? l.gender : ""; } catch { return ""; }
@@ -636,12 +638,14 @@ Events.on("pkcreator:diag", () => {
   });
 });
 // เซิร์ฟย่อขยายตัวแล้ว: เช็ก 2 รอบ (เกมอาจสร้างตัวใหม่ช้า)
-Events.on("pkcreator:rescaled", () => {
+Events.on("pkcreator:rescaled", (raw) => {
   const s = sess;
   if (!s) return;
   s.rescaled = true;
-  // v1.12.0 ใส่ทั้งตัวกลับทุกครั้ง (ไม่เชื่อว่าเกมบอกว่าตรง) 2 รอบ เผื่อเกมสร้างตัวใหม่ช้า
-  for (const ms of [500, 1500]) setTimeout(() => { if (sess === s && !s.saving) restoreKept("height change", true); }, ms);
+  // v1.18.0 ย่อขยายแบบให้เห็นอย่างเดียว = เช็กทีละหมวด (ใส่ทั้งตัวเฉพาะร่างผิดเพศ) · แบบเดิม = ใส่ทั้งตัวกลับทุกครั้ง
+  const visual = !!parse(raw).visual;
+  if (!visual) s.rescaledFull = true;
+  for (const ms of [500, 1500]) setTimeout(() => { if (sess === s && !s.saving) restoreKept("height change", !visual); }, ms);
 });
 Events.on("pkcreator:hairinfo", () => { Events.emitServer("pkcreator:hairinfo", hairInfo()); });
 Events.on("creatorChanged", () => { if (sess) push(); });

@@ -914,6 +914,7 @@
           <div class="mzone"><b>🧺 เก็บ</b>
             ${f.fpShared ? "" : kv("ปุ่มที่ใช้", `<span class="olab"><input class="oin" data-fp-key="harvest" value="${esc(String(s.keys.harvest).toUpperCase())}" style="width:60px"> เก็บต้นที่โตเต็ม ${keyWarn(s.keys.harvest)}</span>`)}
             ${kv("วิธีกด", `<div class="orow" style="margin:0">${pill((h.mode || "hold") === "hold", 'data-fp-hvset="mode:hold"', "⏺ กดค้าง")}${pill(h.mode === "tap", 'data-fp-hvset="mode:tap"', "👆 กดทีเดียว")}</div>`)}
+            ${h.mode === "tap" ? kv("ท่าเก็บยาว", `<span class="olab"><input type="number" step="0.5" min="0.5" max="15" class="oin" data-fp-hv="tapSec" value="${esc(h.tapSec ?? 2)}" style="width:60px"> วินาที · ระหว่างนี้ขยับไม่ได้ จบท่าแล้วค่อยได้ของ</span>`) : ""}
             ${h.mode === "tap" ? "" : kv("กดค้างนาน", `<span class="olab"><input type="number" step="0.5" min="0" class="oin" data-fp-hv="holdSec" value="${esc(h.holdSec)}" style="width:60px"> วินาที</span>`)}
             ${f.fpShared ? "" : `${kv("ข้อความบนปุ่ม", `<input class="oinL" data-fp-hv="text" value="${esc(h.text)}" maxlength="40">`)}
             <div style="color:var(--m-mut);font-size:12px">{ชื่อ} = ชื่อพืช · ตั้งเป็นปุ่มเดียวกันก็ได้ · ถ้าเป็นปุ่มอื่นในเกม (เช่น T, PgUp) จะขึ้นเตือนว่าชนกัน</div>`}</div></div>
@@ -1455,7 +1456,7 @@
       if (ds.fpCanv) { setDraft.can[ds.fpCanv] = Number(v); return; }
       if (ds.fpHvfx1) { const v2 = String(v), i = v2.indexOf(":"); setDraft.harvest.sets = v2 === "" ? {} : { [v2.slice(0, i)]: v2.slice(i + 1) }; return; }   // v2.8.0
       if (ds.fpHvfx) { setDraft.harvest.sets = { ...(setDraft.harvest.sets || {}), [ds.fpHvfx]: String(v) }; return; }
-      if (ds.fpHv) { setDraft.harvest[ds.fpHv] = ds.fpHv === "holdSec" || ds.fpHv === "whoMin" ? Number(v) : v; return; }
+      if (ds.fpHv) { setDraft.harvest[ds.fpHv] = ds.fpHv === "holdSec" || ds.fpHv === "whoMin" || ds.fpHv === "tapSec" ? Number(v) : v; return; }
     }
   }
   function onInput(e) {
