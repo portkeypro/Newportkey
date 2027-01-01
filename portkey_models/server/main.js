@@ -1,5 +1,5 @@
-// portkey_models v1.0.18 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck
-const VERSION = "1.0.18";
+// portkey_models v1.0.19 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck · หุ่นชุดผู้ชาย /maleshow
+const VERSION = "1.0.19";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -66,5 +66,36 @@ Events.onClient("pkmodels:set", (player, raw) => {
   if (bad.length) return say(player, `Files: NOT loaded: ${bad.join(", ")} -> leave the game and join again`, false);
   say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Pleated pinafore dress + short cape with a big bow + plain round beret = new files OK. A long old dress or a long cape = old files, restart the game");
 });
-Events.on("playerDisconnected", (player) => { asked.delete(player.id); askedSet.delete(player.id); });
+// v1.0.19 /maleshow: หุ่นใส่ชุดผู้ชาย 4 บ้าน ยืนเรียงตรงหน้า 5 นาที ให้เดินดูรอบตัวได้ (ทุกคนแถวนั้นเห็น) · /maleshow off เก็บ
+const SHOW = [["G", 0], ["H", 1], ["R", 2], ["S", 3]], SHOW_SEC = 300, FLAT = "/Game/Portkey/Shared/T_Flat_MROA.T_Flat_MROA";
+const HAT_MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat"; // วัสดุของเกมที่เปลี่ยนรูปได้ (แบบเดียวกับของถือใน Portkey_Bag)
+const shows = new Map(); let showSeq = 0; // player.id → รหัสหุ่นที่เรียกไว้ ใช้แค่ตอนโชว์ ไม่เก็บ
+const canShow = (p) => { try { const a = Exports.get("sixski-admin", "api"); return !!(a && a.can(p, "Portkey_Clothes.manage")); } catch { return false; } };
+/** เก็บหุ่นของคนนี้ · คืนว่ามีให้เก็บไหม */
+function hideShow(id) { const keys = shows.get(id) || []; shows.delete(id); for (const k of keys) { try { WorldObject.destroy(k); } catch { /* หมดเวลาไปแล้ว */ } } return keys.length > 0; }
+Events.on("chatCommand", (player, message, command, args) => {
+  if (String(command || "").toLowerCase() !== "maleshow") return;
+  const tell = (t, ok) => say(player, `maleshow: ${t}`, ok);
+  if (!canShow(player)) return tell("for admins only", false);
+  const arg = String((Array.isArray(args) ? args[0] : String(message || "").replace(/^\s*\/?maleshow\b/i, "").trim()) || "").toLowerCase(), had = hideShow(player.id);
+  if (arg === "off") return tell(had ? "removed" : "nothing to remove");
+  let at = null; try { at = player.location(); } catch { /* ยังไม่พร้อม */ }
+  if (!at || ![at.x, at.y, at.z].every(Number.isFinite)) return tell("could not read where you stand, try again", false);
+  const yaw = Number(at.yaw) || 0, a = yaw * Math.PI / 180, area = String(at.areaId || "Overland"), world = Number(player.virtualWorld) || 0, keys = [], bad = [];
+  for (const [h, i] of SHOW) {
+    const n = `ManRobe${h}`, f = (k) => `/Game/Portkey/${n}/${k}.${k}`, side = (i - 1.5) * 120, key = `portkey_models-show-${++showSeq}`;
+    try {
+      // จุดของตัวละครสูงจากพื้นราว 90 ซม. หุ่นวัดจากพื้น · หน้าหุ่นอยู่ทาง -Y จึงลบ 90 ให้หันหาคนเรียก
+      const o = WorldObject.create(key, f(`SK_${n}`), { x: at.x + Math.cos(a) * 280 - Math.sin(a) * side, y: at.y + Math.sin(a) * 280 + Math.cos(a) * side, z: at.z - 90, yaw: yaw - 90, collision: false, streamRange: 5000, ttl: SHOW_SEC, material: HAT_MAT });
+      if (!o) throw new Error("create gave nothing");
+      keys.push(key);
+      if (area !== "Overland" || world) o.setVirtualWorld(world, area);
+      for (const [k, tex] of [["Diffuse Map", f(`T_${n}_D`)], ["Normal Map", f(`T_${n}_N`)], ["MROA Map", FLAT]]) if (o.setMaterialParam(0, k, tex) === false) throw new Error(`${k} refused`);
+    } catch (e) { bad.push(HOUSES[i]); console.warn(`[portkey_models] maleshow ${n}: ${e && e.message}`); }
+  }
+  if (keys.length) shows.set(player.id, keys);
+  if (bad.length) tell(`FAILED: ${bad.join(", ")}`, false);
+  if (keys.length) tell(`v${VERSION}, ${keys.length} mannequins stand in front of you for 5 minutes, walk around them. /maleshow off removes them. Nothing there or grey = leave the game and join again`);
+});
+Events.on("playerDisconnected", (player) => { asked.delete(player.id); askedSet.delete(player.id); hideShow(player.id); });
 console.log(`[portkey_models] v${VERSION} ready`);
