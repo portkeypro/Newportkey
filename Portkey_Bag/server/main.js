@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.31.0";
+const VERSION = "2.32.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -58,7 +58,8 @@ const adapter = {
     return host().registerPage({
       id: PAGE_ID, name: "กระเป๋า", resource: RES,
       script: `/${RES}/ui/sixski-bridge.js?v=${VERSION}`, style: `/${RES}/ui/sixski-bridge.css?v=${VERSION}`,
-      show: (p) => BAG_PERMS.some(([k]) => adapter.can(p, k)),
+      // v2.32.0 หน้าจัดชุดเอฟเฟกต์อยู่ในหน้านี้: คนที่มีแค่สิทธิ์ชุดเอฟเฟกต์ก็เปิดได้ (เห็นเฉพาะชุดกับคลังเสียง/เอฟเฟกต์)
+      show: (p) => BAG_PERMS.some(([k]) => adapter.can(p, k)) || fxCanEdit(p),
       state: (p) => ({ ext: def.state(p), perms: perms(p), me: adapter.session(p), players: allOnline().map((x) => ({ sid: sidOfP(x), name: charOf(x, String(x.nickname || "")), sub: subOf(x), self: x === p })).sort((a, b) => a.sid - b.sid), buildKeys: adapter.buildKeys(), menuKey: host().menuKey() }),
       act(p, type, data) {
         return def.act(p, type, data);
@@ -67,6 +68,7 @@ const adapter = {
   },
   unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
 };
+const fxCanEdit = (p) => { try { const e = Exports.get("Portkey_Effects", "api"); return !!(e && typeof e.canEdit === "function" && e.canEdit(p)); } catch { return false; } };
 function admin() { return host() ? adapter : null; }
 const adminBagView = (t) => ({ ...bagView(t.player), name: charOf(t.player, t.name), sub: subOf(t.player) });
 // ชื่อผู้เล่นในหน้าแอดมิน: ชื่อตัวละคร + บรรทัดสอง (Discord) มาจาก sixski-admin 1.21.0+ · รุ่นเก่า = ชื่อเดิม ไม่มีบรรทัดสอง
@@ -2254,6 +2256,10 @@ const bagApi = {
   library() { return library; },
   /** v1.7.5 ค่าการถือของชิ้นนี้ในคลัง { hand, scale, ox, oy, rp, ry } และถือตามค่านั้น (override ทับได้) */
   holdOf(path) { return holdOf(path); },
+  /** v2.32.0 ท่าที่บันทึกไว้กับของชิ้นนี้ (ไอเท็มที่ถือค้าง ก่อน แล้วค่อยคลังของในมือ) · "" = ไม่ได้บันทึก · "none" = มือเปล่า */
+  savedPose(path) { const e = (library.props || []).find((x) => x.path === path); return itemPose(path) || (e && e.pose) || ""; },
+  /** v2.32.0 ไอเท็มทั้งหมด { รหัส: { label, cmds, ... } } (สำเนา) */
+  catalog() { return JSON.parse(JSON.stringify(catalog)); },
   /** v1.9.0 ท่าตอนถือของชิ้นนี้ (ของชิ้นนั้น หรือท่าถือเริ่มต้น) · "" = ไม่มี */
   poseOf(path) { const v = poseOf(path); return v === NO_POSE ? "" : v; },
   /** v2.16.2 เกมนับก้ม/หัน/ตะแคงของในมือแบบไหน (จากการหาทิศมือในแกนลาก) "" = ยังไม่เคยหา */

@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.21.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.32.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -124,7 +124,14 @@
     return `<div class="split"><div class="box"><table>${rows || `<tr><td class="muted">ไม่มีผู้เล่นออนไลน์</td></tr>`}</table></div><div class="box">${panel}</div></div>`;
   }
   function allTabs() {
-    const extTabs = exts.flatMap((x) => (x.tabs || []).map((t) => ({ ...t, show: t.show || (() => true) })));
+    // v2.32.0 ส่วนขยายอื่นเพิ่มแท็บย่อยในแท็บของกระเป๋าได้: subs: { <แท็บ>: [{ id, label, show, render, before }] }
+    const extTabs = exts.flatMap((x) => (x.tabs || []).map((t) => {
+      const show = t.show || (() => true), more = t.subs ? exts.filter((y) => y !== x).flatMap((y) => (y.subs && y.subs[t.id]) || []) : [];
+      if (!more.length) return { ...t, show };
+      const subs = (t.subs || []).map((s) => ({ ...s, show: () => ok(show) && ok(s.show) }));
+      for (const s of more) { const i = subs.findIndex((y) => y.id === s.before); if (i < 0) subs.push(s); else subs.splice(i, 0, s); }
+      return { ...t, subs, show: () => true };
+    }));
     const extSettings = exts.flatMap((x) => (x.subs && x.subs.settings) || []);
     const hasPanel = exts.some((x) => x.playerPanel);
     return [
@@ -210,6 +217,7 @@
   }
   const inPage = (e) => !!(e.target && e.target.closest && e.target.closest("#content") && SX.S.page === ID);
   SX.registerPage(ID, {
+    also: ["effects"], draw: render,   // v2.32.0 หน้าจัดชุดของ Portkey_Effects อยู่ในหน้านี้
     render() { setTimeout(afterRender, 0); return pageHtml(); },
     click(e) { if (!inPage(e)) return false; onClick(e); return true; },
     change(e) { if (!inPage(e)) return false; for (const x of exts) { try { x.onChange && x.onChange(e); } catch { /* ไม่เป็นไร */ } } return true; },
