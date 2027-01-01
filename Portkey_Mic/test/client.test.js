@@ -59,7 +59,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.13.0" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.13.1" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -320,7 +320,7 @@ test("v1.10.0 ฐานควันลงพื้นจริง (ยิงเ�
   assert.strictEqual(seen[1], 122 + 180, "ยอดม่าน = ฐาน + ความสูงม่าน");
   fire("pkmic:check", {});
   let rep = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
-  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.13.0");
+  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.13.1");
   flush(); seen.length = 0;
   global.World = { lineTrace: () => null };
   fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });
@@ -343,5 +343,24 @@ test("v1.11.0 ตั้งความดังเสียงคนอื่น
   fire("pkmic:check", {});
   assert.strictEqual(toServer.filter((x) => x[0] === "pkmic:report").pop()[1].vol, 3.5);
   flush();
+});
+test("v1.13.1 ความดังโดนทับ (เช่น Settings ของเกม) → ทุก 5 วิ ตั้งกลับให้ · สถานะซ้ำก็เช็ก · /miccheck บอกเซิร์ฟตั้ง/เกมใช้/จำนวนครั้ง", () => {
+  VC.vols = [];
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, look: { smoke: "none" }, volume: 4 });
+  assert.strictEqual(VC.vol, 4);
+  VC.vol = 0.4;   // เกมทับเป็น 0.4
+  const before = VC.vols.length;
+  for (let k = 0; k < 20; k++) tick();
+  assert.strictEqual(VC.vol, 4, "ภายใน 5 วิ (20 รอบ × 0.25 วิ) ตั้งกลับเป็น 4");
+  assert.strictEqual(VC.vols.length, before + 1);
+  const n = VC.vols.length;
+  for (let k = 0; k < 40; k++) tick();
+  assert.strictEqual(VC.vols.length, n, "ตรงแล้ว ไม่ตั้งซ้ำ");
+  VC.vol = 0.4;
+  fire("pkmic:state", { tier: 1, ranges: { whisper: 1.5, normal: 10, shout: 20 }, muted: false, look: { smoke: "none" }, volume: 4 });
+  assert.strictEqual(VC.vol, 4, "ค่าเดิม 4 แต่เกมไม่ตรง = ตั้งใหม่ (เดิมไม่ตั้ง)");
+  fire("pkmic:check", {});
+  const rep = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
+  assert.strictEqual(rep.volWant, 4); assert.strictEqual(rep.vol, 4); assert.ok(rep.volFixes >= 1);
 });
 console.info(`\n${pass} passed`);
