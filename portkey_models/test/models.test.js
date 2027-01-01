@@ -241,7 +241,7 @@ test("/setcheck: ชิ้นที่ไม่ได้ใส่ ตัวแ�
 });
 test("v1.0.22 /setcheck ตัวละครชาย: โชว์โมเดลของผู้ชาย มีในไฟล์ของเราจริง", () => {
   const w = vest({ gear: WORE, load: [11, 12, 13], p: { gender: "male" } }); w.sv.chatCommand(w.p, "/setcheck", "setcheck");
-  assert.match(w.text(), /3 boys' models[\s\S]*vest with a crest[\s\S]*trousers/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  assert.match(w.text(), /3 boys' models[\s\S]*vest with a crest[\s\S]*trousers[\s\S]*full-width house crest right below it/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
   const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); assert.strictEqual(w.spawned.length, 3);
   for (const [m] of w.spawned) { assert.match(m, /_M\//); assert.ok(names.includes(m.split(".")[0].toLowerCase()), m); }
 });
