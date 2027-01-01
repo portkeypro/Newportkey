@@ -33,6 +33,7 @@
   const APOS = [["mid", "กลางของ", 0, 0], ["top", "ด้านบน", 0, 40], ["bottom", "ด้านล่าง", 0, -20], ["front", "ด้านหน้า", 40, 10]];
   const aposOf = (a) => (APOS.find((p) => p[2] === (a.fo || 0) && p[3] === (a.fu || 0) && !a.fr) || [""])[0];
 
+  let want = "";   // ชุดที่เซิร์ฟเพิ่งบันทึก (รายการใหม่มาถึงทีหลังเหตุการณ์)
   let q = "", sel = "", draft = null, isNew = false, dirty = false, audio = null;
   const sets = () => (X() && X().sets) || [];
 
@@ -58,8 +59,10 @@
   const usedAt = (id) => [...new Set(((X() && X().used) || {})[id] || [])];
   function hear(file, vol, from) { try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + file); audio.volume = Math.max(0, Math.min(1, vol / 100)); if (from) audio.currentTime = from; const p = audio.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่เป็นไร */ } }
   function ensureDraft() {
+    const list = sets();
+    if (want && list.some((s) => s.id === want)) { openSet(want); want = ""; }
     if (isNew && draft) return draft;
-    const list = sets(), c = list.find((s) => s.id === sel) || list[0] || null;
+    const c = list.find((s) => s.id === sel) || list[0] || null;
     if (!c) { draft = null; sel = ""; dirty = false; return null; }
     if (!draft || draft.id !== c.id) { sel = c.id; draft = clone(c); dirty = false; }
     else if (!dirty) draft = clone(c);
@@ -138,7 +141,7 @@
   function pickerBox() {
     const list = models[pick.src];
     if (!list) loadModels(pick.src).then(render);
-    return `<div class="fxs-pick"><div class="fxs-line"><button class="btn ${pick.src === "sm" ? "gold" : "alt"} mini" data-fx-psrc="sm">โมเดล</button><button class="btn ${pick.src === "bp" ? "gold" : "alt"} mini" data-fx-psrc="bp">Blueprint (ทดลอง)</button>
+    return `<div class="fxs-pick"><div class="fxs-line"><button class="btn ${pick.src === "sm" ? "p" : "alt"} mini" data-fx-psrc="sm">โมเดล</button><button class="btn ${pick.src === "bp" ? "p" : "alt"} mini" data-fx-psrc="bp">Blueprint (ทดลอง)</button>
         <input id="fx-pq" placeholder="ค้นชื่อ เช่น watering can, cauldron" value="${esc(pick.q)}" autocomplete="off"><button class="btn alt mini" data-fx-pickx="1">ปิด</button></div>
       <div id="fx-pres">${pickResults(list, (draft.parts[pick.i] || {}).model)}</div>
       <div class="fxs-line"><input id="fx-ppath" placeholder="หรือวางที่อยู่ไฟล์เอง: /Game/.../SM_Name.SM_Name" value="${esc(pick.path || "")}"><button class="btn alt mini" data-fx-ppath="1">ใช้ที่อยู่นี้</button></div></div>`;
@@ -161,7 +164,7 @@
   function setsPage() {
     if (!X()) return `<div class="muted">กำลังโหลด…</div>`;
     const d = ensureDraft();
-    const left = `<div class="fxs-card"><input id="fx-q" placeholder="ค้นชื่อชุด" value="${esc(q)}" autocomplete="off"><div class="fxs-list" id="fx-list">${listHtml()}</div><button class="btn gold" data-fx-new="1">สร้างชุดใหม่</button></div>`;
+    const left = `<div class="fxs-card"><input id="fx-q" placeholder="ค้นชื่อชุด" value="${esc(q)}" autocomplete="off"><div class="fxs-list" id="fx-list">${listHtml()}</div><button class="btn p" data-fx-new="1">สร้างชุดใหม่</button></div>`;
     if (!d) return `<div class="fxs"><div class="fxs-g">${left}<div class="fxs-card muted">ชุดรวมท่า ของในมือ เสียง และเอฟเฟกต์ไว้ด้วยกัน แล้วเลือกใช้กับไอเท็ม ฟาร์ม หรือแล็บตกปลาได้</div></div></div>`;
     const u = isNew ? [] : usedAt(d.id), full = d.parts.length >= MAX_PARTS;
     const rows = d.parts.map((x, i) => `<div class="fxs-row"><div class="fxs-k">${PART[x.t][0]} ${PART[x.t][1]}</div><div class="fxs-b">${body(x, i)}</div><div class="fxs-t">${num(`data-fx-f="${i}:d"`, x.d, 0, 600)} วิ</div><button class="fxs-x" data-fx-rm="${i}" title="เอาส่วนนี้ออก">✕</button></div>`).join("");
@@ -173,7 +176,7 @@
       <div class="muted">${u.length ? `ใช้ที่: ${esc(u.join(", "))} · แก้ตรงนี้ครั้งเดียว เปลี่ยนทุกที่ที่ใช้` : "ยังไม่มีที่ไหนใช้ชุดนี้"}</div>
       <div><div class="fxs-row fxs-h"><span>ส่วน</span><span></span><span>เริ่มที่</span><span></span></div>${rows || `<div class="fxs-row"><span class="muted fxs-all">ชุดนี้ยังว่าง กดเพิ่มส่วนด้านล่าง</span></div>`}</div>
       <div class="fxs-add"><span class="muted">เพิ่มส่วน:</span>${Object.entries(PART).map(([k, [, n]]) => `<button class="btn alt" data-fx-add="${k}" ${full ? "disabled" : ""}>${n}</button>`).join("")}</div>${st}
-      <div class="fxs-foot"><span class="muted">ยาว <span id="fx-len">${r1(setLen(d))}</span> วิ<span id="fx-dirty">${dirty ? " · ยังไม่บันทึก" : ""}</span></span><span class="fxs-line"><button class="btn alt" data-fx-try="1">▶ ลองกับตัวเอง</button><button class="btn alt" data-fx-game="1">ปรับในเกม</button>${dirty && !isNew ? `<button class="btn alt" data-fx-reset="1">ยกเลิกที่แก้</button>` : ""}<button class="btn gold" data-fx-save="1">บันทึก</button></span></div>
+      <div class="fxs-foot"><span class="muted">ยาว <span id="fx-len">${r1(setLen(d))}</span> วิ<span id="fx-dirty">${dirty ? " · ยังไม่บันทึก" : ""}</span></span><span class="fxs-line"><button class="btn alt" data-fx-try="1">▶ ลองกับตัวเอง</button><button class="btn alt" data-fx-game="1">ปรับในเกม</button>${dirty && !isNew ? `<button class="btn alt" data-fx-reset="1">ยกเลิกที่แก้</button>` : ""}<button class="btn p" data-fx-save="1">บันทึก</button></span></div>
     </div></div></div>`;
   }
 
@@ -254,7 +257,7 @@
     if (el.tagName !== "SELECT") setVal(el);
   }
   function onChange(e) { if (setVal(e.target)) render(); }
-  FX.onEvent((name, d) => { if (name === "fx.saved" && d) { openSet(d.id); if (A.a) A.a.render(); } });
+  FX.onEvent((name, d) => { if (name === "fx.saved" && d) { dirty = false; isNew = false; want = d.id; } });
 
   // ---------------- ค้นหาคลัง › เสียง / เอฟเฟกต์ ----------------
   const LIB_MAX = 300, libQ = { snd: "", fx: "" };
@@ -265,7 +268,7 @@
     const cats = k === "fx" ? [...new Set(libAll(k).map((e) => e.cat || ""))].filter(Boolean).sort() : [];
     return `<div class="fxs"><div class="fxs-card"><div class="muted">${k === "snd" ? "เสียงที่เลือกใส่ชุดเอฟเฟกต์ได้ · เพิ่มไฟล์ mp3 เองได้ที่โฟลเดอร์ Portkey_Effects/ui/sounds" : X().fxOn ? "เอฟเฟกต์ของเกมที่เลือกใส่ชุดเอฟเฟกต์ได้" : "เกมยังไม่บอกรายการเอฟเฟกต์ ลองใหม่หลังเซิร์ฟเปิดเสร็จ"}</div>
       <input id="fxl-q" data-fxl-k="${k}" placeholder="ค้นชื่อ${k === "snd" ? "เสียง" : "เอฟเฟกต์"}" value="${esc(libQ[k])}" autocomplete="off">
-      ${cats.length ? `<div class="fxs-line fxs-wrap">${["", ...cats].map((c) => `<button class="btn ${c === libCat ? "gold" : "alt"} mini" data-fxl-cat="${esc(c)}">${esc(c || "ทั้งหมด")}</button>`).join("")}</div>` : ""}
+      ${cats.length ? `<div class="fxs-line fxs-wrap">${["", ...cats].map((c) => `<button class="btn ${c === libCat ? "p" : "alt"} mini" data-fxl-cat="${esc(c)}">${esc(c || "ทั้งหมด")}</button>`).join("")}</div>` : ""}
       <div id="fxl-res">${libResults(k)}</div></div></div>`;
   }
   function libResults(k) {

@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.22.0";   // v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.23.0";   // v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -1667,7 +1667,36 @@ const fxT = (t) => (t && t.fxDef ? { ...t, fxSets: {}, plantSets: {}, hvMsg: "",
 function hvSets(t) {
   t = fxT(t);
   const d = settings.harvest.sets || {}, own = (t && t.fxSets) || {};
-  return Object.fromEntries(FX_HV_KINDS.map((k) => { const v = own[k] || ""; return [k, v === "-" ? "" : v || d[k] || ""]; }));
+  const real = (k) => !!own[k] && own[k] !== "-";
+  // v3.23.0 พืชเลือกชุดเอง = ใช้ชุดของพืชอย่างเดียว (เดิมชุดรวมของค่ากลางเล่นทับชุดของพืช)
+  if (real("combo")) return Object.fromEntries(FX_HV_KINDS.map((k) => [k, k === "combo" ? own.combo : ""]));
+  const base = d.combo && FX_HV_KINDS.some(real) ? { ...d, combo: "" } : d;
+  return Object.fromEntries(FX_HV_KINDS.map((k) => { const v = own[k] || ""; return [k, v === "-" ? "" : v || base[k] || ""]; }));
+}
+/**
+ * v3.23.0 ชุดเอฟเฟกต์เหลือแบบเดียว (Portkey_Effects 3.0.0): ค่าเดิมที่เลือกไว้ชุดเดียว -> ช่องเดียว (combo) · ทำครั้งเดียว
+ * เลือกไว้หลายชุดพร้อมกัน / ท่าเดี่ยวจากคลัง (clip:) = เก็บไว้แบบเดิม เล่นเหมือนเดิมจนกว่าจะเลือกใหม่
+ */
+function oneSetMigrate() {
+  const e = effects(); if (settings.fxOne || !e || !e.oneKind || typeof e.get !== "function") return;
+  const only = (st, kinds) => { const on = kinds.filter((k) => st && st[k] && st[k] !== "-"); return on.length === 1 && on[0] !== "combo" && !String(st[on[0]]).startsWith("clip:") ? on[0] : ""; };
+  const idOf = (k, id) => { const s = e.get(k, id); return s ? s.id : ""; };
+  const blank = (kinds, id) => ({ ...Object.fromEntries(kinds.map((k) => [k, ""])), combo: id });
+  const hv = settings.harvest.sets || {}, hvOn = FX_HV_KINDS.filter((k) => hv[k]);
+  for (const t of typesData.list) {   // ค่ากลางมีชนิดอื่นที่เล่นพร้อมกันอยู่ = ไม่แตะ (เสียงจะหาย)
+    const k = only(t.fxSets, FX_HV_KINDS), id = k && hvOn.every((x) => x === k || x === "combo" || t.fxSets[x] === "-") ? idOf(k, t.fxSets[k]) : "";
+    if (id) t.fxSets = { ...blank(FX_TYPE_KINDS, id), st: t.fxSets.st || "" };
+  }
+  const k = only(hv, FX_HV_KINDS);
+  if (k && typesData.list.every((t) => !t.fxSets || t.fxSets.combo || FX_HV_KINDS.every((x) => x === k || !t.fxSets[x] || t.fxSets[x] === "-"))) { const id = idOf(k, hv[k]); if (id) settings.harvest.sets = blank(FX_HV_KINDS, id); }
+  for (const c of [settings.can, ...tplData.list.map((x) => x.can)]) {
+    if (!c || !c.sets) continue;
+    if (c.sets.combo) { c.sets.done = ""; continue; }   // เดิมมีชุดรวมแล้วไม่เล่นช่องนี้
+    const ck = only(c.sets, CAN_SET_KINDS.filter((x) => x !== "done")), id = ck ? idOf(ck, c.sets[ck]) : "";
+    if (id) c.sets = { ...blank(CAN_SET_KINDS, id), done: c.sets.done || "" };
+  }
+  settings.fxOne = true;
+  save("settings"); save("types"); save("templates");
 }
 // v2.7.0 🧩 ชุดรวมมีท่าทางไหม (มี = ไม่ต้องเล่นท่าแบบเดิม) · ชุดสถานะในชุดรวม
 function comboHas(id, kind) { if (!id || !effOk()) return false; try { const c = effects().get("combo", id); return !!(c && c.items.some((x) => x.k === kind && x.id)); } catch { return false; } }
@@ -1705,7 +1734,7 @@ function plantFx(player, sets, spot, endMs, fertDone) {
     return { anim: false };
   }
   const at = { x: spot.x, y: spot.y, z: spot.z, areaId: spot.areaId };
-  const done = fertDone || (sets.combo ? "" : sets.done);
+  const done = fertDone || sets.done;
   if (done) setTimeout(() => { try { effects().play(player, { fx: done }, { at: { ...at, z: at.z + 20 } }); } catch { /* ไม่เป็นไร */ } }, endMs);
   if (sets.combo) {
     try { effects().play(player, { combo: sets.combo }, { at }); } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
@@ -2060,6 +2089,7 @@ Events.on("playerDisconnect", (player) => { harvesting.delete(player.id); runes.
 // v2.4.1 บอกคลังเอฟเฟกต์ว่าฟาร์มใช้ชุดไหนอยู่ที่ไหน (ขึ้นในบรรทัด "ใช้อยู่ที่")
 function registerFxUsage() {
   const e = effects(); if (!e || typeof e.registerUsage !== "function") return false;
+  try { oneSetMigrate(); } catch (ex) { console.error(`[${RES}] effect sets:`, ex && ex.message); }
   e.registerUsage(RES, () => {
     const out = [], hv = settings.harvest.sets || {};
     for (const k of FX_HV_KINDS) if (hv[k]) out.push({ kind: k, id: hv[k], where: "ฟาร์ม › เก็บเกี่ยว (ค่ากลาง)" });
@@ -3363,7 +3393,7 @@ function rainOp(player, b, op, v) {
 }
 function canSetLists() {   // v2.6.3 ชุดจาก 🎬 คลังเอฟเฟกต์ให้เลือกในหน้าต่างบัว
   if (!effOk()) return null;
-  try { return { anim: [...effects().list("anim"), ...libClips()], snd: effects().list("snd"), done: effects().list("fx"), hand: effects().list("hand"), obj: effects().list("obj"), combo: effects().list("combo") }; } catch { return null; }
+  try { const all = effects().list("combo"); return { combo: [...all, ...libClips()], done: all }; } catch { return null; }
 }
 function sendCan(player, b) {
   const o = b.cfg.off, c = b.cfg, yaw = b.pot.potFrame ? b.pot.yaw || 0 : (Math.atan2(b.from.y - b.pot.y, b.from.x - b.pot.x) * 180) / Math.PI;
@@ -3425,6 +3455,7 @@ function canOp(player, b, op, v) {
     else if (k === "noWater") { c.noWater = !!v.val; if (j) { if (c.noWater) { if (j.fx) dropFx(j.fx); j.fx = ""; j.water = ""; } else { j.water = b.fxList[b.fxIdx] || autoWaterFx(); j.respray(); } } }
     else if (k === "per") c.per = num(v.val, 0, 5, c.per || 0);
     else if (k.startsWith("set:") && CAN_SET_KINDS.includes(k.slice(4))) c.sets = { ...(c.sets || {}), [k.slice(4)]: setRef(v.val, false) };
+    else if (k === "oneSet") { const x = setRef(v.val, false), clip = x.startsWith("clip:"); c.sets = { ...Object.fromEntries(CAN_SET_KINDS.map((y) => [y, ""])), done: (c.sets || {}).done || "", anim: clip ? x : "", combo: clip ? "" : x }; }   // v3.23.0 ช่องเดียว
     else if (k === "model") { const m = String(v.val || "").trim() || CAN_MODEL; if (!isGamePath(m)) return toast(player, "path โมเดลต้องขึ้นต้นด้วย /Game/", false); c.model = m;
       if (j) { j.c = { ...j.c, model: m }; dropObject(b.canId); j.obj = worldObject(b.canId, m, { x: j.pose.x, y: j.pose.y, z: j.pose.z, yaw: j.pose.yaw, scale: c.scale, collision: false, streamRange: 15000 }, j.area); } }
     else if (k === "tilt") { c.tilt = int(v.val, -90, 90, c.tilt); if (j) j.c = { ...j.c, tilt: c.tilt }; }
@@ -3512,12 +3543,12 @@ function hvaPlant(b) {   // ต้นตัวอย่างโตเต็ม�
   worldObject(b.key + "-plant", stageModel(t, t.stages.length - 1), { x: sp.x, y: sp.y, z: pz, yaw: sp.yaw, scale: sc, collision: false, streamRange: 15000 }, sp.areaId);
 }
 function sendHva(player, b) {
-  const lists0 = fxLists() || {}, lists = { ...lists0, anim: [...(lists0.anim || []), ...libClips()] }, cur = hvaSets(b, b.target);   // v2.9.7 ท่าเดี่ยวจากคลังด้วย
-  const len = (k, id) => { const x = (lists[k] || []).find((y) => y.id === id); return x ? x.len || 0 : 0; };
+  const all = [...((fxLists() || {}).combo || []), ...libClips()], cur = hvaSets(b, b.target);   // v3.23.0 รายการเดียว: ชุดทั้งหมด + ท่าเดี่ยวจากคลัง
+  const find = (k, id) => { const x = all.find((y) => y.id === id); if (x) return x; try { const s = effects().get(k, id); return s ? all.find((y) => y.id === s.id) : null; } catch { return null; } };
   const eff = b.target ? hvSets({ fxSets: cur }) : cur;   // เฉพาะพืช: ช่องที่ "ตามค่ากลาง" ใช้ค่ากลาง
   send(player, "pkfarm:hva", { on: true, target: b.target, types: b.types.map((t) => ({ id: t.id, name: t.name })), sets: cur, eff,
-    lists, hold: settings.harvest.mode === "tap" ? 0 : settings.harvest.holdSec, dirty: Object.keys(b.draft),
-    tl: FX_HV_KINDS.map((k) => ({ k, id: eff[k] || "", sec: eff[k] ? len(k, eff[k]) : 0 })) });
+    list: all, hold: settings.harvest.mode === "tap" ? 0 : settings.harvest.holdSec, dirty: Object.keys(b.draft),
+    tl: FX_HV_KINDS.filter((k) => eff[k]).map((k) => { const x = find(k, eff[k]); return { k, id: eff[k], name: x ? x.name : "", sec: x ? x.len || 0 : 0 }; }) });
   tellAdmin(player, b);
 }
 onClient("pkfarm:hvaOp", (player, d) => {
@@ -3525,8 +3556,8 @@ onClient("pkfarm:hvaOp", (player, d) => {
   const op = String(d.op || "");
   if (op === "target") { const t = String(d.v || ""); b.target = t && typeById(t) ? t : ""; hvaPlant(b); return sendHva(player, b); }
   if (op === "set") {
-    const k = String(d.k || ""); if (!(b.target ? FX_TYPE_KINDS : FX_HV_KINDS).includes(k)) return;
-    b.draft[b.target] = { ...hvaSets(b, b.target), [k]: setRef(d.v, !!b.target && k !== "st") };
+    const v = setRef(d.v, !!b.target), clip = v.startsWith("clip:"), kinds = b.target ? FX_TYPE_KINDS : FX_HV_KINDS;   // v3.23.0 ช่องเดียว: เลือกใหม่ = แทนของเดิมทั้งหมด
+    b.draft[b.target] = Object.fromEntries(kinds.map((k) => [k, v === "-" ? (k === "st" ? "" : "-") : k === (clip ? "anim" : "combo") ? v : ""]));
     return sendHva(player, b);
   }
   if (op === "try") {   // เล่นครบเหมือนตอนเก็บจริง (ของไม่เข้ากระเป๋า ต้นไม่หาย)
@@ -3534,8 +3565,9 @@ onClient("pkfarm:hvaOp", (player, d) => {
     try { effects().stop(player); } catch { /* ไม่เป็นไร */ }
     let len = 0; try { len = fxPlay(player, refs, { at }, (settings.harvest.holdSec || 3) + 0.5) || 0; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
     const t = (b.target && typeById(b.target)) || null;
-    if (!refs.anim && t && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (settings.harvest.holdSec || 3) + 0.5 });
-    if (b.target && cur.st) setTimeout(() => { try { effects().status(player, cur.st); } catch { /* ไม่เป็นไร */ } }, Math.max(len, settings.harvest.holdSec || 3) * 1000 + 300);
+    if (!refsHasAnim(refs) && t && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (settings.harvest.holdSec || 3) + 0.5 });
+    const sts = [b.target ? cur.st : "", comboSt(refs.combo)].filter(Boolean);
+    if (sts.length) setTimeout(() => { for (const id of sts) { try { effects().status(player, id); } catch { /* ไม่เป็นไร */ } } }, Math.max(len, settings.harvest.holdSec || 3) * 1000 + 300);
     return;
   }
   if (op === "cancel") { toast(player, "ยกเลิก ชุดตอนเก็บไม่เปลี่ยน"); return finish(player); }

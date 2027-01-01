@@ -1,6 +1,6 @@
 /* Portkey_Effects v3.0.0: หน้าจัดชุด + คลังเสียง/เอฟเฟกต์ ในหน้า กระเป๋า (สีจากธีมของเมนู ADMIN ผ่านตัวแปรของ .pkb) */
 .fxs { display: flex; flex-direction: column; gap: 12px; }
-.fxs-g { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 12px; align-items: start; }
+.fxs-g { display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: 12px; align-items: start; }
 .fxs-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 9px; min-width: 0; }
 .fxs-card > input { width: 100%; box-sizing: border-box; }
 .fxs-list { display: flex; flex-direction: column; gap: 6px; max-height: 58vh; overflow-y: auto; }
@@ -13,14 +13,15 @@
 .fxs-wrap { flex-wrap: wrap; }
 .fxs-line input:not([type="number"]) { flex: 1; min-width: 0; }
 .pkb .fxs-name { font-weight: 600; font-size: 15px; }
-.fxs-row { display: grid; grid-template-columns: 138px minmax(0, 1fr) 92px 26px; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); }
+.fxs-row { display: grid; grid-template-columns: 122px minmax(0, 1fr) 80px 22px; gap: 8px; align-items: center; padding: 7px 0; border-top: 1px solid var(--line); }
 .fxs-row.fxs-h { border-top: 0; padding: 0 0 3px; color: var(--muted); font-size: 12px; }
 .fxs-all { grid-column: 1 / -1; }
 .fxs-k { font-weight: 600; }
 .fxs-b { display: flex; flex-wrap: wrap; gap: 7px 9px; align-items: center; min-width: 0; }
 .fxs-b select, .fxs-b .btn { max-width: 230px; overflow: hidden; text-overflow: ellipsis; }
 .fxs-f, .fxs-t { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
-.pkb input.fxs-num { width: 58px; box-sizing: border-box; text-align: center; }
+.pkb input.fxs-num { width: 50px; box-sizing: border-box; text-align: center; padding: 5px 3px; }
+.fxs-b select { padding: 5px 8px; }
 .pkb input.fxs-wide { flex: 1; min-width: 220px; }
 .fxs-note { flex-basis: 100%; color: var(--muted); font-size: 12px; }
 .pkb .fxs-x { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; padding: 4px; }

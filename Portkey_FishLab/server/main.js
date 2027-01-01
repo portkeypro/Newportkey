@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.6.0";
+const VERSION = "1.7.0";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
@@ -218,6 +218,14 @@ let fxApi = null;
 function effects() { if (!fxApi) { try { fxApi = Exports.get(EFFECTS, "api") || null; } catch { fxApi = null; } } return fxApi && typeof fxApi.play === "function" ? fxApi : null; }
 function fxSets() {
   const E = effects(); if (!E || typeof E.list !== "function") return [];
+  // v1.7.0 ชุดแบบเดียว (Portkey_Effects 3.0.0): รายการเดียว · ค่าเดิม "fx:<id>" ที่เลือกไว้ยังใช้ได้และขึ้นชื่อเดิม
+  if (E.oneKind) {
+    let l = []; try { l = E.list() || []; } catch { l = []; }
+    const all = l.filter((x) => x && FXREF_RX.test(`combo:${x.id}`)).map((x) => ({ ref: `combo:${x.id}`, name: String(x.name || x.id).slice(0, 40) }));
+    const used = store.sets.flatMap((c) => FX_MOMENTS.map((k) => c.fx[k].set)), old = new Set(used.filter((r) => r.startsWith("fx:")));
+    for (const ref of old) { let s = null; try { s = E.get("fx", ref.slice(3)); } catch { s = null; } if (!s) continue; const i = all.findIndex((x) => x.ref === `combo:${s.id}`); if (i < 0) continue; if (used.includes(all[i].ref)) all.splice(i + 1, 0, { ...all[i], ref }); else all[i] = { ...all[i], ref }; }
+    return all;
+  }
   const out = [];
   for (const [kind, icon] of [["fx", "✨"], ["combo", "🧩"]]) { let l = []; try { l = E.list(kind) || []; } catch { l = []; } for (const x of l) if (x && FXREF_RX.test(`${kind}:${x.id}`)) out.push({ ref: `${kind}:${x.id}`, name: `${icon} ${String(x.name || x.id).slice(0, 40)}` }); }
   return out;
@@ -415,7 +423,7 @@ const ADMIN = {
   fx(p, d) {
     if (!FX_MOMENTS.includes(d.k)) return null;
     const r = typeof d.set === "string" ? d.set : null;
-    if (r === null || (r !== "" && !fxSets().some((x) => x.ref === r))) return { ok: false, msg: "ไม่พบชุดเอฟเฟกต์นี้ในหน้า 🎬" };
+    if (r === null || (r !== "" && !fxSets().some((x) => x.ref === r))) return { ok: false, msg: "ไม่พบชุดเอฟเฟกต์นี้" };
     setCur({ ...config, fx: { ...config.fx, [d.k]: { ...config.fx[d.k], set: r } } }); saveSoon();
     return { ok: true, msg: r ? "✨ ตั้งเอฟเฟกต์แล้ว" : "ปิดเอฟเฟกต์ช่วงนี้แล้ว" };
   },

@@ -14,7 +14,7 @@
   const FXK = { anim: "🎬 ท่าทาง", snd: "🔊 เสียง", fx: "✨ เอฟเฟกต์", hand: "✋ ของในมือ", obj: "📦 ของโผล่", st: "🩸 สถานะ", combo: "🧩 ชุดรวม" };
   // v2.7.0 ชุดตอนปลูก (done = ✨ เอฟเฟกต์ตอนปลูกเสร็จ ใช้รายการชุดเอฟเฟกต์)
   const PLK = [["anim", "anim", "🎬 ท่าทาง"], ["snd", "snd", "🔊 เสียง"], ["done", "fx", "✨ ตอนปลูกเสร็จ"], ["hand", "hand", "✋ ของในมือ"], ["obj", "obj", "📦 ของโผล่"], ["combo", "combo", "🧩 ชุดรวม"]];
-  const setName = (kind, id) => { if (!id) return "(ไม่ใช้)"; if (String(id).startsWith("clip:")) return `🎞️ ${clipName(id)}`; const x = (((F() || {}).fxSets || {})[kind] || []).find((y) => y.id === id); return x ? x.name : "⚠ ชุดที่ถูกลบไปแล้ว"; };
+  const setName = (kind, id) => { if (!id) return "(ไม่ใช้)"; if (String(id).startsWith("clip:")) return `🎞️ ${clipName(id)}`; const x = (((F() || {}).fxSets || {})[kind] || []).concat(((F() || {}).fxSets || {}).combo || []).find((y) => y.id === id); return x ? x.name : "⚠ ชุดที่ถูกลบไปแล้ว"; };
   // v2.9.7 ท่าเดี่ยวจาก 📚 คลัง (คลังของเซิร์ฟ) เลือกได้ในทุกช่องท่า · ค่าที่เก็บ "clip:<path>"
   const libAnims = () => (((F() || {}).library || {}).anims || []).filter((x) => x && x.path);
   const clipName = (v) => { const pth = String(v).slice(5), x = libAnims().find((y) => y.path === pth); return x ? x.name || pth.split("/").pop() : "⚠ ท่าที่ถูกลบจากคลังแล้ว"; };
@@ -24,12 +24,12 @@
   function fxSetSel(attr, kind, val, inherit) {
     const L = (F() || {}).fxSets;
     if (!L) return `<span class="muted">ติดตั้ง Portkey_Effects ก่อน</span>`;
-    const list = L[kind] || [], v = val || "";
+    const list = (kind === "fx" ? L.fx : L.combo) || [], v = val || "";   // v3.23.0 ชุดแบบเดียว
     const head = inherit ? (kind === "st" ? [["", "(ไม่ใช้)"]] : [["", "ตามค่ากลาง"], ["-", "(ไม่ใช้)"]]) : [["", "(ไม่ใช้)"]];
     const isClip = kind === "anim" && v.startsWith("clip:");
     const miss = v && v !== "-" && !isClip && !list.some((x) => x.id === v) ? `<option value="${esc(v)}" selected>⚠ ชุดที่ถูกลบไปแล้ว</option>` : "";
     const sets = list.map((x) => `<option value="${esc(x.id)}" ${v === x.id ? "selected" : ""}>${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`).join("");
-    return `<select ${attr} data-search="1" style="flex:1">${head.map(([k, t]) => `<option value="${k}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}${miss}${kind === "anim" ? `${clipMiss("", v)}${sets ? `<optgroup label="🎬 ชุดท่า">${sets}</optgroup>` : ""}${clipGroup("", v)}` : sets}</select>`;
+    return `<select ${attr} data-search="1" style="flex:1">${head.map(([k, t]) => `<option value="${k}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}${miss}${kind === "anim" ? `${clipMiss("", v)}${sets ? `<optgroup label="ชุดเอฟเฟกต์">${sets}</optgroup>` : ""}${clipGroup("", v)}` : sets}</select>`;
   }
   // v2.8.0 ชุดเอฟเฟกต์ของพืช: ช่องเดียว · ปุ่มกรองตามชนิด · ค้นหาได้ (ค่าที่เก็บ: fxSets = { ชนิด: id })
   const FXORD = ["anim", "snd", "fx", "hand", "obj", "st", "combo"];
@@ -40,29 +40,28 @@
   function animPick({ store, keys, libOf, labOf, cat, catAttr, selAttr, head }) {
     const L = (F() || {}).fxSets;
     if (!L) return `<span class="muted">ติดตั้ง Portkey_Effects ก่อน</span>`;
-    const st = store || {}, on = keys.filter((k) => st[k] && st[k] !== "-");
+    const st = store || {}, on = ["combo", ...keys.filter((k) => k !== "combo")].filter((k) => st[k] && st[k] !== "-");
     const none = head.some(([v]) => v === "-") && keys.filter((k) => k !== "st").every((k) => st[k] === "-");
     const cur = on.length ? `${on[0]}:${st[on[0]]}` : none ? "-" : "";
-    const sets = L.anim || [];
-    const optS = (x) => `<option value="anim:${esc(x.id)}" ${cur === `anim:${x.id}` ? "selected" : ""}>🎬 ${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`;
-    const body = (cat !== "clip" && sets.length ? `<optgroup label="🎬 ชุดท่า">${sets.map(optS).join("")}</optgroup>` : "") + (cat !== "set" ? clipGroup("anim:", cur) : "");
+    const sets = L.combo || [];   // v3.23.0 ชุดเอฟเฟกต์เหลือแบบเดียว
+    const optS = (x) => `<option value="combo:${esc(x.id)}" ${cur === `combo:${x.id}` ? "selected" : ""}>${esc(x.name)}${x.len ? ` · ${x.len} วิ` : ""}</option>`;
+    const body = (cat !== "clip" && sets.length ? `<optgroup label="ชุดเอฟเฟกต์">${sets.map(optS).join("")}</optgroup>` : "") + (cat !== "set" ? clipGroup("anim:", cur) : "");
     let extra = "";
     if (on.length) {
       const k = on[0], id = String(st[k]), isClip = id.startsWith("clip:");
-      const shown = k === "anim" && (isClip ? cat !== "set" && libAnims().some((x) => `clip:${x.path}` === id) : cat !== "clip" && sets.some((x) => x.id === id));
-      if (!shown) extra = `<option value="${esc(cur)}" selected>${k === "anim" ? (isClip ? `🎞️ ${esc(clipName(id))}` : `🎬 ${esc(setName("anim", id))}`) : `${esc(labOf(k))} › ${esc(setName(libOf(k), id))} (ชุดเดิม)`}</option>`;
+      const shown = isClip ? k === "anim" && cat !== "set" && libAnims().some((x) => `clip:${x.path}` === id) : k === "combo" && cat !== "clip" && sets.some((x) => x.id === id);
+      if (!shown) extra = `<option value="${esc(cur)}" selected>${isClip ? `🎞️ ${esc(clipName(id))}` : esc(setName(libOf(k), id))}</option>`;
     }
     const pill = (v, t) => `<button class="pill ${cat === v ? "on" : ""}" ${catAttr}="${v}">${t}</button>`;
-    const pills = `<div class="row fp-catpills"><span class="muted">กรอง</span>${pill("", "ทั้งหมด")}${pill("set", "🎬 ชุดท่า")}${pill("clip", "🎞️ ท่าจากคลัง")}</div>`;
+    const pills = `<div class="row fp-catpills"><span class="muted">กรอง</span>${pill("", "ทั้งหมด")}${pill("set", "ชุดเอฟเฟกต์")}${pill("clip", "🎞️ ท่าจากคลัง")}</div>`;
     const more = on.length > 1 ? `<span class="muted" title="ข้อมูลเดิมเลือกไว้หลายชุด · เลือกใหม่ในช่องนี้จะเหลือชุดเดียว">+${on.length - 1} ชุดเดิม</span>` : "";
-    return `${pills}<div class="row" style="flex-wrap:nowrap"><select ${selAttr} data-search="1" style="flex:1;min-width:0">${head.map(([v, t]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${t}</option>`).join("")}${extra}${body}</select>${more}${editSet("anim")}</div>`;
+    return `${pills}<div class="row" style="flex-wrap:nowrap"><select ${selAttr} data-search="1" style="flex:1;min-width:0">${head.map(([v, t]) => `<option value="${v}" ${cur === v ? "selected" : ""}>${t}</option>`).join("")}${extra}${body}</select>${more}${editSet("", on[0] && !String(st[on[0]]).startsWith("clip:") ? st[on[0]] : "")}</div>`;
   }
   const fxOneSel = (d) => animPick({ store: d.fxSets, keys: FXORD, libOf: (k) => k, labOf: (k) => FXK[k], cat: fxCat, catAttr: "data-fp-fxcat", selAttr: 'data-fp-tfx1="1"', head: [["", "ตามค่ากลาง"], ["-", "(ไม่ใช้)"]] });
   const psOneSel = (d) => animPick({ store: d.plantSets, keys: PLK.map(([k]) => k), libOf: (k) => (PLK.find((x) => x[0] === k) || [])[1] || k, labOf: (k) => (PLK.find((x) => x[0] === k) || [])[2] || k, cat: psCat, catAttr: "data-fp-pscat", selAttr: 'data-fp-tps1="1"', head: [["", "ตามค่ากลาง"], ["-", "(ไม่ใช้)"]] });
   const hvOneSel = (h) => animPick({ store: (h && h.sets) || {}, keys: HVK, libOf: (k) => k, labOf: (k) => FXK[k], cat: hvCat, catAttr: "data-fp-hvcat", selAttr: 'data-fp-hvfx1="1"', head: [["", "(ไม่ใช้)"]] });
   // v2.6.4 ✏️ ไปแก้ชุดใน 🎬 คลังเอฟเฟกต์ (แท็บของ Portkey_Effects)
-  const editSet = (kind) => ((F() || {}).fxSets ? `<button class="obtn alt mini" data-sub="fxlib:${kind}" title="ไปแก้ชุดใน 🎬 คลังเอฟเฟกต์">✏️</button>` : "");
-  const fxRow = (kind, sel) => `<div class="row" style="flex-wrap:nowrap"><span class="fp-lab">${FXK[kind]}</span>${sel}${editSet(kind)}</div>`;
+  const editSet = (kind, id) => ((F() || {}).fxSets && window.PKFx && window.PKFx.X ? `<button class="obtn alt mini" data-fxset-go="${esc(id && id !== "-" ? id : "")}" title="ไปแก้ชุด (หน้า กระเป๋า › ไอเท็ม › ชุดเอฟเฟกต์)">✏️</button>` : "");
   const act = (type, data) => A.act(`farm.${type}`, data);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const STEAL_TEXT = '{พืช}ของคุณที่ "{จุด}" ถูก{คน}เก็บไปแล้ว';
@@ -364,13 +363,13 @@
             <div class="col fp-zone"><b>🌱 ท่าตอนปลูก</b>
               <div class="muted">ตั้งที่ 📋 แม่แบบกระถาง ที่เดียว: 🫖 ปรับบัวเฉพาะแม่แบบนี้ (ท่า เสียง ของในมือ) หรือ 🌧️ แบบรดน้ำ › ฝนของเกม (ท่าแบบฝน) · ใช้กับทุกพืชที่ปลูกในกระถางนั้น</div></div>
             <div class="col fp-fxright">
-            <div class="col fp-zone"><b>🧺 ชุดท่าตอนเก็บ</b>
+            <div class="col fp-zone"><b>🧺 ชุดเอฟเฟกต์ตอนเก็บ</b>
               ${fxOneSel(d)}
               <div class="muted">เลือกได้ 1 ชุด · ชนิดอื่นที่ไม่ได้เลือกใช้ตามค่ากลาง (⚙️ ตั้งค่าฟาร์ม › 🧺 เก็บเกี่ยว) · 🩸 สถานะเริ่มหลังเก็บเสร็จ · 🧩 ชุดรวม = ใช้แทนทุกชนิด</div></div>
             <div class="col fp-zone"><b>🎁 เหตุการณ์พิเศษตอนเก็บ</b>
               <div class="row"><button class="pill ${!evOn ? "on" : ""}" data-fp-evmode="off">ไม่มี</button><button class="pill ${evOn ? "on" : ""}" data-fp-evmode="on">มีเหตุการณ์</button></div>
               ${evOn ? `<label>💬 ข้อความพิเศษตอนเก็บ</label><input data-fp-t="hvMsg" value="${esc(d.hvMsg || "")}" maxlength="80" placeholder="(เว้นว่าง = ไม่ขึ้น) เช่น มันกรีดร้องใส่หูคุณ!">
-              <label>🎬 ท่าตอนเกิดเหตุการณ์ (เล่นหลังเก็บเสร็จ)</label><div class="row" style="flex-wrap:nowrap">${fxSetSel(`data-fp-t="hvAnim"`, "anim", d.hvAnim, false)}${editSet("anim")}</div>` : ""}
+              <label>🎬 ท่าตอนเกิดเหตุการณ์ (เล่นหลังเก็บเสร็จ)</label><div class="row" style="flex-wrap:nowrap">${fxSetSel(`data-fp-t="hvAnim"`, "anim", d.hvAnim, false)}${editSet("", String(d.hvAnim || "").startsWith("clip:") ? "" : d.hvAnim)}</div>` : ""}
               <label>🚨 แจ้งเจ้าของเมื่อถูกขโมย</label><div class="row"><button class="pill ${!d.noSteal ? "on" : ""}" data-fp-nosteal="0">ตามค่ากลาง (แจ้ง)</button><button class="pill ${d.noSteal ? "on" : ""}" data-fp-nosteal="1">ไม่แจ้งสำหรับพืชนี้</button></div>
               <div class="muted">เช่น พืชราคาถูกที่ปลูกเยอะ ไม่ต้องแจ้งทุกครั้ง</div></div></div></div></div>`}</div>
         <div class="fp-g2">
@@ -718,7 +717,7 @@
         if (FAB_FX[k]) {   // v2.6.6 ความสามารถแบบเอฟเฟกต์
           const [, cat, what] = FAB_FX[k];
           const pick = cat === "set" ? fxSetSel(`data-fp-fabs="${i}:${k}"`, "fx", v, false) : `<select data-fp-fabs="${i}:${k}" data-search="1" style="flex:1;min-width:0">${fxOpts(v, "(เลือกเอฟเฟกต์)", [cat])}</select>`;
-          return `${kindSel(k)}<div class="orow" style="margin:0;flex-wrap:nowrap;min-width:0">${pick}${cat === "set" ? editSet("fx") : ""}</div><span style="color:var(--m-mut)">${esc(what)}</span><button class="mdel" style="width:30px;height:28px" data-fp-fadel="${i}:${k}" title="เอาออก">✕</button>`;
+          return `${kindSel(k)}<div class="orow" style="margin:0;flex-wrap:nowrap;min-width:0">${pick}${cat === "set" ? editSet("", v) : ""}</div><span style="color:var(--m-mut)">${esc(what)}</span><button class="mdel" style="width:30px;height:28px" data-fp-fadel="${i}:${k}" title="เอาออก">✕</button>`;
         }
         const d = FAB[k] || ["?", "", 0, 0, 100, 1, ""];
         return `${kindSel(k)}
@@ -867,7 +866,6 @@
     if (setTab === "hv") {
       const who = h.who || "all", st = h.steal, g = h.got;
       const whoNote = { all: "ใครเดินมาก็เก็บต้นของใครก็ได้ ของเข้ากระเป๋าคนที่เก็บ", owner: "เก็บได้แค่คนปลูก · คนอื่นกดปุ่มจะขึ้นว่า \"ต้นนี้เป็นของ {ชื่อ}\" · แอดมินเก็บได้เสมอ", grace: `คนปลูกเก็บได้ก่อน ถ้าสุกเกิน ${esc(h.whoMin || 30)} นาทีแล้วยังไม่เก็บ คนอื่นเก็บได้ · แอดมินเก็บได้เสมอ` }[who];
-      const fxSel = (k) => `<div class="orow" style="flex-wrap:nowrap;margin:0">${fxSetSel(`data-fp-hvfx="${k}"`, k, (h.sets || {})[k], false)}${editSet(k)}</div>`;
       body = `<div class="mg2">
         <div class="mcard"><div class="t">👤 ตั้งค่าการเก็บ</div>
           ${kv("ใครเก็บได้", `<div class="orow" style="margin:0">${[["all", "👥 ทุกคน"], ["owner", "👤 เฉพาะคนปลูก"], ["grace", "⏳ คนปลูกก่อน"]].map(([k, t]) => pill(who === k, `data-fp-hvset="who:${k}"`, t)).join("")}</div>`)}
@@ -899,7 +897,7 @@
       <div style="margin-top:14px;display:grid"><div class="mcard"><div class="t">🎬 ตั้งค่าแอนิเมชั่นตอนเก็บ (ค่ากลาง)</div>
         <div class="omut" style="margin:-4px 0 0">ใช้กับทุกพืช · พืชไหนอยากต่าง (เช่น แมนเดรกกรีดร้อง) ตั้งเองได้ใน 🌿 ตั้งค่าพืช › ▸ ตั้งค่าขั้นสูง</div>
         <div style="display:flex;flex-direction:column;gap:10px;max-width:620px">
-          <div class="col fp-zone"><b>🧺 ชุดท่าตอนเก็บ</b>${hvOneSel(h)}<div class="muted">เลือกได้ 1 ชุด · ใช้กับทุกพืชที่เลือก ⚙️ ใช้ค่ากลาง · อยากใช้หลายอย่างพร้อมกัน ใช้ 🧩 ชุดรวม</div></div></div>
+          <div class="col fp-zone"><b>🧺 ชุดท่าตอนเก็บ</b>${hvOneSel(h)}<div class="muted">เลือกได้ 1 ชุด · ใช้กับทุกพืชที่เลือก ⚙️ ใช้ค่ากลาง</div></div></div>
         <div class="omut" style="margin:0">🧩 ชุดรวม = รวมท่า เสียง เอฟเฟกต์ ของในมือ ของโผล่ สถานะ ไว้ชุดเดียว · ถ้าเลือก ช่องแยกด้านบนจะไม่ถูกใช้</div>
         <div class="orow" style="margin:0"><button class="obtn gold big" data-fp-hva="1">👁 ตั้งค่าแอนิเมชั่นตอนเก็บในเกม (ย่อหน้าต่าง)</button><button class="obtn blue" data-fp-hvtry="1">▶ ลองเก็บตรงหน้า (ย่อหน้าต่าง)</button></div>
         <div class="omut" style="margin:0">ถ้าเลือกชุดท่าทาง จะใช้แทน "ท่าตอนเก็บ" แบบเดิมของพืช · ✏️ = ไปแก้ชุดนั้นใน 🎬 คลังเอฟเฟกต์ · ในหน้าต่างในเกม เลือกตั้งเฉพาะพืชได้ด้วย</div></div></div>`;
@@ -1455,7 +1453,6 @@
       if (ds.fpCan) { setDraft.can[ds.fpCan] = String(v).trim(); return; }
       if (ds.fpCanv) { setDraft.can[ds.fpCanv] = Number(v); return; }
       if (ds.fpHvfx1) { const v2 = String(v), i = v2.indexOf(":"); setDraft.harvest.sets = v2 === "" ? {} : { [v2.slice(0, i)]: v2.slice(i + 1) }; return; }   // v2.8.0
-      if (ds.fpHvfx) { setDraft.harvest.sets = { ...(setDraft.harvest.sets || {}), [ds.fpHvfx]: String(v) }; return; }
       if (ds.fpHv) { setDraft.harvest[ds.fpHv] = ds.fpHv === "holdSec" || ds.fpHv === "whoMin" || ds.fpHv === "tapSec" ? Number(v) : v; return; }
     }
   }

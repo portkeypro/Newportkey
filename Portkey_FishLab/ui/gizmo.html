@@ -90,7 +90,7 @@
   <div class="ask" id="clipRow"><input type="text" id="clipIn" maxlength="330" placeholder="/Game/Animation/...anm.xxx_anm"><button class="b ok" data-op="clipOk">ใช้ท่านี้</button><span></span></div>
   <div id="holdSl"></div>
   <button class="b" data-op="pose">▶ ลองท่า</button>
-  <div class="sec">🎬 ช่วง <span class="sub">(เสียงเล่นจนจบไฟล์ · เอฟเฟกต์จากหน้า 🎬 ทุกคนเห็น)</span></div>
+  <div class="sec">🎬 ช่วง <span class="sub">(เสียงเล่นจนจบไฟล์ · ชุดเอฟเฟกต์ตั้งที่ กระเป๋า › ไอเท็ม)</span></div>
   <div id="moments"></div>
   <div class="sec"></div>
   <button class="b ok" data-op="play" id="playBtn">▶ เล่นดู</button>
@@ -155,9 +155,8 @@
     if (!sliding) $("moments").innerHTML = ["start", "peak", "trail", "end"].map((k) => {
       const sn = (c.sounds || {})[k] || { file: "", vol: 0.8 }, fx = (c.fx || {})[k] || { set: "" };
       const fxSel = !st.effects ? `<div class="empty">ไม่พบ Portkey_Effects · ensure ก่อน</div>`
-        : dd(`fx:${k}`, [{ v: "", label: fs.length ? "ไม่มี" : "ไม่มี (ยังไม่มีชุดในหน้า 🎬)" },
-          ...fs.filter((x) => x.ref.startsWith("fx:")).map((x) => ({ v: x.ref, label: x.name, g: "✨ ชุดเอฟเฟกต์" })),
-          ...fs.filter((x) => x.ref.startsWith("combo:")).map((x) => ({ v: x.ref, label: x.name, g: "🧩 ชุดรวม" })),
+        : dd(`fx:${k}`, [{ v: "", label: fs.length ? "ไม่มี" : "ไม่มี (ยังไม่มีชุด)" },
+          ...fs.map((x) => ({ v: x.ref, label: x.name, g: "ชุดเอฟเฟกต์" })),
           ...(fx.set && !fs.some((x) => x.ref === fx.set) ? [{ v: fx.set, label: "⚠ ชุดถูกลบแล้ว" }] : [])], fx.set);
       return `<div class="snd"><div class="hd"><span>${MOM[k]}</span><button class="b" data-op="fxTry" data-v="${k}">👁 ลองดู</button></div>
         <div class="row2"><span>🔊 เสียง</span>${dd(`snd:${k}`, [{ v: "", label: files.length ? "ไม่มี" : "ไม่มี (คลังเสียงว่าง หรือไม่พบ Portkey_Effects)" }, ...files.map((f) => ({ v: f, label: (st.soundNames || {})[f] || `📁 ${f}`, g: "📚 คลังเสียงกลาง (หน้า 🎬)" })), ...(sn.file && !files.includes(sn.file) ? [{ v: sn.file, label: "⚠ ไม่พบไฟล์" }] : [])], sn.file)}</div>

@@ -573,7 +573,7 @@ function statusOf(player, s, opts) {
 const usageFns = new Map();   // resource -> () => [{ kind, id, where }]
 function usageOf() {
   const out = {};
-  for (const fn of usageFns.values()) { let list = []; try { list = fn() || []; } catch { list = []; } for (const u of list) { if (!u || !u.id) continue; (out[u.id] = out[u.id] || []).push(String(u.where || "")); } }
+  for (const fn of usageFns.values()) { let list = []; try { list = fn() || []; } catch { list = []; } for (const u of list) { if (!u || !u.id) continue; const s = setById(u.kind || "combo", u.id), id = s ? s.id : u.id; (out[id] = out[id] || []).push(String(u.where || "")); } }
   return out;
 }
 
