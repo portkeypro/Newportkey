@@ -22,14 +22,65 @@ const plants = (w) => w.farm.run("plantsData.list");
 const tick = (w) => w.farm.run("tick()");
 
 // ---------------- ✍️ ลากเส้นรูน ----------------
-t("ค่าเริ่มต้น: ลากเส้นเปิด · กดเริ่มปลูก = ขึ้นหน้าลากเส้น ยังไม่หักเมล็ด ยังไม่ปลูก", () => {
+t("v3.26.0 ค่าเริ่มต้น: มินิเกมเปิด · กดเริ่มปลูก = ขึ้นมินิเกม 3 รูปสุ่ม (จุด 3 จุดต่อรูป ห่างกันพอ) ยังไม่หักเมล็ด", () => {
   const { w, B, p } = setup({ rune: true });
   eq(w.farm.run("settings.rune.on"), true);
   call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
   const r = last(p, "pkfarm:rune");
-  yes(r && r.tok && ["arc", "s", "zig", "loop", "v", "wave"].includes(r.pat), JSON.stringify(r));
-  eq(r.tol, 70); eq(r.name, "มัลโลว์");
+  yes(r && r.tok && r.steps.length === 3, JSON.stringify(r));
+  eq(r.steps.map((x) => x.name), ["ขุดดิน", "กลบดิน", "เรียกฝน"]);
+  yes(r.steps.every((x) => ["zig", "wave", "spiral", "heart", "star", "eight", "tri"].includes(x.shape) && x.marks.length === 3 && x.marks[1] - x.marks[0] > 0.17 && x.marks[2] - x.marks[1] > 0.17 && x.sec >= 4 && x.sec <= 6), JSON.stringify(r.steps));
+  yes(r.steps[0].shape !== r.steps[1].shape && r.steps[1].shape !== r.steps[2].shape, "รูปไม่ซ้ำติดกัน");
+  eq(r.bonus, 5); eq(r.name, "มัลโลว์");
+  yes(/^fw:\/\/resources\/Portkey_Effects\/ui\/sounds\/wand-perfect\.mp3$/.test(r.perf) && /wand-draw\.mp3$/.test(r.draw), r.perf);
+  yes(/HoldWand_Cast/.test(r.clip), "ท่าโบกไม้");
   eq(plants(w).length, 0); eq(B.count(p, "seed_test"), 5);
+});
+const perfectPresses = (r) => r.steps.flatMap((x, i) => x.marks.map((m) => [i, m + 0.03]));
+const growLeft = (w) => w.farm.run("(() => { const p = plantsData.list[0], t = typeById(p.type); let s = 0; for (let i = p.stage; i < growStages(t); i++) s += plantStageMs(p, t, i); return s - (Date.now() - p.stageAt); })()");
+t("v3.26.0 กดตรงครบ 9 จุด (เวลาผ่านจริง) = โตเร็วขึ้น 5 นาที · ฝนของเกมตก · ผลส่งกลับ", () => {
+  const { w, p } = setup({ rune: true });
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  const r = last(p, "pkfarm:rune");
+  w.farm.run(`runes.get(1).at -= 20000`);
+  call(w, p, "pkfarm:runeOk", { tok: r.tok, presses: perfectPresses(r) });
+  eq(plants(w).length, 2);
+  const res = last(p, "pkfarm:runeRes"); eq(res.hits, 9); eq(res.perfect, true);
+  const left = growLeft(w); yes(left > 0 && left <= 5 * 60000 + 2000, String(left));   // พืชในเทสโต 10 นาที · ลด 5 = ครึ่งหนึ่งพอดี
+  yes(/โตเร็วขึ้น 5 นาที/.test(last(p, "pkfarm:toast").msg), last(p, "pkfarm:toast").msg);
+});
+t("v3.26.0 กดพลาด / กดรัว / จบเร็วเกินจริง = ปลูกได้แต่ไม่มีโบนัส", () => {
+  const cases = [
+    (r) => perfectPresses(r).slice(1),                                    // พลาด 1 จุด
+    (r) => [...perfectPresses(r), ...Array.from({ length: 20 }, (_, i) => [0, i / 20])],   // กดรัว
+  ];
+  for (const mk of cases) {
+    const { w, p } = setup({ rune: true });
+    call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+    const r = last(p, "pkfarm:rune"); w.farm.run(`runes.get(1).at -= 20000`);
+    call(w, p, "pkfarm:runeOk", { tok: r.tok, presses: mk(r) });
+    eq(plants(w).length, 2); eq(last(p, "pkfarm:runeRes").perfect, false);
+    yes(growLeft(w) > 9 * 60000, "ไม่ลดเวลา");
+  }
+  const { w, p } = setup({ rune: true });
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  const r = last(p, "pkfarm:rune");
+  call(w, p, "pkfarm:runeOk", { tok: r.tok, presses: perfectPresses(r) });   // ส่งทันที ไม่รอเวลาวาด
+  eq(last(p, "pkfarm:runeRes").perfect, false); eq(last(p, "pkfarm:runeRes").hits, 9);
+});
+t("v3.26.0 โบนัสไม่เกินครึ่งหนึ่งของเวลาโต · ตั้งโบนัส 0 = ไม่ลด", () => {
+  const { w, p } = setup({ rune: true });
+  w.farm.run("settings.rune.bonus = 60");
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  const r = last(p, "pkfarm:rune"); w.farm.run(`runes.get(1).at -= 20000`);
+  call(w, p, "pkfarm:runeOk", { tok: r.tok, presses: perfectPresses(r) });
+  const left = growLeft(w); yes(left >= 5 * 60000 - 2000, String(left));
+  const b = setup({ rune: true });
+  b.w.farm.run("settings.rune.bonus = 0");
+  call(b.w, b.p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  const r2 = last(b.p, "pkfarm:rune"); b.w.farm.run(`runes.get(1).at -= 20000`);
+  call(b.w, b.p, "pkfarm:runeOk", { tok: r2.tok, presses: perfectPresses(r2) });
+  eq(last(b.p, "pkfarm:runeRes").perfect, false); yes(growLeft(b.w) > 9 * 60000, "ไม่ลด");
 });
 t("ลากผ่าน = ปลูกจริง (หักเมล็ด · บัว/ฝน/ท่า ตามเดิม) · ใช้ตั๋วซ้ำไม่ได้", () => {
   const { w, B, p } = setup({ rune: true });
@@ -61,8 +112,8 @@ t("พืชตั้ง 'ไม่ต้องลาก' หรือปิด�
   const a = setup({ rune: true, type: { noRune: true } });
   call(a.w, a.p, "pkfarm:plant", { id: "pt1", type: "t1" });
   eq(plants(a.w).length, 2); yes(!last(a.p, "pkfarm:rune"), "ไม่มีหน้าลากเส้น");
-  const b = setup({ rune: true, settings: { rune: { on: false, tol: 999, pats: ["zig", "nope"] } } });
-  eq(b.w.farm.run("settings.rune"), { on: false, tol: 140, pats: ["zig"] });
+  const b = setup({ rune: true, settings: { rune: { on: false, tol: 999, pats: ["zig", "nope"], sec: 99, bonus: -3, perf: "../x.mp3", draw: "", clip: "bad" } } });
+  eq(b.w.farm.run("settings.rune"), { on: false, pats: ["zig"], sec: 9, bonus: 0, clip: "", perf: "wand-perfect.mp3", draw: "", vol: 80 });
   call(b.w, b.p, "pkfarm:plant", { id: "pt1", type: "t1" });
   eq(plants(b.w).length, 2);
 });
@@ -183,7 +234,7 @@ t("/farmcheck บอกสถานะโนม ลากเส้น ใคร�
   const { w, p } = setup({ rune: true });
   w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck");
   const txt = w.notes.map((x) => x[1]).join("\n");
-  yes(/🐾 โนมกินพืชกลางคืน: เปิด · Portkey_Gnome พร้อม/.test(txt) && /ลากเส้นก่อนปลูก: เปิด/.test(txt) && /ใครรดน้ำได้: คนปลูก/.test(txt), txt);
+  yes(/🐾 โนมกินพืชกลางคืน: เปิด · Portkey_Gnome พร้อม/.test(txt) && /🪄 ร่ายมนต์ก่อนปลูก: เปิด \(รูปละ 5 วิ · เพอร์เฟกต์ลด 5 นาที\)/.test(txt) && /✂️ เก็บแบบ Diffindo: เปิด/.test(txt) && /ใครรดน้ำได้: คนปลูก/.test(txt), txt);
 });
 t("ใบเหี่ยว: ฟาร์มสร้างไอเท็มพร้อมรูปจากกระเป๋า", () => {
   const { w, B } = setup();

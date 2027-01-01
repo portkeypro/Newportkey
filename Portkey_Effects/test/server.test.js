@@ -63,6 +63,10 @@ ok("perm fxLib kept", S.perms.some(([r, l, g]) => r === "Portkey_Effects" && l[0
 const st = J(pg.state(S.p).ext);
 ok("state: one list of sets + libraries", Array.isArray(st.sets) && st.sets.length === 5 && st.anims.length === 2 && st.props.length === 2 && st.sounds.length >= 7 && st.props[0].pose === POSE);
 ok("user sound files still in library", ["sound-effect-287.mp3", "sound-effect-1674.mp3"].every((f) => st.sounds.some((x) => x.file === f)));
+ok("v3.1.0 wand sounds in library with names", [["wand-perfect.mp3", "เพอร์เฟกต์ ร่ายมนต์"], ["wand-draw.mp3", "ลากไม้ร่ายมนต์"], ["harvest-diffindo.mp3", "เก็บพืช ดิฟฟินโด"]].every(([f, n]) => st.sounds.some((x) => x.file === f && x.name.includes(n))));
+{ S.sent.length = 0; const A = S.R("api"); const r1 = A.playSound(S.p, "wand-perfect.mp3", { vol: 80 }), r2 = A.playSound(S.p, "nope.mp3"), r3 = A.playSound(S.p, "../x.mp3");
+  const snd = S.sent.filter((x) => x[1] === "pkfx:snd");
+  ok("v3.1.0 api.playSound plays a library file only", r1 === true && r2 === false && r3 === false && snd.length === 1 && snd[0][2].items[0].file === "wand-perfect.mp3" && snd[0][2].items[0].vol === 80, JSON.stringify(snd)); }
 const S2 = boot({ can: (p, k) => k !== "Portkey_Effects.fxLib" });
 ok("no perm: hidden, state null, every action refused", S2.pages[0].show(S2.p) === false && S2.pages[0].state(S2.p).ext === null && S2.R("api").canEdit(S2.p) === false && ["setSave", "setCopy", "setDelete", "setTry", "editStart"].every((a) => S2.act(a, { id: "x", set: {} }).error));
 

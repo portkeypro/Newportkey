@@ -142,6 +142,10 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
     const hvTxt = await page.textContent("#pkf-page");
     ok("v3.24.0 เก็บเกี่ยว: ไม่มีกล่องแจ้งเตือนตอนเก็บ/ตำแหน่งการ์ด · มีเอฟเฟกต์ตอนเก็บเสร็จ", !/แจ้งเตือนตอนเก็บ/.test(hvTxt) && !(await page.$("[data-fp-gotpos]")) && !(await page.$("[data-fp-gotsec]")) && /เอฟเฟกต์ตอนเก็บเสร็จ/.test(hvTxt) && !!(await page.$("select[data-fp-hv='fx']")));
+    ok("v3.26.0 เก็บเกี่ยว: มีกล่อง ✂️ เก็บแบบร่าย Diffindo (ท่า · เสียง · เอฟเฟกต์)", /เก็บแบบร่าย Diffindo/.test(hvTxt) && !!(await page.$("[data-fp-hvd='snd']")) && !!(await page.$("[data-fp-hvd='clip']")));
+    await page.click("[data-fp-hvdt='0']"); await page.waitForTimeout(40);
+    ok("v3.26.0 ปิด Diffindo = ซ่อนช่องท่า/เสียง", !(await page.$("[data-fp-hvd='snd']")));
+    await page.click("[data-fp-hvdt='1']"); await page.waitForTimeout(40);
     await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(60);
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
   }
@@ -187,14 +191,17 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     await page.click("[data-fp-settab='care']"); await page.waitForTimeout(60);
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
     const txt15 = await page.textContent("#pkf-page");
-    ok("v3.15.0 เห็นกล่องลากเส้นรูน + โนม + ใครรดน้ำได้", /ลากเส้นรูนก่อนปลูก/.test(txt15) && /โนมมากินพืชกลางคืน/.test(txt15) && /ใครรดน้ำได้/.test(txt15));
+    ok("v3.26.0 เห็นกล่องร่ายมนต์ก่อนปลูก + โนม + ใครรดน้ำได้", /ร่ายมนต์ก่อนปลูก/.test(txt15) && /เพอร์เฟกต์ทุกจุด โตเร็วขึ้น/.test(txt15) && /โนมมากินพืชกลางคืน/.test(txt15) && /ใครรดน้ำได้/.test(txt15));
     if (process.env.SHOT) { const el = await page.$("[data-fp-aqw]"); await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + "/admin-night.png" }); }
-    await page.click("[data-fp-aqw='all']"); await page.click("[data-fp-rut='on:0']"); await page.click("[data-fp-rupat='zig']"); await page.click("[data-fp-rutol='100']"); await page.click("[data-fp-gnt='who:all']");
+    await page.click("[data-fp-aqw='all']"); await page.click("[data-fp-rut='on:0']"); await page.click("[data-fp-rupat='zig']");
+    await page.fill("[data-fp-ru='bonus']", "8"); await page.dispatchEvent("[data-fp-ru='bonus']", "change");
+    await page.fill("[data-fp-ru='sec']", "6.5"); await page.dispatchEvent("[data-fp-ru='sec']", "change");
+    await page.selectOption("[data-fp-rus='draw']", ""); await page.waitForTimeout(40); await page.click("[data-fp-gnt='who:all']");
     await page.fill("[data-fp-gn='chance']", "40"); await page.dispatchEvent("[data-fp-gn='chance']", "input"); await page.dispatchEvent("[data-fp-gn='chance']", "change"); await page.waitForTimeout(40);
     await page.evaluate(() => { window.acts = []; }); await page.click("[data-fp-setsave]"); await page.waitForTimeout(60);
     const allActs = await page.evaluate(() => window.acts); const sv = allActs.find((x) => x[1] === "settingsSave");
     const d15 = sv && sv[2];
-    ok("v3.15.0 กดบันทึก = ส่งค่าลากเส้น/โนม/ใครรดน้ำไปด้วย", !!d15 && d15.aqua.who === "all" && d15.rune.on === false && !d15.rune.pats.includes("zig") && d15.rune.tol === 100 && d15.gnome.who === "all" && d15.gnome.chance === 40, JSON.stringify(d15 && { a: d15.aqua, r: d15.rune, g: d15.gnome }));
+    ok("v3.26.0 กดบันทึก = ส่งค่ามินิเกม (โบนัส · เวลา · เสียง)/โนม/ใครรดน้ำไปด้วย", !!d15 && d15.aqua.who === "all" && d15.rune.on === false && !d15.rune.pats.includes("zig") && d15.rune.bonus === 8 && d15.rune.sec === 6.5 && d15.rune.draw === "" && d15.gnome.who === "all" && d15.gnome.chance === 40, JSON.stringify(d15 && { a: d15.aqua, r: d15.rune, g: d15.gnome }));
   } else ok("มีแท็บปุ๋ย", false);
   // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag
   await page.evaluate(() => { window.acts = []; window.PKAdmin.act("bag.imagesRescan", {}); window.PKAdmin.act("farm.settingsSave", { a: 1 }); });

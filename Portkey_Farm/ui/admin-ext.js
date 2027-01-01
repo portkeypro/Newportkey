@@ -345,7 +345,7 @@
             <div class="row"><label>ได้เมล็ดคืน <input type="number" min="0" max="100" data-fp-t="seedReturnPct" value="${esc(d.seedReturnPct)}" style="width:60px"> %</label></div>
             <div class="row"><span class="muted">ปลูกได้ต่อคน</span><button class="pill ${!Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="1">♾️ ไม่จำกัด</button><button class="pill ${Number(d.maxPerPlayer) ? "on" : ""}" data-fp-unlim="0">จำกัด</button>${Number(d.maxPerPlayer) ? `<input type="number" min="1" data-fp-t="maxPerPlayer" value="${esc(d.maxPerPlayer)}" style="width:60px"> ต้น` : ""}</div>
             <div class="row"><span class="muted">เวลาที่ปลูกได้</span><button class="pill ${!d.night ? "on" : ""}" data-fp-night="0">ทั้งวัน</button><button class="pill ${d.night ? "on" : ""}" data-fp-night="1">🌙 กลางคืน 18:00-06:00</button></div>
-            <div class="row"><span class="muted">✍️ ลากเส้นรูนก่อนปลูก</span><button class="pill ${!d.noRune ? "on" : ""}" data-fp-norune="0">ตามหน้าตั้งค่า</button><button class="pill ${d.noRune ? "on" : ""}" data-fp-norune="1">ไม่ต้องลาก</button></div>
+            <div class="row"><span class="muted">🪄 ร่ายมนต์ก่อนปลูก</span><button class="pill ${!d.noRune ? "on" : ""}" data-fp-norune="0">ตามหน้าตั้งค่า</button><button class="pill ${d.noRune ? "on" : ""}" data-fp-norune="1">ไม่ต้องลาก</button></div>
             <div class="row"><span class="muted">💧 ต้องรดน้ำ</span><button class="pill ${!(d.water && d.water.on) ? "on" : ""}" data-fp-water="0">ไม่ต้อง</button><button class="pill ${d.water && d.water.on ? "on" : ""}" data-fp-water="1">ต้องรด</button>${d.water && d.water.on ? `ทุก <input type="number" min="1" max="600" data-fp-tw="every" value="${esc(d.water.every)}" style="width:52px"> นาที · ให้เวลารด <input type="number" min="1" max="600" data-fp-tw="win" value="${esc(d.water.win)}" style="width:52px"> นาที` : ""}</div>
             ${d.water && d.water.on ? `<div class="row"><span class="muted">เจ้าของรดได้ด้วยกด F ที่กระถาง หรือร่ายคาถา Aguamenti ใส่ต้น · ไม่รดภายในเวลา = ต้นตาย (ทั้งต้นที่โตอยู่และสุกแล้ว) · ออกเกม = รดไม่ได้</span></div>` : ""}
           </div>
@@ -808,16 +808,24 @@
         <div class="omut">ใช้กับพืชที่ตั้ง "💧 ต้องรดน้ำ" ในหน้าพืช · คาถาอยู่ในหมวดใช้งานทั่วไปของหน้าสกิล (ต้องมี Portkey_Skills 1.20.0+) · ผู้เล่นต้องลากคาถาลงแถบเอง · เปลี่ยนเอฟเฟกต์แล้วออกเกมเข้าใหม่ถึงเห็น</div></div>`;
   }
   // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน
-  const RUNE_PATS = [["arc", "⌒ โค้ง"], ["s", "S"], ["zig", "ซิกแซก"], ["loop", "◯ วง"], ["v", "V"], ["wave", "〰️ คลื่น"]];
-  const RUNE_TOLS = [[100, "ง่ายมาก"], [70, "ง่าย"], [50, "ปกติ"]];
+  // v3.26.0 🪄 มินิเกมร่ายมนต์ (แทนลากเส้นรูน)
+  const RUNE_PATS = [["zig", "ซิกแซก"], ["wave", "〰️ คลื่น"], ["spiral", "🌀 ก้นหอย"], ["heart", "♡ หัวใจ"], ["star", "☆ ดาว"], ["eight", "∞ เลขแปด"], ["tri", "△ สามเหลี่ยม"]];
+  const sndOpts = (cur) => { const L = (F() || {}).sounds || [], has = L.some((x) => x.file === cur); return `<option value="" ${!cur ? "selected" : ""}>(ไม่มีเสียง)</option>${L.map((x) => `<option value="${esc(x.file)}" ${x.file === cur ? "selected" : ""}>${esc(x.name || x.file)}</option>`).join("")}${cur && !has ? `<option value="${esc(cur)}" selected>📁 ${esc(cur)} (ไม่อยู่ในคลัง)</option>` : ""}`; };
+  const clipOpts = (cur, def) => { const L = libAnims(), has = L.some((x) => x.path === cur); return `<option value="" ${!cur ? "selected" : ""}>${esc(def)}</option>${L.map((x) => `<option value="${esc(x.path)}" ${x.path === cur ? "selected" : ""}>🎞️ ${esc(x.name || shortName(x.path))}</option>`).join("")}${cur && !has ? `<option value="${esc(cur)}" selected>${esc(shortName(cur))}</option>` : ""}`; };
   function nightBoxes(s) {
-    const r = { on: true, tol: 70, pats: RUNE_PATS.map((x) => x[0]), ...(s.rune || {}) }, g = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50, ...(s.gnome || {}) };
+    const r = { on: true, pats: RUNE_PATS.map((x) => x[0]), ...(s.rune || {}) }, g = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50, ...(s.gnome || {}) };
     const num = (k, v, lo, hi, step, unit) => `<span class="olab"><input type="number" min="${lo}" max="${hi}" step="${step}" class="oin" data-fp-gn="${k}" value="${esc(v)}"> ${unit}</span>`;
-    return `<div class="ob"><h3>✍️ ลากเส้นรูนก่อนปลูก <small>· กิมมิคเฉยๆ ไม่มีโบนัส ไม่จับเวลา · ลากผ่านแล้วต้นลงกระถางพร้อมบัว/ฝนตามที่ตั้งไว้</small></h3><div class="mflex">
-        <div class="mkv w"><span class="k">ลากเส้นก่อนปลูก</span><span class="olab"><button class="pill ${r.on ? "on" : ""}" data-fp-rut="on:1">เปิด</button><button class="pill ${!r.on ? "on" : ""}" data-fp-rut="on:0">ปิด</button></span></div>
-        <div class="mkv w" style="flex:1 1 100%"><span class="k">ความกว้างเส้น</span><span class="olab">${RUNE_TOLS.map(([v, l]) => `<button class="pill ${Number(r.tol) === v ? "on" : ""}" data-fp-rutol="${v}">${l}</button>`).join("")}</span></div>
-        <div class="mkv w" style="flex:1 1 100%"><span class="k">ลายที่สุ่มได้</span><span class="olab">${RUNE_PATS.map(([k, l]) => `<button class="pill ${(r.pats || []).includes(k) ? "on" : ""}" data-fp-rupat="${k}">${l}</button>`).join("")}</span></div></div>
-        <div class="omut">ผู้เล่นกดเริ่มปลูก → ลากเมาส์ตามเส้นจุดสีทองจากดาว ✦ จนสุดเส้น · ปล่อยกลางทาง/หลุดเส้น = ลองใหม่ได้ไม่จำกัด · Esc = ยกเลิก เมล็ดไม่หาย · ปิดเฉพาะบางพืชได้ในหน้าพืช</div></div>
+    const rn = (k, v, lo, hi, step, unit) => `<span class="olab"><input type="number" min="${lo}" max="${hi}" step="${step}" class="oin" data-fp-ru="${k}" value="${esc(v)}"> ${unit}</span>`;
+    return `<div class="ob"><h3>🪄 ร่ายมนต์ก่อนปลูก <small>· 3 รูปสุ่ม กด Space ตามจังหวะ 3 จุดต่อรูป · ครบทุกจุด = โตเร็วขึ้น · กดพลาดก็ยังปลูกได้</small></h3><div class="mflex">
+        <div class="mkv w"><span class="k">มินิเกมก่อนปลูก</span><span class="olab"><button class="pill ${r.on ? "on" : ""}" data-fp-rut="on:1">เปิด</button><button class="pill ${!r.on ? "on" : ""}" data-fp-rut="on:0">ปิด</button></span></div>
+        <div class="mkv w"><span class="k">เวลาวาดต่อรูป</span>${rn("sec", r.sec ?? 5, 3, 9, 0.5, "วินาที (สุ่มบวกลบนิดหน่อย)")}</div>
+        <div class="mkv w"><span class="k">เพอร์เฟกต์ทุกจุด โตเร็วขึ้น</span>${rn("bonus", r.bonus ?? 5, 0, 60, 1, "นาที (0 = ไม่มีโบนัส)")}</div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">รูปที่สุ่มได้</span><span class="olab">${RUNE_PATS.map(([k, l]) => `<button class="pill ${(r.pats || []).includes(k) ? "on" : ""}" data-fp-rupat="${k}">${l}</button>`).join("")}</span></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">ท่าตัวละครระหว่างวาด</span><select data-fp-rus="clip" data-search="1" style="flex:1;min-width:0">${clipOpts(r.clip || "", "(ท่าเดิม: โบกไม้กายสิทธิ์)")}</select></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">🔊 เสียงกดตรงจุด</span><select data-fp-rus="perf" style="flex:1;min-width:0">${sndOpts(r.perf ?? "wand-perfect.mp3")}</select></div>
+        <div class="mkv w" style="flex:1 1 100%"><span class="k">🔊 เสียงตอนลากไม้</span><select data-fp-rus="draw" style="flex:1;min-width:0">${sndOpts(r.draw ?? "wand-draw.mp3")}</select></div>
+        <div class="mkv w"><span class="k">ความดังเสียง</span>${rn("vol", r.vol ?? 80, 0, 100, 5, "%")}</div></div>
+        <div class="omut">ผู้เล่นกดเริ่มปลูก → ตัวละครยืนโบกไม้ (ขยับไม่ได้ กล้องหมุนได้) → กด Space ที่ดาวเพื่อเริ่มวาด → ปลายไม้ถึงวงกลมกด Space · 3 รูป: ขุดดิน กลบดิน เรียกฝน · จบแล้วฝนของเกมตกที่กระถาง (ถ้ามีระบบฝน) · Esc = ยกเลิกการปลูก ของไม่หาย · เซิร์ฟสุ่มรูปและจุดเองและนับจังหวะเอง กันบอท · โบนัสไม่เกินครึ่งหนึ่งของเวลาโต · เสียงมาจาก 🔊 คลังเสียงของ Portkey_Effects · พืชไหนไม่ต้องเล่น ตั้งในหน้าพืช</div></div>
       <div class="ob"><h3>🐾 โนมมากินพืชกลางคืน <small>· ต้องมี Portkey_Gnome 0.4.0+ · ใช้โมเดลโนมตัวเดียวกับสวนโนม</small></h3><div class="mflex">
         <div class="mkv w"><span class="k">โนมบุกแปลง</span><span class="olab"><button class="pill ${g.on ? "on" : ""}" data-fp-gnt="on:1">เปิด</button><button class="pill ${!g.on ? "on" : ""}" data-fp-gnt="on:0">ปิด</button></span></div>
         <div class="mkv w" style="flex:1 1 100%"><span class="k">ใครไล่ได้</span><span class="olab"><button class="pill ${g.who !== "all" ? "on" : ""}" data-fp-gnt="who:owner">เฉพาะเจ้าของต้น</button><button class="pill ${g.who === "all" ? "on" : ""}" data-fp-gnt="who:all">ทุกคน</button></span></div>
@@ -880,6 +888,13 @@
             <div class="omut" style="margin:0">ใส่ {พืช} {จุด} {คน} ได้ ระบบจะแทนด้วยชื่อพืชกับจำนวน ชื่อจุดปลูก และชื่อคนเก็บ</div>
             <div style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:8px;background:rgba(60,20,20,.85);border-left:3px solid var(--ce06a5a, #e06a5a)">🚨 <span>${esc(String(st.text || STEAL_TEXT).replace(/\{พืช\}/g, "แมนเดรก 2 ต้น").replace(/\{จุด\}/g, "เรือนกระจก 3").replace(/\{คน\}/g, st.name === "hide" ? "คนอื่น" : " Ron "))}</span></div>
             <div class="omut" style="margin:0">ปิดเฉพาะบางพืชได้ใน 🌿 ตั้งค่าพืช</div>` : ""}`}</div></div>
+        <div class="mcard"><div class="t">✂️ เก็บแบบร่าย Diffindo</div><div style="display:flex;flex-direction:column;gap:8px">
+            ${(() => { const D = { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "", ...(h.diff || {}) }; return `
+            ${kv("กด F เก็บ", `<div class="orow" style="margin:0">${pill(D.on, 'data-fp-hvdt="1"', "✂️ ร่าย Diffindo")}${pill(!D.on, 'data-fp-hvdt="0"', "แบบเดิม")}</div>`)}
+            ${D.on ? `${kv("ท่าร่าย", `<select data-fp-hvd="clip" data-search="1" style="flex:1;min-width:0">${clipOpts(D.clip, "(ท่าเดิม: โบกไม้กายสิทธิ์)")}</select>`)}
+            ${kv("🔊 เสียง", `<select data-fp-hvd="snd" style="flex:1;min-width:0">${sndOpts(D.snd)}</select>`)}
+            <div class="orow" style="flex-wrap:nowrap;margin:0"><span class="k" style="min-width:90px">เอฟเฟกต์ที่ต้น</span><select data-fp-hvd="fx" data-search="1" style="flex:1;min-width:0">${fxOpts(D.fx, "(ไม่ใช้)", ["magic"])}</select></div>` : ""}
+            <div class="omut" style="margin:0">ตัวละครเล่นท่าร่ายไม้พร้อมเสียง คนรอบๆ ได้ยินด้วย · พืชที่ตั้งท่าเก็บเอง หรือเลือกชุดท่าตอนเก็บไว้ ใช้ท่าของพืช/ชุดนั้นแทน · ชุดที่มีเสียงเองแล้วจะไม่เล่นเสียงนี้ซ้ำ</div>`; })()}</div></div>
         <div class="mcard"><div class="t">✨ เอฟเฟกต์ตอนเก็บเสร็จ</div><div style="display:flex;flex-direction:column;gap:8px">
             <div class="orow" style="flex-wrap:nowrap;margin:0"><select data-fp-hv="fx" data-search="1" style="flex:1;min-width:0">${fxOpts(h.fx, "(ไม่ใช้)", ["magic"])}</select><button class="obtn blue mini" data-fp-tryfx="hv">👁</button></div>${fxPath('data-fp-hv="fx"')}
             <div class="omut" style="margin:0">ข้อความพิเศษตอนเก็บ (เช่น แมนเดรกกรีดร้อง) ตั้งแยกต่อพืชใน 🌿 ตั้งค่าพืช</div></div></div>
@@ -1300,12 +1315,12 @@
     if (d.fpTryrain && setDraft) { tryRain({ ...setDraft.can, style: "rain" }, setDraft.gfert && setDraft.gfert.on ? setDraft.gfert : null, "🌧️ ลองฝนของเกม"); return true; }   // v3.13.0 · v3.13.1 ย่อจอ
     if (d.fpAqw && setDraft) { setDraft.aqua = { ...(setDraft.aqua || {}), who: d.fpAqw === "all" ? "all" : "owner" }; A.render(); return true; }   // v3.15.0 ใครรดน้ำได้
     if (d.fpRut && setDraft) { const [k, v] = d.fpRut.split(":"); setDraft.rune = { ...(setDraft.rune || {}), [k]: v === "1" }; A.render(); return true; }   // v3.15.0 ✍️
-    if (d.fpRutol && setDraft) { setDraft.rune = { ...(setDraft.rune || {}), tol: Number(d.fpRutol) }; A.render(); return true; }
     if (d.fpRupat && setDraft) {
       const all = RUNE_PATS.map((x) => x[0]), cur = Array.isArray((setDraft.rune || {}).pats) ? setDraft.rune.pats : all;
       const next = cur.includes(d.fpRupat) ? cur.filter((x) => x !== d.fpRupat) : [...cur, d.fpRupat];
       setDraft.rune = { ...(setDraft.rune || {}), pats: next.length ? next : cur }; A.render(); return true;
     }
+    if (d.fpHvdt !== undefined && setDraft) { setDraft.harvest.diff = { ...(setDraft.harvest.diff || {}), on: d.fpHvdt === "1" }; A.render(); return true; }   // v3.26.0 ✂️
     if (d.fpGnt && setDraft) { const [k, v] = d.fpGnt.split(":"); setDraft.gnome = { ...(setDraft.gnome || {}), [k]: k === "on" ? v === "1" : v }; A.render(); return true; }   // v3.15.0 🐾
     if (d.fpAqt && setDraft) { const [k, v] = d.fpAqt.split(":"); setDraft.aqua = { ...(setDraft.aqua || {}), [k]: v === "1" }; A.render(); return true; }   // v3.11.0
     if (d.fpLbls && setDraft) { setDraft.label.scale = Number(d.fpLbls); A.render(); return true; }
@@ -1424,6 +1439,9 @@
       if (ds.fpMana) { setDraft.manaBySize[ds.fpMana] = Math.max(0, Math.trunc(Number(v) || 0)); return; }
       if (ds.fpRn) { const str = ["plant", "clip"].includes(ds.fpRn); setDraft.can = { ...setDraft.can, rain: { ...(setDraft.can.rain || {}), [ds.fpRn]: str ? String(v).trim() : Number(v) } }; return; }   // v3.13.0
       if (ds.fpGf) { setDraft.gfert = { ...(setDraft.gfert || {}), [ds.fpGf]: ds.fpGf === "id" ? String(v).trim() : Number(v) }; return; }   // v3.13.0
+      if (ds.fpRu) { setDraft.rune = { ...(setDraft.rune || {}), [ds.fpRu]: Number(v) }; return; }   // v3.26.0 🪄
+      if (ds.fpRus) { setDraft.rune = { ...(setDraft.rune || {}), [ds.fpRus]: String(v) }; return; }
+      if (ds.fpHvd) { setDraft.harvest.diff = { ...(setDraft.harvest.diff || {}), [ds.fpHvd]: String(v) }; return; }   // v3.26.0 ✂️
       if (ds.fpGn) { setDraft.gnome = { ...(setDraft.gnome || {}), [ds.fpGn]: Number(v) }; return; }   // v3.15.0 🐾
       if (ds.fpAq) { setDraft.aqua = { ...(setDraft.aqua || {}), [ds.fpAq]: ds.fpAq === "fx" ? String(v).trim() : Number(v) }; return; }   // v3.11.0
       if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง

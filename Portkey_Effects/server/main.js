@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.0.0";
+const VERSION = "3.1.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -255,6 +255,7 @@ function loadSets() {
 }
 const data = loadSets();
 const STARTER_SOUNDS = [
+  ["wand-perfect", "🌟 เพอร์เฟกต์ ร่ายมนต์"], ["wand-draw", "🪄 ลากไม้ร่ายมนต์"], ["harvest-diffindo", "✂️ เก็บพืช ดิฟฟินโด"],   // v3.1.0
   ["leaves", "🍃 ใบไม้เสียดสี"], ["dig", "🟫 ขุดดิน"], ["ding", "🔔 ติ๊ง (ได้ของ)"], ["pop", "🫧 ป๊อป"], ["water", "💧 น้ำไหล"],
   ["drip", "💧 น้ำหยด"], ["sparkle", "✨ ประกายวิ้ง"], ["chime", "🎐 กระดิ่งเวทมนตร์"], ["scream", "😱 กรีดร้อง (แมนเดรก)"], ["bite", "🦷 งับ"], ["fish-splash-small", "🐟 ปลากระโดดน้ำ (เล็ก)"], ["fish-splash", "🐟 ปลากระโดดน้ำ (กลาง)"], ["fish-splash-big", "🐟 ปลากระโดดน้ำ (ใหญ่)"],
 ];
@@ -754,6 +755,8 @@ const api = {
   play, stop, status,
   /** รายชื่อไฟล์ใน 🔊 คลังเสียง [{ file, name }] */
   sounds() { return soundList().map((x) => ({ file: x.file, name: x.name })); },
+  /** v3.1.0 เล่นไฟล์เสียงจากคลังเสียงเลย (ไม่ต้องสร้างชุด) · near = คนรอบๆ ได้ยินด้วย (range เมตร) */
+  playSound(player, file, o = {}) { file = String(file || ""); if (!player || !isSound(file) || !soundList().some((x) => x.file === file)) return false; playSnd(player, { items: [{ file, vol: Math.max(0, Math.min(100, Number(o.vol) || 100)), d: 0 }], hear: o.near ? "near" : "me", range: Number(o.range) || 15 }, o.spot || null); return true; },
   /** ชุดนี้มีส่วนสถานะไหม (เลขชุด หรือ "") */
   comboStatus(id) { const s = setById("combo", id); return s && s.parts.some(HAS.st) ? s.id : ""; },
   /** ใครเห็นหน้าจัดชุดในหน้า กระเป๋า ได้ */

@@ -69,4 +69,27 @@ t("ตั้งค่า: ท่าเก็บยาว 0.5-15 วิ (ค่�
   page(w).act(A, "settingsSave", { harvest: { mode: "tap", tapSec: 0 } }); eq(w.farm.run("settings.harvest.tapSec"), 0.5);
   page(w).act(A, "settingsSave", { harvest: { mode: "tap", tapSec: "x" } }); eq(w.farm.run("settings.harvest.tapSec"), 2);
 });
+t("v3.26.0 ✂️ เก็บแบบร่าย Diffindo: เสียงจากคลังเสียง (คนรอบๆ ได้ยิน) + ท่าร่ายไม้ · พืชมีท่าเองใช้ของพืช · ปิด = ไม่มีเสียง", () => {
+  const snd = [];
+  const effects = { version: "3.1.0", playSound: (p, f, o) => { snd.push([p.id, f, o.near]); return true; }, sounds: () => [{ file: "harvest-diffindo.mp3", name: "✂️ เก็บพืช ดิฟฟินโด" }], play() { return 0; }, registerUsage() {}, list: () => [] };
+  const w = world({ farmData: { "types.json": { list: [{ ...TYPE, harvestClip: "" }] }, "points.json": { list: [POINT] }, "plants.json": { list: [PLANT] } }, effects });
+  const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ด" }); B.ensureItem("crop_test", { label: "ผล" });
+  w.farm.run('settings.harvest.mode = "tap"; settings.harvest.who = "all"');
+  const me = w.mkP(3, "Hermione", undefined, "acc5");
+  eq(w.farm.run("settings.harvest.diff"), { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "" });
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
+  eq(snd, [[3, "harvest-diffindo.mp3", true]]);
+  yes(/HoldWand_Cast/.test(last(me, "pkfarm:clip").clip), JSON.stringify(last(me, "pkfarm:clip")));
+  eq(last(me, "pkfarm:tapLock").sec, 2, "ยังล็อกจนท่าจบ");
+  w.farm.run("harvesting.clear(); typeById('t1').harvestClip = '/Game/A/Chop.Chop'");
+  call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
+  eq(last(me, "pkfarm:clip").clip, "/Game/A/Chop.Chop", "พืชตั้งท่าเอง = ใช้ท่าของพืช");
+  w.farm.run("harvesting.clear(); settings.harvest.diff.on = false");
+  const n = snd.length; call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
+  eq(snd.length, n, "ปิด = ไม่มีเสียง");
+  const a = w.mkP(99, "Admin");
+  page(w).act(a, "settingsSave", { harvest: { diff: { on: true, snd: "../evil.mp3", clip: "nope", fx: "/Game/VFX/NS_Cut.NS_Cut" } } });
+  eq(w.farm.run("settings.harvest.diff"), { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "/Game/VFX/NS_Cut.NS_Cut" });
+  yes(w.pages.find((x) => x.id === "farm").state(a).ext.sounds.length === 1, "หน้าแอดมินได้รายการคลังเสียง");
+});
 done();

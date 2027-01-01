@@ -334,24 +334,39 @@ Events.on("pkfarm:compostWarn", pickWarn);
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก: เซิร์ฟเช็กของครบแล้วส่งลายมา · ลากผ่าน = ปลูก · Esc = ยกเลิก (ของไม่หาย)
 const RUNE = `fw://resources/${RES}/ui/rune.html`;
 let rune = null;   // { id, data }
+// v3.26.0 🪄 มินิเกมร่ายมนต์: ตัวละครยืนโบกไม้ (ขยับไม่ได้ กล้องยังหมุนได้) · เซิร์ฟนับจังหวะเอง
+let runeEnd = null;
 function closeRune() {
   if (!rune) return;
   try { Web.destroyView(rune.id); } catch { /* ปิดไปแล้ว */ }
-  rune = null;
+  rune = null; clearTimeout(runeEnd); runeEnd = null;
   uiFlag(false);
+  tapLock(false);
+  try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
 }
 Events.on("pkfarm:rune", (raw) => {
   const d = parse(raw) || {};
   if (picker) { if (picker.wait) { clearTimeout(picker.wait); picker.wait = null; } closePicker(); }
   closeRune();
   let id;
-  try { id = Web.createView(RUNE, { focus: true, zIndex: 125 }); } catch (e) { notify(`[${RES}] เปิดหน้าลากเส้นไม่ได้`); Events.emitServer("pkfarm:runeCancel", {}); return; }
+  try { id = Web.createView(RUNE, { focus: true, zIndex: 125 }); } catch (e) { notify(`[${RES}] เปิดหน้าร่ายมนต์ไม่ได้`); Events.emitServer("pkfarm:runeCancel", {}); return; }
   rune = { id, data: d };
   uiFlag(true);
+  tapLock(true);
+  try { if (d.clip) LocalPlayer.playClip(d.clip, { loop: true }); } catch { /* ไม่มีท่า */ }
   Web.on(id, "rune:ready", () => { if (rune && rune.id === id) { Web.emit(id, "rune:dark", { on: dark }); Web.emit(id, "rune:init", rune.data); } });
-  Web.on(id, "rune:ok", () => { const tok = rune && rune.id === id ? rune.data.tok : ""; closeRune(); if (tok) Events.emitServer("pkfarm:runeOk", { tok }); });
+  Web.on(id, "rune:ok", (payload) => {
+    if (!rune || rune.id !== id) return;
+    const p = parse(payload) || {};
+    Events.emitServer("pkfarm:runeOk", { tok: rune.data.tok, presses: Array.isArray(p.presses) ? p.presses.slice(0, 60) : [] });
+    tapLock(false);
+    try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
+    runeEnd = setTimeout(() => closeRune(), 6000);   // กันค้าง: ไม่ได้ผลจากเซิร์ฟก็ปิดเอง
+  });
+  Web.on(id, "rune:close", () => { if (rune && rune.id === id) closeRune(); });
   Web.on(id, "rune:cancel", () => { if (rune && rune.id === id) { closeRune(); Events.emitServer("pkfarm:runeCancel", {}); } });
 });
+Events.on("pkfarm:runeRes", (raw) => { const d = parse(raw) || {}; if (rune) Web.emit(rune.id, "rune:res", d); });
 Events.on("pkfarm:picker", (raw) => openPicker(raw));
 Events.on("pkfarm:compost", (raw) => openPicker(raw));
 function openPicker(raw) {
