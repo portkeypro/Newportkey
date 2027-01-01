@@ -173,6 +173,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #undo { position: absolute; right: 0; top: 0; width: 30px; height: 28px; border-radius: 8px; border: 1px solid #d8c9a8; background: #F2F0E7; color: #80591f; font-size: 17px; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
 #undo:disabled { opacity: .35; cursor: default; }
 :root[data-dark="1"] #undo { background: #232216; border-color: #5b5941; color: #ecd09a; }
+.hfigs { display: flex; gap: 18px; align-items: flex-end; justify-content: center; margin: 10px 0 2px; padding: 8px 0; border-bottom: 1px dashed rgba(120,90,40,.45); }
+.hfig { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 150px; width: 74px; }
+.hfig .hsil { flex: none; display: flex; }
+.hfig svg { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
+.hfig b { font-size: 12px; margin-top: 4px; }
+.hfig small { font-size: 11px; opacity: .75; }
 </style>
 </head>
 <body>
@@ -323,9 +329,15 @@ function profileHtml() {
   if (D.heightOk) {
     const hv = Math.max(90, Math.min(110, Number(D.height) || 100));
     const dots = dotsHtml({ key: "__height", count: 21, index: hv - 90, emptyFirst: false }).replace(/<span class="cnt">[^<]*<\/span>/, `<span class="cnt">${hv}%</span>`);
-    h += `<div class="sec"><div class="th"><span>ส่วนสูง</span><span class="v">90–110% · ปกติ 100%</span></div>${dots}<div class="hint">${D.heightLater ? "ตัวจะสูง / เตี้ยลงหลังกดบันทึก" : "ทั้งตัวย่อ / ขยายพร้อมกัน เท้าติดพื้น"} · คนอื่นเห็นด้วย</div></div>`;
+    h += `<div class="sec"><div class="th"><span>ส่วนสูง</span><span class="v">90–110% · ปกติ 100%</span></div>${dots}${heightFigure(hv)}<div class="hint">ดูความสูงจากรูปเงา · ตัวจริงจะสูง / เตี้ยลงหลังกดบันทึก · คนอื่นเห็นด้วย</div></div>`;
   }
   return h;
+}
+// v1.19.0 รูปเงาเทียบความสูง (ระหว่างแต่งไม่ย่อขยายตัวจริง) · 100% ≈ 170 ซม. เป็นค่าประมาณ
+const HEIGHT_CM = 170;
+function heightFigure(pct) {
+  const fig = (h, c, lab, sub) => `<div class="hfig"><div class="hsil" style="height:${Math.round(h * 1.2)}px;width:${Math.round(h * 0.48)}px"><svg viewBox="0 0 40 100" preserveAspectRatio="none"><circle cx="20" cy="9" r="8" fill="${c}"/><path d="M8 20 Q20 16 32 20 L35 56 L30 56 L28 34 L27 98 L21 98 L20 62 L19 98 L13 98 L12 34 L10 56 L5 56 Z" fill="${c}"/></svg></div><b>${lab}</b><small>${sub}</small></div>`;
+  return `<div class="hfigs">${fig(100, "var(--hsil-base, rgba(120,100,70,.35))", "ปกติ", `100% ≈ ${HEIGHT_CM} ซม.`)}${fig(pct, "var(--hsil-me, #b8872f)", "ตัวคุณ", `${pct}% ≈ ${Math.round(HEIGHT_CM * pct / 100)} ซม.`)}</div>`;
 }
 function go(i) { if (!D) return; tab = Math.max(0, Math.min(D.tabs.length - 1, i)); $("body").scrollTop = 0; render(); }
 
