@@ -4,6 +4,7 @@
 // - แต่ละระบบตั้งทับได้ 4 อย่าง: ปุ่ม · ชื่อป้าย · ความสูง · ระยะที่เห็น (ช่องว่าง = ใช้ค่ากลาง)
 // - resource อื่นเรียก api.fprompt.register(id, {...}) ตอนเปิด → ขึ้นในรายการเอง ไม่ต้องเพิ่มเอง
 //   ครั้งแรกที่ระบบลงทะเบียน จะจำค่าที่ระบบนั้นใช้อยู่เป็นค่าของระบบ (หน้าตาในเกมไม่เปลี่ยน)
+// v3.14.0 ทุกระบบที่กดปุ่มตอนยืนใกล้จุดใช้ที่นี่ · ชื่อป้ายใส่ {ชื่อ} ได้ = ชื่อของจุดนั้น (ร้าน สนาม ดันเจียน)
 // ข้อมูล: data\sixski-hud\fprompt.json = { look, lookFrom, def, sys, known }
 // =====================================================================
 const fs = require("fs");
@@ -56,7 +57,7 @@ function cleanStore(d) {
   return { look: cleanLook(x.look), lookFrom: cleanId(x.lookFrom), def: cleanDef(x.def), sys, known };
 }
 
-function createFPrompt({ file, readJson, writeJson, res, version, api, nameOf }) {
+function createFPrompt({ file, readJson, writeJson, res, version, api, nameOf, send, players }) {
   let store = cleanStore(readJson(file, {})), lastErr = "";
   const live = new Map();   // id → { res, onChange } (ระบบที่เปิดอยู่รอบนี้)
   function saveNow() { try { writeJson(file, store); lastErr = ""; } catch (e) { lastErr = e.message; console.error(`[${res}] save fprompt failed: ${e.message}`); } return lastErr; }
@@ -67,7 +68,17 @@ function createFPrompt({ file, readJson, writeJson, res, version, api, nameOf })
     const out = { look: { ...store.look }, key: o.key || d.key, text: o.text || d.text, zCm: o.zCm ?? d.zCm, rangeM: o.rangeM ?? d.rangeM, own: { ...o } };
     return out;
   }
+  // v3.14.0 ส่งค่าของทุกระบบให้เครื่องผู้เล่น (ตัวกลางวาดป้ายและรับปุ่มให้ระบบที่ส่ง portkey:fShow)
+  function clientConf() {
+    const b = api("Portkey_Bag", "items"), L = store.look, img = L.bg === "image" && L.bgImage;
+    const bgUrl = !img ? "" : /^(https?:|\/|fw:)/.test(img) ? img : ((b && b.imageBase) || "/Portkey_Bag/ui/") + img;
+    return { look: { ...L, bgUrl }, sys: Object.fromEntries([...live.keys()].map((id) => { const c = cfg(id); return [id, { key: c.key, text: c.text, zCm: c.zCm, rangeM: c.rangeM }]; })) };
+  }
+  function push(p) { if (send) { try { send(p, "sxhud:fp", clientConf()); } catch { /* ออกไปแล้ว */ } } }
+  let pushT = null;   // หลายระบบลงทะเบียนพร้อมกันตอนเปิดเซิร์ฟ = ส่งรอบเดียว
+  function pushSoon() { if (!send || !players || pushT) return; pushT = setTimeout(() => { pushT = null; for (const p of players()) push(p); }, 200); }
   function notify(only) {
+    pushSoon();
     for (const [id, l] of live) {
       if (only && only !== id) continue;
       if (typeof l.onChange === "function") { try { l.onChange(cfg(id)); } catch (e) { console.error(`[${res}] fprompt onChange ${id} failed: ${e && e.message}`); } }
@@ -92,10 +103,10 @@ function createFPrompt({ file, readJson, writeJson, res, version, api, nameOf })
     }
     if (!store.lookFrom && i.look && typeof i.look === "object") { store.look = cleanLook(i.look, store.look); store.lookFrom = id; }
     live.set(id, { res: cleanId(i.res), onChange: i.onChange });
-    saveNow(); refresh();
+    saveNow(); refresh(); pushSoon();
     return cfg(id);
   }
-  function unregisterRes(r) { for (const [id, l] of [...live]) if (l.res === r) live.delete(id); refresh(); }
+  function unregisterRes(r) { for (const [id, l] of [...live]) if (l.res === r) { live.delete(id); pushSoon(); } refresh(); }
 
   // ---------------- หน้าแอดมิน ----------------
   const PAGE_ID = "fprompt";
@@ -145,6 +156,6 @@ function createFPrompt({ file, readJson, writeJson, res, version, api, nameOf })
   function unregisterPage() { const a = api("sixski-admin", "unregisterPage"); if (a) { try { a.unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } } }
   const check = () => `F prompt: ${Object.keys(store.known).length} systems (${live.size} running), default key ${store.def.key.toUpperCase()} - file ${lastErr ? `FAIL ${lastErr}` : fs.existsSync(file) ? "OK" : "not saved yet"}`;
   const apiObj = { register, cfg, look: () => ({ ...store.look }), gameKeys: () => [...GAME_KEYS] };
-  return { api: apiObj, register, cfg, unregisterRes, state, act: (p, t, d) => ACTS[t](p, d || {}), registerPage, unregisterPage, saveNow, check };
+  return { api: apiObj, push, register, cfg, unregisterRes, state, act: (p, t, d) => ACTS[t](p, d || {}), registerPage, unregisterPage, saveNow, check };
 }
 module.exports = { createFPrompt, cleanLook, cleanDef, cleanOver, LOOK_DEF, DEF_DEF, GAME_KEYS };

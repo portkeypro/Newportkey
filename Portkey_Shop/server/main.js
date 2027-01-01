@@ -14,7 +14,30 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Shop.shop": () => ({ name: "ร้านค้า", key: settings.keys.shop, text: "{ชื่อ}", zCm: 100, rangeM: settings.shopRangeM }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { broadcast(); }
+const fpShop = () => fpOf("Portkey_Shop.shop");
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -269,7 +292,7 @@ function cleanBuyList(list) {
 }
 function pushMe(player) {
   send(player, "pkshop:me", {
-    key: settings.keys.shop, shopRangeCm: settings.shopRangeM * 100,
+    key: fpShop().key, shopRangeCm: fpShop().rangeM * 100,
     shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, areaId: s.areaId })),
   });
 }
@@ -285,7 +308,7 @@ function refreshShopFor(shopId) { for (const pl of allOnline()) if (openShops.ge
 // ---------------------------------------------------------------------
 // ผู้เล่น: เปิดร้าน / ซื้อ / ขาย
 // ---------------------------------------------------------------------
-const inRange = (player, shop) => dist(posOf(player), shop) <= settings.shopRangeM * 100;
+const inRange = (player, shop) => dist(posOf(player), shop) <= fpShop().rangeM * 100;
 onClient("pkshop:hello", (player) => pushMe(player));
 onClient("pkshop:open", (player, p) => {
   const shop = p && findShop(p.id);
@@ -679,7 +702,7 @@ function adminState(player) {
     imgBase: IMG_BASE,
     shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, ...(kindOf(s) === "pets" ? { honey: s.honey || 0 } : {}), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
     clothesOk: !!clothes(), schoolOk: !!school(), petsOk: !!pets(),
-    settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
+    settings: { shopRangeM: fpShop().rangeM, key: fpShop().key },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
     // v1.11.0 ตลาดกลาง: กฎ (หน้าตั้งค่า) + ของที่วางขายอยู่ + ประวัติ
     market: { ...mk(), bagOk: mkBagOk() },
@@ -786,18 +809,6 @@ const actions = {
     return `ถอด ${label} ออกจากตลาดแล้ว`;
   },
   marketView() { return null; },   // เปิดหน้าของในตลาด = ขอข้อมูลล่าสุด
-  settingsSave(actor, p) {
-    if (!can(actor, "shopSettings")) return err("คุณไม่มีสิทธิ์");
-    const before = JSON.parse(JSON.stringify(settings));
-    const n = Number(p.shopRangeM);
-    if (Number.isFinite(n)) settings.shopRangeM = Math.max(1, Math.min(30, n));
-    const k = String(p.key || "").trim().toLowerCase();
-    if (/^[a-z0-9]{1,10}$/.test(k)) settings.keys.shop = k;
-    save("settings");
-    log("settings", actor, null, { resource: RES, before, after: settings });
-    broadcast();
-    return "บันทึกตั้งค่าร้านแล้ว";
-  },
 };
 function refreshAdmin() { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } }
 function registerWithAdmin() {
@@ -855,7 +866,7 @@ const shopApi = {
   /** v1.1.0 ผู้เล่นยืนอยู่ที่ร้านนี้ไหม (ระยะเดียวกับตอนกด E) */
   inRange(player, shopId) { const s = findShop(shopId); return !!(s && player && inRange(player, s)); },
   /** v1.1.0 ปุ่มเปิดร้าน (เช่น "e") */
-  shopKey() { return settings.keys.shop; },
+  shopKey() { return fpShop().key; },
   /** วางขาย / แก้ราคา / เอาออก (price = null) */
   setShopItem(shopId, itemId, price, actorName) {
     const shop = findShop(shopId);

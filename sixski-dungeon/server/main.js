@@ -11,7 +11,30 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-dungeon";
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "sixski-dungeon.enter": () => ({ name: "ทางเข้าดันเจียน", key: "f", text: "{ชื่อ}", zCm: 90, rangeM: num(settings.enterRangeM, 1, 20, 2.5) }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { pushEntrances(); }
+const enterM = () => fpOf("sixski-dungeon.enter").rangeM;
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 // v1.6.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -619,7 +642,7 @@ function entrancesData(p) {
   const L = propsLook();
   const list = [], here = p ? mapOf(p) : null;
   for (const d of dun.list) if (d.on !== false) for (const e of d.entrances || []) if (!p || (e.map || null) === here) list.push({ id: e.id, dun: d.id, name: e.exit ? `ทางออก ${d.name}` : d.name, icon: e.exit ? "🚪" : d.icon || "⚔️", minLv: e.exit ? 0 : d.minLevel || 0, x: e.x, y: e.y, z: e.z, areaId: e.areaId });
-  return { list, range: num(settings.enterRangeM, 1, 20, 2.5), look: { rangeM: L && Number.isFinite(Number(L.dun)) ? Number(L.dun) : 40, fade: L && Number.isFinite(Number(L.fade)) ? Number(L.fade) : 50 } };
+  return { list, range: enterM(), look: { rangeM: L && Number.isFinite(Number(L.dun)) ? Number(L.dun) : 40, fade: L && Number.isFinite(Number(L.fade)) ? Number(L.fade) : 50 } };
 }
 const pushEntrances = (p) => { if (p) send(p, "pkdun:entrances", entrancesData(p)); else for (const pl of all()) send(pl, "pkdun:entrances", entrancesData(pl)); };
 let lookSig = "";
@@ -900,7 +923,7 @@ onClient("pkdun:enter", (p, data) => {
   dbg(`enter ${nameOf(p)} → ${d ? d.name : `?? (${d0.id})`} · อยู่ ${mapOf(p) || "แผนที่ใหญ่"} · ดันเจียนอยู่ ${d ? d.map || "แผนที่ใหญ่" : "-"}`);
   if (!d || d.on === false) return notify(p, "ไม่พบทางเข้านี้", false);
   const e = d.entrances.find((x) => x.id === d0.id), at = posOf(p);
-  if ((e.map || null) !== mapOf(p) || !at || !sameArea(at, e) || dist2(at, e) > (num(settings.enterRangeM, 1, 20, 2.5) + 2) * 100) return notify(p, "อยู่ไกลทางเข้าเกินไป", false);
+  if ((e.map || null) !== mapOf(p) || !at || !sameArea(at, e) || dist2(at, e) > (enterM() + 2) * 100) return notify(p, "อยู่ไกลทางเข้าเกินไป", false);
   // v1.4.0 ป้ายทางออก: กลับหน้าประตูดันเจียนของเกม (หรือแผนที่ใหญ่)
   if (e.exit) {
     const r = d.fromTag ? travelByTag(p, d.fromTag, d.name) : travelMap(p, OVERLAND, {}, "แผนที่ใหญ่");
@@ -1225,7 +1248,7 @@ const ADMIN = {
   settings(a, p) {
     const e = need(a, "dunSettings"); if (e) return e;
     const s = settings;
-    for (const [k, lo, hi] of [["maxMobs", 1, 1000], ["spawnRangeM", 0, 500], ["idleDespawnSec", 10, 86400], ["minSharePct", 0, 100], ["expMult", 0, 100], ["hpPerLevel", 0, 1000], ["dmgPerLevelPct", 0, 100], ["dmgCapPct", 0, 1000], ["enterRangeM", 1, 20]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
+    for (const [k, lo, hi] of [["maxMobs", 1, 1000], ["spawnRangeM", 0, 500], ["idleDespawnSec", 10, 86400], ["minSharePct", 0, 100], ["expMult", 0, 100], ["hpPerLevel", 0, 1000], ["dmgPerLevelPct", 0, 100], ["dmgCapPct", 0, 1000]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
     for (const k of ["hpOn", "dmgOn", "groundOn", "pickSound", "gameDropOff", "autoLoot"]) if (p[k] !== undefined) s[k] = !!p[k];
     for (const [k, lo, hi] of [["groundSec", 5, 600], ["ownerSec", 0, 600], ["pickRangeM", 0.5, 10], ["dropZCm", -500, 500]]) if (p[k] !== undefined) s[k] = num(p[k], lo, hi, s[k]);
     if (p.beam !== undefined && ["game", "fx", "none"].includes(p.beam)) s.beam = p.beam;
@@ -1244,7 +1267,6 @@ const ADMIN = {
     if (p.expFill) { const st = int(p.expFill.start, 1, 1e9, 500), inc = int(p.expFill.step, 0, 1e9, 100); s.expTable = Array.from({ length: s.maxLevel - 1 }, (_, i) => st + i * inc); }
     save("settings");
     for (const pl of all()) { applyPerks(pl); pushMe(pl); }
-    if (p.enterRangeM !== undefined) pushEntrances();
     return "บันทึกแล้ว";
   },
 };

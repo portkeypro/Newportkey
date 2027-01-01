@@ -130,7 +130,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
         const right = `<div class="pd-acts">${pt.set ? `<button class="btn sm d" data-pd="clear" data-v="${k}">ลบจุด</button>` : ""}<button class="btn sm p" data-pd="point" data-v="${k}" ${X.canRead ? "" : "disabled"}>📍 ${pt.set ? "ย้ายมาตรงนี้" : "ตั้งตรงนี้"}</button></div>`;
         out.push(SX.row("", `<span class="ic">${icon}</span>`, `${name} ${pt.set ? "✓" : ""}`, sub, right, false));
       }
-      out.push(SX.row(`data-pd="radius"`, `<span class="ic">⭕</span>`, "ระยะรอบจุด", "ยืนห่างจุดลงทะเบียนไม่เกินนี้ถึงกด F ได้", `<span class="v">${X.radiusM} ม.</span><span class="ch">›</span>`));
+      out.push(SX.row(`data-nav-go="fprompt"`, `<span class="ic">🅵</span>`, "ปุ่มและระยะที่จุดลงทะเบียน", "ตั้งที่หน้าป้าย F", `<span class="ch">›</span>`));
       out.push(SX.row(`data-pd="sitSec"`, `<span class="ic">🪑</span>`, "เวลานั่งเก้าอี้หมวก", "นั่งอย่างน้อยเท่านี้ ถ้าเสียงหมวกยาวกว่าจะนั่งจนพูดจบ", `<span class="v">${X.sitSec} วิ</span><span class="ch">›</span>`));
       if (!X.chairOk) out.push(SX.row(`data-pd="turnSec"`, `<span class="ic">⏱</span>`, "เวลาให้กด \"พร้อมแล้ว\"", "ไม่กดทันเวลา = ไปต่อท้ายคิว", `<span class="v">${X.turnSec} วิ</span><span class="ch">›</span>`));
     }
@@ -267,7 +267,6 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "point") { act("setPoint", { which: d.v }); return true; }
     if (a === "clear") { SX.askText(d.v === "hat" ? "ลบเก้าอี้หมวก" : "ลบจุดนี้", d.v === "register" ? "ลบแล้วผู้เล่นลงทะเบียนได้ทุกที่" : d.v === "start" ? "ลบแล้วผู้เล่นเดินจากที่ที่ยืนอยู่ตอนถึงคิว" : "ลบแล้วผู้เล่นกดปุ่มพร้อมแล้วแทนการเดินไปนั่ง เก้าอี้ในฉากหายไปด้วย", null, () => act("clearPoint", { which: d.v }), { ok: "ลบ", danger: true }); return true; }
     if (a === "force") { act("forceOpen", { on: !X.forceOpen }); return true; }
-    if (a === "radius") { SX.askText("ระยะรอบจุด", "ตัวเลข 1 ถึง 200 เมตร", String(X.radiusM), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 1 || n > 200) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 200", false); return false; } act("radius", { m: n }); }, { value: String(X.radiusM), ok: "บันทึก" }); return true; }
     if (a === "turnSec") { SX.askText("เวลาให้กดพร้อมแล้ว", "ตัวเลข 10 ถึง 600 วินาที", String(X.turnSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 10 || n > 600) { SX.toast("ต้องเป็นตัวเลข 10 ถึง 600", false); return false; } act("turnSec", { sec: n }); }, { value: String(X.turnSec), ok: "บันทึก" }); return true; }
     if (a === "sitSec") { SX.askText("เวลานั่งเก้าอี้หมวก", "ตัวเลข 3 ถึง 120 วินาที", String(X.sitSec), (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 3 || n > 120) { SX.toast("ต้องเป็นตัวเลข 3 ถึง 120", false); return false; } act("sitSec", { sec: n }); }, { value: String(X.sitSec), ok: "บันทึก" }); return true; }
     if (a === "tryRite") { act("tryRite", {}); return true; }

@@ -52,6 +52,16 @@ function project(p) {
 }
 
 // ---------------- ? และป้าย F ----------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+let fpOn = false;
+const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+/** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+function fpShow(d) {
+  if (!fpHub()) { fpOn = false; return false; }
+  if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+  fpOn = !!d;
+  return true;
+}
 let ovId = null, ovReady = false, ovLast = "";
 function ensureOverlay() {
   if (ovId !== null) return;
@@ -65,6 +75,7 @@ setInterval(() => {
   const st = { marks: [], prompt: false };
   const pos = quiet(() => LocalPlayer.getPosition());
   near = null;
+  let hubAt = null;
   if (pos && !panel && !hudHid) {
     let best = Infinity;
     for (const b of boards) {
@@ -80,9 +91,11 @@ setInterval(() => {
       }
       if (reach && d <= b.use && d < best) { best = d; near = b; }
     }
-    if (near) { quiet(() => Events.emit("portkey:fClaim", { res: RES, d: best })); if (!nearest(best)) near = null; }
-    st.prompt = !!near && !otherUi;
+    if (near) { quiet(() => Events.emit("portkey:fClaim", { res: RES, d: best })); if (!fpHub() && !nearest(best)) near = null; }
+    hubAt = near && !otherUi ? { id: "Portkey_Board.read", x: near.x, y: near.y, z: near.z, d: best, text: "อ่านบอร์ดประกาศ", zCm: -60 } : null;
+    st.prompt = !!near && !otherUi && !fpHub();
   }
+  fpShow(hubAt);
   if (!ovReady) return;
   const js = JSON.stringify(st);
   if (js !== ovLast) { ovLast = js; quiet(() => Web.emit(ovId, "ov:state", st)); }
@@ -94,7 +107,8 @@ function onF() {
   lastF = Date.now();
   quiet(() => Events.emitServer("pkboard:use", { id: near.id }));
 }
-try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
+Events.on("portkey:fPress", (id) => { if (id === "Portkey_Board.read") onF(); });
+try { Key.bind("f", "down", () => { if (!fpHub()) onF(); }); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
 
 // ---------------- หน้าบอร์ด ----------------
 function toPage(event, data) {

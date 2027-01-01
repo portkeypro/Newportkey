@@ -8,7 +8,7 @@
   const act = (t, d) => SX.act(ID, t, d);
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const HUES = ["#f5d27a", "#f3d58e", "#4ade80", "#2fa856", "#5fd4e8", "#93c5fd", "#c4b5fd", "#f9a8d4", "#fca5a5", "#ffffff"];
-  const FIELDS = [["key", "ปุ่ม", "text", 8], ["text", "ชื่อป้าย", "text", 40], ["zCm", "ความสูง (ซม.)", "number", 0], ["rangeM", "ระยะที่เห็น (ม.)", "number", 0]];
+  const FIELDS = [["key", "ปุ่ม", "text", 8], ["text", "ชื่อป้าย ({ชื่อ} = ชื่อจุด)", "text", 40], ["zCm", "ความสูง (ซม.)", "number", 0], ["rangeM", "ระยะที่เห็น (ม.)", "number", 0]];
   let X = null, dd = null, sys = {}, q = "";
   const keyTxt = (k) => { const s = String(k || "f"); return s.length === 1 ? s.toUpperCase() : s.replace(/^key/i, "").toUpperCase(); };
   const dirtyDef = () => X && dd && JSON.stringify({ look: dd.look, def: dd.def }) !== JSON.stringify({ look: X.look, def: X.def });
@@ -16,13 +16,13 @@
   const imgUrl = (v) => (typeof window.PKBagImg === "function" ? window.PKBagImg(v) : `/Portkey_Bag/ui/${String(v).split("/").map(encodeURIComponent).join("/")}`);
 
   // ตัวอย่างป้าย: หน้าตาเดียวกับในเกม (แบบย่อ)
-  function preview(look, key, text, hold) {
+  function preview(look, key, text, hold, nm = "แมนเดรก") {
     const L = look || {}, col = L.hex || "#f5d27a", rs = Number(L.ringSz) || 1, rw = [1.5, 2.5, 4][(Number(L.ringW) || 2) - 1] || 2.5;
     const bg = L.bg === "image" && L.bgImage ? ` style="background-image:url('${esc(imgUrl(L.bgImage))}')"` : "";
     const k = `<span class="fk" style="border-color:${esc(col)}">${esc(keyTxt(key))}</span>`;
     const ring = L.style !== "bar" && hold ? `<span class="fr" style="--hc:${esc(col)};--rs:${rs};--rw:${rw}"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" class="bg"/><circle cx="18" cy="18" r="16" class="fg" pathLength="100" style="stroke-dasharray:60 100"/></svg>${k}</span>` : k;
     const bar = L.style === "bar" && hold ? `<div class="fb"><i style="width:60%;background:${esc(col)}"></i></div>` : "";
-    return `<div class="fpv fb-${esc(L.bg || "game")}"${bg} style="transform:scale(${Number(L.scale) || 1})"><span class="fpr">${ring}<span class="fl">${esc(String(text || "").replace(/\{ชื่อ\}/g, "แมนเดรก") || "กด")}</span></span>${bar}</div>`;
+    return `<div class="fpv fb-${esc(L.bg || "game")}"${bg} style="transform:scale(${Number(L.scale) || 1})"><span class="fpr">${ring}<span class="fl">${esc(String(text || "").replace(/\{ชื่อ\}/g, nm) || "กด")}</span></span>${bar}</div>`;
   }
   const pill = (on, attr, t) => `<button class="fp-p${on ? " on" : ""}" ${attr}>${t}</button>`;
   function defCard() {

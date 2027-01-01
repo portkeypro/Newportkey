@@ -47,11 +47,23 @@
     } else defs();
     if (timer === null) timer = setInterval(safe("frame", frame), 33);
   }
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     const at = myPos(); let best = null, bd = Infinity;
     if (at) for (const r of rites) { const d = Math.hypot(r.x - at.x, r.y - at.y); if (d < range && Math.abs(r.z - at.z) < 250 && d < bd) { bd = d; best = r; } }
     near = best;
+    // มีคนนั่งอยู่ = ไม่ส่งไปตัวกลาง (ป้ายของระบบนี้บอกว่ามีคนนั่ง)
+    fpShow(near && !near.busy && !uiBusy() ? { id: "Portkey_Props.rite", x: near.x, y: near.y, z: near.z, d: bd, name: near.name, text: "เริ่ม {ชื่อ}", zCm: HEAD_CM } : null);
   }
   function frame() {
     if (view === null || !ready) return;
@@ -73,7 +85,7 @@
         if (sx < -300 || sx > W + 300 || sy2 < -200 || sy2 > H + 200) continue;
         const s = seen[r.id] || (seen[r.id] = { v: true, t: 0 });
         if (now - s.t > 250) { s.t = now; try { const hit = World.lineTrace(c, p, { objectTypes: ["worldStatic"] }); s.v = !hit || hit.distance >= dist - 60; } catch { s.v = true; } }
-        if (!s.v) continue;
+        if (!s.v || (fpOn && near && near.id === r.id && !r.busy)) continue;   // ตัวกลางวาดป้ายจุดนี้อยู่
         out.push({ id: r.id, x: sx / W, y: sy2 / H, s: Math.max(0.45, Math.min(1.15, 1.25 - dist / 2200)), a: fadeAlpha(dist, FADE_CM, MAX_CM), near: !!(near && near.id === r.id), busy: r.busy ? (mineId === r.id ? "mine" : true) : false });
       }
     }
@@ -99,7 +111,8 @@
 
   function start() {
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
-    if (!bind("f", () => pressF("F"))) console.warn(`[${RES}] rites: bind F failed`);
+    on("portkey:fPress", (id) => { if (id === "Portkey_Props.rite") pressF("hub"); });
+    if (!bind("f", () => { if (!fpHub() || (near && near.busy)) pressF("F"); })) console.warn(`[${RES}] rites: bind F failed`);
     if (!bind("e", () => pressF("E"))) console.warn(`[${RES}] rites: bind E failed`);
     on("pkprops:rites", (raw) => { const d = parse(raw) || {}; const n0 = rites.length; rites = Array.isArray(d.list) ? d.list : [];
       if (mineId && (Date.now() - mineAt > 3000) && !rites.some((x) => x.id === mineId && x.busy)) mineId = ""; range = Number(d.range) || 200;

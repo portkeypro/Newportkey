@@ -25,7 +25,30 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Potion.table": () => ({ name: "โต๊ะปรุงยา", key: config.key, text: "ปรุงยา", zCm: 130, rangeM: config.stationRadiusM + 1 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { pushStationsAll(); }
+const fpTable = () => fpOf("Portkey_Potion.table");
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 // v1.11.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 const TICK_MS = 2000;
@@ -359,12 +382,12 @@ function locOf(p) {
   return a ? { ...a, yaw: 0, areaId: "Overland" } : null;
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, (a.z - b.z) * 0.5);
-const radiusCm = () => config.stationRadiusM * 100;
+const radiusCm = () => fpTable().rangeM * 100;
 function stationNear(p, id) {
   const at = posOf(p);
   if (!at) return null;
   let best = null, bd = Infinity;
-  for (const s of config.stations) { if (id && s.id !== id) continue; const d = dist(at, s); if (d <= radiusCm() + 100 && d < bd) { bd = d; best = s; } }
+  for (const s of config.stations) { if (id && s.id !== id) continue; const d = dist(at, s); if (d <= radiusCm() + 50 && d < bd) { bd = d; best = s; } }
   return best;
 }
 function say(p, text) { try { p.sendChat(`[Potion] ${text}`); } catch (e) { warnOnce("chat", `sendChat failed: ${e && e.message}`); } }
@@ -679,10 +702,10 @@ function stationAt(loc) {
   const yr = (loc.yaw * Math.PI) / 180;
   return { x: Math.round(loc.x + Math.cos(yr) * 120), y: Math.round(loc.y + Math.sin(yr) * 120), z: Math.round(loc.z - 90), yaw: Math.round(((loc.yaw + 180 + 540) % 360) - 180) };
 }
-const stationList = () => config.stations.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm() + 100 }));
+const stationList = () => config.stations.map((s) => ({ id: s.id, name: s.name, x: s.x, y: s.y, z: s.z, r: radiusCm() }));
 // ท่าที่ฝั่งผู้เล่นเล่นเอง (เข้าโต๊ะ / คนหม้อ / ออก) ส่งไปพร้อมรายชื่อโต๊ะ
 const animView = () => ({ enter: config.anims.enter, loop: config.anims.loop, exit: config.anims.exit, enterMs: config.enterSec * 1000, exitMs: config.exitSec * 1000 });
-function pushStations(p) { send(p, "pkpot:stations", { list: stationList(), key: config.key, anims: animView() }); send(p, "pkpot:tags", tagList()); }
+function pushStations(p) { send(p, "pkpot:stations", { list: stationList(), key: fpTable().key, anims: animView() }); send(p, "pkpot:tags", tagList()); }
 function pushStationsAll() { for (const p of all()) pushStations(p); }
 // v1.8.0 ป้าย "กำลังปรุง" เหนือหม้อ (ทุกคนเห็น · คนปรุงออกเกมแล้วก็ยังอยู่จนกว่าจะเก็บ) · ส่ง left เป็นวินาที ให้หน้าเว็บนับถอยหลังเอง
 const TAG_MAX = 4;
@@ -875,7 +898,7 @@ function tick() {
       if (b.told || b.end > t) continue;
       b.told = true; save("players");
       const x = brewOut(b);
-      notify(p, `${x ? x.icon : "🧪"} ${x ? x.label : "ยา"}ปรุงเสร็จแล้ว ไปเก็บที่โต๊ะปรุงยา (กด ${config.key.toUpperCase()})`, "good");
+      notify(p, `${x ? x.icon : "🧪"} ${x ? x.label : "ยา"}ปรุงเสร็จแล้ว ไปเก็บที่โต๊ะปรุงยา (กด ${fpTable().key.toUpperCase()})`, "good");
       if (openUi.has(p.id)) pushUi(p);
     }
     // เดินออกห่างโต๊ะ = ปิดหน้าปรุงยา (เวลานับถอยหลังหน้าเว็บนับเอง ไม่ต้องส่งซ้ำทุกรอบ)
@@ -1177,7 +1200,7 @@ function stationAdd(p, args) {
   save("config"); saveAllNow();
   spawn(s); pushStationsAll();
   log("potionStationAdd", p, null, s);
-  say(p, `Added potion station "${s.name}" in front of you (${stationStatus(s)}). Total ${config.stations.length}. Walk to it and press ${config.key.toUpperCase()}.`);
+  say(p, `Added potion station "${s.name}" in front of you (${stationStatus(s)}). Total ${config.stations.length}. Walk to it and press ${fpTable().key.toUpperCase()}.`);
 }
 function stationDel(p) {
   if (!can(p, "potionAdmin")) return say(p, NO_PERM);
@@ -1411,7 +1434,7 @@ const fxSearch = new Map();   // player.id -> { q, list: [path] }
 function pageState(p) {
   const S = animSearch.get(p.id) || { q: "", list: [] };
   return {
-    bag: !!bag(), objApi: hasWorldObject(), key: config.key.toUpperCase(), radiusM: config.stationRadiusM, maxBrews: config.maxBrews,
+    bag: !!bag(), objApi: hasWorldObject(), key: fpTable().key.toUpperCase(), maxBrews: config.maxBrews,
     stations: config.stations.map((s) => ({ id: s.id, name: s.name, model: s.model, noTable: noTable(s), pose: { x: s.x, y: s.y, z: s.z, yaw: s.yaw }, cauldron: s.cauldron, game: isGameStation(s), bpCauldron: bpCauldron(s), boil: s.boil, boilOn: ownBoil(s) && hasCauldron(s), modelName: s.model === "custom" ? propName(s.modelPath) : "", cauldronName: s.cauldron === "custom" ? propName(s.cauldronPath) : "", parts: clone(s.parts), pots: s.pots.map((x, k) => ({ n: k + 2, cauldron: x.cauldron, name: x.cauldron === "custom" ? propName(x.cauldronPath) : "", fwd: x.fwd, side: x.side, z: x.z, yaw: x.yaw, on: true })), potsMax: POTS_MAX, d: mOf(p, s), status: Object.fromEntries(Object.entries(spawned.get(s.id) || {}).filter(([k]) => k !== "keys")) })),
     models: Object.entries(MODELS).map(([k, v]) => [k, v.label, v.group]), cauldrons: Object.entries(CAULDRONS).map(([k, v]) => [k, v.label, v.group]),
     msearch: (() => { const M = modelSearch.get(p.id) || { q: "", list: [] }; return { q: M.q, list: M.list.map((x) => [x, propName(x)]), total: propCatalog().length }; })(), parts: Object.entries(PARTS).map(([k, v]) => [k, v.label]),
@@ -1781,7 +1804,6 @@ const ADMIN = {
     return "บันทึกแล้ว";
   },
   settings(p, d) {
-    if (d.radiusM !== undefined) config.stationRadiusM = num(d.radiusM, 1, 20, config.stationRadiusM);
     if (d.maxBrews !== undefined) config.maxBrews = int(d.maxBrews, 1, 10, config.maxBrews);
     afterStations();
     return "บันทึกแล้ว";

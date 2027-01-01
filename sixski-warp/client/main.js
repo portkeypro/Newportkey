@@ -37,11 +37,22 @@
     Web.on(id, "hud:ready", safe("ready", () => { if (hud !== id) return; hudReady = true; if (hudHid) Web.hideView(id); const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); }));
   }
 
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   function frame() {
     if (hud === null || !hudReady) return;
     const out = [], canF = !!near && !near.alt && win === null && !uiBusy();
     if (canF) { try { Events.emit("portkey:fClaim", { res: RES, d: nearD }); } catch { /* ไม่เป็นไร */ } }
-    const showF = canF && iAmNearest(nearD);
+    const hub = fpShow(canF ? { id: "sixski-warp.post", x: near.x, y: near.y, z: near.lz, d: nearD, name: near.name, text: "{ชื่อ}", zCm: 0 } : null);
+    const showF = canF && !hub && iAmNearest(nearD);
     let cam = null; if (!uiBusy() && win === null) { try { cam = Camera.capture(); } catch { cam = null; } }
     const me = cam ? myPos() : null;
     if (cam && cam.position && cam.rotation) {
@@ -52,7 +63,7 @@
       let W = 1920, H = 1080; try { const sz = Web.getScreenSize(); if (sz && sz.width) { W = sz.width; H = sz.height; } } catch { /* ค่าเริ่มต้น */ }
       const focal = (W / 2) / Math.tan((fov * RAD) / 2), max = look.rangeM * 100, fade = max * (look.fade / 100);
       for (const s of stations) {
-        if (s.alt) continue;
+        if (s.alt || (hub && canF && near.id === s.id)) continue;   // ตัวกลางวาดป้ายเสานี้อยู่
         const d = { x: s.x - c.x, y: s.y - c.y, z: s.lz - c.z };
         const depth = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z; if (depth < 30) continue;
         const camD = Math.hypot(d.x, d.y, d.z);
@@ -69,7 +80,7 @@
   function myPos() { try { return LocalPlayer.getPosition(); } catch { return null; } }
   function scan() {
     const at = myPos(); let best = null, bd = Infinity;
-    if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y); if (d < useRange && Math.abs(s.z + 95 - at.z) < 300 && d < bd) { bd = d; best = s; } }
+    if (at) for (const s of stations) { const d = Math.hypot(s.x - at.x, s.y - at.y); if (d < (s.r || useRange) && Math.abs(s.z + 95 - at.z) < 300 && d < bd) { bd = d; best = s; } }
     near = best; nearD = best ? Math.hypot(bd, best.z + 95 - at.z) : Infinity;
     if (win !== null && !best) winClose(); // เดินออกจากสถานี = ปิดหน้าต่าง
     if (!altDown()) swallow(!!near && !!near.alt && !uiBusy()); // ยืนที่เตา = เกมไม่ได้ยินปุ่ม Alt
@@ -128,7 +139,7 @@
   }
   function pressF() {
     if (win !== null) { if (!winAlt() && !typing) winClose(); return; }
-    if (!near || near.alt || Date.now() < waitUntil || uiBusy() || !iAmNearest(nearD)) return;
+    if (!near || near.alt || Date.now() < waitUntil || uiBusy() || (!fpHub() && !iAmNearest(nearD))) return;
     waitUntil = Date.now() + 800;
     Events.emitServer("pkwarp:open", { id: near.id });
   }
@@ -138,7 +149,8 @@
     hudCreate();
     try { setInterval(safe("frame", frame), 33); } catch { /* ไม่เป็นไร */ }
     try { setInterval(safe("scan", scan), 250); } catch { /* ไม่เป็นไร */ }
-    if (!bind("f", pressF)) console.warn(`[${RES}] bind F failed`);
+    on("portkey:fPress", (id) => { if (id === "sixski-warp.post" && win === null) pressF(); });
+    if (!bind("f", () => { if (win !== null || !fpHub()) pressF(); })) console.warn(`[${RES}] bind F failed`);
     if (!bind("alt", pressAlt)) console.warn(`[${RES}] bind Alt failed`);
     on("portkey:uiOpen", (open) => { if (win !== null) return; otherUi = !!open && open !== "false"; otherUiAt = Date.now(); hudEmit("hud:hide", { hide: otherUi }); });
     on("pkwarp:stations", (raw) => {

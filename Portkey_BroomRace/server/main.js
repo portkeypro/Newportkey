@@ -14,7 +14,30 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_BroomRace";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_BroomRace.sign": () => ({ name: "ป้ายเริ่มแข่งไม้กวาด", key: "f", text: "ลงแข่ง {ชื่อ}", zCm: 100, rangeM: SIGN_M - 0.5 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { pushSigns(); }
+const signM = () => fpOf("Portkey_BroomRace.sign").rangeM;
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DUN = "sixski-dungeon";
@@ -127,7 +150,7 @@ function boostFractions(t) {
   const n = t.points.length; if (n < 2) return [];
   return t.points.map((q, i) => (q.boost ? Math.round((i / (n - 1)) * 1000) / 1000 : null)).filter((f) => f != null && f > 0 && f < 1);
 }
-const signsView = () => store.tracks.filter(ready).map((t) => ({ id: t.id, name: t.name, x: t.sign.x, y: t.sign.y, z: t.sign.z, areaId: t.sign.areaId || "Overland", rings: t.points.length }));
+const signsView = () => store.tracks.filter(ready).map((t) => ({ id: t.id, name: t.name, x: t.sign.x, y: t.sign.y, z: t.sign.z, areaId: t.sign.areaId || "Overland", rings: t.points.length, r: signM() * 100 }));
 const pushSigns = (to) => { const s = signsView(); for (const p of to ? [to] : all()) send(p, "pkrace:signs", s); };
 
 // ---------------------------------------------------------------------
@@ -140,7 +163,7 @@ function nearSign(p) {
   const at = posOf(p); if (!at) return null;
   let best = null, bd = Infinity;
   for (const t of store.tracks) { if (!ready(t)) continue; const d = distM(at, t.sign); if (d < bd) { bd = d; best = t; } }
-  return best && bd <= SIGN_M ? best : null;
+  return best && bd <= signM() + 0.5 ? best : null;
 }
 function canStart(p, t, test) {
   if (!t) return "ไม่พบสนามนี้";
@@ -153,7 +176,7 @@ function join(p, trackId) {
   const t = trackId ? trackOf(trackId) : nearSign(p);
   if (!t) return notify(p, "ยืนที่ป้ายเริ่มแข่งก่อน (ห่างไม่เกิน 6 ม.)", false);
   if (!ready(t)) return notify(p, "สนามนี้ยังใช้ไม่ได้", false);
-  if (distM(posOf(p), t.sign) > SIGN_M) return notify(p, "ยืนที่ป้ายเริ่มแข่งก่อน (ห่างไม่เกิน 6 ม.)", false);
+  if (distM(posOf(p), t.sign) > signM() + 0.5) return notify(p, `ยืนที่ป้ายเริ่มแข่งก่อน (ห่างไม่เกิน ${signM()} ม.)`, false);
   const e = canStart(p, t, false); if (e) return notify(p, e, false);
   for (const [tid, l] of lobbies) if (tid !== t.id && l.ids.includes(p.id)) l.ids = l.ids.filter((x) => x !== p.id);
   let l = lobbies.get(t.id);

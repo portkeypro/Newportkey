@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.5.1 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
+// sixski-warp (ฝั่งเซิร์ฟเวอร์)  v1.6.0 — วาร์ป 2 แบบ (ในเมนูแอดมินชื่อ "สถานีวาร์ป")
 // 🔥 เตาผงฟลู (สถานีที่ floo: true): ผู้เล่นกด Alt ที่เตา เลือกไปเตาอื่นที่เคยเดินไปถึง · "เฉพาะบ้าน" = บ้านอื่นไม่เห็นและไม่ค้นพบ
 //    เตาของเกม 84 จุดอยู่ใน server/flames.json ใส่ให้ครั้งแรกครั้งเดียว (ft = รหัสเตาในเกม ใช้ fastTravel ไปโผล่หน้าเตา)
 // 🛡️ แอดมิน: เสา (สถานีที่ไม่ใช่เตา) กด F ไปได้ทุกที่ ไม่ใช้ผงฟลู · สถานที่ที่ปักไว้ (places) ผู้เล่นไม่เห็น
@@ -15,7 +15,31 @@ const path = require("path");
 const { makeAreas } = require("./areas.js");
 
 const RES = "sixski-warp";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ความสูง 0 = ระดับเดียวกับป้ายชื่อเสา
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "sixski-warp.post": () => ({ name: "เสาวาร์ปของแอดมิน", key: "f", text: "{ชื่อ}", zCm: 0, rangeM: num(settings.useRangeM, 1, 20, 2.5) }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { pushStations(); }
+const useM = (s) => (isFloo(s) ? num(settings.useRangeM, 1, 20, 2.5) : fpOf("sixski-warp.post").rangeM);   // เตา = ปุ่ม Alt · เสา = ป้าย F
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const DORM = "Portkey_Dormitory";
@@ -269,7 +293,7 @@ function lookNow() {
 }
 function stationsData(staff) {
   return {
-    list: st.list.filter((s) => s.on !== false && (staff || isFloo(s))).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId, alt: isFloo(s) })),
+    list: st.list.filter((s) => s.on !== false && (staff || isFloo(s))).map((s) => ({ id: s.id, name: plain(s.name), x: s.x, y: s.y, z: s.gz, lz: s.gz + (s.labelCm || LOOK_LABEL_CM[s.look] || 150), areaId: s.areaId, alt: isFloo(s), r: useM(s) * 100 })),
     range: num(settings.useRangeM, 1, 20, 2.5), look: lookNow(),
   };
 }
@@ -288,7 +312,7 @@ const openFor = new Map();   // player.id -> station id ที่เปิดห
 const lastWarp = new Map();  // player.id -> เวลาวาร์ปล่าสุด
 function nearStation(p, s, extraM) {
   const at = posOf(p); if (!at || !s) return false;
-  return sameArea(at, s) && dist2(at, s) <= (num(settings.useRangeM, 1, 20, 2.5) + (extraM || 0)) * 100 && Math.abs(at.z - (s.gz + GROUND_CM)) < 400;
+  return sameArea(at, s) && dist2(at, s) <= (useM(s) + (extraM || 0)) * 100 && Math.abs(at.z - (s.gz + GROUND_CM)) < 400;
 }
 const catIndex = (c) => { const i = FLOO_CATS.concat(pl.cats).indexOf(c); return i < 0 ? 999 : i; };
 /** ปลายทางจากสถานีนี้: เตา = เตาอื่น · เสาแอดมิน = เตาทุกจุด + สถานที่ที่ปักไว้ */

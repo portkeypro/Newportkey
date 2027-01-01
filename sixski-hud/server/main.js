@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.13.0";
+const VERSION = "3.14.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -200,7 +200,8 @@ const core = require(path.join(findResDir(), "ui", "note", "core.js"));
 const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJson, writeJson, send, all, res: RES, version: VERSION, api, nameOf, say: sayRestart });
 // v3.12.0 ป้าย F ตัวกลาง (หน้า "ป้าย F" ในเมนู ADMIN) · resource อื่นใช้ผ่าน api.fprompt
 const { createFPrompt } = require(path.join(findResDir(), "server", "fprompt.js"));
-const fprompt = createFPrompt({ file: path.join(DATA_DIR, "fprompt.json"), readJson, writeJson, res: RES, version: VERSION, api, nameOf });
+const fprompt = createFPrompt({ file: path.join(DATA_DIR, "fprompt.json"), readJson, writeJson, res: RES, version: VERSION, api, nameOf, send, players: all });
+Events.onClient("sxhud:fpHello", (p) => fprompt.push(p));   // v3.14.0 เครื่องผู้เล่นขอค่าป้าย
 const isDark = (p) => rec(p).dark === true;
 function pushDark(p) { send(p, "sxhud:dark", { on: isDark(p) }); }
 function setDark(p, on) {

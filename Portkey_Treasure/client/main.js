@@ -350,20 +350,34 @@
   // ---------------- หีบ / ห่อบนพื้น + ปุ่ม F ----------------
   const claims = {};
   on("portkey:fClaim", (raw) => { const c = parse(raw); if (c.res && c.res !== RES) claims[c.res] = { d: Number(c.d), t: Date.now() }; });
+  // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+  let fpOn = false;
+  const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+  /** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+  function fpShow(d) {
+    if (!fpHub()) { fpOn = false; return false; }
+    if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+    fpOn = !!d;
+    return true;
+  }
   function scan() {
     const box = hunt && hunt.phase === "hunt" && nav && nav.close && nav.f ? nav.f : null;
     const at = (drops.length || box) && !uiBusy() ? myPos() : null;
-    let best = null, what = "";
-    if (at) for (const b of drops) { const d = Math.hypot(b.x - at.x, b.y - at.y); if (d <= pickCm && Math.abs(at.z - 95 - b.z) < 400 && (best === null || d < best)) { best = d; what = "drop"; } }
-    if (at && box) { const d = Math.hypot(box.x - at.x, box.y - at.y); if (best === null || d < best) { best = d; what = "chest"; } }
+    let best = null, what = "", spot = null;
+    if (at) for (const b of drops) { const d = Math.hypot(b.x - at.x, b.y - at.y); if (d <= pickCm && Math.abs(at.z - 95 - b.z) < 400 && (best === null || d < best)) { best = d; what = "drop"; spot = b; } }
+    if (at && box) { const d = Math.hypot(box.x - at.x, box.y - at.y); if (best === null || d < best) { best = d; what = "chest"; spot = { x: box.x, y: box.y, z: Number.isFinite(box.z) ? box.z : at.z - 95 }; } }
     near = "";
     if (best !== null) {
       try { Events.emit("portkey:fClaim", { res: RES, d: best }); } catch { /* ไม่เป็นไร */ }
-      if (!Object.values(claims).some((c) => Date.now() - c.t < 250 && c.d < best)) near = what;
+      if (fpHub() || !Object.values(claims).some((c) => Date.now() - c.t < 250 && c.d < best)) near = what;
     }
-    if (near !== lastPrompt) { lastPrompt = near; emit("tr:prompt", { on: !!near, chest: near === "chest" }); }
+    const hub = fpShow(near ? { id: `Portkey_Treasure.${near}`, x: spot.x, y: spot.y, z: spot.z, d: best, text: near === "chest" ? "เปิดหีบ" : "เก็บห่อสมบัติ", zCm: near === "chest" ? 90 : 60 } : null);
+    const own = hub ? "" : near;
+    if (own !== lastPrompt) { lastPrompt = own; emit("tr:prompt", { on: !!own, chest: own === "chest" }); }
   }
-  const onF = safe("key f", () => { if (near && !uiBusy()) { const ev = near === "chest" ? "pktr:open" : "pktr:pick"; near = ""; toServer(ev); } });
+  on("portkey:fPress", (id) => { if (id === `Portkey_Treasure.${near}`) useF(); });
+  const onF = () => { if (!fpHub()) useF(); };
+  const useF = safe("key f", () => { if (near && !uiBusy()) { const ev = near === "chest" ? "pktr:open" : "pktr:pick"; near = ""; toServer(ev); } });
 
   // ---------------- หิ้วห่อ = ห้ามขี่ ----------------
   function offMounts() {

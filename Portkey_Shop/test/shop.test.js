@@ -172,11 +172,12 @@ t("v1.10.0 ไปที่ร้าน: warps 2 m in front of the NPC · other m
   const w2 = world({ perms: () => false, shopData: { "shops.json": { list: [SHOP()] } } }), a2 = w2.mkP(9), t2 = []; a2.teleport = (...x) => t2.push(x);
   yes(/ไม่มีสิทธิ์/.test(w2.pages.find((x) => x.id === "shop").act(a2, "shopGoto", { id: "s1" }).error)); eq(t2.length, 0);
 });
-t("settings: shop key and range → every player gets the new key", () => {
-  const { w, p, act } = setup();
-  eq(act("settingsSave", { key: "F", shopRangeM: 99 }), "บันทึกตั้งค่าร้านแล้ว");
-  eq(w.shop.run(`[settings.keys.shop, settings.shopRangeM]`), ["f", 30]);
-  eq(last(p, "pkshop:me").key, "f");
+t("v1.15.0 ปุ่มและระยะมาจากหน้าป้าย F · sixski-hud หยุด = กลับค่าเดิม", () => {
+  const { w, p } = setup();
+  w.shop.run(`fpLive["Portkey_Shop.shop"] = { key: "g", rangeM: 7 }; fpChanged()`);
+  eq([last(p, "pkshop:me").key, last(p, "pkshop:me").shopRangeCm], ["g", 700]);
+  w.shop.run(`delete fpLive["Portkey_Shop.shop"]; fpChanged()`);
+  eq([last(p, "pkshop:me").key, last(p, "pkshop:me").shopRangeCm], ["e", 400]);
 });
 
 // ---------------- เมนู ADMIN ----------------
@@ -194,9 +195,7 @@ t("ranks that had shop perms in the bag (Portkey_Bag.shopManage / restock / bagS
   const ticked = new Set(["Portkey_Bag.shopManage", "Portkey_Bag.restock"]);
   const { w, admin, act } = setup({ stock: [{ itemId: "silk", price: 1, limited: true, qty: 0 }] }, { perms: (p, k) => p.id !== 1 || ticked.has(k) });
   eq(act("shopRestock", { id: "s1", itemId: "silk", add: 5 }), "เติม Silk +5 (เหลือ 5)");
-  eq(act("settingsSave", { key: "g" }).error, "คุณไม่มีสิทธิ์");
   ticked.clear(); ticked.add("Portkey_Shop.shopSettings");
-  eq(act("settingsSave", { key: "g" }), "บันทึกตั้งค่าร้านแล้ว");
   eq(act("shopRestock", { id: "s1", itemId: "silk", add: 5 }).error, "คุณไม่มีสิทธิ์");
   eq(w.pages.find((x) => x.id === "shop").show(admin), true);
 });

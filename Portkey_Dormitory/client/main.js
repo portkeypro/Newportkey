@@ -213,6 +213,16 @@ function sendOverlay(state) {
 }
 
 // ---------------- วนทุก 16 มิลลิวินาที (v0.3.35 เดิม 33): ป้าย F และป้ายคิว ----------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ตัวกลางวาดป้ายและรับปุ่ม แล้วส่ง portkey:fPress กลับมา · ไม่มี = ป้ายและปุ่มเดิม
+let fpOn = false;
+const fpHub = () => { try { return Events.listenerCount("portkey:fShow") > 0; } catch { return false; } };
+/** ส่งป้ายที่ยืนใกล้อยู่ (null = ไม่มี) · คืน true ถ้าตัวกลางดูแลให้ */
+function fpShow(d) {
+  if (!fpHub()) { fpOn = false; return false; }
+  if (d || fpOn) { try { Events.emit("portkey:fShow", JSON.stringify(d ? { res: RES, ...d } : { res: RES, off: true })); } catch { /* ไม่เป็นไร */ } }
+  fpOn = !!d;
+  return true;
+}
 let promptOk = false;
 ensureOverlay();
 setInterval(() => {
@@ -220,12 +230,14 @@ setInterval(() => {
   try { pos = LocalPlayer.getPosition(); } catch { pos = null; }
   const st = { prompt: null, tags: [] };
   promptOk = false;
+  let hubAt = null;
   if (pos && conf.show && conf.point) {
     const d = dist3(pos, conf.point);
     if (d <= conf.radiusCm) {
       claim(d);
-      promptOk = iAmNearest(d);
-      if (promptOk) {
+      promptOk = fpHub() || iAmNearest(d);
+      if (fpHub()) hubAt = { id: "Portkey_Dormitory.register", x: conf.point.x, y: conf.point.y, z: conf.point.z, d, text: "ลงทะเบียนคัดสรร", zCm: 100 };
+      else if (promptOk) {
         const at = project({ x: conf.point.x, y: conf.point.y, z: conf.point.z + 100 });
         if (onScreen(at)) {
           // v0.3.21: ย่อขยายตามระยะ วัดว่า 100 ซม. ในแนวตั้งกินจอกี่ % แล้วคิดความกว้างป้ายจากนั้น
@@ -238,6 +250,7 @@ setInterval(() => {
       }
     }
   }
+  fpShow(hubAt);
   if (pos && Date.now() - tagsAt < 1500) {
     const now = Date.now();
     // v0.3.34 ป้ายคนอื่นขนาดคงที่ (เท่าป้ายบนหัวเรา) · ไกลเกิน tagRangeCm = ไม่เห็น · ระหว่าง tagRangeCm ถึง tagClearCm ค่อยๆ ชัดขึ้น
@@ -280,7 +293,8 @@ function onF() {
   lastF = Date.now();
   Events.emitServer("dorm:open", {});
 }
-try { Key.bind("f", "down", onF); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
+Events.on("portkey:fPress", (id) => { if (id === "Portkey_Dormitory.register") onF(); });
+try { Key.bind("f", "down", () => { if (!fpHub()) onF(); }); } catch (e) { console.warn(`[${RES}] bind f failed`, e); }
 
 // ---------------------------------------------------------------------
 // v0.3.25 ลองชุดในเมนูแอดมิน: กล้องถอยดูทั้งตัว หมุนตัวได้ (แบบตู้เสื้อผ้าของ Portkey_character)

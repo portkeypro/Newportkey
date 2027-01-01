@@ -41,7 +41,7 @@
       <div class="pp-chips"><span class="pp-chip on" data-pp="add">＋ วางโต๊ะปรุงยาตรงหน้าฉัน</span></div>
       ${rows || `<div class="empty">ยังไม่มีโต๊ะปรุงยา</div>`}
       <div class="sec h">⚙️ ตั้งค่า</div>
-      ${SX.row(`data-pp="radius"`, `<span class="ic">📏</span>`, `ระยะกด ${esc(X.key)} ที่โต๊ะ`, `${X.radiusM} ม.`, `<span class="ch">›</span>`)}
+      ${SX.row(`data-nav-go="fprompt"`, `<span class="ic">🅵</span>`, "ปุ่มและระยะที่โต๊ะ", "ตั้งที่หน้าป้าย F", `<span class="ch">›</span>`)}
       ${SX.row(`data-pp="maxb"`, `<span class="ic">🍯</span>`, "ปรุงพร้อมกันได้กี่หม้อ (ต่อตัวละคร)", `${X.maxBrews} หม้อ`, `<span class="ch">›</span>`)}`;
   }
   // v1.9.0 ขยับ/หมุนทั้งโต๊ะ (หม้อและของบนโต๊ะตามไปด้วย)
@@ -269,7 +269,6 @@
     }
     if (a === "rcat") { icat = d0.v; SX.renderAll(); return true; }
     if (a === "add") { SX.askText("วางโต๊ะปรุงยา", "ตั้งชื่อโต๊ะ (เว้นว่างได้) · โต๊ะจะขึ้นตรงหน้าคุณ", "", (t) => act("stationAdd", { name: t }), { max: 30, ok: "วางตรงนี้" }); return true; }
-    if (a === "radius") { askNum("ระยะกดปุ่มที่โต๊ะ", X.radiusM, "เมตร", 1, 20, (n) => act("settings", { radiusM: n })); return true; }
     if (a === "maxb") { askNum("ปรุงพร้อมกันได้กี่หม้อ", X.maxBrews, "หม้อ", 1, 10, (n) => act("settings", { maxBrews: n })); return true; }
     if (s) {
       if (a === "pot") { sel = s.id; tab = "pot"; SX.renderAll(); return true; }

@@ -300,7 +300,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   // =====================================================================
   function pointsTab() {
     const out = [];
-    out.push(`<div class="pkc-tip">ร้านชุดใช้ NPC ของ 🏪 ร้านค้า · ตรงนี้วางตู้เสื้อผ้า (ผู้เล่นกด ${esc(String(X.settings.keys.use).toUpperCase())} เปลี่ยนชุด บันทึกเซต) และร้านตัดผม (นั่งเก้าอี้ แก้ผม หนวด ผิวหน้า คิ้ว) ตรงที่คุณยืน</div>`);
+    out.push(`<div class="pkc-tip">ร้านชุดใช้ NPC ของ 🏪 ร้านค้า · ตรงนี้วางตู้เสื้อผ้า (ผู้เล่นกด ${esc(String(X.settings.useKey).toUpperCase())} เปลี่ยนชุด บันทึกเซต) และร้านตัดผม (นั่งเก้าอี้ แก้ผม หนวด ผิวหน้า คิ้ว) ตรงที่คุณยืน</div>`);
     out.push(`<div class="pkc-acts" style="padding:4px 8px"><button class="btn sm p" data-pkc="here" data-v="wardrobe">➕ 🚪 ตู้เสื้อผ้าตรงนี้</button><button class="btn sm p" data-pkc="here" data-v="barber">➕ ✂️ ร้านตัดผมตรงนี้</button></div>`);
     const list = X.points || [];
     if (!list.length) out.push(`<div class="empty">ยังไม่มีจุด</div>`);
@@ -324,9 +324,8 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   function settingsTab() {
     const s = X.settings, k = (v) => esc(String(v || "").toUpperCase());
     const out = [];
-    out.push(SX.row(`data-pkc="setkey" data-v="use"`, `<span class="ic">⌨️</span>`, "ปุ่มเปิดตู้เสื้อผ้า / ร้านตัดผม", "ยืนใกล้จุดแล้วกด", `<span class="v">${k(s.keys.use)}</span>`));
+    out.push(SX.row(`data-nav-go="fprompt"`, `<span class="ic">🅵</span>`, "ปุ่มและระยะของตู้เสื้อผ้า / ร้านตัดผม", "ตั้งที่หน้าป้าย F", `<span class="ch">›</span>`));
     out.push(SX.row(`data-pkc="setkey" data-v="wheel"`, `<span class="ic">🎡</span>`, "ปุ่มวงล้อถอดชุด", "กดที่ไหนก็ได้", `<span class="v">${k(s.keys.wheel)}</span>`));
-    out.push(SX.row(`data-pkc="setrange"`, `<span class="ic">📏</span>`, "ระยะเริ่มต้นของจุดใหม่", "ตู้ / ร้านตัดผมที่สร้างใหม่", `<span class="v">${(s.rangeCm / 100).toFixed(1)} ม.</span>`));
     out.push(SX.row(`data-pkc="setmax"`, `<span class="ic">💾</span>`, "เก็บเซตได้สูงสุด", "ต่อตัวละคร", `<span class="v">${s.maxSets} เซต</span>`));
     out.push(SX.row(`data-pkc="setbarber"`, `<span class="ic">✂️</span>`, "ค่าตัดผม", "เก็บตอนกดบันทึกหน้าตาใหม่ · 0 = ฟรี", `<span class="v">${s.barberPrice > 0 ? Number(s.barberPrice).toLocaleString("en-US") + " " + esc(X.currency || "") : "ฟรี"}</span>`));
     out.push(SX.row("", `<span class="ic">🎥</span>`, "กล้องหันมาเห็นทั้งตัว", "ตอนเปิดร้านชุด / ตู้เสื้อผ้า", SX.sw(s.camera, `data-pkc="setcam"`), false));
@@ -402,7 +401,7 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
   }
   function saveSettings(patch) {
     const s = X.settings;
-    act("settingsSave", { keys: { ...s.keys, ...(patch.keys || {}) }, rangeCm: patch.rangeCm ?? s.rangeCm, maxSets: patch.maxSets ?? s.maxSets, camera: patch.camera ?? s.camera, barberPrice: patch.barberPrice ?? s.barberPrice });
+    act("settingsSave", { keys: { ...s.keys, ...(patch.keys || {}) }, maxSets: patch.maxSets ?? s.maxSets, camera: patch.camera ?? s.camera, barberPrice: patch.barberPrice ?? s.barberPrice });
   }
 
   // =====================================================================
@@ -539,7 +538,6 @@ body.pkc-dock .app .main{max-height:calc(86vh - 20px)}`;
       SX.askText(which === "use" ? "ปุ่มเปิดตู้ / ร้านตัดผม" : "ปุ่มวงล้อถอดชุด", "ตัวอักษร ตัวเลข หรือ F1-F12 (เช่น f, g, f4)", "", (v) => { const kk = String(v || "").toLowerCase().trim(); if (!kk) return false; saveSettings({ keys: { [which]: kk } }); }, { value: X.settings.keys[which], max: 8, ok: "บันทึก" });
       return true;
     }
-    if (a === "setrange") { SX.askText("ระยะเริ่มต้นของจุดใหม่", "ตัวเลข 0.5 ถึง 10 เมตร", "", (v) => { const n = Number(v); if (!Number.isFinite(n) || n < 0.5 || n > 10) { SX.toast("ต้องเป็นตัวเลข 0.5 ถึง 10", false); return false; } saveSettings({ rangeCm: Math.round(n * 100) }); }, { value: String(X.settings.rangeCm / 100), max: 6, ok: "บันทึก" }); return true; }
     if (a === "setbarber") { SX.askText("ค่าตัดผมต่อครั้ง", "ตัวเลข 0 ถึง 1000000 (0 = ฟรี)", "", (v) => { const n = Number(v); if (String(v).trim() === "" || !Number.isInteger(n) || n < 0 || n > 1e6) { SX.toast("ต้องเป็นจำนวนเต็ม 0 ถึง 1000000", false); return false; } saveSettings({ barberPrice: n }); }, { value: String(X.settings.barberPrice ?? 200), max: 7 }); return true; }
     if (a === "setmax") { SX.askText("เก็บเซตได้สูงสุด", "ตัวเลข 1 ถึง 30 ต่อตัวละคร", "", (v) => { const n = Math.trunc(Number(v)); if (!(n >= 1 && n <= 30)) { SX.toast("ต้องเป็นตัวเลข 1 ถึง 30", false); return false; } saveSettings({ maxSets: n }); }, { value: String(X.settings.maxSets), max: 3, ok: "บันทึก" }); return true; }
     // v1.7.0 รหัสชุดจากม็อด

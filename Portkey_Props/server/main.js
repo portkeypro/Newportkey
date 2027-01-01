@@ -9,7 +9,30 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
+
+// ---------------------------------------------------------------------
+// ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของระบบนี้ไว้ · ไม่มี sixski-hud = ใช้ค่าเดิมและป้ายเดิม
+// ---------------------------------------------------------------------
+const FP_DEF = {
+  "Portkey_Props.rite": () => ({ name: "จุดพิธีหมวกคัดสรร", key: "f", text: "เริ่ม {ชื่อ}", zCm: 70, rangeM: num(settings.riteRangeCm, 80, 600, 200) / 100 }),
+};
+const fpLive = {};   // id -> ค่าจากตัวกลาง
+const fpOf = (id) => fpLive[id] || FP_DEF[id]();
+function fpChanged() { schedulePushRites(); }
+const riteCm = () => fpOf("Portkey_Props.rite").rangeM * 100;
+function fpJoin() {
+  let f = null; try { const h = Exports.get("sixski-hud", "api"); f = h && h.fprompt; } catch { f = null; }
+  if (!f || typeof f.register !== "function") return;
+  for (const id of Object.keys(FP_DEF)) {
+    try { const c = f.register(id, { ...FP_DEF[id](), res: RES, onChange: (v) => { fpLive[id] = v; fpChanged(id); } }); if (c) { fpLive[id] = c; fpChanged(id); } }
+    catch (e) { console.error(`[${RES}] register F prompt ${id} failed: ${e && e.message}`); }
+  }
+}
+setTimeout(fpJoin, 3000);
+Events.on("resourceStart", (name) => { if (name === "sixski-hud") setTimeout(fpJoin, 1000); });
+Events.on("resourceStop", (name) => { if (name === "sixski-hud") for (const id of Object.keys(fpLive)) { delete fpLive[id]; fpChanged(id); } });
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN (sixski-admin v1.8.0+) · ยศ/สิทธิ์ใช้ของ sixski-admin
@@ -753,7 +776,6 @@ const extActions = {
     if (p.autoSeats !== undefined) settings.autoSeats = !!p.autoSeats;
     if (p.seatRangeCm !== undefined) { settings.seatRangeCm = num(p.seatRangeCm, 50, 500, 150); schedulePushSeats(); }
     if (p.seatBarFadeSec !== undefined) { settings.seatBarFadeSec = Math.round(num(p.seatBarFadeSec, 0, 120, 5)); schedulePushSeats(); } // v1.6.16
-    if (p.riteRangeCm !== undefined) { settings.riteRangeCm = num(p.riteRangeCm, 80, 600, 200); schedulePushRites(); }
     if (p.riteDebug !== undefined) settings.riteDebug = !!p.riteDebug;
     if (p.labels && typeof p.labels === "object") {
       const L = labelLook();
@@ -1409,7 +1431,7 @@ function ritesClientData() {
   return {
     look: { riteM: L.rite, sayM: L.say, fade: L.fade },
     list: ritesData.list.filter((r) => seatById(r.seatId)).map((r) => ({ id: r.id, name: r.name, x: r.x, y: r.y, z: r.z, areaId: r.areaId, busy: !!(riteReserved(r.seatId) || seatTaker(r.seatId) != null) })),
-    range: num(settings.riteRangeCm, 80, 600, 200),
+    range: riteCm(),
   };
 }
 let ritesTimer = null;
@@ -1531,7 +1553,7 @@ function riteStart(player, rite, opts = {}) {
   const at = posOf(player); if (!at) return "อ่านตำแหน่งไม่ได้";
   if (!opts.far) {
     if (at.areaId && rite.areaId && at.areaId !== rite.areaId) return "อยู่คนละแผนที่";
-    if (Math.hypot(at.x - rite.x, at.y - rite.y) > num(settings.riteRangeCm, 80, 600, 200) + 150 || Math.abs(at.z - rite.z) > 300) return "อยู่ไกลจุดเกินไป";
+    if (Math.hypot(at.x - rite.x, at.y - rite.y) > riteCm() + 150 || Math.abs(at.z - rite.z) > 300) return "อยู่ไกลจุดเกินไป";
   }
   const taker = seatTaker(s.id);
   if ((taker != null && onlineById(taker)) || riteReserved(s.id, player.id)) return "มีคนนั่งอยู่ รอสักครู่";

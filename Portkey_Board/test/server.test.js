@@ -140,7 +140,7 @@ ok("หน้าแอดมิน: มีชื่อคนแปะ · คน�
   open(c); post(c, { title: "หาเพื่อน" }); const s = pages.get("board").state(adm); assert.equal(s.notes[0].name, "ชื่อ 500"); assert(s.log.length > 5);
   assert(pages.get("board").act(c, "del", { id: B.id }).error); assert.equal(pages.get("board").show(c), false); assert.equal(act("toString", {}), null);
 });
-ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.2\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
+ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.3\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
 ok("สลับตัวละคร = ปิดบอร์ดเดิม", () => { open(a); fire("hmp:character:loaded", { player: a, character: { id: 201 } }); assert(last(a, "pkboard:shut")); assert.equal(post(a, { title: "x" }).ok, false); });
 ok("sixski-admin เปิดใหม่ = ลงทะเบียนหน้าใหม่ · ปิดแล้วข้อมูลอยู่ในไฟล์", () => {
   const r = regs; fire("resourceStop", "sixski-admin"); fire("resourceStart", "sixski-admin"); flush(); assert.equal(regs, r + 1);
@@ -170,6 +170,14 @@ ok("v1.2.0 ประกาศจากระบบ: เรื่องละ 1 �
   const keep = M.db.list.filter((n) => !n.sys).length; assert.ok(keep >= 0); skew += 7 * 86400000 + 1000; api.noticeDays("stars", 7); assert.equal(of().length, 0); skew -= 7 * 86400000 + 1000;
 });
 ok("กดถี่เกินไปถูกกัน", () => { skew += 31000; players = [a]; fire("resourceStart", "Portkey_Board"); a.sent = []; for (let i = 0; i < 40; i++) from("pkboard:use", a, { id: B.id }); assert.equal(a.sent.filter((x) => x[0] === "pkboard:open").length, 20); });
+ok("v1.3.0 หน้าป้าย F: ครั้งแรกเก็บระยะรายบอร์ดเดิม · เปลี่ยนค่ากลาง = ทุกบอร์ดตาม", () => {
+  const old = global.Exports.get; let cb = null, reg = null;
+  global.Exports.get = (r) => (r === "sixski-hud" ? { fprompt: { register: (id, d) => { reg = [id, d.key, d.zCm]; cb = d.onChange; return { key: "f", text: "", zCm: -60, rangeM: 2 }; } } } : old(r));
+  const b = M.cfg.boards[0]; b.use = 320; fire("resourceStart", "sixski-hud"); flush();
+  assert.deepEqual(reg, ["Portkey_Board.read", "f", -60]); assert.equal(b.use, 320);
+  cb({ key: "f", rangeM: 5 }); assert.ok(M.cfg.boards.every((x) => x.use === 500 && x.see >= 500));
+  fire("resourceStop", "sixski-hud"); assert.ok(M.cfg.boards.every((x) => x.use === 500)); global.Exports.get = old;
+});
 ok("ไฟล์ข้อมูลเสีย: ไม่ล้ม และเก็บไฟล์เดิมไว้", () => {
   M.flushAll(); fs.writeFileSync(path.join(DATA, "notes.json"), "{พัง"); delete require.cache[require.resolve("../server/main.js")];
   const M2 = require("../server/main.js"); assert.equal(M2.db.list.length, 0); assert.equal(fs.readFileSync(path.join(DATA, "notes.broken.json"), "utf8"), "{พัง");
