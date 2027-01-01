@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.17.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.18.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -316,8 +316,9 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   assert.strictEqual(last(p, "pkcreator:open")[1].heightOk, true);
   client.get("pkcreator:height")(p, JSON.stringify({ pct: 107 }));
   client.get("pkcreator:height")(p, JSON.stringify({ pct: 150 }));
-  assert.deepStrictEqual(scales, [[1.07, "full"]], "นอกช่วงไม่ทำ");
+  assert.deepStrictEqual(scales, [[1.07, "visual"]], "v1.18.0 ระหว่างแต่ง = ให้เห็นอย่างเดียว · นอกช่วงไม่ทำ");
   client.get("pkcreator:skip")(p, "{}");
+  await wait(10);
   assert.deepStrictEqual(scales.pop(), [1, "full"], "ข้าม = คืนส่วนสูงเดิม");
   assert.strictEqual(S.heightOf("1501"), 100);
   // บันทึก
@@ -327,15 +328,19 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   handlers.get("playerAppearanceChanged")(p, { presets: {} }, 5);
   await wait(20);
   assert.strictEqual(S.heightOf("1501"), 95, "จำส่วนสูงตามตัวละคร");
+  assert.deepStrictEqual(scales.pop(), [0.95, "full"], "บันทึกแล้ว = ส่วนสูงจริง");
   // เปิดใหม่ = เริ่มที่ 95 · ปิดกลางคัน = คืน 95
   S.openFor(p, null);
   assert.strictEqual(last(p, "pkcreator:open")[1].height, 95);
   client.get("pkcreator:height")(p, JSON.stringify({ pct: 110 }));
   client.get("pkcreator:cancel")(p, "{}");
+  await wait(10);
   assert.deepStrictEqual(scales.pop(), [0.95, "full"]);
-  // เกิดใหม่ (เข้าเกม / เปลี่ยนตัวละคร) = ใส่ส่วนสูงที่จำไว้
+  // เกิดใหม่ (เข้าเกม / เปลี่ยนตัวละคร) = รอหน้าตาเสร็จก่อน แล้วใส่ส่วนสูงที่จำไว้
   scales.length = 0;
   handlers.get("hmp:spawn:complete")({ player: p });
+  assert.deepStrictEqual(scales, [], "v1.18.0 ไม่ใส่ทันที");
+  await wait(60);
   assert.deepStrictEqual(scales, [[0.95, "full"]]);
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
@@ -343,7 +348,7 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   // v1.11.0 ปรับส่วนสูงแล้วบอกผู้เล่นให้เช็กหน้าตา · ร่างที่บันทึกไม่ตรงกับที่แต่ง = เตือน · /checkcreator บอกร่าง
   S.openFor(p, null);
   client.get("pkcreator:height")(p, JSON.stringify({ pct: 101 }));
-  assert.deepStrictEqual(last(p, "pkcreator:rescaled")[1], { pct: 101 });
+  assert.deepStrictEqual(last(p, "pkcreator:rescaled")[1], { pct: 101, visual: true });
   errors.length = 0;
   client.get("pkcreator:save")(p, JSON.stringify({ gender: "female" }));
   handlers.get("playerAppearanceChanged")(p, { gender: "male", presets: {} }, 6);
@@ -368,7 +373,8 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   client.get("pkcreator:save")(p, "{}");
   handlers.get("playerAppearanceChanged")(p, { presets: {} }, 7);
   await wait(20);
-  assert.deepStrictEqual(scales, [[0.92, "full"]], "บันทึกแล้วค่อยย่อ");
+  assert.deepStrictEqual(scales.filter((x) => x[1] === "visual"), [], "ระหว่างแต่งไม่ย่อขยาย");
+  assert.deepStrictEqual(scales.pop(), [0.92, "full"], "บันทึกแล้วค่อยย่อ");
   assert.strictEqual(S.heightOf("1501"), 92);
   S.settings().heightLater = false;
   // แจ้งผลใส่หน้าตากลับในแชต
@@ -388,78 +394,61 @@ test("v1.9.0 ส่วนสูง: เลื่อน = ย่อขยาย�
   S.finish(q, false);
 });
 
-test("v1.17.0 ปรับส่วนสูง = ใส่หน้าตาที่แต่ง (ผู้หญิง) พร้อมส่วนสูงในครั้งเดียว · ยกเลิก = ใส่หน้าตาเดิมกลับ · เลื่อนรัว = ค่าล่าสุด · เกมไม่รับ = setScale", async () => {
+test("v1.18.0 ปรับส่วนสูง: ระหว่างแต่ง = ให้เห็นอย่างเดียว ไม่ใส่หน้าตา/เสื้อผ้า · บันทึก = หน้าตาที่บันทึก (ผู้หญิง) + ส่วนสูง · เกิดในโลก = รอแล้วใส่ · เกมไม่รับ = setScale", async () => {
   const p = mkPlayer(71);
   const scales = [], looks = [];
-  let answer = null;   // null = ตอบสำเร็จทันที · "hold" = ยังไม่ตอบ · อื่น = error
-  const held = [];
+  let answer = null;
   p.setScale = (v, mode) => { scales.push([v, mode]); };
-  p.getLook = () => ({ gender: "male", presets: { preset: "BodyMale01" } });
-  p.setLook = (l, cb) => { looks.push(l); if (answer === "hold") held.push(cb); else setTimeout(() => cb(answer ? { code: answer } : null, { revision: 1 }), 1); };
+  p.setLook = (l, cb) => { looks.push(l); setTimeout(() => cb(answer ? { code: answer } : null, { revision: 1 }), 1); };
+  const saved = {};
+  core.metadata.getCharacter = async (cid, key) => (key === "look" ? saved[cid] : undefined);
+  const female = { version: 5, gender: "female", presets: { preset: "BodyFemale02", hairStyle: "HairFemale040" }, gear: [{ slot: "Outfit", id: "SkirtA" }] };
   loaded(p, 7101, Date.now() - 1e9);
+  saved[7101] = female;
   S.openFor(p, null);
-  assert.strictEqual(last(p, "pkcreator:open")[1].heightOk, true);
-  const female = { version: 5, gender: "female", presets: { preset: "BodyFemale02", hairStyle: "HairFemale040" } };
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 106, look: female }));
-  await wait(10);
-  assert.strictEqual(looks.length, 1);
-  assert.strictEqual(looks[0].gender, "female", "ยังเป็นผู้หญิง");
-  assert.strictEqual(looks[0].presets.hairStyle, "HairFemale040");
-  assert.deepStrictEqual([looks[0].scale, looks[0].scaleMode], [1.06, "full"]);
-  assert.deepStrictEqual(scales, [], "ไม่ใช้ setScale");
-  assert.deepStrictEqual(last(p, "pkcreator:rescaled")[1], { pct: 106, look: true });
-  // เลื่อนรัวระหว่างรอเกม = ทำทีละครั้ง ใช้ค่าล่าสุด
-  answer = "hold";
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 108, look: female }));
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 109, look: female }));
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 110, look: female }));
-  assert.strictEqual(looks.length, 2);
-  answer = null;
-  held.shift()(null, {});
-  await wait(10);
-  assert.strictEqual(looks.length, 3);
-  assert.strictEqual(looks[2].scale, 1.1, "ค่าล่าสุด");
-  // ยกเลิก = ใส่หน้าตาก่อนเปิดกลับ ส่วนสูงเดิม
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 106, look: { gender: "male", presets: { a: 1 } } }));
+  assert.deepStrictEqual(scales, [[1.06, "visual"]]);
+  assert.strictEqual(looks.length, 0, "ระหว่างแต่งไม่ใส่หน้าตา / เสื้อผ้า (แม้หน้าแต่งตัวรุ่นเก่าส่งมา)");
+  assert.deepStrictEqual(last(p, "pkcreator:rescaled")[1], { pct: 106, visual: true });
+  // บันทึก = ใส่หน้าตาที่เพิ่งบันทึก (ผู้หญิง + ชุดกระโปรง) พร้อมส่วนสูงจริง
+  client.get("pkcreator:save")(p, JSON.stringify({ gender: "female" }));
+  handlers.get("playerAppearanceChanged")(p, female, 9);
+  await wait(30);
+  const got = looks.pop();
+  assert.deepStrictEqual([got.gender, got.gear[0].id, got.scale, got.scaleMode], ["female", "SkirtA", 1.06, "full"]);
+  assert.strictEqual(S.heightOf("7101"), 106);
+  // ยกเลิก = หน้าตาที่บันทึกไว้ + ส่วนสูงเดิม
+  S.openFor(p, null);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 96 }));
   client.get("pkcreator:cancel")(p, "{}");
-  await wait(10);
-  assert.deepStrictEqual([looks[3].gender, looks[3].presets.preset, looks[3].scale], ["male", "BodyMale01", 1]);
-  // หน้าตาแปลก (ไม่มีเพศ / ใหญ่เกิน) = setScale แบบเดิม
+  await wait(20);
+  assert.deepStrictEqual([looks[looks.length - 1].gender, looks[looks.length - 1].scale], ["female", 1.06]);
+  // ยกเลิกโดยไม่ได้เลื่อน = ไม่ทำอะไร
+  const n0 = looks.length, s0 = scales.length;
   S.openFor(p, null);
-  errors.length = 0;
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 104, look: { presets: { a: 1 } } }));
-  assert.deepStrictEqual(scales.pop(), [1.04, "full"]);
-  assert.ok(errors.some((e) => e.includes("bad look")));
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 103, look: { gender: "female", presets: { a: "x".repeat(30000) } } }));
-  assert.deepStrictEqual(scales.pop(), [1.03, "full"]);
-  S.finish(p, false);
+  client.get("pkcreator:cancel")(p, "{}");
+  await wait(20);
+  assert.deepStrictEqual([looks.length, scales.length], [n0, s0]);
+  // เกิดในโลก = รอ แล้วใส่หน้าตาที่บันทึก + ส่วนสูง
+  handlers.get("hmp:spawn:complete")({ player: p });
+  assert.strictEqual(looks.length, n0);
+  await wait(80);
+  assert.deepStrictEqual([looks[looks.length - 1].gender, looks[looks.length - 1].scale], ["female", 1.06]);
   // เกมตอบ error = setScale แทน + บอกในคอนโซล
-  S.openFor(p, null);
-  answer = "REBUILD_FAILED"; errors.length = 0;
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 97, look: female }));
-  await wait(10);
-  assert.deepStrictEqual(scales.pop(), [0.97, "full"]);
+  answer = "REBUILD_FAILED"; errors.length = 0; scales.length = 0;
+  handlers.get("hmp:spawn:complete")({ player: p });
+  await wait(80);
+  assert.deepStrictEqual(scales.pop(), [1.06, "full"]);
   assert.ok(errors.some((e) => e.includes("REBUILD_FAILED")));
   answer = null;
-  // บันทึก = ไม่ใส่หน้าตาเดิมกลับ
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 102, look: female }));
+  // ตัวละครใหม่: ระหว่างแต่งให้เห็นอย่างเดียว · ยกเลิก = กลับ 100% แบบให้เห็นอย่างเดียว
+  const q = mkPlayer(72); const qs = []; q.setScale = (v, m) => qs.push([v, m]); q.setLook = () => { throw new Error("should not set look"); };
+  S.openFor(q, null, { create: true });
+  client.get("pkcreator:height")(q, JSON.stringify({ pct: 93 }));
+  S.finish(q, false);
   await wait(10);
-  const n = looks.length;
-  client.get("pkcreator:save")(p, JSON.stringify({ gender: "female" }));
-  handlers.get("playerAppearanceChanged")(p, { gender: "female", presets: { preset: "BodyFemale02" } }, 9);
-  await wait(20);
-  assert.strictEqual(looks.length, n, "บันทึกแล้วไม่ย้อน");
-  assert.strictEqual(S.heightOf("7101"), 102);
-  // ปิดหน้าระหว่างรอเกม = พอเกมตอบ ใส่หน้าตาเดิมกลับ
-  S.openFor(p, null);
-  answer = "hold";
-  client.get("pkcreator:height")(p, JSON.stringify({ pct: 99, look: female }));
-  client.get("pkcreator:cancel")(p, "{}");
-  answer = null;
-  const m = looks.length;
-  held.shift()(null, {});
-  await wait(10);
-  assert.strictEqual(looks.length, m + 1);
-  assert.strictEqual(looks[m].scale, 1.02, "กลับส่วนสูงที่บันทึกไว้");
+  assert.deepStrictEqual(qs, [[0.93, "visual"], [1, "visual"]]);
+  delete core.metadata.getCharacter;
 });
 
 test("คำสั่งแชต /creatorcam + หน้าแต่งตัวพัง = แจ้งในแชต", () => {

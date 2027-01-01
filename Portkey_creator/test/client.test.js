@@ -368,7 +368,7 @@ test("v1.9.0 ไม่มีแต่งหน้า (marking3) · เลือ�
   ui("ck:height", { pct: 130 });
   { const h = toServer.filter((x) => x[0] === "pkcreator:height").map((x) => x[1]);
     assert.strictEqual(h.length, 1); assert.strictEqual(h[0].pct, 108);
-    assert.ok(h[0].look && h[0].look.presets && h[0].look.scale === 1.08 && h[0].look.scaleMode === "full", "v1.17.0 ส่งหน้าตาทั้งตัวพร้อมส่วนสูง"); }
+    assert.ok(!h[0].look, "v1.18.0 ส่งแค่ส่วนสูง ไม่ส่งหน้าตา / เสื้อผ้า"); }
   // ย้อนกลับ: ส่วนสูง → สีผม (ลากทั้งหมด = ขั้นเดียว)
   ui("ck:opt", { key: "preset", index: 1 });
   assert.strictEqual(st.hairStyle, "HS_A");
@@ -440,28 +440,40 @@ test("v1.11.0 ปรับส่วนสูงแล้วเกมเปลี
   await wait(50);
 });
 
-test("v1.17.0 ปรับส่วนสูง: ส่งหน้าตาผู้หญิงที่แต่งไว้ไปกับส่วนสูง · ช่วงที่จอเป็นตัวผู้ชายของเกม ยังส่งตัวที่แต่งไว้", async () => {
+test("v1.18.0 ปรับส่วนสูง: ส่งแค่ส่วนสูง · ให้เห็นอย่างเดียว = เช็กทีละหมวด ไม่ใส่ทั้งตัว · ร่างผิดเพศ = ใส่ทั้งตัว โดยใช้เสื้อผ้าที่ใส่อยู่ตอนนี้", async () => {
   const origSchema = Creator.getSchema, origState = Creator.getState, origPatch = Creator.applyPatch, origExport = Creator.exportLook;
   const st = { preset: "F1", hairStyle: "HairFemale040" };
-  let gender = "female";
-  Creator.importLook = (l) => { gender = l.gender; Object.assign(st, l.presets); };
+  let gender = "female", gear = [{ slot: "Outfit", id: "SkirtA" }];
+  const imported = [];
+  Creator.importLook = (l) => { imported.push(l); gender = l.gender; Object.assign(st, l.presets); };
   Creator.getSchema = () => ({ categories: { preset: { options: ["M1", "F1"] }, hairStyle: { options: ["HairMale001", "HairFemale040", "HairFemale041"] } } });
   Creator.getState = () => ({ selections: { ...st } });
   Creator.applyPatch = (p) => { for (const [k, v] of Object.entries(p)) { st[k] = v; if (k === "preset") gender = v[0] === "F" ? "female" : "male"; } return 1; };
-  Creator.exportLook = () => ({ version: 5, gender, presets: { ...st }, scale: 1 });
+  Creator.exportLook = () => ({ version: 5, gender, presets: { ...st }, gear: gear.slice(), scale: 1 });
   handlers.get("pkcreator:open")(JSON.stringify({ spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 18, hidden: [], create: true, height: 100, heightOk: true }));
+  gear = [{ slot: "Outfit", id: "PantsMale" }];   // ตอนเปิด: ชุดเริ่มต้นผู้ชาย
   ui("ck:ready");
+  gear = [{ slot: "Outfit", id: "SkirtA" }];      // เกมใส่ชุดตามเพศที่เลือก
   ui("ck:opt", { key: "hairStyle", index: 2 });
   await wait(350);
   toServer.length = 0;
   ui("ck:height", { pct: 106 });
-  let h = toServer.filter((x) => x[0] === "pkcreator:height").pop()[1];
-  assert.deepStrictEqual([h.pct, h.look.gender, h.look.presets.hairStyle, h.look.scale], [106, "female", "HairFemale041", 1.06]);
-  // เกมสร้างตัวใหม่เป็นผู้ชาย แล้วผู้เล่นเลื่อนต่อทันที = ยังส่งตัวผู้หญิงที่แต่งไว้
-  Object.assign(st, { preset: "M1", hairStyle: "HairMale001" }); gender = "male";
-  ui("ck:height", { pct: 108 });
-  h = toServer.filter((x) => x[0] === "pkcreator:height").pop()[1];
-  assert.deepStrictEqual([h.pct, h.look.gender, h.look.presets.hairStyle, h.look.scale], [108, "female", "HairFemale041", 1.08]);
+  const h = toServer.filter((x) => x[0] === "pkcreator:height").pop()[1];
+  assert.deepStrictEqual(h, { pct: 106 });
+  // ให้เห็นอย่างเดียว ร่างยังตรง = ไม่ใส่ทั้งตัว
+  handlers.get("pkcreator:rescaled")(JSON.stringify({ pct: 106, visual: true }));
+  await wait(600);
+  assert.strictEqual(imported.length, 0, "ไม่ใส่ทั้งตัว (ไม่แตะเสื้อผ้า)");
+  // ร่างกลายเป็นผู้ชาย = ใส่หมวดที่แต่งไว้กลับ (แบบสำเร็จรูปผู้หญิง) ไม่ใส่ทั้งตัว
+  Object.assign(st, { preset: "M1" }); gender = "male";
+  handlers.get("pkcreator:rescaled")(JSON.stringify({ pct: 106, visual: true }));
+  await wait(600);
+  assert.deepStrictEqual([st.preset, gender, imported.length], ["F1", "female", 0]);
+  // แบบเดิม (ไม่ใช่ให้เห็นอย่างเดียว) = ใส่ทั้งตัว แต่เสื้อผ้าตามที่ใส่อยู่ ไม่ใช่ชุดผู้ชายตอนเปิด
+  handlers.get("pkcreator:rescaled")(JSON.stringify({ pct: 106 }));
+  await wait(600);
+  assert.ok(imported.length >= 1);
+  assert.deepStrictEqual([imported[0].gender, imported[0].gear[0].id, imported[0].scale], ["female", "SkirtA", 1.06]);
   handlers.get("pkcreator:close")("{}");
   Creator.getSchema = origSchema; Creator.getState = origState; Creator.applyPatch = origPatch; Creator.exportLook = origExport; delete Creator.importLook;
   await wait(50);
