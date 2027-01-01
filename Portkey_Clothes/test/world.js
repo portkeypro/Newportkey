@@ -83,6 +83,12 @@ function world(opts = {}) {
         give(gid, n, oo, cb) { if (/Cat(White|Black|Red|Brown)_|Wings_|VictorianMask/.test(gid)) return cb({ code: "INVALID_ITEM" }); if (o.badGear && o.badGear.includes(gid)) return cb({ code: "BAD_ITEM" });
           // noNative = เซิร์ฟรับ แต่เครื่องผู้เล่นไม่ยอมถือ (เหมือน Outfit_076_Legendary ในเกมจริง)
           if (o.noNative && o.noNative.includes(gid)) return cb(null, { revision: -1 });
+          // v1.12.1 failGive = จำนวนครั้งแรกที่เครื่องผู้เล่นไม่รับ · lag = ขึ้นตัวช้า (นับครั้งที่ถาม) · sayFail = เกมตอบว่าไม่สำเร็จทั้งที่ใส่ให้แล้ว · unworn = ได้ของแต่ไม่ได้ใส่
+          p.gives = (p.gives || 0) + 1;
+          if (o.failGive > 0) { o.failGive--; return cb(null, { revision: -1 }); }
+          if (oo && oo.equipped) p.lagLeft = o.lag || 0;
+          if (o.unworn && oo && oo.equipped) { inv.set(gid, (inv.get(gid) || 0) + n); return cb(null, { revision: 1 }); }
+          if (o.sayFail) { inv.set(gid, (inv.get(gid) || 0) + n); worn[slotOf(gid)] = gid; ov[slotOf(gid)] = oo.appearanceOverride || ""; return cb(null, { revision: -1 }); }
           inv.set(gid, (inv.get(gid) || 0) + n);
           if (oo && oo.equipped) { worn[slotOf(gid)] = gid; ov[slotOf(gid)] = o.noOverride ? "" : oo.appearanceOverride || ""; }
           cb(null, { revision: 1 }); },
@@ -93,12 +99,13 @@ function world(opts = {}) {
       gear: {
         slots: () => SLOTS,
         available: (slot) => [...inv.keys()].filter((g) => slotOf(g) === slot).map((itemId) => ({ itemId })),
-        equipped: () => Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, { itemId: v }])),
+        equipped: () => (p.lagLeft > 0 && p.lagLeft-- ? {} : Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, { itemId: v }]))),
         equip(gid, oo, cb) { if (!inv.has(gid)) return cb({ code: "NOT_OWNED" }); if (o.invisible && o.invisible.includes(gid)) return cb(); if (worn[slotOf(gid)] !== gid) ov[slotOf(gid)] = ""; worn[slotOf(gid)] = gid; cb(); },
         unequip(slot, cb) { if (!worn[slot]) return cb({ code: "GEAR_SLOT_EMPTY" }); delete worn[slot]; cb(); },
       },
     };
     // ของตกแต่ง (player.setCosmetic): เกมจำแค่ระหว่างต่ออยู่ · noCosmetic = ArcaneMP รุ่นเก่า
+    if (o.native) p.inventory.native = () => o.native(p);
     const cos = {};
     if (!o.noCosmetic) {
       p.setCosmetic = (slot, c) => { if (!/^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(slot) || SLOTS.some((s) => s.toLowerCase() === slot.toLowerCase())) throw new RangeError("slot"); p.cosCalls = (p.cosCalls || 0) + 1; if (c === null) delete cos[slot]; else cos[slot] = c.gear; };

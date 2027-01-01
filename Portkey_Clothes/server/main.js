@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.12.0
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.12.1
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.12.0";
+const VERSION = "1.12.1";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -344,7 +344,7 @@ const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(l
 // แอดมินที่จัดการร้านได้ เห็นชุดของทุกบ้าน / ทุกปีในร้าน (มีป้ายบอก)
 // v1.5.0 ของตกแต่งที่มีแบบแยกเพศ: เห็น / ซื้อ / ใส่ได้เฉพาะแบบที่ตรงกับตัวละคร
 // v1.7.0 ชุดจากม็อดที่ตั้งเพศไว้ (เช่น กอธิค = ชาย) ก็เหมือนกัน
-const genderOnly = (id) => (isCharm(id) ? CHARMS.get(id).g : (MOD.get(String(id || "")) || {}).g) || "";
+const genderOnly = (id) => (isCharm(id) ? CHARMS.get(id).g : isLook(id) ? LOOKS.get(id) : (MOD.get(String(id || "")) || {}).g) || "";
 const fitsBody = (player, id) => { const g = genderOnly(id); return !g || g === genderOf(player); };
 const shopSees = (player, line) => fitsBody(player, line.id) && (forPlayer(line, player) || can(player, "manage"));
 // ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
@@ -443,7 +443,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // ตัวแทนหาให้ตอนแอดมินลองครั้งแรก (ลองใส่ในเมนู หรือ /vesttest) แล้วจำใน settings.lookHosts
 // ---------------------------------------------------------------------
 const VEST = "Outfit_076_Legendary";
-const LOOKS = new Set([VEST]);
+const LOOKS = new Map([[VEST, "F"]]);   // รหัส -> เพศที่ใส่ได้ (076 ของผู้ชายยังเป็นกั๊กเดิมของเกม)
 const LOOK_WAIT = "ชุดนี้ยังใส่ไม่ได้ รอแอดมินลองใส่ให้ผ่านก่อน";
 if (!settings.lookHosts || typeof settings.lookHosts !== "object") settings.lookHosts = {};
 for (const k of Object.keys(settings.lookHosts)) if (!LOOKS.has(k) || !isGear(settings.lookHosts[k]) || slotOf(settings.lookHosts[k]) !== slotOf(k)) delete settings.lookHosts[k];
@@ -463,26 +463,73 @@ function lookShown(player, id, h = hostOf(id)) {
   if (!h || rawWorn(player, slotOf(id)) !== h) return false;
   return h === id || rowsOf(player, h).some((x) => x.equipped && String(x.appearanceOverride || "").toLowerCase() === id.toLowerCase());
 }
+// v1.12.1 เครื่องผู้เล่นบอกว่าใส่อยู่ไหม: true / false / null = ไม่รู้ (อ่านไม่ได้)
+function lookOnGame(player, id, h) {
+  let rows = null;
+  try { rows = player.inventory.native(); } catch { return null; }
+  if (!Array.isArray(rows) || !rows.length) return null;
+  return rows.some((x) => x && x.itemId === h && x.equipped !== false && (h === id || x.appearanceOverride === undefined || String(x.appearanceOverride).toLowerCase() === id.toLowerCase()));
+}
+// รอจนชุดขึ้นบนตัว (เกมตอบช้าได้หลายวินาที) · refused = เกมเพิ่งตอบว่าไม่สำเร็จ ต้องถามเครื่องผู้เล่นด้วยว่าขึ้นจริง
+async function waitLook(player, id, h, refused, ms) {
+  for (let i = 0; i <= ms / LOOK_STEP; i++) {
+    if (i) await wait(LOOK_STEP);
+    if (player.connected === false) return false;
+    if (lookShown(player, id, h) && (!refused || lookOnGame(player, id, h) !== false)) return true;
+  }
+  return false;
+}
+const LOOK_STEP = 250, LOOK_MS = 4000;
+let lookFail = "";   // ครั้งล่าสุดที่ใส่ไม่ขึ้น (อ่านด้วย /vesttest)
 // ให้ชิ้นใหม่แบบใส่มาเลย + โชว์หน้าตา (หน้าตาตั้งได้เฉพาะชิ้นที่ใส่อยู่) · คืน "" ถ้าสำเร็จ หรือข้อความผิดพลาด
-async function dressLook(player, id, h) {
+// v1.12.1 เกมตอบว่าไม่สำเร็จ (NATIVE_APPLY_FAILED / TIMEOUT) ไม่ได้แปลว่าไม่ขึ้นเสมอไป = ดูบนตัวก่อนตัดสิน
+async function dressLook(player, id, h, ms = LOOK_MS) {
   await removeAll(player, h);
+  let sent = false;
   let bad = await new Promise((resolve) => {
     try {
       player.inventory.give(h, 1, { identified: true, equipped: true, ...(h === id ? {} : { appearanceOverride: id }) }, async (e, r) => {
         if (e) return resolve(errText(e));
+        sent = true;
         try { if (r && r.revision) await player.inventory.waitForRevision(r.revision); resolve(""); } catch (x) { resolve(errText(x) || "NOT_APPLIED"); }
       });
     } catch (e) { resolve(errText(e)); }
   });
-  if (!bad) { await wait(400); if (!lookShown(player, id, h)) bad = rawWorn(player, slotOf(id)) === h ? "LOOK_NOT_SHOWN" : "NOT_WORN"; }
+  if (!sent) return bad;
+  const refused = !!bad;
+  if (await waitLook(player, id, h, refused, ms)) return "";
+  // ได้ชุดแล้วแต่ยังไม่ได้ใส่ = สั่งใส่ตรง ๆ
+  if (player.connected !== false && rawWorn(player, slotOf(id)) !== h && rowsOf(player, h).length) {
+    try { await equipP(player, h); if (await waitLook(player, id, h, refused, 1500)) return ""; } catch (e) { bad = bad || errText(e); }
+  }
+  return bad || (rawWorn(player, slotOf(id)) === h ? "LOOK_NOT_SHOWN" : "NOT_WORN");
+}
+// v1.12.1 ใส่ไม่ขึ้น = ลองซ้ำให้เอง 1 รอบ (เกมไม่รับของ = เผื่อช่องเก็บชุดเต็ม 20 ขยายให้ก่อน)
+async function dressTwice(player, id, h) {
+  let bad = await dressLook(player, id, h);
+  if (!bad || player.connected === false) return bad;
+  const first = bad;
+  if (/^NATIVE_/.test(bad)) { try { const c = player.inventory.gearCapacity; if (c === null || c < 200) player.inventory.gearCapacity = 200; } catch { /* รุ่นเก่า */ } }
+  await wait(1000);
+  bad = await dressLook(player, id, h);
+  if (bad) {
+    const on = lookOnGame(player, id, h);
+    lookFail = `${nameOf(player)}: ${first}, then ${bad} · server says worn: ${rawWorn(player, slotOf(id)) || "none"} · game shows it: ${on === null ? "unknown" : on ? "yes" : "no"} · gear held: ${rawNative(player, slotOf(id)).length}`;
+    console.warn(`[${RES}] look ${id} not worn: ${lookFail}`);
+  }
   return bad;
 }
 async function wearLook(player, id) {
   const h = hostOf(id);
   if (!h) throw new Error(LOOK_WAIT);
   if (lookShown(player, id, h)) return;
-  const bad = await dressLook(player, id, h);
-  if (bad) throw new Error(bad);
+  const before = wornId(player, slotOf(id));
+  const bad = await dressTwice(player, id, h);
+  if (!bad) return;
+  // ไม่ขึ้นจริง = เก็บชิ้นที่ให้ไปออก แล้วใส่ชุดเดิมคืน
+  await removeAll(player, h);
+  if (before && before.itemId !== id) { try { await equipP(player, before.itemId, before.variation); } catch { /* ไม่เป็นไร */ } }
+  throw Object.assign(new Error(bad), { th: "เกมของคุณยังใส่ชุดนี้ไม่ขึ้น รอสักครู่แล้วกดใหม่ ถ้ายังไม่ได้ให้ออกเกมแล้วเข้าใหม่" });
 }
 // รหัสที่มีคนใช้อยู่แล้ว (ขาย ซื้อ จำไว้ เซต ชุดประจำปี ชุดบิน ชุดพื้นฐาน) เอามาเป็นตัวแทนไม่ได้
 function usedGear() {
@@ -503,7 +550,7 @@ async function findHost(player, id, note = () => {}) {
   const slot = slotOf(id), before = wornId(player, slot);
   let found = "";
   for (const h of [id, ...hostChoices(id).slice(0, 6)]) {
-    const bad = await dressLook(player, id, h);
+    const bad = h === id ? await dressTwice(player, id, h) : await dressLook(player, id, h, 2000);
     note(h, bad);
     if (!bad) found = h;
     await removeAll(player, h);
@@ -742,7 +789,7 @@ const busy = new Set();     // player.id ที่กำลังเปลี่
 async function guarded(player, fn) {
   if (busy.has(player.id)) return toast(player, "รอสักครู่ กำลังเปลี่ยนชุด", false);
   busy.add(player.id);
-  try { await fn(); } catch (e) { toast(player, `ทำไม่ได้: ${errText(e)}`, false); } finally { busy.delete(player.id); pushUi(player); }
+  try { await fn(); } catch (e) { toast(player, (e && e.th) || `ทำไม่ได้: ${errText(e)}`, false); } finally { busy.delete(player.id); pushUi(player); }
 }
 // เปิดร้านชุด (Portkey_Shop เรียกตอนผู้เล่นกด E ที่ NPC ร้านประเภท "ร้านชุด") คืนข้อความผิดพลาด หรือ null
 function openShop(player, shopId) {
@@ -884,6 +931,12 @@ onClient("pkclo:buy", (player, p) => {
   if (b.money(player) < line.price) return toast(player, `${cur || "เงิน"}ไม่พอ ต้องใช้ ${line.price} (มี ${b.money(player)})`, false);
   guarded(player, () => queued(player, async () => {
     if (owns(player, line.id)) throw new Error("คุณมีชุดนี้แล้ว");
+    // v1.12.1 ชุดหน้าตา: ต้องขึ้นบนตัวก่อนถึงหักเงิน
+    if (isLook(line.id)) {
+      const on = trials.get(player.id);
+      if (!on || on.id !== line.id || !lookShown(player, line.id)) await tryOn(player, line.id);
+      if (player.connected === false) return;
+    }
     if (line.price > 0 && !b.takeMoney(player, line.price)) throw new Error("เงินไม่พอ");
     r.owned.push(line.id); save("players");
     const t = trials.get(player.id);
@@ -1437,7 +1490,9 @@ function adminTry(actor, id) {
     try {
       // v1.12.0 ชุดหน้าตา: ครั้งแรกหาตัวแทนให้ก่อน
       if (isLook(id) && !hostOf(id)) { await endTrial(me, false); if (!(await findHost(me, id))) throw new Error("เกมยังไม่รับชุดนี้ พิมพ์ /vesttest ดูรายละเอียด"); }
-      await tryOn(me, id); await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; } catch (e) { bad = errText(e); }
+      await tryOn(me, id);
+      if (!isLook(id)) { await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; }
+      else if (!fitsBody(me, id)) adminToast(actor, "ชุดนี้ขายเฉพาะตัวละครหญิง บนตัวผู้ชายจะเห็นเป็นกั๊กเดิมของเกม", false); } catch (e) { bad = errText(e); }
     if (bad) {
       await endTrial(me, false).catch(() => {});
       // v1.12.0 ไม่ซ่อนให้เองแล้ว (บางครั้งใส่ไม่ได้แค่ชั่วคราว ชุดดี ๆ เลยหายไปจากรายการ)
@@ -1922,10 +1977,11 @@ Events.on("chatCommand", (player, message, command, args) => {
     if (arg === "reset" && [linesData, playersData, setsData].some((x) => JSON.stringify(x).includes(`"${VEST}"`))) return say(player, "vesttest: the vest is already on sale or owned, reset is not allowed", false);
     if (arg === "reset") { delete settings.lookHosts[VEST]; save("settings"); return say(player, "vesttest: forgot the stand-in, type /vesttest to search again"); }
     if (testing.has(player.id)) { try { player.setCosmetic(TEST_KEY, null); } catch { /* ไม่เป็นไร */ } testing.delete(player.id); }
-    say(player, `vesttest: Portkey_Clothes v${VERSION}, please wait`);
+    say(player, `vesttest: Portkey_Clothes v${VERSION}, please wait (up to 15 seconds)`);
+    if (lookFail) say(player, `vesttest: last failure = ${lookFail.replace(/[^\x20-\x7e]+/g, "-")}`, false);
     const h = await findHost(player, VEST, (id, bad) => say(player, `vesttest: ${id === VEST ? "real 076" : `stand-in ${id}`}: ${bad || "OK"}`, !bad));
     if (!h) return say(player, "vesttest: FAILED, the game refused every way. Take a picture of these lines", false);
-    try { await tryOn(player, VEST); } catch (e) { return say(player, `vesttest: FAILED while wearing (${errText(e)}). Take a picture of these lines`, false); }
+    try { await tryOn(player, VEST); } catch (e) { return say(player, `vesttest: FAILED while wearing (${errText(e)}) ${lookFail.replace(/[^\x20-\x7e]+/g, "-")}. Take a picture of these lines`, false); }
     say(player, `vesttest: OK, worn through ${h}. Take a full body picture. Type /vesttest off to take it off`);
   }).catch((e) => say(player, `vesttest: FAILED (${errText(e)})`, false));
 });
