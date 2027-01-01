@@ -389,7 +389,7 @@
     Web.on(id, "g:up", () => endDrag());
     Web.on(id, "g:op", (raw) => { const d2 = parse(raw) || {}; op(String(d2.op || ""), d2.v); });
     Web.on(id, "g:scale", (raw) => {
-      if (!gz || !dragMode() || (!gz.setup && !(gz.d && gz.d.mode === "can"))) return;
+      if (!gz || !dragMode() || (!gz.setup && !(gz.d && (gz.d.mode === "can" || gz.d.scaleOk)))) return;   // v3.20.0 scaleOk = ถังหมัก
       const v = Number((parse(raw) || {}).v); if (!Number.isFinite(v)) return;
       gz.pose = { ...gz.pose, scale: Math.round(clamp((gz.pose.scale || 1) + v, 0.1, 5) * 100) / 100 };
       push(true); panel();

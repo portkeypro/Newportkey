@@ -93,6 +93,16 @@ const UI = path.join(__dirname, "..", "ui");
   await gp.click('[data-rstep="sec:0.5"]');
   const sent = await gp.evaluate(() => window.sent.filter((x) => x[0] === "g:op").map((x) => x[1]));
   ok("แผงตั้งฝน: ▶ = rstep +1 · ปุ่ม + ฝนขึ้นนาน = rset sec 4.5", sent.some((x) => x.op === "rstep" && x.v === 1) && sent.some((x) => x.op === "rset" && x.v.k === "sec" && x.v.val === 4.5), JSON.stringify(sent));
+  // v3.20.0 แผงลากถังหมัก: ปุ่ม ▲▼ − + 📏 · บอกความสูง/ถังใกล้สุด · ล้อเมาส์ = ย่อขยาย
+  await gp.evaluate(() => { window.sent = []; });
+  await gst({ setup: false, mode: "pot", bin: true, scaleOk: true, rain: null, title: "🎯 ปรับถัง · ถัง 1", pose: { f: 0, r: 0, u: 0, rot: 0, scale: 1 }, z: 120, scale: 1, near: "ถัง 2" });
+  const bp = await gp.evaluate(() => ({ vis: getComputedStyle(document.querySelector('[data-show="bin"]')).display !== "none", info: document.getElementById("binInfo").textContent, help: document.getElementById("potHelp").textContent, dis: document.getElementById("binMatch").disabled }));
+  ok("v3.20.0 แผงลากถัง: เห็นปุ่มถัง · บอกความสูงและถังใกล้สุด", bp.vis && /ความสูง 120/.test(bp.info) && /ถัง 2/.test(bp.info) && /ขยับถัง/.test(bp.help) && !bp.dis, JSON.stringify(bp));
+  await gp.click('[data-op="binStep"][data-v="1"]'); await gp.click('[data-op="binMatch"]'); await gp.mouse.move(600, 300); await gp.mouse.wheel(0, -100);
+  const bs = await gp.evaluate(() => window.sent.map((x) => [x[0], x[1]]));
+  ok("v3.20.0 แผงลากถัง: ▲ = binStep +1 · 📏 = binMatch · ล้อเมาส์ = ย่อขยาย", bs.some((x) => x[1] && x[1].op === "binStep" && x[1].v === "1") && bs.some((x) => x[1] && x[1].op === "binMatch") && bs.some((x) => x[0] === "g:scale"), JSON.stringify(bs));
+  await gst({ setup: false, mode: "pot", bin: false, scaleOk: false, title: "🪴 ย้ายกระถาง" });
+  ok("v3.20.0 ย้ายกระถางปกติ = ไม่มีปุ่มถัง", await gp.evaluate(() => getComputedStyle(document.querySelector('[data-show="bin"]')).display === "none"));
   await gp.close();
   ok("ไม่มี error", !errs.length, errs.join(" | "));
   await b.close();

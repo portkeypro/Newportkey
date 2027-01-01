@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.19.0";   // v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.20.0";   // v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -2412,9 +2412,23 @@ const extActions = {
     if (p.name !== undefined) b.name = String(p.name).trim().slice(0, 40) || b.name;
     if (p.model !== undefined) { const m = String(p.model || "").trim(); b.model = m.toLowerCase() === BIN_NONE ? BIN_NONE : isGamePath(m) ? m : ""; }   // v3.17.0 "none" = ไม่มีโมเดล
     if (p.scale !== undefined) b.scale = num(p.scale, 0.05, 10, 1);
+    if (p.z !== undefined && p.z !== "" && Number.isFinite(Number(p.z))) b.z = Math.round(num(p.z, -1e6, 1e6, b.z));   // v3.20.0 ช่องความสูง
     if (p.here) { const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้"); const f = frontOf(at, 100); Object.assign(b, { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || "Overland" }); }
     save("compost"); dropObject(binKey(b)); showBin(b); pushAll();
     return `บันทึก${b.name}แล้ว`;
+  },
+  // v3.20.0 📏 ถังในรัศมี 5 ม. (พื้นที่เดียวกัน) สูงเท่าถังนี้
+  binLevel(actor, p) {
+    const e = need(actor, "farmPoints"); if (e) return e;
+    const b = binById(String((p && p.id) || "")); if (!b) return err("ไม่พบถังนี้");
+    let n = 0;
+    for (const o of binData.list || []) {
+      if (o === b || (o.areaId || "Overland") !== (b.areaId || "Overland") || Math.hypot(o.x - b.x, o.y - b.y) > BIN_ROW_CM || o.z === b.z) continue;
+      o.z = b.z; dropObject(binKey(o)); showBin(o); n++;
+    }
+    if (!n) return err("ไม่มีถังอื่นในรัศมี 5 ม. ที่ความสูงต่างกัน");
+    save("compost"); pushAll(); log("farmBin", actor, null, { level: b.name, n });
+    return `ปรับ ${n} ถังให้สูงเท่า${b.name}แล้ว`;
   },
   // v3.17.0 📍 ชี้จุดถัง: วางถังหมักของเกมขนาดเล็กไว้ที่จุด 15 วินาที (ไม่ชน) ไว้ดูว่าจุดอยู่ตรงไหน
   binPing(actor, p) {
@@ -2657,6 +2671,24 @@ const extActions = {
         try { actor.teleport(bp.x - 150, bp.y, bp.z + 120); } catch { try { actor.setPosition(bp.x - 150, bp.y, bp.z + 120); } catch { /* ไม่เป็นไร */ } }
       }
       startBuild(actor, b);
+      return null;
+    }
+    if (p.kind === "bin") {   // v3.20.0 🪣 ลากวาง/ปรับถังหมัก
+      let bin = null, placed = false, orig = null;
+      if (p.add) {
+        const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
+        if ((binData.list || []).length >= 200) return err("วางถังได้สูงสุด 200 ถัง");
+        const f = frontOf(at, 150), n = (binData.list || []).length + 1;
+        bin = { id: newId(BIN_PREFIX), name: `ถังหมัก ${n}`, x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || "Overland", model: "", scale: 1, job: null };
+        const o = binNearest(bin, BIN_ROW_CM); if (o) bin.z = o.z;   // มีถังข้างๆ = เริ่มที่ความสูงเดียวกัน
+        binData.list = [...(binData.list || []), bin]; save("compost"); placed = true;
+      } else {
+        bin = binById(String(p.id || "")); if (!bin) return err("ไม่พบถังนี้");
+        orig = { x: bin.x, y: bin.y, z: bin.z, yaw: bin.yaw || 0, scale: num(bin.scale, 0.05, 10, 1), areaId: bin.areaId };
+        if (p.here) { const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้"); const f = frontOf(at, 150); Object.assign(bin, { x: Math.round(f.x), y: Math.round(f.y), z: Math.round(f.z), yaw: Math.round(f.yaw || 0), areaId: f.areaId || bin.areaId }); }
+      }
+      startBuild(actor, { kind: "bin", binId: bin.id, placed, orig, start: { x: bin.x, y: bin.y, z: bin.z, yaw: bin.yaw || 0, scale: num(bin.scale, 0.05, 10, 1) } });
+      pushAll();
       return null;
     }
     if (p.kind === "pot") {
@@ -2964,6 +2996,7 @@ onClient("pkfarm:placeOp", (player, d) => {
 });
 function buildInfo(player, b) {
   if (b.kind === "giz") { const pt = pointById(b.pointId); return pt ? `ลากย้ายกระถาง ${pt.name}` : "จุดปลูกถูกลบแล้ว"; }
+  if (b.kind === "bin") { const bin = binById(b.binId); return bin ? `${b.placed ? "วาง" : "ปรับ"}${bin.name} · ลากลูกศร · ล้อเมาส์ย่อขยาย · Enter บันทึก` : "ถังถูกลบแล้ว"; }
   if (b.kind === "place") return `${b.title} · มองที่พื้น · Q/E หมุน · G วาง · Backspace ยกเลิก`;
   if (b.kind === "hva") return "ตั้งค่าแอนิเมชั่นตอนเก็บ · เลือกชุดในหน้าต่างขวามือ · ▶ ลองเก็บจริง";
   if (b.kind === "got") return "ลากการ์ดแจ้งเตือนบนจอ · ล้อเมาส์ = ขนาด · Enter บันทึก · Esc ยกเลิก";
@@ -3119,6 +3152,7 @@ function startBuild(player, b) {
   b.ghosts = new Map();
   builds.set(player.id, b);
   if (b.kind === "giz") sendGiz(player, b);
+  else if (b.kind === "bin") { const bin = binById(b.binId); if (bin) binShowGiz(bin); sendBinGiz(player, b); }
   else if (b.kind === "can") sendCan(player, b);
   else if (b.kind === "rain") { rainLoop(b); sendRain(player, b); }
   else if (b.kind === "hp") sendHp(player, b);
@@ -3141,11 +3175,12 @@ function stopBuild(player, swap = false) {
   if (b.back && b.back.temp) dropTemp(b.back);
   if (b.kind === "can") { stopCan(b.canId); dropObject(b.potKey); }
   if (b.kind === "rain") { clearTimeout(b.moveT); rainDrop(b); }
+  if (b.kind === "bin") binGizEnd(b);
   if (b.kind === "hp") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); send(player, "pkfarm:hpPreview", { on: false }); }
   if (b.kind === "place") { placeDropGhosts(b); send(player, "pkfarm:place", { on: false }); }
   if (b.kind === "hva") { dropObject(b.key + "-pot"); dropObject(b.key + "-plant"); try { effects().stop(player); } catch { /* ไม่เป็นไร */ } send(player, "pkfarm:clipStop", {}); send(player, "pkfarm:hva", { on: false }); }
   else if (b.kind === "got") send(player, "pkfarm:gotpos", { on: false });
-  else if (b.kind === "giz" || b.kind === "can" || b.kind === "hp" || b.kind === "rain") send(player, "pkfarm:giz", { on: false });
+  else if (b.kind === "giz" || b.kind === "can" || b.kind === "hp" || b.kind === "rain" || b.kind === "bin") send(player, "pkfarm:giz", { on: false });
   else send(player, "pkfarm:setup", { on: false });
   const pt = b.pointId && pointById(b.pointId);
   if (pt) { save("points"); syncPlantsOf(pt); for (const pl of plantsAt(pt)) showPlant(pl); }
@@ -3200,6 +3235,78 @@ function movePot(pt, pose) {
   syncPlantsOf(pt);
 }
 let gizSaveTimer = null;
+// ---- v3.20.0 🪣 ลากวาง/ปรับถังหมักด้วยลูกศร (เมนูย่อ เดินได้ มองเห็น) ----
+// ลูกศร = เลื่อน · วงทอง = หมุน · ล้อเมาส์ / − + = ย่อขยาย · ▲▼ = สูงต่ำทีละ 5 ซม. · 📏 = สูงเท่าถังข้างๆ
+// ถังแบบจุด (ไม่มีโมเดล) = ขึ้นถังตัวอย่างโปร่งให้ลากแทน (ไม่ชน) · Enter บันทึก · Backspace ยกเลิก
+const BIN_NEAR_CM = 2000;   // หาถังข้างๆ ในรัศมี 20 ม.
+const BIN_ROW_CM = 500;     // ปุ่ม "ทั้งแถวสูงเท่านี้" = ถังในรัศมี 5 ม.
+const binGhostKey = (b) => `${binKey(b)}-giz`;
+function binShowGiz(b) {   // ถังมีโมเดล = ขยับตัวจริง · ถังแบบจุด = ถังตัวอย่างไม่ชน
+  if (!binIsPoint(b)) { dropObject(binKey(b)); showBin(b); return; }
+  dropObject(binGhostKey(b));
+  worldObject(binGhostKey(b), BIN_MODEL, { x: b.x, y: b.y, z: b.z, yaw: b.yaw || 0, scale: num(b.scale, 0.05, 10, 1), collision: false, streamRange: 20000 }, b.areaId);
+}
+function binPose(bin, g) {
+  const s = g.start, y = (s.yaw * Math.PI) / 180, dx = bin.x - s.x, dy = bin.y - s.y;
+  return { f: Math.round(dx * Math.cos(y) + dy * Math.sin(y)), r: Math.round(-dx * Math.sin(y) + dy * Math.cos(y)), u: Math.round(bin.z - s.z), rot: Math.round((bin.yaw || 0) - s.yaw), scale: num(bin.scale, 0.05, 10, 1) };
+}
+function binNearest(bin, maxCm = BIN_NEAR_CM) {
+  let best = null, bd = maxCm;
+  for (const o of binData.list || []) {
+    if (o === bin || (o.areaId || "Overland") !== (bin.areaId || "Overland")) continue;
+    const d = Math.hypot(o.x - bin.x, o.y - bin.y);
+    if (d < bd) { bd = d; best = o; }
+  }
+  return best;
+}
+function sendBinGiz(player, g) {
+  const bin = binById(g.binId); if (!bin) return;
+  const near = binNearest(bin);
+  send(player, "pkfarm:giz", { on: true, mode: "pot", bin: true, scaleOk: true, base: { x: g.start.x, y: g.start.y, z: g.start.z, yaw: g.start.yaw || 0 }, anchor: { u: 0, r: 0, f: 0 }, pose: binPose(bin, g),
+    title: `${g.placed ? "📍 วางถัง" : "🎯 ปรับถัง"} · ${bin.name}`, near: near ? near.name : "", z: Math.round(bin.z), scale: num(bin.scale, 0.05, 10, 1) });
+}
+function binMoveTo(bin, g, pose) {
+  const w = slotPos({ ...g.start, areaId: bin.areaId }, { u: num(pose.u, -5000, 5000, 0), r: num(pose.r, -5000, 5000, 0), f: num(pose.f, -5000, 5000, 0), rot: num(pose.rot, -360, 360, 0) });
+  Object.assign(bin, { x: Math.round(w.x), y: Math.round(w.y), z: Math.round(w.z), yaw: Math.round(w.yaw) });
+  if (pose.scale !== undefined) bin.scale = Math.round(num(pose.scale, 0.05, 10, 1) * 100) / 100;
+  binShowGiz(bin); pushAll();
+}
+function binGizSet(player, g, ps) {
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const bin = binById(g.binId); if (!bin) return stopBuild(player);
+  const cur = binPose(bin, g), pick = (k) => (ps[k] === undefined ? cur[k] : ps[k]);
+  binMoveTo(bin, g, { u: pick("u"), r: pick("r"), f: pick("f"), rot: pick("rot"), scale: pick("scale") });
+}
+function binGizOp(player, g, op, v) {
+  if (!can(player, "farmPoints")) return stopBuild(player);
+  const bin = binById(g.binId); if (!bin) { toast(player, "ไม่พบถังนี้", false); return finish(player); }
+  const restore = () => { const o = g.orig || g.start; Object.assign(bin, { x: o.x, y: o.y, z: o.z, yaw: o.yaw, scale: o.scale }, o.areaId ? { areaId: o.areaId } : {}); };
+  if (op === "reset") { restore(); binShowGiz(bin); pushAll(); return sendBinGiz(player, g); }
+  if (op === "binStep") { const cur = binPose(bin, g); binMoveTo(bin, g, { ...cur, u: cur.u + (Number(v) < 0 ? -5 : 5) }); return sendBinGiz(player, g); }
+  if (op === "binScale") { const cur = binPose(bin, g); binMoveTo(bin, g, { ...cur, scale: cur.scale + (Number(v) < 0 ? -0.05 : 0.05) }); return sendBinGiz(player, g); }
+  if (op === "binMatch") {
+    const o = binNearest(bin); if (!o) { toast(player, "ไม่มีถังอื่นในรัศมี 20 ม.", false); return; }
+    const cur = binPose(bin, g); binMoveTo(bin, g, { ...cur, u: Math.round(o.z - g.start.z) });
+    toast(player, `สูงเท่า ${o.name} แล้ว`); return sendBinGiz(player, g);
+  }
+  if (op === "cancel") {
+    toast(player, g.placed ? "ยกเลิก ไม่วางถังนี้" : "ยกเลิก ถังกลับไปที่เดิมแล้ว");   // binGizEnd คืนที่เดิม / เอาถังใหม่ออก
+  } else if (op === "done") {
+    g.saved = true; save("compost"); pushAll();
+    log("farmBin", player, null, { [g.placed ? "place" : "move"]: bin.name });
+    toast(player, g.placed ? `วาง${bin.name}แล้ว` : `บันทึกตำแหน่ง${bin.name}แล้ว`);
+  } else return;
+  finish(player);
+}
+function binGizEnd(b) {   // ปิดโหมด (Enter / Backspace / ปิดแถบเล็ก): ไม่ได้กดบันทึก = เหมือนยกเลิก
+  const bin = binById(b.binId); if (!bin) return;
+  dropObject(binGhostKey(bin));
+  if (!b.saved) {
+    if (b.placed) { binData.list = (binData.list || []).filter((x) => x !== bin); dropObject(binKey(bin)); save("compost"); pushAll(); return; }
+    const o = b.orig || b.start; Object.assign(bin, { x: o.x, y: o.y, z: o.z, yaw: o.yaw, scale: o.scale }, o.areaId ? { areaId: o.areaId } : {});
+  }
+  dropObject(binKey(bin)); showBin(bin); save("compost"); pushAll();
+}
 // ---- v3.14.0 🌧️ ตั้งฝนของเกมในเกม (ลูกศร f/r/u ไม่มีวงหมุน · ฝนตกวนซ้ำ · ปล่อยเมาส์ = ฝนตกใหม่) ----
 const RAIN_SIZE_LIST = ["Small_Plant", "Medium_Plant", "Large_Plant"];
 function rainDrop(b) {
@@ -3387,6 +3494,7 @@ onClient("pkfarm:gizSet", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canSet(player, b, d.pose || {});
   if (b.kind === "rain") return rainSet(player, b, d.pose || {});
+  if (b.kind === "bin") return binGizSet(player, b, d.pose || {});   // v3.20.0
   if (!can(player, "farmPoints")) return stopBuild(player);
   const pt = pointById(b.pointId); if (!pt) return stopBuild(player);
   const ps = d.pose || {};
@@ -3529,6 +3637,7 @@ onClient("pkfarm:gizOp", (player, d) => {
   const b = builds.get(player.id); if (!b || !d) return;
   if (b.kind === "can") return canOp(player, b, String(d.op || ""), d.v);
   if (b.kind === "rain") return rainOp(player, b, String(d.op || ""), d.v);
+  if (b.kind === "bin") return binGizOp(player, b, String(d.op || ""), d.v);   // v3.20.0
   if (b.kind === "hp") return hpOp(player, b, String(d.op || ""), d.v);
   if (b.kind === "setup") return setupOp(player, b, String(d.op || ""), d.v);
   const pt = pointById(b.pointId); if (!pt) return stopBuild(player);

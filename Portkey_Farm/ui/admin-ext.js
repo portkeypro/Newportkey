@@ -817,10 +817,12 @@
       return `<div class="d${odd}" style="display:block"><input class="min name" data-fp-binname="${esc(b.id)}" value="${esc(b.name)}" maxlength="40">
           <div class="orow" style="margin:4px 0 0;flex-wrap:nowrap;gap:4px"><button class="pill ${b.ownModel !== "none" ? "on" : ""}" data-fp-binnone="${esc(b.id)}:0" title="มีโมเดลถัง">🪣 มีโมเดล</button><button class="pill ${b.ownModel === "none" ? "on" : ""}" data-fp-binnone="${esc(b.id)}:1" title="ไม่สร้างโมเดล แต่งจุดเองด้วยของตกแต่ง · ป้ายและปุ่ม F ยังอยู่">📍 จุดอย่างเดียว</button></div>
           ${b.ownModel === "none" ? "" : `<input class="min" style="width:100%;margin-top:4px;font-size:11px" data-fp-binmodel="${esc(b.id)}" value="${esc(b.ownModel || "")}" placeholder="โมเดลของถังนี้ (ว่าง = ใช้โมเดลกลาง)" title="พาธโมเดลเต็ม /Game/...  เว้นว่าง = ใช้โมเดลกลางด้านล่าง">`}</div>
-        <div class="d${odd}" style="color:var(--m-mut);font-size:12px">${Math.round(b.x)}, ${Math.round(b.y)}, ${Math.round(b.z)} · ${esc(b.areaId || "Overland")}</div>
+        <div class="d${odd}" style="display:block;font-size:12px"><span style="color:var(--m-mut)">${Math.round(b.x)}, ${Math.round(b.y)} · ${esc(b.areaId || "Overland")}</span>
+          <div class="orow" style="margin:4px 0 0;flex-wrap:nowrap;gap:4px"><span class="olab">สูง <input type="number" step="5" class="min num" style="width:80px" data-fp-binz="${esc(b.id)}" value="${esc(Math.round(b.z))}" title="ความสูงของถัง (ซม.) · แก้แล้วออกจากช่อง = บันทึก"></span>
+            <button class="obtn alt mini" data-fp-binlevel="${esc(b.id)}" title="ถังอื่นในรัศมี 5 ม. สูงเท่าถังนี้">📏 แถวนี้สูงเท่ากัน</button></div></div>
         <div class="d${odd}"><input type="number" step="0.1" min="0.05" max="10" class="min num" style="width:64px" data-fp-binscale="${esc(b.id)}" value="${esc(b.scale || 1)}"></div>
         <div class="d${odd}">${st}</div>
-        <div class="d${odd}" style="gap:6px"><button class="obtn alt mini" data-fp-binhere="${esc(b.id)}" title="ย้ายถังมาตรงหน้าตัวเอง">📍 ย้ายมาหน้าตัว</button><button class="obtn alt mini" data-fp-binping="${esc(b.id)}" title="ขึ้นถังเล็กที่จุดนี้ 15 วินาที ไว้ดูว่าจุดอยู่ตรงไหน">👁️ ชี้จุด</button>${j ? `<button class="obtn alt mini" data-fp-binclear="${esc(b.id)}" title="ล้างของในถัง (ไม่คืนของ)">🧹 ล้าง</button>` : ""}<button class="mdel" data-fp-bindel="${esc(b.id)}" title="ลบถังนี้">🗑️</button></div>`;
+        <div class="d${odd}" style="gap:6px"><button class="obtn alt mini" data-fp-bingiz="${esc(b.id)}" title="เมนูย่อลง · ลากลูกศรย้าย หมุน ย่อขยาย · Enter บันทึก">🎯 ปรับตำแหน่ง</button><button class="obtn alt mini" data-fp-binhere="${esc(b.id)}" title="ย้ายถังมาตรงหน้าตัวเอง แล้วลากปรับต่อ">📍 ย้ายมาหน้าตัว</button><button class="obtn alt mini" data-fp-binping="${esc(b.id)}" title="ขึ้นถังเล็กที่จุดนี้ 15 วินาที ไว้ดูว่าจุดอยู่ตรงไหน">👁️ ชี้จุด</button>${j ? `<button class="obtn alt mini" data-fp-binclear="${esc(b.id)}" title="ล้างของในถัง (ไม่คืนของ)">🧹 ล้าง</button>` : ""}<button class="mdel" data-fp-bindel="${esc(b.id)}" title="ลบถังนี้">🗑️</button></div>`;
     };
     const ingRow = (r, ri) => (r.ings || []).map((g, gi) => `<div class="orow" style="margin:0 0 4px;flex-wrap:nowrap"><select data-fp-cpi="${ri}:${gi}:itemId" data-search="1" style="flex:1;min-width:0">${itemOpts(g.itemId, "(เลือกของ)")}</select>
         <span class="olab">× <input type="number" min="1" max="99" class="min num" style="width:56px" data-fp-cpi="${ri}:${gi}:n" value="${esc(g.n)}"></span><button class="mdel" style="width:30px;height:28px" data-fp-cpidel="${ri}:${gi}" title="เอาออก">✕</button></div>`).join("");
@@ -835,8 +837,8 @@
         <div class="d c${odd}"><button class="mdel" data-fp-cprdel="${i}" title="ลบสูตรนี้">🗑️</button></div>`;
     };
     return `<div class="ob"><h3>🪣 ถังในแมพ <small>· ${bins.length} ถัง · ผู้เล่นกด ${esc(String((s.keys && s.keys.plant) || "f").toUpperCase())} ที่ถังเพื่อหมักปุ๋ย</small></h3>
-        ${bins.length ? `<div class="mgrid" style="grid-template-columns:minmax(160px,1fr) 220px 90px minmax(240px,1.4fr) 330px"><div class="h">ชื่อถัง</div><div class="h">ตำแหน่ง</div><div class="h">ขนาด</div><div class="h">ในถังตอนนี้</div><div class="h"></div>${bins.map(binRow).join("")}</div>` : `<div class="omut">ยังไม่มีถัง · เดินไปจุดที่อยากวางแล้วกดปุ่มด้านล่าง</div>`}
-        <div class="orow" style="margin-top:10px"><button class="obtn gold" data-fp-binadd="1">+ วางถังตรงหน้าฉัน</button><span class="omut" style="margin:0">ชื่อ/ขนาด/ย้าย/ลบ ถังมีผลทันที ไม่ต้องกดบันทึก · ชื่อถังใช้ในข้อความแจ้งตอนถูกขโมย</span></div></div>
+        ${bins.length ? `<div class="mgrid" style="grid-template-columns:minmax(160px,1fr) 250px 90px minmax(220px,1.3fr) 400px"><div class="h">ชื่อถัง</div><div class="h">ตำแหน่ง</div><div class="h">ขนาด</div><div class="h">ในถังตอนนี้</div><div class="h"></div>${bins.map(binRow).join("")}</div>` : `<div class="omut">ยังไม่มีถัง · เดินไปจุดที่อยากวางแล้วกดปุ่มด้านล่าง</div>`}
+        <div class="orow" style="margin-top:10px"><button class="obtn gold" data-fp-binadd="1">+ วางถัง (ลากวางในเกม)</button><span class="omut" style="margin:0">ชื่อ/ขนาด/ย้าย/ลบ ถังมีผลทันที ไม่ต้องกดบันทึก · ชื่อถังใช้ในข้อความแจ้งตอนถูกขโมย</span></div></div>
       <div class="ob"><h3>🧪 สูตรทำปุ๋ย <small>· ใส่ของได้สูงสุด 4 อย่าง · ถังไหนก็ใช้สูตรเดียวกัน</small></h3>
         <div class="mgrid" style="grid-template-columns:44px minmax(160px,1fr) minmax(300px,1.6fr) 120px minmax(260px,1.3fr) 56px"><div class="h c">#</div><div class="h">ชื่อสูตร</div><div class="h">ของที่ต้องใส่</div><div class="h">เวลาหมัก</div><div class="h">ได้ปุ๋ย</div><div class="h c">ลบ</div>
           ${cp.recipes.map(rRow).join("") || `<div class="d" style="grid-column:1/-1;color:var(--m-mut)">ยังไม่มีสูตร · ผู้เล่นกดที่ถังจะขึ้นว่ายังไม่มีสูตร</div>`}</div>
@@ -1345,8 +1347,12 @@
     if (d.fpSteal && setDraft) { const [k, v] = d.fpSteal.split(":"); setDraft.harvest.steal = { ...(setDraft.harvest.steal || {}), [k]: k === "name" ? v : v === "1" }; A.render(); return true; }
     if (d.fpGot && setDraft) { const [k, v] = d.fpGot.split(":"); setDraft.harvest.got = { ...(setDraft.harvest.got || {}), [k]: v === "1" }; A.render(); return true; }
     // v3.8.0 🪣 ถังหมักปุ๋ย
-    if (d.fpBinadd) { act("binPlace", {}); return true; }
-    if (d.fpBinhere) { act("binSave", { id: d.fpBinhere, here: true }); return true; }
+    // v3.20.0 วาง/ย้ายถัง = เมนูย่อ + ลากลูกศรในเกม
+    const binLines = ["ลากลูกศร = ย้าย · วงทอง = หมุน · ล้อเมาส์ = ย่อขยาย", "▲▼ สูงต่ำทีละ 5 ซม. · 📏 สูงเท่าถังข้างๆ", "Enter = บันทึก · Backspace = ยกเลิก"];
+    if (d.fpBinadd) { startBuild("bin", { add: true }, "📍 วางถังหมัก", "ลากวางถัง", binLines); return true; }
+    if (d.fpBinhere) { startBuild("bin", { id: d.fpBinhere, here: true }, "📍 ย้ายถังมาหน้าตัว", "ลากปรับถัง", binLines); return true; }
+    if (d.fpBingiz) { startBuild("bin", { id: d.fpBingiz }, "🎯 ปรับตำแหน่งถัง", "ลากปรับถัง", binLines); return true; }
+    if (d.fpBinlevel) { act("binLevel", { id: d.fpBinlevel }); return true; }
     if (d.fpBinnone) { const [id, v] = d.fpBinnone.split(":"); act("binSave", { id, model: v === "1" ? "none" : "" }); return true; }   // v3.17.0 📍 ถังแบบจุด
     if (d.fpBinping) { act("binPing", { id: d.fpBinping }); return true; }
     if (d.fpCpnone !== undefined && setDraft) { setDraft.compost = { text: "หมักปุ๋ย", perPlayer: 1, recipes: [], ...(setDraft.compost || {}) }; setDraft.compost.model = d.fpCpnone === "1" ? "none" : ""; A.render(); return true; }
@@ -1580,6 +1586,7 @@
     if (ds.fpTplname) { act("templateRename", { id: ds.fpTplname, name: el.value }); return; }
     if (ds.fpBinname) { act("binSave", { id: ds.fpBinname, name: el.value }); return; }   // v3.8.0 ถังหมัก: พิมพ์เสร็จ (ออกจากช่อง) = บันทึก
     if (ds.fpBinscale) { act("binSave", { id: ds.fpBinscale, scale: Number(el.value) || 1 }); return; }
+    if (ds.fpBinz) { if (el.value !== "" && Number.isFinite(Number(el.value))) act("binSave", { id: ds.fpBinz, z: Number(el.value) }); return; }   // v3.20.0
     if (ds.fpBinmodel) { act("binSave", { id: ds.fpBinmodel, model: String(el.value || "").trim() }); return; }   // v3.10.0 โมเดลต่อถัง
     if (ds.fpPtarea) { ptArea = el.value; rerender(); return; }
     if (ds.fpPtsort) { ptSort = el.value; rerender(); return; }
