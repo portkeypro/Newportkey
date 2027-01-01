@@ -1,0 +1,13 @@
+/* Portkey_Boat — หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN */
+.bo-warn, .bo-tip { margin: 6px 4px; border-radius: 10px; padding: 7px 10px; font-size: 12px; line-height: 1.7; }
+.bo-warn { background: var(--c3d2a10, #3d2a10); border: 1px solid var(--ca86b1f, #a86b1f); color: var(--tffd9a3, #ffd9a3); }
+.bo-tip { background: var(--c17304d55, #17304d55); border: 1px solid var(--c2c4a6e, #2c4a6e); color: var(--tcfe3ff, #cfe3ff); }
+.bo-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
+.bo-chip { border-radius: 9px; padding: 5px 11px; font-size: 12px; font-weight: 700; cursor: pointer; background: var(--c2a2a30, #2a2a30); color: var(--tddd, #ddd); }
+.bo-chip:hover { filter: brightness(1.15); }
+.bo-chip.g { background: var(--c2c6b3c, #2c6b3c); color: #fff; }
+.bo-chip.y { background: var(--c6b5a2c, #6b5a2c); color: #fff; }
+.bo-chip.r { background: var(--c6b2c2c, #6b2c2c); color: #fff; }
+.bo-chip.on { background: var(--c3a3220, #3a3220); color: var(--tf1d38a, #f1d38a); }
+.bo-ax { display: inline-flex; align-items: center; gap: 4px; }
+.bo-ax .v { min-width: 52px; text-align: center; }
