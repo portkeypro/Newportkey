@@ -381,7 +381,7 @@ function hatchPage() {
   const st = hst(), P = D.odds || [], h = D.hatch; let act;
   if (st === "idle") act = D.full ? `<div class="desc">สมุดเต็มแล้ว (${D.maxComp} ตัว)<br><small>ปล่อยคืนป่าก่อนถ้าอยากฟักตัวใหม่</small></div>`
     : D.eggs > 0 ? `<button class="btn big" data-hatch="start">🥚 วางไข่บนรัง</button><div class="desc" style="font-size:14px;margin-top:6px">มีไข่ ${D.eggs} ฟอง · ฟัก ${D.hatchMin ?? 30} นาที (นับเฉพาะตอนออนไลน์)</div>`
-    : `<div class="desc">ไม่มีไข่สัตว์วิเศษ<br><small>ซื้อได้ที่ NPC 🏡 ฟองละ ${esc(D.eggPrice)} ${esc(D.currency || "")}</small></div>`;
+    : `<div class="desc">ไม่มีไข่สัตว์วิเศษ<br><small>ซื้อได้ที่ร้านค้าสัตว์</small></div>`;
   else if (st === "wait") act = `<div class="bar"><em id="hbar" style="width:${(hk() * 100).toFixed(1)}%"></em></div><div class="desc" style="font-size:15px">กำลังฟัก · <span id="hleft">${hLeftTxt()}</span> · ไข่เริ่มมีรอยร้าว</div>`;
   else if (st === "spin") act = `<div class="desc" style="font-size:15px">ไข่กำลังแตก… จะได้ตัวไหนนะ?</div>`;
   else if (st === "ready") act = `<button class="btn big" data-hatch="open"${HS.wait ? " disabled" : ""}>✨ ฟักไข่!</button><div class="desc" style="font-size:14px;margin-top:6px">ไข่พร้อมฟักแล้ว ได้ยินเสียงเคาะจากข้างใน…</div>`;

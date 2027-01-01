@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งผู้เล่น) — สวนโนม (v0.2.4)
+// Portkey_Gnome (ฝั่งผู้เล่น) — สวนโนม (v0.5.0)
 // - F จับโนมที่อยู่ใกล้ · G เก็บเข้ากระเป๋า (ไม่มีป้ายบอกปุ่ม) · เสียงโนมร้อง
 // - แอดมิน: ปักมุมเขตและรู (G ปัก · Backspace ถอน · Enter บันทึก · X ยกเลิก) และวัดความสูงพื้นให้เซิร์ฟ
 // =====================================================================
@@ -42,7 +42,8 @@
     }
     if (otherUi) return;
     if (k === "g" && held && held.bag) return toServer("pkgn:keep");
-    if (k === "f" && near.id && !held && Date.now() - lastF > 400) { lastF = Date.now(); toServer("pkgn:grab", { id: near.id }); }
+    // v0.5.0 กด F แถวโนมแต่เอื้อมไม่ถึง = คว้าพลาด (เซิร์ฟเป็นคนตัดสิน)
+    if (k === "f" && (near.id || near.zone) && !held && Date.now() - lastF > 200) { lastF = Date.now(); if (near.id) toServer("pkgn:grab", { id: near.id }); else toServer("pkgn:miss"); }
   }
   for (const k of ["f", "g", "backspace", "enter", "x"]) try { Key.bind(k, "down", safe(`key ${k}`, () => press(k))); } catch (e) { warn(`bind ${k}`, e); }
 
@@ -85,7 +86,7 @@
     if (!n && !d.loop && vols[0] <= 0.01) return; const q = { who: d.who, vols, step: CRY_STEP, loop: !!d.loop, snd: d.snd };
     if (ready) Web.emit(view, "gn:cry", q); else { cry = { q, t: Date.now() }; open(); }
   }));
-  Events.on("pkgn:near", safe("near", (raw) => { const d = parse(raw); near = { id: Number(d.id) || 0, bag: !!d.bag }; paint(); }));
+  Events.on("pkgn:near", safe("near", (raw) => { const d = parse(raw); near = { id: Number(d.id) || 0, zone: !!d.zone, bag: !!d.bag }; paint(); }));
   Events.on("pkgn:wiggle", safe("hold", (raw) => { const d = parse(raw); held = d.on && d.carry && d.wild ? { bag: !!d.wild.bag } : null; paint(); }));
   Events.on("pkgn:ask", safe("ask", (raw) => { if (parse(raw).mode === "throw" && held) { held = null; paint(); } }));   // กำลังขว้าง
   Events.on("pkgn:pin", safe("pin", (raw) => {

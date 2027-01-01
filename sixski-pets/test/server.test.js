@@ -47,6 +47,7 @@ function makeWorld(opts = {}) {
   const handlers = {}, clientHandlers = {}, timeouts = [], logs = [], warns = [], intervals = [];
   const bagApi = makeBag(), quests = []; Object.assign(bagApi.items, opts.items || {});
   const apis = { Portkey_Bag: bagApi, Portkey_Book: { event: (p, type, d) => quests.push([type, d.id, d.n]) } };
+  if (opts.shop) apis.Portkey_Shop = opts.shop;  // v1.20.0
   if (opts.year !== undefined) apis.Portkey_School = { yearOf: (p) => (typeof opts.year === "function" ? opts.year(p) : opts.year) };  // v1.12.0
   const perms = opts.perms || {};
   if (opts.host) apis["sixski-admin"] = { can: (p, perm) => (perms[p.accountId] || []).includes(perm), registerPerms: () => 1, log: () => {}, sidOf: (p) => p.id,
@@ -74,7 +75,7 @@ function makeWorld(opts = {}) {
     ...(opts.audio ? { Audio: { playSoundForPlayer: (p, ev) => { opts.audio.push([p.id, ev]); return opts.audio.refuse && opts.audio.refuse.includes(ev) ? 0 : opts.audio.length; } } } : {}),  // v1.12.0
     setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; }, clearTimeout: () => {},
     Events: { on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); }, onClient: (n, fn) => { clientHandlers[n] = fn; } },
-    Exports: { register: () => {}, get: (res) => apis[res] || null },
+    Exports: { register: (n, a) => { apis["sixski-pets"] = a; }, get: (res) => apis[res] || null },
     PlayerManager: { getAll: () => players },
     Character: noop, Pvp: { getVitals: (id) => { const p = players.find((x) => x.id === id); return p && p.hp !== undefined ? { hp: p.hp, max: 200 } : null; } },
   };
@@ -95,7 +96,8 @@ function makeWorld(opts = {}) {
   const notes = (p) => p.events.filter(([e]) => e === "pets:notify").map(([, d]) => d);
   const data = (f) => JSON.parse(fs.readFileSync(path.join(root, "data", "sixski-pets", `${f}.json`), "utf8"));
   const runTimeouts = () => { const t = timeouts.splice(0); t.forEach((fn) => fn()); return t.length; };  // v1.12.0
-  return { root, bagApi, apis, players, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
+  const tick3s = () => intervals.filter((i) => i.ms === 3000).forEach((i) => i.fn());
+  return { root, tick3s, bagApi, apis, players, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
 }
 
 const VER = require("../package.json").version;  // เทสเลขเวอร์ชันตาม package.json
@@ -147,21 +149,6 @@ test("ไม่มีไฟล์รูป = ใช้อีโมจิ (image 
   assert.ok(w.bagApi.catalog.pet_baby_kneazle.image.endsWith("pet_kneazle.webp"));
 });
 
-test("หน้าร้าน NPC ขาย และรับซื้อ ส่ง img ไปด้วย", () => {
-  const farm = { npcs: [{ id: "s1", kind: "seller", name: "ฟาร์ม", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] },
-    { id: "b1", kind: "buyer", name: "รับซื้อ", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] }] };
-  const w = makeWorld({ farm }), p = w.player(1);
-  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "s1" }));
-  let shop = p.events.filter(([e]) => /shop/i.test(e)).pop();
-  assert.ok(shop, p.events.map((e) => e[0]).join(","));
-  assert.deepStrictEqual([shop[1].pets, shop[1].water], [undefined, undefined], "เลิกขายลูกสัตว์กับน้ำ");
-  for (const k of ["egg", "food", "honey"]) assert.ok(shop[1][k].img.endsWith(`/pet_${k}.webp`), k);
-  w.bagApi.give(p, "pet_adult_unicorn", 1);
-  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "b1" }));
-  shop = p.events.filter(([e]) => /shop/i.test(e)).pop();
-  assert.strictEqual(shop[1].sell, undefined, "ไม่รับซื้อสัตว์ตัวโตแล้ว"); assert.strictEqual(shop[1].drops.length, 13);
-  assert.ok(shop[1].drops.every((x) => /\/drop_[a-z]+\.webp$/.test(x.img)));
-});
 
 test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได้)", () => {
   const w = makeWorld(), p = w.player(2);
@@ -197,23 +184,7 @@ test("ของดี / ของหายาก: มีรูปครบ 39 �
   for (const n of VAR_SP) for (const suf of ["", "_good", "_rare"]) assert.strictEqual(w.bagApi.catalog[`pet_drop_${n}${suf}`].image, `fw://resources/sixski-pets/ui/img/drop_${n}${suf}.webp`, n + suf);
   const g = w.bagApi.catalog.pet_drop_niffler_good, r = w.bagApi.catalog.pet_drop_niffler_rare;
   assert.deepStrictEqual([g.label, r.label, r.icon], ["แหวนทองที่ขุดเจอ", "มงกุฎทองประดับพลอย", "💎"]);
-  assert.ok(/ของดี · .* 60 Sickles/.test(g.desc) && /ของหายาก · .* 200 Sickles/.test(r.desc), g.desc + " | " + r.desc);
-});
-test("ร้านรับซื้อ: ของดี/หายากโชว์เมื่อมี · ขายตามไอเท็ม · ขายทั้งหมดรวมทุกระดับ · ไอเท็มแปลกขายไม่ได้", () => {
-  const farm = { npcs: [{ id: "b1", kind: "buyer", name: "รับซื้อ", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] }] };
-  const w = makeWorld({ farm }), p = w.player(1);
-  const open = () => { w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "b1" })); return p.events.filter(([e]) => e === "pets:shop").pop()[1]; };
-  assert.ok(!open().drops.some((x) => x.v > 0), "ไม่มีของดี/หายาก = ไม่โชว์");
-  w.bagApi.give(p, "pet_drop_niffler_good", 2); w.bagApi.give(p, "pet_drop_niffler_rare", 1); w.bagApi.give(p, "pet_drop_niffler", 1);
-  const sh = open().drops.filter((x) => x.sp === "Niffler");
-  assert.deepStrictEqual(sh.map((x) => [x.item, x.th, x.price, x.have]), [["pet_drop_niffler", "เหรียญเก่าที่ขุดเจอ", 20, 1], ["pet_drop_niffler_good", "แหวนทองที่ขุดเจอ", 60, 2], ["pet_drop_niffler_rare", "มงกุฎทองประดับพลอย", 200, 1]]);
-  const act = (d) => w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id: "b1", ...d })); const msg = () => p.events.filter(([e]) => e === "pets:shopMsg").pop()[1];
-  act({ type: "sellDrop", item: "pet_drop_niffler_good", qty: 1 });
-  assert.deepStrictEqual([w.bagApi.items.pet_drop_niffler_good, msg().msg], [1, "ขายของ 1 ชิ้น ได้ 60 Sickles"]);
-  act({ type: "sellDrop", item: "pet_drop_niffler_x", qty: 1 }); assert.strictEqual(msg().ok, false);
-  act({ type: "sellAll" });
-  assert.deepStrictEqual([w.bagApi.items.pet_drop_niffler, w.bagApi.items.pet_drop_niffler_good, w.bagApi.items.pet_drop_niffler_rare], [0, 0, 0]);
-  assert.strictEqual(msg().msg, "ขายของ 3 ชิ้น ได้ 280 Sickles");
+  assert.ok(/^ของดี · .*ร้านค้าสัตว์/.test(g.desc) && /^ของหายาก · .*ร้านค้าสัตว์/.test(r.desc), g.desc + " | " + r.desc);
 });
 test("แอดมิน: ตั้งโอกาสของดี/หายาก · รวมเกิน 100% ถูกปรับ · /petcheck บอก", () => {
   const w = makeWorld({ host: true, perms: ADMIN }), a = w.player(1);
@@ -238,22 +209,12 @@ function hatched(w, p, name = "บับเบิ้ล") {
 }
 const hatchEv = (p) => p.events.filter(([e]) => e === "pets:hatch").pop()[1];
 const eggEv = (p) => p.events.filter(([e]) => e === "pets:eggReady").pop()[1].on;
-test("ไข่ + ยา: ลงทะเบียนไอเท็มพร้อมรูป · เมนูคลิกขวา · ขายในร้าน 🏡 · ปิดขายไข่ได้", () => {
-  const farm = { npcs: [{ id: "s1", kind: "shop", name: "ฟาร์ม", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] }] };
-  const w = makeWorld({ farm, host: true, perms: ADMIN }), p = w.player(1);
+test("ไข่ + ยา: ลงทะเบียนไอเท็มพร้อมรูป · เมนูคลิกขวา", () => {
+  const w = makeWorld({ host: true, perms: ADMIN }), p = w.player(1);
   assert.strictEqual(w.bagApi.catalog.pet_egg.image, "fw://resources/sixski-pets/ui/img/pet_egg.webp");
   assert.ok(w.bagApi.catalog.pet_medicine && w.bagApi.catalog.pet_medicine.icon === "💊");
   assert.strictEqual(w.bagApi.menus.sixskipets.list(p, "pet_egg").map((x) => x.key).join(), "book");
-  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "s1" }));
-  const sh = p.events.filter(([e]) => e === "pets:shop").pop()[1];
-  assert.deepStrictEqual([sh.egg.price, sh.med.price], [60, 30]);
-  w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id: "s1", type: "buy", what: "egg", qty: 2 }));
-  assert.strictEqual(w.bagApi.items.pet_egg, 2);
-  w.admin(p, "compCfg", { eggOn: false });
-  w.clientHandlers["pets:npc"](p, JSON.stringify({ id: "s1" }));
-  assert.strictEqual(p.events.filter(([e]) => e === "pets:shop").pop()[1].egg, null);
-  w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id: "s1", type: "buy", what: "egg", qty: 1 }));
-  assert.strictEqual(w.bagApi.items.pet_egg, 2, "ปิดขาย = ซื้อไม่ได้");
+  w.bagApi.give(p, "pet_egg", 2);
   // คลิกขวาไข่ = เปิดสมุด
   w.bagApi.menus.sixskipets.run(p, "pet_egg", "book");
   assert.strictEqual(bookOf(p).open, true); assert.strictEqual(bookOf(p).eggs, 2);
@@ -748,39 +709,38 @@ test("v1.14.0 🍯 น้ำผึ้ง: หิว = 80% · ไม่หิว�
   w.bagApi.give(p, "pet_food", 1); bact(w, p, { type: "feed" }); w.clock.t += 30 * HR; openB(w, p); w.clock.t += 8 * HR; w.bagApi.give(p, "pet_food", 3); bact(w, p, { type: "feedAll" });
   w.clock.t += 50 * HR; const c = openB(w, p).comp; assert.strictEqual(c, null, "ไม่มีโล่แล้วไม่ให้อาหาร = ตาย");
 });
-test("v1.14.0 ร้าน: ซื้อน้ำผึ้ง 1000 · แลก 💎 3 ชิ้น (ชิ้นถูกก่อน) · ไม่พอ / กระเป๋าเต็ม = ของไม่หาย · ซื้อลูกสัตว์ น้ำ ขายตัวโต ไม่ได้", () => {
-  const npc = (id, kind) => ({ id, kind, name: "x", look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] });
-  const w = makeWorld({ farm: { npcs: [npc("s1", "shop"), npc("b1", "buyer")] } }), p = w.player(1), I = w.bagApi.items; w.bagApi.money = () => 99999;
-  const act = (id, d) => { w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id, ...d })); return p.events.filter(([e]) => e === "pets:shopMsg").pop()[1]; };
-  assert.strictEqual(act("s1", { type: "buy", what: "honey", qty: 1 }).ok !== false, true); assert.strictEqual(I.pet_honey, 1);
-  for (const what of ["Puffskein", "water"]) assert.strictEqual(act("s1", { type: "buy", what, qty: 1 }).ok, false); assert.ok(!I.pet_baby_puffskein && !I.pet_water);
-  I.pet_drop_phoenix_rare = 2; assert.strictEqual(act("s1", { type: "honeyTrade" }).ok, false); assert.strictEqual(I.pet_drop_phoenix_rare, 2);
-  I.pet_drop_puffskein_rare = 2;
-  w.bagApi.canAdd = () => ({ ok: false, msg: "เต็ม" }); assert.strictEqual(act("s1", { type: "honeyTrade" }).ok, false); w.bagApi.canAdd = () => ({ ok: true });
-  const give = w.bagApi.give; w.bagApi.give = (q, id, n) => (id === "pet_honey" ? { ok: false } : give(q, id, n)); assert.strictEqual(act("s1", { type: "honeyTrade" }).ok, false); w.bagApi.give = give;
-  assert.deepStrictEqual([I.pet_drop_phoenix_rare, I.pet_drop_puffskein_rare, I.pet_honey], [2, 2, 1], "คืนของครบ");
-  act("s1", { type: "honeyTrade" }); assert.deepStrictEqual([I.pet_drop_phoenix_rare, I.pet_drop_puffskein_rare, I.pet_honey], [1, 0, 2]);
-  I.pet_adult_unicorn = 1; act("b1", { type: "sell", sp: "Unicorn", qty: 1 }); act("b1", { type: "sellAll" }); assert.strictEqual(I.pet_adult_unicorn, 1, "ขายตัวโตไม่ได้");
-  I.pet_drop_phoenix_rare = 5; act("b1", { type: "honeyTrade" }); assert.strictEqual(I.pet_honey, 2, "แลกได้เฉพาะที่ร้านขาย");
+// ---------------- v1.20.0 ร้านอยู่ที่หน้าร้านค้า (Portkey_Shop) ----------------
+const npc20 = (id, kind, o = {}) => ({ id, kind, name: "ร้าน" + id, look: "AlbieWeekes", x: 10, y: 20, z: 30, yaw: 90, areaId: "Hogsmeade", buys: [], ...o });
+test("v1.20.0 ร้าน NPC เดิมย้ายไป Portkey_Shop ครั้งเดียว: ที่เดิม คนขาย ชื่อ ราคาเดิม · ร้านยังไม่พร้อม = รอแล้วลองใหม่ · สำรองไฟล์", () => {
+  const got = []; let ready = false;
+  const shop = { importShops: (from, list) => (ready ? (got.push([from, JSON.parse(JSON.stringify(list))]), list.length) : null) };
+  const farm = { npcs: [npc20("a1", "both"), npc20("s1", "shop"), npc20("b1", "buyer", { buys: ["Niffler"] })], foodPrice: 9, species: { Niffler: { dropPrice: 7 } }, comp: { eggPrice: 77, honeyTrade: 5 } };
+  const w = makeWorld({ farm, shop, host: true, perms: ADMIN }), p = w.player(1);
+  w.fire("chatCommand", p, "/petcheck", "petcheck"); assert.ok(p.chat.some((l) => /FAIL - 3 NPC shops wait for Portkey_Shop/.test(l)), p.chat.join("\n"));
+  assert.strictEqual(w.data("farm").toShop.length, 3); ready = true; w.tick3s(); w.tick3s(); assert.strictEqual(got.length, 1, "ส่งครั้งเดียว");
+  const [from, L] = got[0], price = (x, id) => (x.find((y) => y.itemId === id) || {}).price; assert.strictEqual(from, "sixski-pets");
+  assert.deepStrictEqual([L[0].id, L[0].name, L[0].npc, L[0].x, L[0].yaw, L[0].areaId, L[0].kind, L[0].honey], ["a1", "ร้านa1", "AlbieWeekes", 10, 90, "Hogsmeade", "pets", 5]);
+  assert.deepStrictEqual(L[0].stock.map((x) => [x.itemId, x.price]), [["pet_egg", 77], ["pet_food", 9], ["pet_medicine", 30], ["pet_honey", 1000]]);
+  assert.deepStrictEqual(["", "_good", "_rare"].map((v) => price(L[0].buy, "pet_drop_niffler" + v)), [7, 21, 70]); assert.strictEqual(L[0].buy.length, 39);
+  assert.deepStrictEqual([L[1].buy.length, L[2].stock.length, L[2].buy.length, L[2].honey], [0, 0, 3, 0], "ขายอย่างเดียว / รับซื้ออย่างเดียว");
+  const f = w.data("farm"); assert.ok(!f.npcs && !f.toShop && !f.foodPrice && !f.species && f.comp.eggPrice === undefined);
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(w.root, "data", "sixski-pets", "farm.before-1.20.0.json"), "utf8")).npcs.length, 3);
+  p.chat = []; w.fire("chatCommand", p, "/petcheck", "petcheck"); assert.ok(!p.chat.some((l) => /FAIL - 3/.test(l)));
 });
-test("v1.16.0 หน้าร้านค้ารวม: NPC ซื้อและขายในตัวเดียว · ข้อมูลแบบ Portkey_Shop · ซื้อด้วยรหัสไอเท็ม แลกหลายขวด ขายทั้งหมด · แอดมินเปลี่ยนแบบได้", () => {
-  const npc = (id, kind) => ({ id, kind, name: "ร้าน" + id, look: "x", x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland", buys: [] });
-  const w = makeWorld({ host: true, perms: ADMIN, farm: { npcs: [npc("a1", "both"), npc("s1", "shop"), npc("b1", "buyer")] } }), p = w.player(1), I = w.bagApi.items; w.bagApi.money = () => 99999;
-  const win = (id) => { w.clientHandlers["pets:npc"](p, JSON.stringify({ id })); return p.events.filter(([e]) => e === "pets:shop").pop()[1].win; };
-  const act = (id, d) => { w.clientHandlers["pets:shopAct"](p, JSON.stringify({ id, ...d })); return p.events.filter(([e]) => e === "pets:shopMsg").pop()[1]; };
-  let v = win("a1");
-  assert.deepStrictEqual(v.stock.map((x) => x.itemId), ["pet_egg", "pet_food", "pet_medicine", "pet_honey", "honeyTrade"]);
-  assert.ok(v.buy.length > 0 && v.sellAll && v.stock[4].cur === "ของหายาก" && v.stock[4].price === 3);
-  assert.ok(!win("s1").sellAll && !win("s1").buy.length); assert.ok(!win("b1").stock.length && win("b1").sellAll);
-  assert.notStrictEqual(act("a1", { type: "buy", item: "pet_food", qty: 4 }).ok, false); assert.strictEqual(I.pet_food, 4);
-  assert.strictEqual(act("a1", { type: "buy", item: "pet_drop_phoenix_rare", qty: 1 }).ok, false, "ของที่ร้านไม่ขาย");
-  I.pet_drop_phoenix_rare = 7; assert.strictEqual(win("a1").stock[4].curHave, 7);
-  act("a1", { type: "buy", item: "honeyTrade", qty: 3 }); assert.strictEqual(I.pet_drop_phoenix_rare, 7, "ไม่พอ 9 ชิ้น = ไม่หัก");
-  act("a1", { type: "buy", item: "honeyTrade", qty: 2 }); assert.deepStrictEqual([I.pet_drop_phoenix_rare, I.pet_honey], [1, 2]);
-  I.pet_drop_puffskein = 120; act("a1", { type: "sellDrop", item: "pet_drop_puffskein", qty: 80 }); assert.strictEqual(I.pet_drop_puffskein, 40);
-  act("s1", { type: "sellAll" }); assert.strictEqual(I.pet_drop_puffskein, 40, "ร้านขายอย่างเดียวไม่รับซื้อ");
-  act("a1", { type: "sellAll" }); assert.ok(!I.pet_drop_puffskein && !I.pet_drop_phoenix_rare);
-  w.admin(p, "npcSet", { id: "s1", kind: "both" }); assert.ok(win("s1").sellAll); w.admin(p, "npcSet", { id: "s1", kind: "zzz" }); assert.ok(win("s1").sellAll && win("s1").stock.length);
+test("v1.20.0 ปิดขายไข่ไว้ = ร้านที่ย้ายไปไม่มีไข่ · ไม่มีร้านเดิม = ไม่ส่งอะไร", () => {
+  const got = [], shop = { importShops: (f, l) => { got.push(l); return l.length; } };
+  makeWorld({ farm: { npcs: [npc20("s1", "shop")], comp: { eggOn: false } }, shop }).tick3s(); assert.deepStrictEqual(got[0].map((x) => x.stock.length), [3]);
+  makeWorld({ farm: { npcs: [] }, shop }).tick3s(); makeWorld({ shop }).tick3s(); assert.strictEqual(got.length, 1);
+});
+test("v1.20.0 แลกน้ำผึ้ง: ชิ้นถูกก่อน หลายขวด · ไม่พอ / กระเป๋าเต็ม / ให้ของไม่ได้ = ของไม่หาย · 0 = ปิด", () => {
+  const w = makeWorld(), p = w.player(1), I = w.bagApi.items, A = w.apis["sixski-pets"], R = "pet_drop_phoenix_rare", Q = "pet_drop_puffskein_rare";
+  I[R] = 2; assert.strictEqual(A.honeyTrade(p, 1, 3).ok, false); I[Q] = 2; assert.strictEqual(A.rareCount(p), 4); assert.strictEqual(A.honeyTrade(p, 1, 0).ok, false);
+  w.bagApi.canAdd = () => ({ ok: false, msg: "เต็ม" }); assert.strictEqual(A.honeyTrade(p, 1, 3).ok, false); w.bagApi.canAdd = () => ({ ok: true });
+  const give = w.bagApi.give; w.bagApi.give = (q, id, n) => (id === "pet_honey" ? { ok: false } : give(q, id, n)); assert.strictEqual(A.honeyTrade(p, 1, 3).ok, false); w.bagApi.give = give;
+  assert.deepStrictEqual([I[R], I[Q], I.pet_honey || 0], [2, 2, 0], "คืนของครบ");
+  assert.ok(A.honeyTrade(p, 1, 3).ok); assert.deepStrictEqual([I[R], I[Q], I.pet_honey], [1, 0, 1]);
+  I[R] = 7; assert.strictEqual(A.honeyTrade(p, 3, 3).ok, false); assert.ok(A.honeyTrade(p, 2, 3).ok); assert.deepStrictEqual([I[R], I.pet_honey], [1, 3]);
+  const S = JSON.parse(JSON.stringify(A.shopSeed())); assert.deepStrictEqual([S.stock.length, S.buy.length, S.honey], [4, 39, 3]);
 });
 test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวละคร รวมทุกตัว · เริ่มใหม่เที่ยงคืนเวลาไทย · โบนัสดาว +5/+1 +10/+3", () => {
   const w = makeWorld({ random: () => 0.99, farm: { comp: { dropMin: 1, bookFeed: 0, gFeed: 0 } }, raise: raiseOf({ comp: { acc1: petOf() }, box: { acc1: [petOf({ id: "b1", name: "สอง" })] } }) }), p = w.player(1); out(w, p); w.tick();
@@ -795,7 +755,7 @@ test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวล�
     assert.strictEqual(openB(x, q).comp.stored[0].v, v, `★${star} ${r}`);
   }
 });
-test("v1.14.0 แอดมิน: เห็นสัตว์ทุกตัว ลบเฉพาะตัว · ปรับดาว ความหิว น้ำผึ้ง · ราคาแนะนำ · /petcheck บอกรายตัว", () => {
+test("v1.14.0 แอดมิน: เห็นสัตว์ทุกตัว ลบเฉพาะตัว · ปรับดาว ความหิว น้ำผึ้ง · /petcheck บอกรายตัว", () => {
   const w = makeWorld({ host: true, perms: ADMIN, raise: raiseOf({ comp: { acc1: petOf(), acc5: petOf({ id: "z" }) }, box: { acc1: [petOf({ id: "b1", name: "สอง", star: 3 })] }, old: { acc1: { "Niffler:b": 2 } } }) }), p = w.player(1); hello(w, p);
   const L = w.admin(p, "get").comp; assert.strictEqual(L.total, 3); assert.deepStrictEqual([L.list[0].old, [...L.list[0].pets.map((x) => [x.id, x.star, x.feed])]], [2, [["a1", 1, 80], ["b1", 3, 80]]]);
   assert.ok(!("colors" in w.admin(p, "get").species[0]));
@@ -803,10 +763,9 @@ test("v1.14.0 แอดมิน: เห็นสัตว์ทุกตัว 
   assert.ok(p.chat.some((l) => /Pet 2: สอง \(puffskein\) star 3 · Lv1 · color not set · hunger 80% · dies in 40h/.test(l)), p.chat.join("\n")); assert.ok(p.chat.includes("[pets] Old animals: niffler:b x2"));
   w.admin(p, "compKill", { sid: 1, id: "b1" }); assert.deepStrictEqual([openB(w, p).comp.name, bookOf(p).box.length], ["ฟู", 0]);
   assert.ok(w.admin(p, "compKill", { sid: 1, id: "nope" }).error);
-  w.admin(p, "compCfg", { bookFeed: 4, honeyDays: 2, honeyPrice: 5, dayCap: 9, starGood: { 2: 50 } }); const C = w.admin(p, "get").comp;
-  assert.deepStrictEqual([C.bookFeed, C.honeyDays, C.honeyPrice, C.dayCap, [...C.starGood]], [4, 2, 5, 9, [0, 5, 50]]); assert.strictEqual(openB(w, p).comp.dieMs, 20 * HR);
-  w.admin(p, "species", { sp: "Niffler", dropPrice: 77 }); w.admin(p, "preset"); assert.strictEqual(w.admin(p, "get").species.find((x) => x.sp === "Niffler").dropPrice, 20);
-  for (const a of ["compCfg", "species", "dropCfg", "preset", "compKill"]) assert.ok(w.admin(w.player(2), a, { sid: 1, sp: "Niffler" }).error, a);
+  w.admin(p, "compCfg", { bookFeed: 4, honeyDays: 2, dayCap: 9, starGood: { 2: 50 } }); const C = w.admin(p, "get").comp;
+  assert.deepStrictEqual([C.bookFeed, C.honeyDays, C.dayCap, [...C.starGood]], [4, 2, 9, [0, 5, 50]]); assert.strictEqual(openB(w, p).comp.dieMs, 20 * HR);
+  for (const a of ["compCfg", "dropCfg", "compKill"]) assert.ok(w.admin(w.player(2), a, { sid: 1, sp: "Niffler" }).error, a);
 });
 
 

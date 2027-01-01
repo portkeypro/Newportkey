@@ -60,7 +60,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.12.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.13.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +74,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.12.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.13.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -748,26 +748,15 @@ test("v2.3.1: old saved reviveHpPct 50 is ignored, wake at 30% HP", () => {
   assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
 });
 
-test("v2.3.2: hunger ON asks rp-needs not to faint (food/water stay at 0); OFF and stop give it back", () => {
-  const calls = [];
-  const w = makeWorld(tmp(), { apis: { "rp-needs": { get: () => ({ food: 0, water: 0 }), setFaintSuppressed: (on, by) => calls.push([on, by]) } } });
-  assert.deepStrictEqual(calls.at(-1), [true, "sixski-hud"], "suppressed at start");
-  const p = w.addPlayer(makePlayer(1, "a", "Seamus"));
-  w.command(p, "checkhud");
-  assert.ok(p.chat.some((c) => c.includes("rp-needs faint: OFF (sixski-hud handles it)")), p.chat.join("|"));
-  w.api().setConfig({ starve: { on: false } });
-  assert.deepStrictEqual(calls.at(-1), [false, "sixski-hud"], "hunger off: rp-needs faints again");
-  w.api().setConfig({ starve: { on: true } });
-  assert.deepStrictEqual(calls.at(-1), [true, "sixski-hud"]);
-  w.stop();
-  assert.deepStrictEqual(calls.at(-1), [false, "sixski-hud"], "released on stop");
-});
-
-test("v2.3.2: old rp-needs without setFaintSuppressed shows FAIL in /checkhud", () => {
+test("v3.13.0: /checkhud tells when rp-needs still has the old faint", () => {
+  const old = makeWorld(tmp(), { apis: { "rp-needs": { get: () => ({ food: 50, water: 50 }), setFaintSuppressed() {} } } });
+  const p = old.addPlayer(makePlayer(1, "a", "Seamus"));
+  old.command(p, "checkhud");
+  assert.ok(p.chat.some((c) => c.includes("Food / water: FAIL - rp-needs is older than 1.10.0")), p.chat.join("|"));
   const w = makeWorld(tmp(), { apis: { "rp-needs": { get: () => ({ food: 50, water: 50 }) } } });
-  const p = w.addPlayer(makePlayer(1, "a", "Seamus"));
-  w.command(p, "checkhud");
-  assert.ok(p.chat.some((c) => c.includes("rp-needs faint: FAIL - rp-needs is older than 1.6.0")), p.chat.join("|"));
+  const q = w.addPlayer(makePlayer(1, "a", "Seamus"));
+  w.command(q, "checkhud");
+  assert.ok(q.chat.some((c) => c.includes("Food / water: OK")), q.chat.join("|"));
 });
 
 test("api.wake revives a downed player now", () => {

@@ -83,14 +83,6 @@ const bridge = {
     if (typeof player.setMoveSpeedMultiplier === 'function') return player.setMoveSpeedMultiplier(on ? 0.6 : 1);
     missing('ปรับความเร็วเดิน');
   },
-
-  /** [ต้องตรวจ] หมดสติ → ย้ายไปห้องพยาบาล (ตั้งพิกัดใน config.json → faint.infirmary) */
-  faint(player, infirmary) {
-    if (infirmary && typeof player.setPosition === 'function') {
-      return player.setPosition(infirmary.x, infirmary.y, infirmary.z);
-    }
-    if (infirmary) missing('ย้ายตำแหน่งผู้เล่น (setPosition)');
-  }
 };
 
 module.exports = bridge;

@@ -5,6 +5,7 @@
 // v1.3.0 ประเภทร้าน "ร้านไม้กายสิทธิ์" (kind = "wand"): กด E แล้วเปิดหน้าไม้เลือกเจ้าของของ Portkey_School · ประเภทร้านในหน้าแอดมินเป็นดรอปดาวน์
 // แยกออกมาจาก Portkey_Bag 2.0.1 · เงิน ไอเท็ม น้ำหนัก สแตค ยังเป็นของ Portkey_Bag (ต้องมี Portkey_Bag 2.1.0+)
 // v1.11.0 ประเภทร้าน "ตลาดกลาง" (kind = "market"): ผู้เล่นลงขายของให้กันเอง (ต้องมี Portkey_Bag 2.19.0+)
+// v1.14.0 ร้านทุกแบบตั้งที่นี่ที่เดียว: ประเภท "ร้านค้าสัตว์" (kind = "pets") = ร้านขายของ + แลกน้ำผึ้งฟีนิกซ์ · รับร้านเดิมของตกปลาและสัตว์เลี้ยงเข้ามา (importShops) · ปุ่มขายทั้งหมด
 // หน้าแอดมิน: เมนู ADMIN (sixski-admin) › 🏪 ร้านค้า
 // เซิร์ฟเวอร์เป็นคนตัดสินทุกอย่าง ฝั่งผู้เล่นแค่แสดงผลและส่งคำขอมา
 // =====================================================================
@@ -13,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Shop";
-const VERSION = "1.13.0";
+const VERSION = "1.14.0";
 // v1.2.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุด */ } }
 
@@ -25,7 +26,7 @@ function watch(player, what, pts, detail) {
   try { if (g) return g.report(player, what, { res: RES, pts, detail }); } catch (e) { console.error(`[${RES}] watch report failed: ${e && e.message}`); }
   console.error(`[${RES}] WATCH ${(() => { try { return player.nickname; } catch { return "?"; } })()}: ${what}${detail ? ` (${detail})` : ""}`);
 }
-const RATE = { "pkshop:buildOp": [400, 5000], "pkshop:buy": [20, 10000], "pkshop:sell": [20, 10000], "pkshop:mk": [30, 10000] };
+const RATE = { "pkshop:buildOp": [400, 5000], "pkshop:buy": [20, 10000], "pkshop:sell": [20, 10000], "pkshop:sellAll": [10, 10000], "pkshop:mk": [30, 10000] };
 const rateSeen = new Map();
 function rateOk(player, name) {
   const [max, ms] = RATE[name] || [60, 5000];
@@ -156,7 +157,8 @@ for (const shop of shopsData.list) {
 // v1.1.0 ประเภทร้าน: "" = ร้านขายของ (เดิม) · "clothes" = ร้านชุด (หน้าร้านเป็นของ Portkey_Clothes)
 // v1.3.0 "wand" = ร้านไม้กายสิทธิ์ (หน้าร้านเป็นของ Portkey_School: ไม้เลือกเจ้าของ + สกินไม้)
 // v1.11.0 "market" = ตลาดกลาง
-const KINDS = ["", "clothes", "wand", "market"];
+// v1.14.0 "pets" = ร้านค้าสัตว์ (ซื้อขายเหมือนร้านขายของ + แลกน้ำผึ้งด้วยของหายาก shop.honey ชิ้น · 0 = ปิดแลก)
+const KINDS = ["", "clothes", "wand", "market", "pets"];
 const KIND_NAME = { clothes: "ร้านชุด", wand: "ร้านไม้กายสิทธิ์", market: "ตลาดกลาง" };
 const cleanKind = (v) => (KINDS.includes(String(v || "")) ? String(v || "") : "");
 for (const shop of shopsData.list) { if (shop && shop.kind !== undefined && !cleanKind(shop.kind)) delete shop.kind; }
@@ -165,6 +167,9 @@ const CLOTHES = "Portkey_Clothes";
 function clothes() { try { const a = Exports.get(CLOTHES, "api"); return a && typeof a.openShop === "function" ? a : null; } catch { return null; } }
 const SCHOOL = "Portkey_School";
 function school() { try { const a = Exports.get(SCHOOL, "api"); return a && typeof a.openWandShop === "function" ? a : null; } catch { return null; } }
+const PETS = "sixski-pets", TRADE_ID = "honeyTrade";
+function pets() { try { const a = Exports.get(PETS, "api"); return a && typeof a.honeyTrade === "function" ? a : null; } catch { return null; } }
+const cleanHoney = (v) => Math.max(0, Math.min(100, Math.trunc(Number(v) || 0)));
 const soldData = store("sold", {});   // ตัวละคร -> { day, n: { "ร้าน:ไอเท็ม": จำนวน } }
 
 // ---------------------------------------------------------------------
@@ -247,13 +252,15 @@ function shopView(shop, player) {
   const w = B ? B.weight(player) : { weight: 0, max: 0 };
   const count = (id) => (B ? B.count(player, id) : 0);
   const card = (x) => { const d = itemOf(x.itemId); return d ? { d, x } : null; };
-  return {
-    id: shop.id, name: shop.name, currency: currency(), money: B ? B.money(player) : 0, weight: w.weight, maxWeight: w.max,
-    stock: (shop.stock || []).map(card).filter(Boolean).map(({ d, x }) => ({ itemId: x.itemId, label: d.label, icon: d.icon || "📦", image: imgUrl(d.image), desc: d.desc || "",
-      price: x.price, limited: !!x.limited, qty: x.qty, owned: count(x.itemId), maxStack: d.maxStack, weight: d.weight })),
-    buy: (shop.buy || []).map(card).filter(Boolean).map(({ d, x }) => ({ itemId: x.itemId, label: d.label, icon: d.icon || "📦", image: imgUrl(d.image), desc: d.desc || "",
-      price: x.price, owned: count(x.itemId), dayLimit: x.dayLimit || 0, left: x.dayLimit ? Math.max(0, x.dayLimit - soldToday(player, shop.id, x.itemId)) : null })),
-  };
+  const stock = (shop.stock || []).map(card).filter(Boolean).map(({ d, x }) => ({ itemId: x.itemId, label: d.label, icon: d.icon || "📦", image: imgUrl(d.image), desc: d.desc || "",
+    price: x.price, limited: !!x.limited, qty: x.qty, owned: count(x.itemId), maxStack: d.maxStack, weight: d.weight }));
+  const buy = (shop.buy || []).map(card).filter(Boolean).map(({ d, x }) => ({ itemId: x.itemId, label: d.label, icon: d.icon || "📦", image: imgUrl(d.image), desc: d.desc || "",
+    price: x.price, owned: count(x.itemId), dayLimit: x.dayLimit || 0, left: x.dayLimit ? Math.max(0, x.dayLimit - soldToday(player, shop.id, x.itemId)) : null }));
+  // v1.14.0 ร้านค้าสัตว์: แลกน้ำผึ้งด้วยของหายาก (จ่ายด้วยของแทนเงิน)
+  const P = kindOf(shop) === "pets" && shop.honey > 0 ? pets() : null, H = P && itemOf(P.honeyItem);
+  if (H) stock.push({ itemId: TRADE_ID, label: `แลก${H.label}`, icon: H.icon || "🍯", image: imgUrl(H.image), desc: "ใช้ของหายากที่สัตว์หามา ชนิดไหนก็ได้ ระบบใช้ชิ้นราคาถูกก่อน",
+    price: shop.honey, limited: false, qty: 0, maxQty: 20, cur: "ของหายาก", curHave: P.rareCount(player), owned: count(P.honeyItem), maxStack: H.maxStack, weight: H.weight });
+  return { id: shop.id, name: shop.name, currency: currency(), money: B ? B.money(player) : 0, weight: w.weight, maxWeight: w.max, stock, buy, ...(buy.length > 1 ? { sellAll: true } : {}) };
 }
 function cleanBuyList(list) {
   const seen = new Set();
@@ -314,6 +321,13 @@ onClient("pkshop:buy", (player, p) => {
   const shop = findShop(p.shopId);
   if (!shop || !inRange(player, shop)) return msg(player, "ต้องอยู่ที่ร้านถึงจะซื้อได้", false);
   if (KIND_NAME[kindOf(shop)]) return msg(player, `ร้านนี้เป็น${KIND_NAME[kindOf(shop)]}`, false);
+  if (p.itemId === TRADE_ID) {   // v1.14.0 แลกน้ำผึ้ง: ของเข้าออกทำที่ sixski-pets
+    const P = kindOf(shop) === "pets" && shop.honey > 0 ? pets() : null;
+    if (!P) return msg(player, "ร้านนี้ไม่เปิดแลก", false);
+    const r = P.honeyTrade(player, p.qty, shop.honey) || {};
+    msg(player, r.msg || "แลกไม่ได้", !!r.ok);
+    return refreshShop(player);
+  }
   const line = (shop.stock || []).find((x) => x.itemId === p.itemId);
   const d = line && itemOf(line.itemId);
   if (!d) return msg(player, "ร้านนี้ไม่มีสินค้านี้", false);
@@ -361,6 +375,29 @@ onClient("pkshop:sell", (player, p) => {
   log("sell", player, null, { shop: shop.name, itemId: line.itemId, label: d.label, qty, gain });
   questEvent(player, "sell", { id: line.itemId, name: d.label, shop: shop.name, n: qty });  // v1.2.0 ภารกิจ: ขายของ
   msg(player, `ขาย${d.label} x${qty} (+${gain} ${currency()})${qty < want ? ` · ขายได้แค่ ${qty} ชิ้น (ครบจำนวนต่อวัน)` : ""}`);
+  refreshShop(player);
+});
+// v1.14.0 ขายทุกอย่างที่ร้านนี้รับซื้อ (เคารพจำนวนต่อวัน)
+onClient("pkshop:sellAll", (player, p) => {
+  const B = bag(); if (!B) return msg(player, "ร้านปิดอยู่", false);
+  const shop = p && findShop(p.shopId);
+  if (!shop || !inRange(player, shop)) return msg(player, "ต้องอยู่ที่ร้านถึงจะขายได้", false);
+  if (KIND_NAME[kindOf(shop)]) return msg(player, `ร้านนี้เป็น${KIND_NAME[kindOf(shop)]} ไม่รับซื้อของ`, false);
+  const book = soldBook(player); let n = 0, gain = 0; const did = [];
+  for (const line of shop.buy || []) {
+    const d = itemOf(line.itemId); if (!d) continue;
+    const key = `${shop.id}:${line.itemId}`, left = line.dayLimit ? Math.max(0, line.dayLimit - (book.n[key] || 0)) : Infinity;
+    const qty = Math.min(B.count(player, line.itemId), left);
+    if (!(qty > 0) || !B.take(player, line.itemId, qty)) continue;
+    const got = line.price * qty;
+    if (got > 0) B.addMoney(player, got, `ขายให้ร้าน ${shop.name}`, true);
+    if (line.dayLimit) { book.n[key] = (book.n[key] || 0) + qty; save("sold"); }
+    n += qty; gain += got; did.push({ itemId: line.itemId, label: d.label, qty, gain: got });
+    questEvent(player, "sell", { id: line.itemId, name: d.label, shop: shop.name, n: qty });
+  }
+  if (!n) return msg(player, "ไม่มีของที่ร้านนี้รับซื้อ", false);
+  for (const x of did) log("sell", player, null, { shop: shop.name, itemId: x.itemId, label: x.label, qty: x.qty, gain: x.gain });
+  msg(player, `ขายของ ${n} ชิ้น (+${gain} ${currency()})`);
   refreshShop(player);
 });
 
@@ -602,6 +639,7 @@ onClient("pkshop:buildOp", (player, d) => {
     text = `ย้ายร้าน ${shop.name} แล้ว`;
   } else {
     shop = { id: "s" + Date.now().toString(36), name: b.name, npc: b.kind === "wand" ? WAND_NPC : b.npc, ...at, stock: [], buy: [], ...(b.kind ? { kind: b.kind } : {}) };
+    if (b.kind === "pets") fillPets(shop);
     shopsData.list.push(shop);
     log("shop", player, null, { create: shop.name, npc: shop.npc, ...(shop.kind ? { kind: shop.kind } : {}) });
     text = `สร้างร้าน ${shop.name} แล้ว`;
@@ -619,6 +657,17 @@ onClient("pkshop:buildOp", (player, d) => {
 // ---------------------------------------------------------------------
 const err = (e) => ({ error: e });
 function clothesLines(id) { try { const c = clothes(); return c && typeof c.lineCount === "function" ? Number(c.lineCount(id)) || 0 : 0; } catch { return 0; } }
+/** v1.14.0 ร้านค้าสัตว์ที่ยังว่าง: ใส่สินค้าและราคารับซื้อให้เลย (เหมือนร้านสัตว์ที่มีอยู่ · ยังไม่มีร้าน = ชุดเริ่มต้นของ sixski-pets) */
+function fillPets(shop) {
+  if ((shop.stock || []).length || (shop.buy || []).length) return;
+  const from = shopsData.list.find((s) => s !== shop && kindOf(s) === "pets" && (s.stock || []).length && (s.buy || []).length), P = pets();
+  let seed = from ? { stock: from.stock, buy: from.buy, honey: from.honey } : null;
+  if (!seed) { try { seed = P && typeof P.shopSeed === "function" ? P.shopSeed() : null; } catch (e) { console.error(`[${RES}] ${PETS} shopSeed failed: ${e && e.message}`); } }
+  if (!seed) return;
+  shop.stock = (seed.stock || []).filter((x) => itemOf(x.itemId)).map((x) => ({ itemId: x.itemId, price: x.price, limited: false, qty: 0 }));
+  shop.buy = cleanBuyList(seed.buy);
+  shop.honey = cleanHoney(seed.honey);
+}
 function adminState(player) {
   const B = bag();
   const perms = Object.fromEntries(PERMS.map(([k]) => [k, can(player, k)]));
@@ -628,8 +677,8 @@ function adminState(player) {
     perms, bagOk: !!B, currency: currency(), catalog, npcList,
     cats: B && typeof B.categories === "function" ? B.categories() : [], // v1.5.0 ปุ่มหมวด
     imgBase: IMG_BASE,
-    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
-    clothesOk: !!clothes(), schoolOk: !!school(),
+    shops: shopsData.list.map((s) => ({ id: s.id, name: s.name, npc: npcOf(s), npcNow: npcNow.get(s.id) || "", kind: kindOf(s), lines: kindOf(s) === "clothes" ? clothesLines(s.id) : 0, ...(kindOf(s) === "pets" ? { honey: s.honey || 0 } : {}), stock: (s.stock || []).map((y) => ({ ...y })), buy: (s.buy || []).map((y) => ({ ...y })) })),
+    clothesOk: !!clothes(), schoolOk: !!school(), petsOk: !!pets(),
     settings: { shopRangeM: settings.shopRangeM, key: settings.keys.shop },
     buildKeys: { ...BUILD_KEYS }, menuKey: menuKey(),
     // v1.11.0 ตลาดกลาง: กฎ (หน้าตั้งค่า) + ของที่วางขายอยู่ + ประวัติ
@@ -666,6 +715,8 @@ const actions = {
       }));
     }
     if (Array.isArray(p.buy)) shop.buy = cleanBuyList(p.buy);
+    if (kindOf(shop) !== "pets") delete shop.honey;
+    else { if (p.honey !== undefined) shop.honey = cleanHoney(p.honey); if (before.kind !== "pets") fillPets(shop); }
     save("shops");
     if (npcChanged) spawnShop(shop);
     broadcast();
@@ -772,8 +823,35 @@ const shopApi = {
   /** v1.12.0 ผลการใส่ราคาปรับสมดุล -> { status, data } */
   economy: () => econ.view(),
   version: VERSION,
-  /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์ · "market" = ตลาดกลาง), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
+  /** ร้านทั้งหมด [{ id, name, kind ("" = ร้านขายของ · "clothes" = ร้านชุด · "wand" = ร้านไม้กายสิทธิ์ · "market" = ตลาดกลาง · "pets" = ร้านค้าสัตว์), stock: [{ itemId, price, limited, qty }], buy: [{ itemId, price, dayLimit }] }] */
   shops() { return shopsData.list.map((x) => ({ id: x.id, name: x.name, kind: kindOf(x), npc: npcOf(x), npcNow: npcNow.get(x.id) || "", stock: (x.stock || []).map((y) => ({ ...y })), buy: (x.buy || []).map((y) => ({ ...y })) })); },
+  /** v1.14.0 รับร้านเดิมของระบบอื่นเข้ามา (ตกปลา / สัตว์เลี้ยง) ครั้งเดียวต่อร้าน: ลบแล้วไม่กลับมาอีก
+   * importShops("sixski-pets", [{ id, name, npc, x, y, z, yaw, areaId, kind, honey, stock: [{ itemId, price }], buy: [{ itemId, price }] }]) -> จำนวนที่เพิ่ม · null = ยังไม่พร้อม (ลองใหม่ทีหลัง) */
+  importShops(from, list) {
+    if (!started || !bag()) return null;
+    const ids = (Array.isArray(list) ? list : []).filter((x) => x && Number.isFinite(x.x) && Number.isFinite(x.y) && Number.isFinite(x.z));
+    const done = shopsData.imported && typeof shopsData.imported === "object" ? shopsData.imported : (shopsData.imported = {});
+    const seen = new Set(done[from] || []), made = [], ok = (y) => y && !!itemOf(y.itemId);
+    const all = ids.filter((x) => !seen.has(String(x.id))).flatMap((x) => [...(x.stock || []), ...(x.buy || [])]);
+    if (all.length && !all.some(ok)) return null;   // ไอเท็มยังไม่ลงทะเบียน
+    for (const x of ids) {
+      if (seen.has(String(x.id))) continue;
+      seen.add(String(x.id));
+      const kind = cleanKind(x.kind);
+      made.push({ id: `${String(from).replace(/[^A-Za-z0-9]/g, "").toLowerCase()}${x.id}`, name: String(x.name || "ร้านค้า").slice(0, 40), npc: String(x.npc || "T3TownspersonMale3").slice(0, 60), x: x.x, y: x.y, z: x.z, yaw: Number(x.yaw) || 0, areaId: x.areaId || "Overland",
+        stock: (x.stock || []).filter(ok).map((y) => ({ itemId: String(y.itemId), price: Math.max(0, Math.trunc(Number(y.price) || 0)), limited: false, qty: 0 })), buy: cleanBuyList(x.buy), ...(kind ? { kind } : {}), ...(kind === "pets" ? { honey: cleanHoney(x.honey) } : {}) });
+    }
+    done[from] = [...seen];
+    shopsData.list.push(...made);
+    save("shops"); flushAll();
+    if (!made.length) return 0;
+    made.forEach(spawnShop); broadcast(); refreshAdmin();
+    log("shop", null, null, { import: from, shops: made.map((x) => x.name) });
+    console.log(`[${RES}] ${made.length} shops moved here from ${from}`);
+    return made.length;
+  },
+  /** v1.14.0 ราคารับซื้อที่ดีที่สุดจากทุกร้าน (ไม่มีร้านรับซื้อ = null) */
+  buyPrice(itemId) { const l = shopsData.list.filter((s) => !KIND_NAME[kindOf(s)]).flatMap((s) => (s.buy || []).filter((x) => x.itemId === itemId).map((x) => x.price)); return l.length ? Math.max(...l) : null; },
   /** v1.1.0 ผู้เล่นยืนอยู่ที่ร้านนี้ไหม (ระยะเดียวกับตอนกด E) */
   inRange(player, shopId) { const s = findShop(shopId); return !!(s && player && inRange(player, s)); },
   /** v1.1.0 ปุ่มเปิดร้าน (เช่น "e") */

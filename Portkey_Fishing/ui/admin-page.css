@@ -4,16 +4,12 @@
 .pf-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; }
 .pf-chip { background: var(--c232327, #232327); border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 700; color: var(--ta9a9b0, #a9a9b0); cursor: pointer; }
 .pf-chip.on { background: var(--c2f6fde, #2f6fde); color: var(--on, var(--tfff, #fff)); }
-.pf-chip.on.gold { background: var(--c8a5a12, #8a5a12); }
 .pf-bp { display: inline-block; font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 6px; background: var(--c2a2a2f, #2a2a2f); color: var(--tc8c8ce, #c8c8ce); vertical-align: 1px; }
 .pf-bp.rare { background: var(--c1d3557, #1d3557); color: var(--ta9cbff, #a9cbff); }
 .pf-bp.legend { background: var(--c3d2a10, #3d2a10); color: var(--tffd9a3, #ffd9a3); }
-.pf-head { display: flex; align-items: center; gap: 6px; padding: 4px; flex-wrap: wrap; }
-.pf-head b { flex: 1; font-size: 15px; min-width: 120px; }
 .pf-row .t { min-width: 0; }
 .pf-ic { position: relative; width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; }
 .pf-pic { position: absolute; inset: 0; width: 36px; height: 36px; object-fit: contain; background: var(--c1b1b1f, #1b1b1f); border-radius: 8px; }
-.pf-price { color: var(--tffd98a, #ffd98a); margin-right: 6px; }
 .pf-nudge { display: flex; align-items: center; gap: 6px; padding: 3px 4px; }
 .pf-nudge span { width: 70px; font-size: 12px; color: var(--ta9a9b0, #a9a9b0); }
 

@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์) — สวนโนม (v0.2.0)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์) — สวนโนม (v0.5.0)
 // - แอดมินเดินปักมุมเขต (กลับมาบรรจบที่มุม 1) แล้วปักรูโนมในเขต
 // - โนมโผล่จากรู เดินเล่น เห็นคนใกล้ก็วิ่งลงรู · กด F จับ · โดนจับแล้วตัวใหม่โผล่จากรูแบบสุ่ม
 // - คลิกซ้ายขว้าง: ตกนอกเขต = นับ + มีโอกาสได้ของ · ตกในเขต = วิ่งกลับลงรู · กด G = เก็บเข้ากระเป๋า
@@ -11,7 +11,10 @@ const PAGE = "gnome", PERM = "gnomeGarden", ITEM = "gnome";
 const FEET = 95, TICK_MS = 200, NEAR_CM = 6000, SLEEP_MS = 15000;
 const MAX_GARDENS = 20, MAX_CORNERS = 24, MAX_HOLES = 12, MAX_SPAN = 8000, MAX_ITEMS = 20;
 const CLOSE_CM = 150, GAP_CM = 100;
-const SEE_CM = 350, GRAB_CM = 220, GRAB_MAX_CM = 400;
+const SEE_CM = 350, LAG_CM = 150;   // LAG_CM = เผื่อโนมขยับระหว่างที่กดกับที่เซิร์ฟได้รับ
+// v0.5.0 กันกด F รัว: คว้าพลาด = จับไม่ได้ missSec วินาที · กดซ้ำระหว่างนั้น = นับใหม่ ถ้ากำลังวิ่ง = ล้ม · ระยะจับ grabM เมตร
+const RULES = { grabM: [0.8, 3, 1.5], missSec: [0, 10, 1.5] };
+const MISS_CM = 500, RUN_CM = 250, FALL_MS = 2000, FRESH_MS = 1500, CAMP_CM = 300;   // กดห่างโนมเกิน MISS_CM ไม่นับ · เร็วเกิน RUN_CM ต่อวินาที = วิ่ง · โผล่ใหม่ FRESH_MS แรกจับไม่ได้ · คนยืนใกล้รู CAMP_CM = เฝ้ารู
 const WALK = 45, RUN = 360;                      // ซม. ต่อวินาทีของตัวเต็มขนาด (คูณขนาดตัว)
 const GRID = 24, STEP_CM = 40, CLIMB_CM = 45;    // ตารางพื้น · ก้าวละ 40 ซม. สูงต่างเกิน 45 = เดินไม่ผ่าน
 const MOUND = "/Game/Gameplay/InventoryObjects/Foraging/Meshes/SM_Horklump_Mound.SM_Horklump_Mound";
@@ -87,6 +90,9 @@ module.exports = function createGarden(o) {
   const { RES, VERSION, store, save, flush, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy, stow, sizeOf, ANIM, lastErr, work = () => {} } = o;
   const data = store("gardens", { list: [] });
   data.list = (Array.isArray(data.list) ? data.list : []).filter((g) => g && g.id).map(clean).filter((g) => g.pts.length >= 3 && g.holes.length);
+  const ruleOf = (k, v) => { const [lo, hi, def] = RULES[k], n = Number(v); return v === "" || v == null || !Number.isFinite(n) ? def : Math.round(Math.min(hi, Math.max(lo, n)) * 10) / 10; };
+  data.rules = Object.fromEntries(Object.keys(RULES).map((k) => [k, ruleOf(k, (data.rules || {})[k])]));
+  const grabCm = () => data.rules.grabM * 100;
   const byId = (id) => data.list.find((g) => g.id === String(id || ""));
   const refresh = () => { try { host() && host().refreshPage(PAGE); } catch { /* ไม่เป็นไร */ } };
   const saved = () => { save("gardens"); refresh(); };
@@ -128,7 +134,7 @@ module.exports = function createGarden(o) {
     }
   }
   function raidGrab(p, r, at) {
-    if (r.held || at.areaId !== r.area || dist(at, r) > GRAB_MAX_CM || Math.abs(at.z - FEET - r.z) > 300) return;
+    if (r.held || at.areaId !== r.area || dist(at, r) > grabCm() + LAG_CM || Math.abs(at.z - FEET - r.z) > 300) return missed(p, at);
     if (!raidAllowed(r, p)) { toast(p, r.deny, false); return; }
     if (!carry(p, { raid: r.id, bag: false })) return;
     r.held = true; r.by = p; r.left = Math.max(0, r.until - Date.now()); if (r.obj) drop(r.obj); r.obj = null;
@@ -176,10 +182,12 @@ module.exports = function createGarden(o) {
     }
     n.until = now + 3000; return false;   // ไม่มีทางเดิน ยืนต่อ
   }
+  /** มีคนเฝ้ารูนี้ไหม: ยืนใกล้รูและถึงรูก่อนโนม (d = ระยะจากโนมถึงรู) */
+  const camped = (h, d, people) => people.some((p) => { const k = dist(p.at, h); return k < CAMP_CM && k <= d; });
   /** หนีคน: ลงรูที่ใกล้และไม่ต้องวิ่งเข้าหาคน · ไม่มีรูแบบนั้น = วิ่งไปทางที่ห่างคนที่สุด */
-  function flee(g, n, now, from) {
+  function flee(g, n, now, from, people) {
     const away = (b) => { const d = dist(n, b) || 1, f = dist(n, from) || 1; return ((b.x - n.x) * (n.x - from.x) + (b.y - n.y) * (n.y - from.y)) / (d * f); };
-    const hole = g.holes.filter((h) => dist(n, h) < 30 || (away(h) > -0.3 && walkable(g, n, h))).sort((a, b) => dist(n, a) - dist(n, b))[0];
+    const hole = g.holes.filter((h) => dist(n, h) < 30 || (!camped(h, dist(n, h), people) && away(h) > -0.3 && walkable(g, n, h))).sort((a, b) => dist(n, a) - dist(n, b))[0];
     n.scared = now;
     if (hole) { if (!go(g, n, now, hole, "run", hole)) hide(g, n, now); return; }
     let best = null;
@@ -190,8 +198,9 @@ module.exports = function createGarden(o) {
   /** ลงรู: เดี๋ยวโผล่ใหม่จากรูไหนก็ได้ (gone = ตัวที่โดนขว้างกลับมา มีตัวแทนไปแล้ว) */
   function hide(g, n, now) { remove(g, n); const r = runs.get(g.id); if (r && !n.gone) r.next.push(now + rand(3000, 8000)); }
   function spawn(g, r, now, people) {
-    const free = g.holes.filter((h) => !people.some((p) => dist(p.at, h) < 300)), h = pick(free.length ? free : g.holes);
-    const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0, talk: 0 };
+    const free = g.holes.filter((h) => !camped(h, Infinity, people)), h = pick(free);
+    if (!h) { r.next.push(now + 1000); return; }   // v0.5.0 ทุกรูมีคนเฝ้า = รอ
+    const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0, talk: 0, born: now };
     idle(g, n, now, rand(500, 1500));
     if (!n.obj) { r.next.push(now + 10000); return; }
     r.list.push(n);
@@ -215,12 +224,46 @@ module.exports = function createGarden(o) {
       return;
     }
     if (close.d < SEE_CM && now - n.scared > (n.st === "run" ? 1500 : 0)) {
-      if (n.st !== "run" || !n.leg || close.d < 180) return flee(g, n, now, close.at);
+      if (n.st !== "run" || !n.leg || close.d < 180) return flee(g, n, now, close.at, people);
     }
     if (!n.leg && n.st === "run") return idle(g, n, now, 1000);
     if (n.st === "idle" && now >= n.until) wander(g, n, now);
   }
-  function tell(p, id, g) { if ((near.get(p.id) || 0) === id) return; if (id) near.set(p.id, id); else near.delete(p.id); send(p, "pkgn:near", { id, bag: !!(g && g.bag) }); }
+  const fresh = (n, now) => n.born && now - n.born < FRESH_MS;
+  // zone = มีโนมอยู่แถวนี้ กด F ตอนเอื้อมไม่ถึงถือว่าคว้าพลาด
+  function tell(p, id, g, zone = false) { const v = id || (zone ? -1 : 0); if ((near.get(p.id) || 0) === v) return; if (v) near.set(p.id, v); else near.delete(p.id); send(p, "pkgn:near", { id, zone: !!zone, bag: !!(g && g.bag) }); }
+
+  // ---------------- v0.5.0 คว้าพลาด ----------------
+  const misses = new Map();   // player.id -> { until, told, fall }
+  const moves = new Map();    // player.id -> [{ t, x, y }] ตำแหน่งย้อนหลังไว้ดูว่ากำลังวิ่งไหม
+  function track(p, at, now) { const m = moves.get(p.id) || []; m.push({ t: now, x: at.x, y: at.y, a: at.areaId }); while (m.length > 1 && now - m[0].t > 700) m.shift(); moves.set(p.id, m); }
+  function running(p, at) {
+    const m = moves.get(p.id), a = m && m[0], s = a ? (Date.now() - a.t) / 1000 : 0; if (!(s >= 0.3) || a.a !== at.areaId) return false;
+    const v = dist(a, at) / s; return v > RUN_CM && v < 3000;   // เร็วกว่านี้ = วาร์ป
+  }
+  const nearAny = (at, now) => [...runs].some(([id, r]) => { const g = byId(id); return g && g.area === at.areaId && r.list.some((n) => dist(at, n) < MISS_CM && Math.abs(at.z - FEET - n.z) < 300); })
+    || [...raids.values()].some((r) => !r.held && r.area === at.areaId && dist(at, r) < MISS_CM && Math.abs(at.z - FEET - r.z) < 300);
+  /** กดตอนยังจับไม่ได้อยู่: นับใหม่ · กำลังวิ่ง = ล้ม · คืน true = ห้ามจับ */
+  function blocked(p, at) {
+    const now = Date.now(), m = misses.get(p.id); if (!m || now >= m.until) return false;
+    if (m.fall) return true;
+    m.until = now + data.rules.missSec * 1000;
+    if (running(p, at)) fall(p, m, now);
+    return true;
+  }
+  function missed(p, at) {
+    const now = Date.now(), sec = data.rules.missSec; if (!(sec > 0) || !nearAny(at, now)) return;
+    const m = misses.get(p.id) || { told: 0 }; m.until = now + sec * 1000; m.fall = false; misses.set(p.id, m);
+    if (now - m.told > 30000) { m.told = now; toast(p, "คว้าพลาด รอสักครู่แล้วค่อยคว้าใหม่", false); }
+  }
+  function fall(p, m, now) {
+    m.fall = true; m.until = now + FALL_MS + 500; toast(p, "คว้ารัวเกินไป สะดุดล้ม", false);
+    try { if (typeof p.setRagdoll !== "function" || (typeof p.isRagdoll === "function" && p.isRagdoll())) return; p.setRagdoll(true); } catch (e) { return console.warn(`[${RES}] fall: ${e && e.message}`); }
+    m.timer = setTimeout(() => up(p), FALL_MS);
+  }
+  function up(p) { const m = misses.get(p.id); if (!m || !m.timer) return; clearTimeout(m.timer); m.timer = null; try { p.setRagdoll(false); } catch { /* ออกไปแล้ว */ } }
+  /** กด F ตอนเอื้อมไม่ถึงโนมตัวไหนเลย */
+  function miss(p) { const at = posOf(p); if (!at || busy(p) || pins.has(p.id) || blocked(p, at)) return; missed(p, at); }
   function tick(now = Date.now()) {
     wailing(now);
     const people = data.list.some((g) => g.on) || raids.size ? online().map((p) => ({ p, at: posOf(p) })).filter((x) => x.at) : [], seen = new Map();
@@ -238,15 +281,15 @@ module.exports = function createGarden(o) {
       talk(g, r, now, here);
       for (const { p, at } of here) {
         if (busy(p) || pins.has(p.id)) continue;
-        for (const n of r.list) { const d = dist(at, n); if (d < GRAB_CM && Math.abs(at.z - FEET - n.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: n.id, g }); }
+        for (const n of r.list) { if (fresh(n, now)) continue; const d = dist(at, n); if (d < grabCm() && Math.abs(at.z - FEET - n.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: n.id, g }); }
       }
     }
     raidTick(now);   // v0.4.0 โนมบุกแปลง
     for (const { p, at } of people) {
       if (busy(p) || pins.has(p.id)) continue;
-      for (const r of raids.values()) { if (r.held || at.areaId !== r.area) continue; const d = dist(at, r); if (d < GRAB_CM && Math.abs(at.z - FEET - r.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: r.id, g: null }); }
+      for (const r of raids.values()) { if (r.held || at.areaId !== r.area) continue; const d = dist(at, r); if (d < grabCm() && Math.abs(at.z - FEET - r.z) < 200 && d < (seen.get(p.id) || { d: Infinity }).d) seen.set(p.id, { d, id: r.id, g: null }); }
     }
-    for (const { p } of people) { const s = seen.get(p.id); tell(p, s ? s.id : 0, s && s.g); }
+    for (const { p, at } of people) { track(p, at, now); const s = seen.get(p.id); tell(p, s ? s.id : 0, s && s.g, !!s || (!busy(p) && !pins.has(p.id) && nearAny(at, now))); }
   }
 
   // ---------------- จับ / ขว้าง / เก็บ ----------------
@@ -262,17 +305,18 @@ module.exports = function createGarden(o) {
     catch (e) { console.warn(`[${RES}] sound ${ev}: ${e && e.message}`); return false; }
   }
   function grab(p, raw) {
-    const id = Number(parse(raw).id), at = posOf(p); if (!at || busy(p) || pins.has(p.id)) return;
+    const id = Number(parse(raw).id), at = posOf(p); if (!at || busy(p) || pins.has(p.id) || blocked(p, at)) return;
     if (raids.has(id)) return raidGrab(p, raids.get(id), at);   // v0.4.0
     for (const g of data.list) {
       const r = runs.get(g.id), n = r && r.list.find((x) => x.id === id); if (!n) continue;
       settle(g, n, Date.now());
-      if (at.areaId !== g.area || dist(at, n) > GRAB_MAX_CM || Math.abs(at.z - FEET - n.z) > 300) return;
+      if (at.areaId !== g.area || fresh(n, Date.now()) || dist(at, n) > grabCm() + LAG_CM || Math.abs(at.z - FEET - n.z) > 300) return missed(p, at);
       if (!carry(p, { garden: g.id, bag: g.bag })) return;
       wail(p, g.cry); work(p, 60);
       remove(g, n); if (!n.gone) r.next.push(respawn(g, Date.now()));
       return tell(p, 0);
     }
+    missed(p, at);   // ตัวที่กดหนีลงรูไปแล้ว
   }
   // ---- ร้องวนระหว่างอยู่ในมือ: บอกตำแหน่งคนถือให้คนรอบ ๆ เป็นระยะ เสียงจะตามไปและดังตามระยะ ----
   const wails = new Map();   // player.id -> { p, ev, near: id -> คนที่กำลังได้ยิน (เทียบด้วย id เพราะเกมให้ตัวแทนผู้เล่นชิ้นใหม่ได้ทุกครั้งที่ถาม), sound, next }
@@ -416,7 +460,7 @@ module.exports = function createGarden(o) {
     return {
       list: data.list.map((g) => ({ id: g.id, name: g.name, on: g.on, corners: g.pts.length, holes: g.holes.length, min: g.min, max: g.max, respMin: g.respMin, respMax: g.respMax, chance: g.chance, cry: g.cry, bag: g.bag, mound: g.mound, flat: !g.map,
         items: g.items.filter((id) => im.has(id)).map((id) => slim(im.get(id))) })),
-      cries: CRIES.map((c) => [c[0], c[1]]), hasBag: !!b, all: opts && opts.all ? all.map(slim) : null, cats: opts && opts.all && b && typeof b.categories === "function" ? b.categories() : null,
+      cries: CRIES.map((c) => [c[0], c[1]]), rules: { ...data.rules }, hasBag: !!b, all: opts && opts.all ? all.map(slim) : null, cats: opts && opts.all && b && typeof b.categories === "function" ? b.categories() : null,
     };
   }
   const err = (t) => ({ error: t });
@@ -443,6 +487,11 @@ module.exports = function createGarden(o) {
       if (["min", "max", "on"].includes(k)) clear(g.id); if (["on", "mound"].includes(k)) mound(g);
       saved(); log(p, { gnomeSet: g.name, [k]: g[k] }); return null;
     }),
+    rule(p, d) {   // ใช้กับทุกสวนและโนมบุกแปลง
+      const k = String(d.k || ""), v = Number(d.v); if (!Object.prototype.hasOwnProperty.call(RULES, k)) return null;
+      const [lo, hi] = RULES[k]; if (d.v === "" || !Number.isFinite(v) || v < lo || v > hi) return err(`ใส่ได้ ${lo} ถึง ${hi}`);
+      data.rules[k] = ruleOf(k, v); saved(); log(p, { gnomeRule: k, v: data.rules[k] }); return null;
+    },
     cry: one((p, d, g) => { if (!CRIES.some((c) => c[0] === d.v)) return err("ไม่พบเสียงนี้"); g.cry = d.v; saved(); return cry(p, g.cry, true) ? null : err("เกมไม่เล่นเสียงนี้ ลองเสียงอื่น"); }),
     // จิ้มรูป = ใส่ / เอาออก
     item: one((p, d, g) => {
@@ -467,6 +516,7 @@ module.exports = function createGarden(o) {
       const r = runs.get(g.id), c = middle(g), d = at && at.areaId === g.area ? Math.max(0, Math.round((dist(at, c) - c.r) / 100)) : -1, m = g.map ? `${Math.round((100 * g.map.h.filter((v) => v !== null).length) / g.map.h.length)}%` : "none";
       out.push(`#${i + 1} ${g.on ? "ON" : "OFF"} - corners ${g.pts.length}, holes ${g.holes.length}, ground map ${m} - ${d < 0 ? "other map" : inside(g.pts, at.x, at.y) ? "you are INSIDE" : `about ${d} m away`} - gnomes ${r ? `${r.list.length} out, ${r.next.length} waiting, target ${r.target}` : "asleep (nobody near)"}`);
     });
+    out.push(`Catch range ${data.rules.grabM} m - a miss locks catching for ${data.rules.missSec} s - spam while running = fall`);   // v0.5.0
     out.push(`Farm raids: ${raids.size} gnome(s) at pots${[...raids.values()].some((r) => r.held) ? " (one is held)" : ""}`);   // v0.4.0
     if (lastErr()) out.push(`Last error: ${lastErr()}`);
     return out;
@@ -492,9 +542,10 @@ module.exports = function createGarden(o) {
     for (const id of [...runs.keys()]) clear(id); for (const id of [...mounds.keys()]) unmound(id);
     for (const x of loose.values()) { clearTimeout(x.timer); drop(x.g); } loose.clear();
     for (const id of [...raids.keys()]) raidEnd(id);
+    for (const p of online()) up(p);   // ไม่ทิ้งใครนอนค้าง
     try { host() && host().unregisterPage(PAGE); } catch { /* ไม่เป็นไร */ }
   }
   for (const g of data.list) mound(g);
-  return { TICK_MS, tick, grab, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, economy, raid, raidEnd, raidCount: () => raids.size, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); } };
+  return { TICK_MS, tick, grab, miss, flown, wail, hush, land, keep, pinOp, mapped, register, ensureItem, check, stop, economy, raid, raidEnd, raidCount: () => raids.size, leave: (id) => { const k = pins.get(id); if (k) clearTimeout(k.timer); pins.delete(id); near.delete(id); moves.delete(id); const m = misses.get(id); if (m && m.timer) clearTimeout(m.timer); misses.delete(id); } };
 };
 Object.assign(module.exports, { inside, crosses, heightAt, walkable, clean });

@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.20.0";   // v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.21.0";   // v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -2179,42 +2179,6 @@ const extActions = {
     save("types"); pushAll();
     log("farmType", actor, null, { [on ? "enable" : "disable"]: t.id });
     return on ? `เปิดให้ปลูก${t.name}` : `ปิด${t.name} (ต้นที่ปลูกอยู่โตต่อได้)`;
-  },
-  // v2.0.0 ขายเมล็ดในร้าน: บันทึกทีละร้าน rows = [{ itemId, price | null }]
-  seedShopSave(actor, p) {
-    const e = need(actor, "farmTypes"); if (e) return e;
-    if (!bag() || typeof bag().setShopItem !== "function") return err("ต้องอัปเดต Portkey_Bag เป็น v1.4.1 ก่อน");
-    const shop = (bag().shops() || []).find((x) => x.id === String(p.shopId || ""));
-    if (!shop) return err("ไม่พบร้าน");
-    const seeds = new Set(typesData.list.map((t) => t.seed).filter(Boolean));
-    const by = (sessionOf(actor) || {}).name || actor.nickname;
-    let on = 0, off = 0, bad = 0;
-    for (const r of (Array.isArray(p.rows) ? p.rows : []).slice(0, 200)) {
-      const itemId = String((r || {}).itemId || "");
-      if (!seeds.has(itemId)) { bad++; continue; }
-      const price = r.price === null || r.price === undefined || r.price === "" ? null : Math.max(0, Math.trunc(Number(r.price) || 0));
-      if (bag().setShopItem(shop.id, itemId, price, by)) { if (price === null) off++; else on++; } else bad++;
-    }
-    log("farmShop", actor, null, { shop: shop.name, on, off });
-    return `บันทึกร้าน ${shop.name} · ขาย ${on} อย่าง${off ? ` · เอาออก ${off} อย่าง` : ""}${bad ? ` · ข้าม ${bad}` : ""}`;
-  },
-  // v2.6.0 ร้านรับซื้อผลผลิต (Portkey_Bag v1.6.0): rows = [{ itemId, price | null }] · null = เลิกรับซื้อ
-  yieldShopSave(actor, p) {
-    const e = need(actor, "farmTypes"); if (e) return e;
-    if (!bag() || typeof bag().setShopBuyItem !== "function") return err("ต้องอัปเดต Portkey_Bag เป็น v1.6.0 ก่อน");
-    const shop = (bag().shops() || []).find((x) => x.id === String(p.shopId || ""));
-    if (!shop) return err("ไม่พบร้าน");
-    const crops = new Set(typesData.list.flatMap((t) => (t.yields || []).map((y) => y.itemId)).filter(Boolean));
-    const by = (sessionOf(actor) || {}).name || actor.nickname;
-    let on = 0, off = 0, bad = 0;
-    for (const r of (Array.isArray(p.rows) ? p.rows : []).slice(0, 200)) {
-      const itemId = String((r || {}).itemId || "");
-      if (!crops.has(itemId)) { bad++; continue; }
-      const price = r.price === null || r.price === undefined || r.price === "" ? null : Math.max(0, Math.trunc(Number(r.price) || 0));
-      if (bag().setShopBuyItem(shop.id, itemId, price, by)) { if (price === null) off++; else on++; } else bad++;
-    }
-    log("farmShopBuy", actor, null, { shop: shop.name, on, off });
-    return `บันทึกร้าน ${shop.name} · รับซื้อ ${on} อย่าง${off ? ` · เลิกรับซื้อ ${off} อย่าง` : ""}${bad ? ` · ข้าม ${bad}` : ""}`;
   },
   typeSave(actor, p) {
     const e = need(actor, "farmTypes"); if (e) return e;
