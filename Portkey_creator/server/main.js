@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -765,13 +765,21 @@ const lookNow = (p) => { try { const l = typeof p.getLook === "function" ? p.get
 function formTell(player, text, ok) { const a = sx(); try { if (a) { a.notify(player, text, ok); a.refreshPage(PAGE_ID); } } catch (e) { fail("notify admin failed", e); } say(player, `🪄 ${text}`); }
 // เพศในเกม (ใช้เลือกทรงชุด / ร้าน / หอนอน) ให้ตรงกับร่าง
 function setSex(player, g) { try { if (genderOf(g) && player.gender !== g) player.gender = g; } catch (e) { fail(`set gender of player ${player.id} failed`, e); } }
+// v1.20.0 หน้าตาที่บันทึกไว้มีชุดตอนบันทึกติดมาด้วย (คนอื่นเห็นชุดนั้น แต่เจ้าตัวเห็นชุดที่ใส่จริง) = ใช้ชุดที่ใส่อยู่ตอนนี้แทน
+function withGearNow(player, look) {
+  const now = lookNow(player);
+  if (!now || !Array.isArray(now.gear) || !now.gear.length) return look;
+  const next = { ...look, gear: now.gear };
+  for (const k of ["hood", "house"]) { if (now[k] === undefined) delete next[k]; else next[k] = now[k]; }
+  return next;
+}
 /** ใส่หน้าตาทั้งตัว · คืน "" = สำเร็จ / ข้อความผิดพลาด */
 function putLook(player, look, height) {
   return new Promise((done) => {
     if (typeof player.setLook !== "function") return done("ArcaneMP รุ่นนี้ยังเปลี่ยนร่างไม่ได้");
     const t = setTimeout(() => done("เกมไม่ตอบ"), 25000);
     const end = (e) => { clearTimeout(t); done(e ? String(e.code || errText(e)) : ""); };
-    try { player.setLook({ ...look, scale: (cleanHeight(height) || 100) / 100, scaleMode: "full" }, end); } catch (e) { end(e); }
+    try { player.setLook({ ...withGearNow(player, look), scale: (cleanHeight(height) || 100) / 100, scaleMode: "full" }, end); } catch (e) { end(e); }
   });
 }
 function formState(p) {
@@ -992,6 +1000,8 @@ function registerAdmin() {
 // ---------------------------------------------------------------------
 const api = {
   version: VERSION,
+  /** v1.20.0 กำลังแต่งตัว / เปลี่ยนร่างอยู่ไหม (Portkey_Clothes รอให้เสร็จก่อนส่งชุดใหม่) */
+  editing: (player) => !!(player && (sessions.has(player.id) || formBusy.has(player.id) || pendingCreate.has(player.id))),
   /** คำอ่านภาษาไทยของชื่อตัวละคร (characterId หรือ player) */
   thaiName(x) {
     const cid = x && typeof x === "object" ? learnChar(x) : String(x);
@@ -1225,4 +1235,4 @@ applyJoinSpawn();   // v1.4.0 จุดเข้าเซิร์ฟ   // resta
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, checkFreshArrive, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot, forms: () => forms, formAct, formProtect, formRejoin };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { putLook, foundationsSelectorOff, spawnSelectorOff, prepareSpawn, checkFreshArrive, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot, forms: () => forms, formAct, formProtect, formRejoin };

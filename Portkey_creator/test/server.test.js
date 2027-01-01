@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.19.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.20.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -873,6 +873,16 @@ function mkForm(id, cid) {
 }
 const commitAs = (p, look, d = {}) => { client.get("pkcreator:save")(p, JSON.stringify(d)); p.look = JSON.parse(JSON.stringify(look)); handlers.get("playerAppearanceChanged")(p, look, 3); };
 const page = () => pages.get("pkcreator");
+test("v1.20.0 ใส่หน้าตากลับ = ใช้ชุดที่ใส่อยู่ตอนนั้น ไม่เอาชุดเก่าที่ติดมากับหน้าตา", async () => {
+  const p = mkForm(520, 5200);
+  p.look.gear = ["GA_Outfit_014"]; p.look.house = "Ravenclaw"; p.look.hood = true;
+  const bad = await S.putLook(p, { ...GIRL, gear: ["GA_Outfit_030"], faceGear: "GA_Face_004" }, 95);
+  assert.strictEqual(bad, ""); const l = p.sets.at(-1);
+  assert.deepStrictEqual([l.gear, l.house, l.hood, l.faceGear, l.scale], [["GA_Outfit_014"], "Ravenclaw", true, "GA_Face_004", 0.95]);
+  p.look = { presets: {} }; await S.putLook(p, { ...GIRL, gear: ["GA_Outfit_030"] }, 100);
+  assert.deepStrictEqual(p.sets.at(-1).gear, ["GA_Outfit_030"], "เกมยังไม่ส่งหน้าตา = ใช้ของที่บันทึก");
+  const api = exportsMap.get("api"); assert.strictEqual(api.editing(p), false); S.sessions.set(520, {}); assert.strictEqual(api.editing(p), true); S.sessions.delete(520);
+});
 test("v1.13.0 แปลงร่าง: ครั้งแรกเปิดหน้าแต่งตัวอีกเพศ บันทึกแยก หน้าตาจริงไม่ถูกแตะ · กลับร่างเดิม · ครั้งสองแปลงเลย", async () => {
   const p = mkForm(501, 5001), n = metaCalls.length, before = JSON.stringify(S.chars()["5001"] || null);
   assert.strictEqual(page().state(p).form.to, "ชาย");
