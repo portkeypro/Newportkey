@@ -99,4 +99,48 @@ function trimStart(pts, r) {
   return [o, ...pts.slice(k)];
 }
 
-module.exports = { simplify, trimStart, MUST, WALK, DROP, dist3, measure, planLines, smooth, along, nearestS, wrap, turnTo, quat, toMesh };
+// ---------------------------------------------------------------------
+// รอยเดินที่มีเวลา: [{ x, y, z, yaw, t }] · t = วินาที
+// ---------------------------------------------------------------------
+const mix = (a, b, f) => ({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f, yaw: wrap(a.yaw + wrap(b.yaw - a.yaw) * f) });
+const head = (a, b) => (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+/** รอยดิบ (ทุก 0.1 วิ) → ตัดช่วงยืนเฉยหัวท้าย เหลือเฉพาะจุดที่จังหวะ ทิศ หรือทางเปลี่ยน · เริ่มนับเวลาใหม่จาก 0 */
+function packSteps(raw, stand) {
+  const d = raw.map((p) => Math.hypot(p.x - stand.x, p.y - stand.y)); let a = 0, z = raw.length - 1;
+  for (let i = 1; i < raw.length && d[i] < 1500; i++) if (d[i] <= d[a]) a = i;                  // ครั้งที่เข้าใกล้พี่ที่สุด
+  while (a < z && (d[a] < 150 || dist3(raw[a], raw[a + 1]) < 1)) a++;                            // ยืนเฉยก่อนออกเดิน
+  const e = raw[z]; while (z > a + 1 && dist3(raw[z - 1], e) < 15 && Math.abs(wrap(raw[z - 1].yaw - e.yaw)) < 10) z--;   // ยืนเปิดเมนูตอนจบ
+  const pts = raw.slice(a, z + 1); if (pts.length < 2) return [];
+  const keep = new Uint8Array(pts.length), todo = [[0, pts.length - 1]]; keep[0] = keep[pts.length - 1] = 1;
+  while (todo.length) {
+    const [i, j] = todo.pop(); let w = 1, at = -1;
+    for (let k = i + 1; k < j; k++) { const q = mix(pts[i], pts[j], (pts[k].t - pts[i].t) / Math.max(1e-6, pts[j].t - pts[i].t)), er = Math.max(dist3(q, pts[k]) / 10, Math.abs(wrap(q.yaw - pts[k].yaw)) / 8); if (er > w) { w = er; at = k; } }
+    if (at > 0) { keep[at] = 1; todo.push([i, at], [at, j]); }
+  }
+  const t0 = pts[0].t; return pts.filter((_, i) => keep[i]).map((p) => ({ ...p, t: Math.round((p.t - t0) * 100) / 100 }));
+}
+/** ทางที่ไม่มีเวลา (รุ่นเก่า) → ใส่ความเร็วคงที่ หันตามทาง */
+function steady(pts, speed) {
+  const cum = measure(pts), path = { pts, cum, total: cum[cum.length - 1] }, out = []; let yaw = Number(pts[0].yaw) || 0;
+  for (let s = 0; ; s += 50) { const v = Math.min(path.total, s), a = along(path, v), b = along(path, Math.min(path.total, v + 60)); if (path.total - v > 5) yaw = turnTo(yaw, head(a, b), 80); out.push({ x: a.x, y: a.y, z: a.z, yaw, t: v / speed }); if (v >= path.total) break; }
+  const r = packSteps(out, { x: 1e9, y: 1e9 }); return r.length > 1 ? r : out;
+}
+/** ต่อจากจุดยืนรอเข้ารอยที่บันทึก พร้อมเวลารวม ระยะรวม จำนวนครั้งที่หยุด และความเร็วสูงสุด */
+function timed(stand, walk) {
+  const a = { x: stand.x, y: stand.y, z: stand.z, yaw: Number(stand.yaw) || 0, t: 0 }, f = walk[0], gap = dist3(a, f), lead = Math.max(0.5, gap / 120), pts = [a];
+  if (gap > 150) pts.push({ ...mix(a, f, 0.8 / lead), yaw: head(a, f), t: 0.8 });
+  for (const p of walk) pts.push({ x: p.x, y: p.y, z: p.z, yaw: Number(p.yaw) || 0, t: p.t + lead });
+  const cum = measure(pts), T = pts[pts.length - 1].t, path = { pts, cum, T, dist: cum[cum.length - 1], stops: 0, fast: 0 };
+  let still = 0; for (let t = lead; t <= T; t += 0.25) { const v = speedAt(path, t); path.fast = Math.max(path.fast, v); if (v < 12) { still += 0.25; if (still === 1.5) path.stops++; } else still = 0; }
+  return path;
+}
+function spanAt(pts, t) { let lo = 0, hi = pts.length - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (pts[m].t <= t) lo = m; else hi = m; } return [lo, hi, Math.max(0, Math.min(1, (t - pts[lo].t) / Math.max(1e-6, pts[hi].t - pts[lo].t)))]; }
+function atTime(path, t) { const [i, j, f] = spanAt(path.pts, t); return mix(path.pts[i], path.pts[j], f); }
+function distAt(path, t) { const [i, j, f] = spanAt(path.pts, t); return path.cum[i] + (path.cum[j] - path.cum[i]) * f; }
+/** ความเร็ว (ซม./วิ) เฉลี่ยรอบเวลานั้น */
+function speedAt(path, t) { const a = Math.max(0, t - 0.2), b = Math.min(path.T, t + 0.3); return (distAt(path, b) - distAt(path, a)) / Math.max(0.05, b - a); }
+function timeAtDist(path, d) { const i = path.cum.findIndex((c) => c >= d); if (i < 0) return path.T; if (!i) return 0; const a = path.cum[i - 1]; return path.pts[i - 1].t + ((d - a) / Math.max(1e-6, path.cum[i] - a)) * (path.pts[i].t - path.pts[i - 1].t); }
+/** เวลาบนรอยที่ใกล้ตำแหน่งนี้ที่สุด มองไปข้างหน้าไม่เกิน 30 วิ */
+function timeNear(path, p, from) { let best = from, bd = Infinity; for (let t = from; t <= Math.min(path.T, from + 30); t += 0.5) { const d = dist3(atTime(path, t), p); if (d < bd) { bd = d; best = t; } } return best; }
+
+module.exports = { packSteps, steady, timed, atTime, distAt, speedAt, timeAtDist, timeNear, simplify, trimStart, MUST, WALK, DROP, dist3, measure, planLines, smooth, along, nearestS, wrap, turnTo, quat, toMesh };

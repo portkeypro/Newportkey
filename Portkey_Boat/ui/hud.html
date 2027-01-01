@@ -74,7 +74,7 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
   on("bo:skip", (d) => { if (d.on) $("skip").innerHTML = d.sure ? "กด <kbd>K</kbd> อีกครั้ง เพื่อไปท่าเรือทันที" : "ไม่อยากเดิน กด <kbd>K</kbd> ข้ามไปท่าเรือ"; show("skip", d.on); });
   on("bo:hint", (d) => { if (d.on) $("hint").textContent = d.text || ""; show("hint", d.on); });
   on("bo:prompt", (d) => { if (d.on) { $("prompt").innerHTML = "<kbd>F</kbd> "; $("prompt").append(d.text || ""); } show("prompt", d.on); });
-  on("bo:rec", (d) => { if (d.on) $("rec").querySelector("span").textContent = `กำลังบันทึก${d.name || ""} · ${d.m || 0} ม. · ถึงแล้วเปิดเมนูกด จบ`; show("rec", d.on); });
+  on("bo:rec", (d) => { if (d.on) $("rec").querySelector("span").textContent = `กำลังบันทึก${d.name || ""} · ${d.m || 0} ม. ${d.sec || 0} วิ · ถึงแล้วเปิดเมนูกด จบ`; show("rec", d.on); });
   let titleT = null;
   on("bo:title", (d) => { clearTimeout(titleT); $("t1").textContent = d.title || ""; $("t2").textContent = d.sub || ""; show("title", true); titleT = setTimeout(() => show("title", false), 5400); });
   on("bo:flash", () => { $("black").classList.add("on"); setTimeout(() => $("black").classList.remove("on"), 500); });
