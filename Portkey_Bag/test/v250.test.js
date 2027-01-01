@@ -33,7 +33,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   window.acts = [];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   window.SX = { esc, S: { page: "bag" }, toast: (m) => (window.toasts = (window.toasts || []).concat(m)), act: (id, t, d) => window.acts.push([t, d]),
-    registerPage: (id, def) => { window.PAGE = def; } };
+    registerPage: (id, def) => { if (id === "bag") window.PAGE = def; } };
   // ปุ่ม Esc / Home ของเมนู ADMIN = ปิดเมนู (แบบ sixski-admin ui/app.js)
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Home") window.closed = (window.closed || 0) + 1; });
   for (const ev of ["click", "input", "change", "keydown"]) document.getElementById("content").addEventListener(ev, (e) => window.PAGE && window.PAGE[ev] && window.PAGE[ev](e));
@@ -73,7 +73,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
 
   // ---- server: ส่งค่าหมุน/เลื่อนแบบตกปลา (offset) ----
   ok("รูปที่มากับกระเป๋า 3 รูป อยู่ในคลังพร้อมชื่อ", ["กล่องไพ่ไฟ (ดำ)", "กล่องไพ่ไฟ (ขาว)", "ชุดหมากรุกพกพา"].every((n) => JSON.parse(S.run("JSON.stringify(scanImages())")).some((x) => x.name === n && x.cat === "items" && !x.isNew)));
-  ok("version 2.32.0", S.run("VERSION") === "2.32.0" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.32.0");
+  ok("version 2.33.0", S.run("VERSION") === "2.33.0" && JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version === "2.33.0");
   S.run(`PlayerManager.getAll()[0].equips = []`);
   S.run(`extActions.preview(PlayerManager.getAll()[0], { prop: ${JSON.stringify(prop0)}, seconds: 5, hold: { hand: "r", scale: 1.5, ox: 2, oy: -3, oz: 4, rp: 10, ry: 20, rr: 30 } })`);
   const eq0 = S.run(`JSON.stringify(PlayerManager.getAll()[0].equips[0][1])`);

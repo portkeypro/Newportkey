@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.29.0";
+const VERSION = "1.30.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1347,7 +1347,7 @@ const GROUPS = [
   ["", "", ["self", "overview"]],
   ["mg1", "ผู้เล่น", ["players", "give", "warp", "announce", "bans", "needscfg", "skills", "morph", "pkcreator"]],
   ["mg2", "โรงเรียน", ["dorm", "fit", "school", "studenid", "bookSet", "bookTeach", "bookQuest"]],
-  ["mg3", "ร้านค้าและไอเท็ม", ["bag", "shop", "clothes", "wand"]],
+  ["mg3", "ร้านค้าและไอเท็ม", ["bag", "newplayer", "shop", "clothes", "wand"]],
   ["mg4", "กิจกรรม", ["farm", "fishing", "potion", "treasure", "pets", "mounts", "dungeon", "dance"]],
   ["mg5", "โลกในเกม", ["settings", "wandstow", "props", "npc", "effects", "mic", "fishlab"]],
   ["mg6", "ดูแลระบบ", ["ranks", "security", "activity"]],

@@ -148,7 +148,7 @@ const NK = path.join(ROOT, "..");
   ok("warns when a prize can't fit", /เบียร์ อาจได้ถึง 12 ชิ้น แต่ผู้เล่นถือได้แค่ 10/.test(await page.textContent("[data-bag-rwwarn]")), await page.textContent("[data-bag-rwwarn]"));
   ok("typing keeps the focus", await page.evaluate(() => document.activeElement && document.activeElement.dataset.bagRf === "0::rounds"));
   await page.fill('[data-bag-rf="0::rounds"]', "1"); ok("warning goes away", (await page.textContent("[data-bag-rwwarn]")) === "");
-  const fits = () => page.$eval(".bagrw", (m) => { const r = m.getBoundingClientRect(); return [...m.querySelectorAll("input,select,button,b")].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }); });
+  const fits = () => page.$eval(".bagrw", (m) => { const r = m.getBoundingClientRect(); return [...m.querySelectorAll("input:not([type=hidden]),select,button,b")].every((x) => { const q = x.getBoundingClientRect(); return q.right <= r.right + 1 && q.left >= r.left - 1; }); });
   ok("nothing sticks out in the narrow menu", await fits());
   const shot = async (n) => { if (SHOT) { await page.waitForTimeout(250); await (await page.$(".cmdedit")).screenshot({ path: `${SHOT}-${n}.png` }); } };
   await shot("narrow");

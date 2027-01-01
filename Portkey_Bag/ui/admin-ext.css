@@ -79,7 +79,7 @@ td.out { color: var(--tf87171, #f87171); font-weight: 700; }
 .bagrw-row > select { width: 120px; }
 .bagrw-it { flex: 0 0 190px; min-width: 0; }
 @container bagrw (max-width: 760px) { .bagrw-it:empty, .bagrw-n:empty { display: none; } }   /* เมนูกว้าง: เว้นช่องว่างไว้ให้คอลัมน์ตรงกัน */
-.bagrw-it select { width: 100%; max-width: none; }
+.bagrw-it .bagpk-f { width: 100%; max-width: none; }
 .bagrw input[type="number"] { width: 72px; text-align: center; }
 .bagrw-n { flex: 0 0 255px; }
 .bagrw-w { flex: 1 0 185px; }

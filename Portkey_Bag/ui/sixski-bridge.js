@@ -6,7 +6,7 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.32.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.33.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
@@ -240,6 +240,7 @@
     const dv = document.createElement("div"); dv.className = "icon"; dv.textContent = img.dataset.fb || "📦"; img.replaceWith(dv);
   }, true);
   // โหลดหน้าเดิมของกระเป๋า
-  for (const css of ["admin-ext.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css + "?v=" + V; document.head.appendChild(l); }
-  const sc = document.createElement("script"); sc.src = BASE + "admin-ext.js?v=" + V; sc.onerror = () => SX.toast("โหลดหน้ากระเป๋าไม่ได้ (admin-ext.js)", false); document.head.appendChild(sc);
+  for (const css of ["admin-ext.css", "newplayer.css"]) { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + css + "?v=" + V; document.head.appendChild(l); }
+  // v2.33.0 newplayer.js (หน้าต่างเลือกของ) ต้องมาก่อน admin-ext.js · async = false = โหลดตามลำดับ
+  for (const f of ["newplayer.js", "admin-ext.js"]) { const sc = document.createElement("script"); sc.async = false; sc.src = BASE + f + "?v=" + V; sc.onerror = () => SX.toast(`โหลดหน้ากระเป๋าไม่ได้ (${f})`, false); document.head.appendChild(sc); }
 })();

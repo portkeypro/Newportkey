@@ -13,14 +13,14 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.32.0";
+const VERSION = "2.33.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
 // admin() คืนตัวแปลงที่มีคำสั่งชุดเดียวกับ Portkey_Admin เดิม โค้ดส่วนอื่นจึงไม่ต้องเปลี่ยน
 // ---------------------------------------------------------------------
 const HOST = "sixski-admin";
-const PAGE_ID = "bag";
+const PAGE_ID = "bag", NEW_PAGE = "newplayer";   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่
 let hostApi = null;
 function host() {
   if (!hostApi) { try { hostApi = Exports.get(HOST, "api"); } catch { hostApi = null; } }
@@ -50,12 +50,12 @@ const adapter = {
   sendToAdminUI: (p, event, data) => { try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ } },
   buildKeys: () => ({ ...BAG_DEFAULT_BUILD_KEYS }),
   miniDone: (p) => { try { host() && host().release(p, PAGE_ID); } catch { /* ไม่เป็นไร */ } },
-  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
+  refreshMenus: () => { try { host() && host().refreshPage(PAGE_ID); host().refreshPage(NEW_PAGE); } catch { /* ไม่เป็นไร */ } },
   registerPerms(list) { try { host().registerPerms(RES, (list || []).map(([k, l]) => [k, l]), "กระเป๋า"); } catch (e) { console.warn(`[${RES}] perms: ${e.message}`); } },
   registerExtension(def) {
     pageDef = def;
     const perms = (p) => Object.fromEntries(BAG_PERMS.map(([k]) => [k, adapter.can(p, k)]));
-    return host().registerPage({
+    const done = host().registerPage({
       id: PAGE_ID, name: "กระเป๋า", resource: RES,
       script: `/${RES}/ui/sixski-bridge.js?v=${VERSION}`, style: `/${RES}/ui/sixski-bridge.css?v=${VERSION}`,
       // v2.32.0 หน้าจัดชุดเอฟเฟกต์อยู่ในหน้านี้: คนที่มีแค่สิทธิ์ชุดเอฟเฟกต์ก็เปิดได้ (เห็นเฉพาะชุดกับคลังเสียง/เอฟเฟกต์)
@@ -65,8 +65,15 @@ const adapter = {
         return def.act(p, type, data);
       },
     });
+    host().registerPage({
+      id: NEW_PAGE, name: "ไอเท็มผู้เล่นใหม่", resource: RES,
+      script: `/${RES}/ui/newplayer.js?v=${VERSION}`, style: `/${RES}/ui/newplayer.css?v=${VERSION}`,
+      show: (p) => adapter.can(p, "bagSettings"), state: newPlayerState,
+      act: (p, type, data) => (type === "save" ? newPlayerSave(p, data || {}) : null),
+    });
+    return done;
   },
-  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } },
+  unregisterExtension: () => { try { host() && host().unregisterPage(PAGE_ID); host().unregisterPage(NEW_PAGE); } catch { /* ไม่เป็นไร */ } },
 };
 const fxCanEdit = (p) => { try { const e = Exports.get("Portkey_Effects", "api"); return !!(e && typeof e.canEdit === "function" && e.canEdit(p)); } catch { return false; } };
 function admin() { return host() ? adapter : null; }
@@ -1085,13 +1092,29 @@ function extState(player) {
     gameTotals: { anims: game.anims.length, props: game.props.length },
     gameCats: { anims: gameCats("anims"), props: gameCats("props") },
     imgFolder: `resources\\${RES}\\ui\\img`, base: `/${RES}/ui/`,
-    settings: { maxWeight: settings.maxWeight, startMoney: settings.startMoney, starter: cleanStarter(settings.starter), currency: settings.currency,
+    settings: { maxWeight: settings.maxWeight, currency: settings.currency,
       giveRangeM: settings.giveRangeM, keys: settings.keys, openAnim: settings.openAnim !== false,
       galleonName: settings.galleonName, moneyRangeM: settings.moneyRangeM, bagScale: settings.bagScale, bagTone: settings.bagTone || "dark",
       look: lookOf() },
   };
 }
 const err = (e) => ({ error: e });
+// v2.33.0 หน้า ไอเท็มผู้เล่นใหม่ (แยกจากตั้งค่ากระเป๋า · ใช้ค่า startMoney / starter เดิมใน settings.json)
+function newPlayerState() {
+  const web = webImgOf(), fresh = new Set(imageList.filter((x) => x.isNew).map((x) => x.path));
+  const pic = (p) => (p && web[p] && fresh.has(p) ? WEB_IMG + web[p] : p || "");   // รูปจากเว็บที่ยังไม่ restart แสดงจากเว็บไปก่อน
+  return { money: settings.startMoney, currency: settings.currency, maxWeight: settings.maxWeight, items: cleanStarter(settings.starter).items, categories: settings.categories.map((c) => ({ id: c.id, label: c.label, icon: c.icon || "" })),
+    catalog: Object.fromEntries(Object.entries(catalog).map(([id, it]) => [id, { label: it.label, icon: it.icon || "", image: pic(it.image), category: it.category, maxStack: Number(it.maxStack) || 10, weight: Number(it.weight) || 0 }])) };
+}
+function newPlayerSave(actor, p) {
+  if (!can(actor, "bagSettings")) return err("คุณไม่มีสิทธิ์");
+  const view = () => ({ startMoney: settings.startMoney, starter: cleanStarter(settings.starter) }), before = view();
+  settings.startMoney = clampInt(p.money, 0, 1e9, settings.startMoney);
+  if (Array.isArray(p.items)) settings.starter = cleanStarter({ items: p.items });
+  save("settings");
+  log("settings", actor, null, { resource: RES, page: NEW_PAGE, before, after: view() });
+  return "บันทึกของผู้เล่นใหม่แล้ว";
+}
 function target(actor, sid, perm) {
   if (!can(actor, perm)) return err("คุณไม่มีสิทธิ์ทำสิ่งนี้");
   const t = admin().bySid(sid);
@@ -1772,8 +1795,6 @@ const extActions = {
     const before = JSON.parse(JSON.stringify(settings));
     const num = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
     settings.maxWeight = Math.trunc(num(p.maxWeight, 1, 100000, settings.maxWeight));
-    settings.startMoney = Math.trunc(num(p.startMoney, 0, 1e9, settings.startMoney));
-    if (p.starter !== undefined) settings.starter = cleanStarter(p.starter);
     settings.currency = String(p.currency || settings.currency).slice(0, 20);
     settings.giveRangeM = num(p.giveRangeM, 1, 100, settings.giveRangeM);
     if (p.galleonName !== undefined) settings.galleonName = String(p.galleonName || settings.galleonName).slice(0, 20);
@@ -2495,7 +2516,7 @@ const econ = createEconomy({ res: RES, name: "bag", dir: DATA_DIR, on: (n, f) =>
   ready: () => { const g = gnomeEcon(); return !started ? "bag is starting" : (!g || g.status === "pending") && Date.now() - ecoFrom < ECO_WAIT_MS ? "waiting for Portkey_Gnome (up to 2 minutes)" : ""; },
   before: () => { const id = pouchId(); return { startMoney: settings.startMoney, pouch: id, cmds: id ? JSON.parse(JSON.stringify(catalog[id].cmds || [])) : [] }; },
   apply(b) {
-    const notes = [`new players start with ${ECO_START_MONEY}`, "starter food and drinks: choose them in Items > Settings"], it = b.pouch && catalog[b.pouch];
+    const notes = [`new players start with ${ECO_START_MONEY}`, "starter food and drinks: choose them in the admin page New player items"], it = b.pouch && catalog[b.pouch];
     settings.startMoney = ECO_START_MONEY;
     if (it) {
       const list = JSON.parse(JSON.stringify(it.cmds || [])), prize = { type: "random", rounds: 1, pool: POUCH_POOL };
