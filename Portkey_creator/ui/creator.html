@@ -227,7 +227,7 @@ function renderTabs() {
   const t = D.tabs[tab];
   // v1.9.0 ปุ่มย้อนกลับ: ถอยการเปลี่ยนล่าสุดทีละขั้น (สูงสุด 20 ขั้น)
   $("tabTitle").innerHTML = `${esc(t.roman)} · ${esc(t.th)}<button id="undo" title="ย้อนกลับ (ยกเลิกที่เพิ่งเปลี่ยน)" aria-label="ย้อนกลับ"${D.undo ? "" : " disabled"}>↶</button>`;
-  $("prev").textContent = tab === 0 ? (D.create ? "ย้อนกลับ" : "ข้าม") : "ย้อนกลับ";
+  $("prev").textContent = tab === 0 ? (D.create ? "ย้อนกลับ" : D.surgery ? "ยกเลิก" : "ข้าม") : "ย้อนกลับ";
   $("prev").disabled = tab === 0 && D.create;
   $("next").textContent = isLast() ? "บันทึก" : "ถัดไป";
 }
@@ -306,6 +306,7 @@ function renderBody() {
       html += `<div class="field"><label>ชื่อตัวละคร</label><div class="ro">${esc(D.name || "-")}</div><div class="hint">ชื่อตั้งตอนสร้างตัวละครแล้ว เปลี่ยนที่นี่ไม่ได้</div></div>` + thaiField;
     }
     if (D.form) html += `<div class="field"><div class="hint">🪄 ร่างแปลง: หน้าตานี้เก็บแยก ไม่ทับตัวละครจริงของคุณ</div></div>`;
+    if (D.surgery) html += `<div class="field"><div class="hint">กดบันทึกแล้วใช้บัตรศัลยกรรม 1 ใบ · กลับไปแถบ I แล้วกดยกเลิก บัตรยังอยู่ · ชื่อและเพศเปลี่ยนไม่ได้</div></div>`;
     html += profileHtml();
     if (D.pronoun) html += `<div class="field"><label>เพศตัวละคร *</label><div class="two"><button class="sex${pronoun === "wizard" ? " on" : ""}" data-pronoun="wizard"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="13" cy="19" r="8"/><path d="M19 13 27 5M19 5h8v8"/></svg></span><span class="tx"><b>ชาย</b><small>พ่อมด</small></span></button><button class="sex${pronoun === "witch" ? " on" : ""}" data-pronoun="witch"><span class="ico"><svg viewBox="0 0 32 32" width="34" height="34" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><circle cx="16" cy="12" r="8"/><path d="M16 20v10M11 25h10"/></svg></span><span class="tx"><b>หญิง</b><small>แม่มด</small></span></button></div></div>`;
     if (D.voice) html += `<div class="field"><label>เสียง</label><div class="two"><button class="choice${voice.tone === 0 ? " on" : ""}" data-tone="0">เสียงที่ 1</button><button class="choice${voice.tone === 1 ? " on" : ""}" data-tone="1">เสียงที่ 2</button></div></div><div class="sec"><div class="th"><span>ระดับเสียง</span></div>${dotsHtml({ key: "__pitch", count: 5, index: voice.pitch + 2, emptyFirst: false })}</div>`;
@@ -322,9 +323,9 @@ function profileHtml() {
   let days = "";
   for (let i = 1; i <= 31; i++) days += `<button data-bday="${i}" class="${calMonth === bdMonth && i === bdDay ? "on" : ""}"${i > DIM[calMonth - 1] ? " disabled" : ""}>${i}</button>`;
   const picked = bdDay ? `<b>${bdDay} ${MO[bdMonth - 1]}</b>` : "ยังไม่ได้เลือก";
-  let h = D.form ? "" : `<div class="field"><label>วันเกิด${req}</label><div class="cal" id="cal"><div class="calh"><button class="arrow" data-cal="-1" aria-label="เดือนก่อน">‹</button><b>${MOT[calMonth - 1]} <small>${MO[calMonth - 1]}</small></b><button class="arrow" data-cal="1" aria-label="เดือนถัดไป">›</button></div><div class="cald">${days}</div><div class="calf">เลือกแล้ว: ${picked} · ไม่ต้องใส่ปี</div></div></div>`;
+  let h = D.form || D.surgery ? "" : `<div class="field"><label>วันเกิด${req}</label><div class="cal" id="cal"><div class="calh"><button class="arrow" data-cal="-1" aria-label="เดือนก่อน">‹</button><b>${MOT[calMonth - 1]} <small>${MO[calMonth - 1]}</small></b><button class="arrow" data-cal="1" aria-label="เดือนถัดไป">›</button></div><div class="cald">${days}</div><div class="calf">เลือกแล้ว: ${picked} · ไม่ต้องใส่ปี</div></div></div>`;
   const list = Array.isArray(D.nationalities) ? D.nationalities : [];
-  if (!D.form) h += `<div class="field"><label>สัญชาติ${req}</label><div class="dd" id="dd"><button class="ddb${ddOpen ? " open" : ""}" data-dd="1"><span>${nat ? esc(nat) : "เลือกสัญชาติ"}</span><span class="car">▾</span></button>${ddOpen ? `<div class="ddl" id="ddl">${list.map((n) => `<button data-nat="${esc(n)}" class="${n === nat ? "on" : ""}">${esc(n)}</button>`).join("")}</div>` : ""}</div><div class="hint">กดแล้วเลื่อนเลือก ${list.length} สัญชาติ · ขึ้นบนบัตรนักเรียนเป็นภาษาอังกฤษ</div></div>`;
+  if (!D.form && !D.surgery) h += `<div class="field"><label>สัญชาติ${req}</label><div class="dd" id="dd"><button class="ddb${ddOpen ? " open" : ""}" data-dd="1"><span>${nat ? esc(nat) : "เลือกสัญชาติ"}</span><span class="car">▾</span></button>${ddOpen ? `<div class="ddl" id="ddl">${list.map((n) => `<button data-nat="${esc(n)}" class="${n === nat ? "on" : ""}">${esc(n)}</button>`).join("")}</div>` : ""}</div><div class="hint">กดแล้วเลื่อนเลือก ${list.length} สัญชาติ · ขึ้นบนบัตรนักเรียนเป็นภาษาอังกฤษ</div></div>`;
   // v1.9.0 ส่วนสูง 90–110% (ทั้งตัวย่อ / ขยาย เท้าติดพื้น คนอื่นเห็นด้วย)
   if (D.heightOk) {
     const hv = Math.max(90, Math.min(110, Number(D.height) || 100));
@@ -369,7 +370,7 @@ document.addEventListener("click", (e) => {
     }
     if (D.pronoun && !pronoun) return toast("เลือกเพศตัวละครก่อนนะ", false);
     if (D.thai && D.thaiRequired && !thai.trim()) { const el = $("thai"); if (el) { el.classList.add("bad"); el.focus(); } return toast("กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false); }
-    if (!D.form && (D.create || bdDay || nat)) {
+    if (!D.form && !D.surgery && (D.create || bdDay || nat)) {
       if (!bdDay) { const c = $("cal"); if (c) { c.classList.add("bad"); c.scrollIntoView({ block: "center" }); } return toast("เลือกวันเกิดก่อนนะ", false); }
       if (!nat) { const c = $("dd"); if (c) { c.classList.add("bad"); c.scrollIntoView({ block: "center" }); } return toast("เลือกสัญชาติก่อนนะ", false); }
     }
@@ -484,7 +485,8 @@ on("ck:data", (d) => {
     if (pr && pr.nationality) nat = String(pr.nationality);
     pronoun = d.currentPronoun === "witch" || d.currentPronoun === "wizard" ? d.currentPronoun : "";
     if (d.voice) voice = { tone: d.voice.tone ? 1 : 0, pitch: Math.max(-2, Math.min(2, d.voice.pitch | 0)) };
-    $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
+    if (d.surgery) $("head").querySelector("h1").textContent = "ศัลยกรรม";
+    $("head").querySelector(".sub").textContent = d.create ? "ตัวละครใหม่ · ตั้งชื่อที่ขั้นสุดท้าย (VI) แล้วกด \"บันทึก\"" : d.surgery ? "บัตรศัลยกรรม · เปลี่ยนรูปหน้า สีผิว สีตา แผลเป็น ส่วนสูง และเสียง" : "เลือกได้ทุกหมวด กด \"บันทึก\" ที่ขั้นสุดท้าย";
     $("time").hidden = !d.selfTime;
     $("hour").value = d.hour; $("hourText").textContent = `${String(d.hour).padStart(2, "0")}:00`;
     const startAt = d.tabs.findIndex((t) => t.sections.length);

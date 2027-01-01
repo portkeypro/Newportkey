@@ -110,6 +110,10 @@ function lockControls(on) {
 }
 function caps() { try { return Creator.getCapabilities(); } catch { return null; } }
 
+// v1.22.0 บัตรศัลยกรรม: เลือกได้เฉพาะหมวดนี้ + ส่วนสูง + เสียง
+const SURGERY = new Set(["faceShape", "skin", "eyeColour", "marking2"]);
+const notInCard = (key) => !!(sess && sess.cfg.surgery && !SURGERY.has(key));
+const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 function buildData() {
   let schema = null, state = null;
   try { schema = Creator.getSchema(); state = Creator.getState(); } catch (e) { fail("read Creator schema failed", e); return null; }
@@ -121,7 +125,7 @@ function buildData() {
   const byId = Object.fromEntries(tabs.map((t) => [t.id, t]));
   for (const key of Object.keys(schema.categories)) {
     const cat = schema.categories[key];
-    if (!cat || !Array.isArray(cat.options) || !cat.options.length || REMOVED.has(key)) continue;
+    if (!cat || !Array.isArray(cat.options) || !cat.options.length || REMOVED.has(key) || notInCard(key)) continue;
     const c = classify(key);
     if (hidden.has(c.group)) continue;
     const opts = optionsOf(key, cat.options);
@@ -138,9 +142,10 @@ function buildData() {
   const c = caps() || {};
   const voice = state.voice && typeof state.voice === "object" ? { tone: Number(state.voice.tone) || 0, pitch: Number(state.voice.pitch) || 0 } : null;
   return {
-    create: !!sess.cfg.create, form: !!sess.cfg.form, pronoun: c.pronoun === true && !sess.cfg.form, currentPronoun: c.pronoun === true ? currentPronoun() : "",
+    create: !!sess.cfg.create, form: !!sess.cfg.form, pronoun: c.pronoun === true && !sess.cfg.form && !sess.cfg.surgery, currentPronoun: c.pronoun === true ? currentPronoun() : "",
     voice: typeof Creator.setVoice === "function" && !hiddenVoice() ? voice || { tone: 0, pitch: 0 } : null,
-    tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
+    surgery: !!sess.cfg.surgery,
+    tabs: sess.cfg.surgery ? tabs.filter((t) => t.sections.length || t.id === "final").map((t, i) => ({ ...t, roman: ROMAN[i] })) : tabs, hour: sess.hour, selfTime: !!sess.cfg.selfTime,
     thai: !!sess.cfg.thai, thaiRequired: !!sess.cfg.thaiRequired, name: sess.cfg.name || "", thaiName: sess.cfg.thaiName || "", profile: sess.cfg.profile || null, height: sess.heightPct, heightOk: sess.cfg.heightOk !== false, heightLater: !!sess.cfg.heightLater, undo: sess.undo.length, nationalities: Array.isArray(sess.cfg.nationalities) ? sess.cfg.nationalities : [],
   };
 }
@@ -377,7 +382,7 @@ function pick(d) {
   try { schema = Creator.getSchema(); } catch (e) { return fail("read schema failed", e); }
   const key = String(d.key || "");
   const cat = schema && schema.categories && schema.categories[key];
-  if (!cat || REMOVED.has(key)) return;
+  if (!cat || REMOVED.has(key) || notInCard(key)) return;
   if (sess.cfg.hidden && sess.cfg.hidden.includes(classify(key).group)) return;
   const opts = optionsOf(key, cat.options);
   const i = Math.trunc(Number(d.index));
@@ -397,7 +402,7 @@ function pick(d) {
 function pickHex(d) {
   if (!sess || !d) return;
   const key = String(d.key || ""), value = String(d.value || "").toLowerCase();
-  if (!hexKeys()[key]) return;
+  if (!hexKeys()[key] || notInCard(key)) return;
   if (sess.cfg.hidden && sess.cfg.hidden.includes(classify(key).group)) return;
   if (!(HEX_RE.test(value) || (key === "browColour" && value === "hair"))) return;
   const mark = remember(`hex:${key}`);   // ลากสีต่อเนื่อง = ย้อนกลับทีเดียว

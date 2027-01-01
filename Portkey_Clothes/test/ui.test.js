@@ -140,7 +140,7 @@ W.bag.run("acct")(p).money = 1000;
     const S = (key, th, count, index, x) => Object.assign({ key, th, count, index }, x || {});
     const bdata = { mode: "barber", title: "ร้านตัดผม", tabs: [
       { id: "hair", th: "ผม", icon: "💇", sections: [S("hairStyle", "ทรงผม", 95, 6), S("hairColour", "สีผม", 51, 4)] },
-      { id: "makeup", th: "แต่งหน้า", icon: "💄", sections: [S("skin", "สีผิว", 47, 30, { to: 23 }), S("skin", "สีผิวมอด", 47, 30, { from: 24 }), S("marking1", "สีแก้ม", 10, 2), S("marking2", "รอย / ลวดลายบนหน้า", 10, 4)] } ] };
+      { id: "makeup", th: "แต่งหน้า", icon: "💄", sections: [S("marking1", "สีแก้ม", 10, 2), S("marking0", "กระ / ไฝ", 6, 1)] } ] };
     const { page, errs, sent } = await open("barber.html", [["pk:data", bdata]]);
     ok("barber: no script error", !errs.length, errs.join(" | "));
     ok("barber v1.10.0: free = plain save button", (await page.$eval("#save", (x) => x.textContent)) === "บันทึก");
@@ -152,11 +152,8 @@ W.bag.run("acct")(p).money = 1000;
     ok("barber: click card sends pk:opt", (await sent()).some((x) => x[0] === "pk:opt" && x[1].key === "hairStyle" && x[1].index === 2));
     await page.click('[data-tab="makeup"]');
     const heads = await page.$$eval(".sec .th span:first-child", (e) => e.map((x) => x.textContent));
-    ok("barber makeup: skin, mod skin, cheek, marks", JSON.stringify(heads) === JSON.stringify(["สีผิว", "สีผิวมอด", "สีแก้ม", "รอย / ลวดลายบนหน้า"]), JSON.stringify(heads));
-    ok("barber makeup: mod skin shows 25–47 and picks 31", (await page.$$('.sw[data-key="skin"]')).length === 47 && (await page.$('.sw.on[data-key="skin"][data-i="30"]')) !== null);
+    ok("barber makeup: cheek, freckles", JSON.stringify(heads) === JSON.stringify(["สีแก้ม", "กระ / ไฝ"]), JSON.stringify(heads));
     ok("barber makeup: cheek = dots", (await page.$$('.dot[data-key="marking1"]')).length === 10);
-    const imgs = await page.$$eval('.card[data-key="marking2"] img', (e) => e.map((x) => x.getAttribute("src").match(/(\d+)\.png/)[1]));
-    ok("barber makeup: mark card pictures in game order", JSON.stringify(imgs) === JSON.stringify(["01", "02", "03", "04", "09", "05", "06", "07", "08", "10"]), JSON.stringify(imgs));
     await page.click('.dot[data-key="marking1"][data-i="5"]');
     ok("barber makeup: click dot sends pk:opt", (await sent()).some((x) => x[0] === "pk:opt" && x[1].key === "marking1" && x[1].index === 5));
     await page.close();

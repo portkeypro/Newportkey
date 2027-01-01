@@ -535,6 +535,24 @@ test("v1.13.0 แปลงร่าง: สลับเป็นแบบ BodyMa
   [Creator.getSchema, Creator.getState, Creator.applyPatch, Creator.exportLook] = o; delete Creator.importLook;
 });
 
+test("v1.22.0 บัตรศัลยกรรม: เห็นและเลือกได้เฉพาะหมวดศัลยกรรม ไม่มีช่องเพศ ชื่อไทย", async () => {
+  if (views.size) handlers.get("pkcreator:close")("{}");
+  const real = Creator.getSchema;
+  Creator.getSchema = () => { const s = real(); s.categories.faceShape = { options: ["F0", "F1"] }; s.categories.marking2 = { options: ["M0", "M1"] }; s.categories.marking1 = { options: ["C0", "C1"] }; return s; };
+  handlers.get("pkcreator:open")(JSON.stringify({ surgery: true, spot: null, camera: { dist: 200, height: 45, pitch: -3, fov: 34 }, hour: 12, hidden: [], thai: false, name: "A B", height: 100, heightOk: true }));
+  ui("ck:ready"); await wait(50);
+  const d = lastView("ck:data")[2];
+  assert.ok(d.surgery); assert.strictEqual(d.pronoun, false); assert.ok(d.voice && d.heightOk);
+  assert.deepStrictEqual(d.tabs.flatMap((t) => t.sections.map((x) => x.key)).sort(), ["eyeColour", "faceShape", "marking2", "skin"]);
+  assert.deepStrictEqual(d.tabs.map((t) => t.roman), ["I", "II", "III", "IV"]);
+  const n = patches.length;
+  for (const key of ["hairStyle", "hairColour", "marking1", "presetFace", "glasses"]) ui("ck:opt", { key, index: 1 });
+  ui("ck:hex", { key: "hairColour", value: "#112233" });
+  assert.strictEqual(patches.length, n, "หมวดอื่นเลือกไม่ได้");
+  ui("ck:opt", { key: "faceShape", index: 0 }); assert.deepStrictEqual(patches.at(-1), { faceShape: "F0" });
+  handlers.get("pkcreator:close")("{}"); Creator.getSchema = real;
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

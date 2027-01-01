@@ -21,7 +21,14 @@ const emitted = [];
 global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit(n, d) { emitted.push([n, d]); } };
 global.Exports = {
   register: (n, v) => exportsMap.set(n, v),
-  get: (res, n) => (res === "sixski-admin" && n === "api" ? sixski : null),
+  get: (res, n) => (n !== "api" ? null : res === "sixski-admin" ? sixski : res === "Portkey_Bag" ? bagFake : null),
+};
+// กระเป๋าจำลอง
+const cards = new Map(), bagMenus = new Map(), bagItems = {}, bagMsgs = [];
+const bagFake = {
+  ensureItem: (id, def) => { bagItems[id] = bagItems[id] || def; return true; }, registerItemMenu: (id, m) => bagMenus.set(id, m),
+  count: (p) => cards.get(p.id) || 0, take: (p, id, n) => { if ((cards.get(p.id) || 0) < n) return false; cards.set(p.id, cards.get(p.id) - n); return true; },
+  give: (p, id, n) => { cards.set(p.id, (cards.get(p.id) || 0) + n); return { ok: true }; }, closeBag() {}, msg: (p, t, ok) => bagMsgs.push([p.id, t, ok]),
 };
 const metaCalls = [];
 let metaFail = false;
@@ -85,7 +92,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.21.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.22.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -278,7 +285,7 @@ test("คำสั่งแชต /checkcreator: ผู้เล่นเห็�
   chat.length = 0;
   handlers.get("chatCommand")(p, "/checkcreator", "checkcreator");
   const mine = chat.filter((c) => c[0] === 12).map((c) => c[1]);
-  assert.strictEqual(mine.length, 6);
+  assert.strictEqual(mine.length, 7);
   assert.ok(mine.some((l) => l.includes("หมดสติแล้วฟื้นที่")));
   assert.ok(mine[1].includes("เลข 707"));
   assert.ok(mine[2].includes("วันเกิด: -") && mine[2].includes("สัญชาติ: -"));
@@ -929,6 +936,72 @@ test("v1.13.0 ออกเกมทั้งที่แปลงร่าง: �
   const q = mkForm(504, 5003); q.look = JSON.parse(JSON.stringify(cut)); spawn(q); await wait(4100);
   assert.strictEqual(q.look.gender, "female", "ยังเป็นร่างแปลง = ใส่ร่างจริงให้"); assert.ok(!S.forms()["5003"].on && !api.formActive(q)); assert.strictEqual(api.saveFormLook(q, GIRL), false);
   delete core.metadata.getCharacter;
+});
+
+// ---- v1.22.0 บัตรศัลยกรรม ----
+const FACE = { version: 5, gender: "female", pronoun: "witch", presets: { preset: "BodyFemale01", faceShape: "F1", skin: "S1", eyeColour: "E1", marking2: "M0", marking1: "C1", hairStyle: "HF1" }, facialHair: "", voice: { tone: 0, pitch: 0 }, scale: 1 };
+const withP = (o, x = {}) => ({ ...FACE, ...x, presets: { ...FACE.presets, ...o } });
+function mkCard(id, cid, n = 1) { const p = mkForm(id, cid); p.look = JSON.parse(JSON.stringify(FACE)); perms.delete(id); cards.set(id, n); return p; }
+const useIt = (p) => bagMenus.get("pkcreator_surgery").run(p, "surgery_card", "use");
+const looksOf = (cid) => metaCalls.filter((x) => x[0] === cid && x[1] === "look").map((x) => x[2]);
+test("v1.22.0 บัตรศัลยกรรม: ไอเท็มกับเมนูอยู่ในกระเป๋า · ใช้แล้วเปิดเฉพาะโหมดศัลยกรรม ยังไม่หักบัตร", () => {
+  assert.strictEqual(bagItems.surgery_card.label, "บัตรศัลยกรรม");
+  const m = bagMenus.get("pkcreator_surgery");
+  const p = mkCard(601, 6001);
+  assert.strictEqual(m.list(p, "surgery_card").length, 1); assert.strictEqual(m.list(p, "apple").length, 0);
+  useIt(p);
+  const o = last(p, "pkcreator:open")[1];
+  assert.deepStrictEqual([o.surgery, o.create, o.thai, o.thaiRequired, o.profile, o.spot, o.hidden, o.form], [true, false, false, false, null, null, [], null]);
+  assert.strictEqual(cards.get(601), 1);
+  client.get("pkcreator:skip")(p); assert.ok(!S.sessions.has(601)); assert.strictEqual(cards.get(601), 1, "ยกเลิก = บัตรยังอยู่");
+  const q = mkCard(602, 6002, 0); useIt(q); assert.ok(!S.sessions.has(602)); assert.ok(bagMsgs.some((x) => x[0] === 602 && x[2] === false));
+});
+test("v1.22.0 บันทึก: หักบัตร 1 ใบ เก็บเฉพาะหมวดศัลยกรรม + ส่วนสูง + เสียง · ชื่อ วันเกิด ผม ไม่เปลี่ยน", async () => {
+  const p = mkCard(603, 6003, 2); useIt(p);
+  client.get("pkcreator:height")(p, JSON.stringify({ pct: 106 }));
+  client.get("pkcreator:save")(p, JSON.stringify({ thai: "ปลอม", pronoun: "wizard", first: "X", last: "Y", birthDay: 1, birthMonth: 1, nationality: "Thai" }));
+  handlers.get("playerAppearanceChanged")(p, withP({}), 2);   // หน้าตาเดิม (เช่น ชุดเปลี่ยน) = ยังไม่ใช่อันที่แต่ง
+  assert.strictEqual(cards.get(603), 2);
+  const nu = withP({ faceShape: "F9", skin: "S4", eyeColour: "#112233", marking2: "M3", hairStyle: "HF7", marking1: "C5" }, { pronoun: "wizard", voice: { tone: 1, pitch: 2 }, facialHair: "B1" });
+  p.look = nu; handlers.get("playerAppearanceChanged")(p, nu, 3); await wait(20);
+  assert.strictEqual(cards.get(603), 1);
+  const [l] = looksOf(6003); assert.strictEqual(looksOf(6003).length, 1);
+  assert.deepStrictEqual(l.presets, { ...FACE.presets, faceShape: "F9", skin: "S4", eyeColour: "#112233", marking2: "M3" });
+  assert.deepStrictEqual([l.gender, l.pronoun, l.facialHair, l.voice], ["female", "witch", "", { tone: 1, pitch: 2 }]);
+  assert.strictEqual(S.chars()["6003"].height, 106); assert.ok(!S.chars()["6003"].thai && !S.chars()["6003"].profile);
+  assert.ok(!metaCalls.some((x) => x[0] === 6003 && x[1] !== "look")); assert.ok(!S.sessions.has(603));
+});
+test("v1.22.0 เปลี่ยนเพศไม่ได้: ไม่บันทึก คืนหน้าตาเดิม บัตรยังอยู่", async () => {
+  const p = mkCard(604, 6004); useIt(p);
+  client.get("pkcreator:save")(p, "{}");
+  const boy = withP({ preset: "BodyMale03", faceShape: "F2" }, { gender: "male", pronoun: "wizard" });
+  p.look = boy; handlers.get("playerAppearanceChanged")(p, boy, 3); await wait(30);
+  assert.strictEqual(cards.get(604), 1); assert.strictEqual(looksOf(6004).length, 0);
+  assert.strictEqual(p.look.gender, "female"); assert.strictEqual(p.look.presets.faceShape, "F1"); assert.ok(!S.sessions.has(604));
+});
+test("v1.22.0 ไม่เปลี่ยนอะไร = บัตรยังอยู่ · เปลี่ยนแค่ส่วนสูง (เกมไม่ส่งหน้าตา) = บันทึกได้", async () => {
+  const p = mkCard(605, 6005); useIt(p); client.get("pkcreator:save")(p, "{}"); await wait(120);
+  assert.strictEqual(cards.get(605), 1); assert.strictEqual(looksOf(6005).length, 0); assert.ok(!S.sessions.has(605));
+  useIt(p); client.get("pkcreator:height")(p, JSON.stringify({ pct: 95 })); client.get("pkcreator:save")(p, "{}"); await wait(120);
+  assert.strictEqual(cards.get(605), 0); assert.strictEqual(S.chars()["6005"].height, 95);
+});
+test("v1.22.0 บัตรหายระหว่างแต่ง / ฐานข้อมูลล่ม / หลุด = ไม่เสียบัตรฟรี ไม่ได้หน้าใหม่ฟรี", async () => {
+  const nu = withP({ faceShape: "F5" });
+  const send = async (p) => { client.get("pkcreator:save")(p, "{}"); p.look = nu; handlers.get("playerAppearanceChanged")(p, nu, 3); };
+  let p = mkCard(606, 6006); useIt(p); cards.set(606, 0); client.get("pkcreator:save")(p, "{}"); assert.ok(!last(p, "pkcreator:commit"), "ไม่มีบัตร = ไม่ให้บันทึก");
+  cards.set(606, 1); client.get("pkcreator:save")(p, "{}"); cards.set(606, 0); p.look = nu; handlers.get("playerAppearanceChanged")(p, nu, 3); await wait(30);
+  assert.strictEqual(looksOf(6006).length, 0); assert.strictEqual(p.look.presets.faceShape, "F1");
+  p = mkCard(607, 6007); useIt(p); metaFail = true; await send(p); await wait(30); metaFail = false;
+  assert.strictEqual(cards.get(607), 1, "คืนบัตร"); assert.strictEqual(p.look.presets.faceShape, "F1"); assert.ok(!S.sessions.has(607));
+  p = mkCard(608, 6008); useIt(p); client.get("pkcreator:save")(p, "{}"); handlers.get("playerDisconnect")(p); p.connected = false; await wait(120);
+  assert.strictEqual(cards.get(608), 1); assert.strictEqual(looksOf(6008).length, 0);
+  p = mkCard(609, 6009); useIt(p); client.get("pkcreator:save")(p, "{}"); client.get("pkcreator:commitFailed")(p, "{}"); await wait(120);
+  assert.strictEqual(cards.get(609), 1); assert.ok(!S.sessions.has(609));
+});
+test("v1.22.0 /checkcreator บอกสถานะบัตร · แอดมินสั่งแต่งตัวใหม่ยังได้ครบทุกหมวด", () => {
+  const p = mkCard(610, 6010, 3); handlers.get("chatCommand")(p, "", "checkcreator");
+  assert.ok(chat.some((c) => c[0] === 610 && /บัตรศัลยกรรม: ต่อกับกระเป๋าแล้ว ✅ · คุณมี 3 ใบ/.test(c[1])));
+  assert.strictEqual(typeof S.openFor(p, null), "string"); assert.strictEqual(last(p, "pkcreator:open")[1].surgery, false); client.get("pkcreator:cancel")(p);
 });
 
 (async () => {
