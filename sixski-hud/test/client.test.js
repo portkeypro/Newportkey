@@ -57,6 +57,20 @@ const conf = (hud) => ({ version: "2.0.0", hud: { pos: "bc", scale: 100, showId:
 const tests = [];
 const test = (name, fn) => tests.push([name, fn]);
 
+test("v3.15.0 dark screen on the way to the hospital: on, off, and comes back by itself", () => {
+  const c = makeClient(), cam = [];
+  c.ctx.Camera = { fade: (o) => cam.push([o.from, o.to, !!o.hold]), stopFade: () => cam.push("stop") };
+  c.runTimeouts();
+  c.server("sxhud:dim", { on: false });
+  assert.strictEqual(cam.length, 0, "never touches the camera when it was not dark");
+  c.server("sxhud:dim", { on: true });
+  assert.deepStrictEqual(cam, [[0, 1, true]]);
+  c.server("sxhud:dim", { on: false });
+  assert.deepStrictEqual(cam.slice(1), ["stop", [1, 0, false]]);
+  c.server("sxhud:dim", { on: true }); c.runTimeouts();
+  assert.deepStrictEqual(cam.slice(-1), [[1, 0, false]], "failsafe");
+});
+
 test("v3.0.1 asks again until the server settings arrive, then stops", () => {
   const n = (c) => c.toServer.filter((x) => x[0] === "sxhud:hello").length;
   const c = makeClient(); assert.strictEqual(n(c), 1);
