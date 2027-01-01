@@ -1012,10 +1012,10 @@ t("v1.12.1 buy without a working try: worn first, then charged; cannot be worn �
   eq(x.w.C().owned(x.g), []); eq(x.w.B().money(x.g), 1000); eq(x.g.worn.Outfit, "Outfit_022_Common"); yes(!x.g.inv.has(VEST));
   yes(/ยังใส่ชุดนี้ไม่ขึ้น/.test(JSON.stringify([lastToast(x.w, x.g), x.g.out])), "Thai message, no code");
 });
-t("v1.12.1 sold to female characters only: a male does not see it and cannot buy it; every house can", async () => {
-  const x = girl(), m = x.w.mkP(10, { name: "Tom", gender: "male", at: { x: 50, y: 0, z: 95 } }); x.w.bag.run("acct")(m).money = 1000;
-  const see = (p) => x.w.clo.run("shopView")(p, "s1").items.map((i) => i.id); eq(see(m), []); eq(see(x.g), [VEST]);
-  x.open(m); x.cli("pkclo:buy", m, { id: VEST }); await flush(); eq(x.w.B().money(m), 1000); eq(x.w.C().owned(m), []);
+t("v1.15.0 summer vest set (076) is for both: a male sees it, tries it, buys it and wears it; every house can", async () => {
+  const x = girl(), m = x.w.mkP(10, { name: "Tom", gender: "male", at: { x: 50, y: 0, z: 95 } }); x.w.bag.run("acct")(m).money = 1000; m.inv.set("Outfit_022_Common", 1); m.worn.Outfit = "Outfit_022_Common";
+  const see = (p) => x.w.clo.run("shopView")(p, "s1").items.map((i) => i.id); eq(see(m), [VEST]); eq(see(x.g), [VEST]);
+  x.open(m); x.cli("pkclo:buy", m, { id: VEST }); await flush(120); eq(x.w.B().money(m), 500); eq(x.w.C().owned(m), [VEST]); eq(m.worn.Outfit, VEST);
 });
 t("v1.12.1 left the game while the vest is being put on: nothing charged, no crash", async () => {
   const x = girl({ noNative: [VEST] }); x.open(x.g); x.g.connected = false; x.cli("pkclo:buy", x.g, { id: VEST }); await flush(80); eq(x.w.B().money(x.g), 1000); eq(x.w.C().owned(x.g), []);

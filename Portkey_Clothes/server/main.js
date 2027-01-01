@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.14.0
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.15.0
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.14.0";
+const VERSION = "1.15.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -445,7 +445,7 @@ const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 // ตัวแทนหาให้ตอนแอดมินลองครั้งแรก (ลองใส่ในเมนู หรือ /vesttest) แล้วจำใน settings.lookHosts
 // ---------------------------------------------------------------------
 const VEST = "Outfit_076_Legendary";
-const LOOKS = new Map([[VEST, "F"]]);   // รหัส -> เพศที่ใส่ได้ (076 ของผู้ชายยังเป็นกั๊กเดิมของเกม)
+const LOOKS = new Map([[VEST, ""]]);   // รหัส -> เพศที่ใส่ได้ ("" = ทั้งสองเพศ) · v1.15.0 076 มีแบบผู้ชายแล้ว (portkey_models 1.0.23)
 // v1.13.0 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ (portkey_models 1.0.18 วางทับชุดเดิมของเกม): ใส่แบบเดียวกับชุดกั๊ก (รอให้ขึ้นบนตัว ลองซ้ำ ขึ้นแล้วค่อยหักเงิน)
 // ยังไม่เคยลอง = ใช้รหัสจริงไปก่อน คนที่มีชุดเดิมอยู่แล้วใส่ได้ตามปกติ
 const SET = [{ slot: "Outfit", rx: /^Outfit_106_[A-Za-z]+$/, en: "Dress" }, { slot: "Back", rx: /^Back_006_[A-Za-z]+$/, en: "Cape" }, { slot: "Head", rx: /^Head_046_[A-Za-z]+$/, en: "Beret" }];

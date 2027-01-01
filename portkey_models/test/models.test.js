@@ -105,27 +105,33 @@ const importsOf = (b) => { const a = b.readInt32LE(40), z = b.readInt32LE(44), o
 const CL = "/Game/RiggedObjects/Characters/Human/Clothing/", VF = `${CL}Upper_F/Jacket_ArcaneVest01/`, VM = `${CL}Upper_M/Jacket_ArcaneVest01/`, GA76 = "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_076_F";
 /** ชื่อทั้งหมดในไฟล์หนึ่งชิ้น */
 const namesOf = (b) => { const out = [], end = b.readInt32LE(24) + b.readInt32LE(28); for (let p = b.readInt32LE(24); p < end;) { const l = b.readUInt16BE(p); out.push(b.toString("latin1", p + 2, p + 2 + l)); p += 2 + l; } return out; };
-const vestPkgs = () => chunksOf("portkeyvest_p").filter((x) => x.type === 2).map((x) => ({ ...x, names: namesOf(x.b) }));
+const VESTP = ["portkeyvest_p", "portkeyvestboy_p"], vestPkgs = (n = VESTP) => n.flatMap((k) => chunksOf(k)).filter((x) => x.type === 2).map((x) => ({ ...x, names: namesOf(x.b) }));
 const pubOf = (b) => { const out = []; for (let p = b.readInt32LE(44); p < b.readInt32LE(48); p += 72) out.push(b.readBigUInt64LE(p + 56)); return out.filter((v) => v !== 0xffffffffffffffffn); };
 test("ชุดกั๊ก: ทับไฟล์เดิมของ 076 ครบสาย ไม่มีไฟล์ชื่อใหม่ และไม่แตะ 052", () => {
-  const all = vestPkgs(), toc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.utoc"), "latin1");
-  const want = [GA76, `${VF}DA_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master_A`, ...["", "_A", "_B"].map((k) => `${VM}SK_HUM_M_Upp_ArcaneVest01_Master${k}`), ...["D", "N", "MROA"].map((k) => `${VM}Textures/T_HUM_M_Upp_ArcaneVest01_${k}`)];
+  const all = vestPkgs(), toc = VESTP.map((k) => fs.readFileSync(path.join(root, `paks/${k}.utoc`), "latin1")).join("");
+  const want = [GA76, GA76.replace(/F$/, "M"), `${VM}DA_HUM_M_Upp_ArcaneVest01_Master`, `${VF}DA_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master`, `${VF}SK_HUM_F_Upp_ArcaneVest01_Master_A`, ...["", "_A", "_B"].map((k) => `${VM}SK_HUM_M_Upp_ArcaneVest01_Master${k}`), ...["D", "N", "MROA"].map((k) => `${VM}Textures/T_HUM_M_Upp_ArcaneVest01_${k}`)];
   assert.strictEqual(all.length, want.length);
   for (const w of want) { const f = w.split("/").pop(); assert.ok(toc.includes(`${f}.uasset`), f); assert.ok(all.some((x) => x.names.includes(w) && x.names.includes(f)), w); }
   for (const x of all) assert.ok(!x.names.some((n) => /Portkey|Outfit_052|CasualShirt|StuUni/.test(n)), x.names[0]);
-  for (const f of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas") && x !== "portkeyvest_p.ucas")) assert.ok(!fs.readFileSync(path.join(root, "paks", f)).includes("GearAppearances/Outfit/DA_GA_Outfit_076"), f);
-  assert.strictEqual(chunksOf("portkeyvest_p").filter((x) => x.type === 3).length, 6); // ลาย 3 + โมเดลชาย 3
+  for (const f of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas") && !VESTP.includes(x.slice(0, -5)))) assert.ok(!fs.readFileSync(path.join(root, "paks", f)).includes("GearAppearances/Outfit/DA_GA_Outfit_076"), f);
+  assert.strictEqual(VESTP.flatMap((k) => chunksOf(k)).filter((x) => x.type === 3).length, 3); // ลาย 3
+  const ids = VESTP.flatMap((k) => chunksOf(k)).filter((x) => x.type !== 10).map((x) => `${x.id}-${x.type}`); assert.strictEqual(new Set(ids).size, ids.length, "สองไฟล์ทับชิ้นเดียวกัน");
   for (const f of fs.readdirSync(path.join(root, "paks"))) assert.ok(fs.statSync(path.join(root, "paks", f)).size < 95e6, `${f} ใหญ่เกินที่ GitHub รับ`);
 });
-test("ชุดกั๊ก: ชุด → ชิ้นส่วน → โมเดล → เนื้อผ้าเดิม ต่อกันครบ · ค่าสีต่างกันทุกบ้าน", () => {
-  const all = vestPkgs(), by = (n) => all.find((x) => pubOf(x.b).length && x.names.includes(n) && x.names.includes(n.split("/").pop()) && !x.names.some((m) => m.startsWith("/Game/Data") && m !== n) && (n === GA76 || !x.names.includes(GA76)));
-  const da = all.find((x) => x.names.includes("CharacterPieceType")), ga = all.find((x) => x.names.includes("OutfitItems")), sk = all.filter((x) => x.names.some((n) => /^SK_HUM_F/.test(n)) && x !== da); assert.ok(by(GA76)); assert.strictEqual(sk.length, 2);
+for (const [G, pak, nSk] of [["F", "portkeyvest_p", 2], ["M", "portkeyvestboy_p", 3]]) test(`ชุดกั๊ก ${G}: ชุด → ชิ้นส่วน → โมเดล → เนื้อผ้าเดิม ต่อกันครบ · แขนสั้น · ค่าสีต่างกันทุกบ้าน`, () => {
+  const all = vestPkgs([pak]), id = GA76.replace(/F$/, G);
+  const da = all.find((x) => x.names.includes("CharacterPieceType")), ga = all.find((x) => x.names.includes("OutfitItems")), sk = all.filter((x) => x.names.some((n) => new RegExp(`^SK_HUM_${G}`).test(n)) && x !== da); assert.ok(ga.names.includes(id)); assert.strictEqual(sk.length, nSk);
   assert.ok(importsOf(ga.b).includes(pubOf(da.b)[0])); for (const s of sk) { assert.ok(pubOf(s.b).some((v) => importsOf(da.b).includes(v))); assert.ok(s.names.includes(`${VM}Materials/MI_HUM_M_Upp_ArcaneVest01`)); }
+  // v1.0.23 ผิวแขน: เกมเลือกแขนเปล่าตามช่อง SleeveLength ของเสื้อ (ไม่มีช่องนี้ = แขนยาว ต้นแขนหาย) · ต้องเป็นของเสื้อเอง ไม่ใช่ของกฎเสื้อคลุม
+  const N = (d, ...k) => Buffer.concat(k.map((n) => { const o = Buffer.alloc(8), q = d.names.indexOf(n); assert.ok(q >= 0, n); o.writeUInt32LE(q, 0); return o; })), body = da.b.readInt32LE(56), sl = da.b.indexOf(N(da, "SleeveLength", "EnumProperty"), body);
+  assert.strictEqual(sl, da.b.indexOf(N(da, "DefaultMesh", "ObjectProperty"), body) - 41); assert.ok(da.b.subarray(sl + 33, sl + 41).equals(N(da, "ESleeveLengthEnum::SLEEVE_LENGTH_SHORT")));
+  // ใส่เสื้อคลุมแบบไหนก็ต้องมีโมเดล (เดิมคลุมแบบปิดซ่อนเสื้อ แต่กางเกง/กระโปรงอยู่ในเสื้อแล้ว)
+  const mk = N(da, "Mesh", "ObjectProperty"); let meshes = 0; for (let p = da.b.indexOf(mk, body); p >= 0; p = da.b.indexOf(mk, p + 8)) { meshes++; assert.ok(da.b.readInt32LE(p + 25) < 0, "กฎเสื้อคลุมไม่มีโมเดล"); } assert.ok(meshes >= 2);
   // UV scale: ค่าตั้งต้น 1 (กริฟฟินดอร์) + 4 บ้านไม่ซ้ำกัน
   const i = ga.names.indexOf("UV scale"); assert.ok(i >= 0); const key = Buffer.alloc(8); key.writeUInt32LE(i, 0); const v = []; for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push(ga.b.readFloatLE(p + 8));
   assert.strictEqual(v.length, 5); assert.strictEqual(v[0], 1); assert.strictEqual(v[1], 1); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.02));
   // รองเท้ารวมในโมเดลชุดแล้ว ช่องรองเท้าเดิมต้องไม่มี ไม่งั้นซ้อนสองคู่ · เหลือ เสื้อ + ถุงเท้า
-  const has = (n) => { const j = ga.names.indexOf(n), k = Buffer.alloc(8); k.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(k, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Socks") && !has("Shoes") && !has("Lower"));
+  const has = (n) => { const j = ga.names.indexOf(n), k = Buffer.alloc(8); if (j < 0) return false; k.writeUInt32LE(j, 0); return ga.b.indexOf(k, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Socks") && !has("Shoes") && !has("Lower"));
   for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), h);
 });
 // ---- v1.0.18 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ ----
@@ -153,8 +159,8 @@ test("ชุดเอี๊ยม ผ้าคลุม เบเรต์: ม�
     const ga = pkgsOf(n).find((x) => x.names.includes("OutfitItems") && x.names.includes(c.ga)); assert.ok(ga, n);
     for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), `${n} ${h}`);
     if (n === "portkeycapelet_p") { const v = floats(ga, "UV scale"); assert.strictEqual(v.length, 5); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.01)); }
-    if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes"), "ถุงเท้าเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น"); }
-    if (n === "portkeyboyset_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Shoes") && !has("Socks"), "ผู้ชายใช้รองเท้าของเกม"); }
+    if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); if (j < 0) return false; b.writeUInt32LE(j, 0); return ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes"), "ถุงเท้าเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น"); }
+    if (n === "portkeyboyset_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); if (j < 0) return false; b.writeUInt32LE(j, 0); return ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Shoes") && !has("Socks") && !has("Lower"), "รองเท้าและกางเกงอยู่ในชุดแล้ว ต้องไม่ซ้อน"); }
     if (n === "portkeypinafore_p" || n === "portkeyboyset_p") { const v = floats(ga, "Overlay_Opacity[1]"); assert.ok(v.length >= 1 && v.every((x) => x === 0), `${n} ผ้าเทาของเกมต้องไม่ทับสี ${v}`); }
   }
 });
@@ -180,15 +186,19 @@ function vest(o = {}) {
 }
 test("/vestcheck: บอกรุ่น ชุด บ้าน และโมเดลเปิดได้ · ของโชว์หายเองครบ", () => {
   const w = vest(); w.sv.chatCommand(w.p, "/vestcheck", "vestcheck");
-  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_076_Epic OK[\s\S]*Ravenclaw[\s\S]*Red vest dress with black strap shoes = new files OK/); assert.ok(w.chat.every((x) => x[1]));
+  assert.match(w.text(), /v1\.0\.\d+[\s\S]*Outfit_076_Epic OK[\s\S]*Ravenclaw[\s\S]*Red vest dress with SHORT sleeves[\s\S]*new files OK/); assert.ok(w.chat.every((x) => x[1]));
   assert.ok(!/[^\x20-\x7e\n]/.test(w.text()), "แชทในเกมไม่มีฟอนต์ไทย"); assert.strictEqual(w.spawned[0][1][2], 10); w.timers[0](); assert.deepStrictEqual([...w.gone], [11]);
   const utoc = fs.readFileSync(path.join(root, "paks/portkeyvest_p.ucas")); for (const [m] of w.spawned) assert.ok(utoc.includes(m.split(".")[0]), m);
 });
 test("/vestcheck: ใส่ชุดอื่น ไม่มีบ้าน ตัวละครชาย โมเดลไม่โหลด หรือเครื่องลองไม่ได้ = บอกตรงจุด", () => {
   let w = vest({ gear: { Outfit: { itemId: "Outfit_030_Common" } }, p: { house: "Unaffiliated", gender: "male" }, load: [0] }); w.sv.chatCommand(w.p, "", "vestcheck");
-  for (const r of [/wear Outfit 076/, /House: none/, /female characters only/, /Files: NOT loaded/]) assert.match(w.text(), r);
+  for (const r of [/wear Outfit 076/, /House: none/, /Files: NOT loaded/]) assert.match(w.text(), r);
   w = vest({ gear: {} }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /Outfit: none/);
   w = vest({ p: { gear: null }, noPos: true }); w.sv.chatCommand(w.p, "", "vestcheck"); assert.match(w.text(), /could not read it[\s\S]*could not test on your PC/);
+});
+test("v1.0.23 /vestcheck ตัวละครชาย: โชว์โมเดลของผู้ชาย มีในไฟล์ของเราจริง", () => {
+  const w = vest({ p: { gender: "male" } }); w.sv.chatCommand(w.p, "/vestcheck", "vestcheck"); assert.match(w.text(), /boys' model[\s\S]*shorts above the knee/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  assert.strictEqual(w.spawned.length, 1); const m = w.spawned[0][0]; assert.match(m, /Upper_M\/Jacket_ArcaneVest01\/SK_HUM_M_/); assert.ok(vestPkgs(["portkeyvestboy_p"]).some((x) => x.names.includes(m.split(".")[0])), m);
 });
 test("/vestcheck: ใส่ผ่านชุดตัวแทนที่โชว์หน้าตา 076 = OK · ตัวแทนที่ไม่ได้ใส่อยู่ไม่นับ", () => {
   const gear = { Outfit: { itemId: "Outfit_030_Common" } }, row = (equipped) => ({ inventory: { list: () => [null, { itemId: "Outfit_030_Common", equipped, appearanceOverride: "Outfit_076_Legendary" }] } });
@@ -215,7 +225,7 @@ test("/setcheck: ชิ้นที่ไม่ได้ใส่ ตัวแ�
 });
 test("v1.0.22 /setcheck ตัวละครชาย: โชว์โมเดลของผู้ชาย มีในไฟล์ของเราจริง", () => {
   const w = vest({ gear: WORE, load: [11, 12, 13], p: { gender: "male" } }); w.sv.chatCommand(w.p, "/setcheck", "setcheck");
-  assert.match(w.text(), /3 boys' models[\s\S]*trousers/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  assert.match(w.text(), /3 boys' models[\s\S]*vest with a crest[\s\S]*trousers/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
   const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); assert.strictEqual(w.spawned.length, 3);
   for (const [m] of w.spawned) { assert.match(m, /_M\//); assert.ok(names.includes(m.split(".")[0].toLowerCase()), m); }
 });
