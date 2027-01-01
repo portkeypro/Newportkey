@@ -1,5 +1,5 @@
-// portkey_models v1.0.19 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck · หุ่นชุดผู้ชาย /maleshow
-const VERSION = "1.0.19";
+// portkey_models v1.0.20 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กชุดกั๊ก /vestcheck · ชุดเอี๊ยม /setcheck · หุ่นชุดผู้ชาย /maleshow
+const VERSION = "1.0.20";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -64,7 +64,7 @@ Events.onClient("pkmodels:set", (player, raw) => {
   if (!d || d.err === true || !Array.isArray(d.ok)) return say(player, "Files: could not test on your PC, send a picture", false);
   const bad = SET.filter((_, i) => d.ok[i] !== true).map((x) => x[2]);
   if (bad.length) return say(player, `Files: NOT loaded: ${bad.join(", ")} -> leave the game and join again`, false);
-  say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Pleated pinafore dress + short cape with a big bow + plain round beret = new files OK. A long old dress or a long cape = old files, restart the game");
+  say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Tartan skirt dress with a crest on the shirt + short cape with a big bow + plain round beret = new files OK. A long old dress or a long cape = old files, restart the game");
 });
 // v1.0.19 /maleshow: หุ่นใส่ชุดผู้ชาย 4 บ้าน ยืนเรียงตรงหน้า 5 นาที ให้เดินดูรอบตัวได้ (ทุกคนแถวนั้นเห็น) · /maleshow off เก็บ
 const SHOW = [["G", 0], ["H", 1], ["R", 2], ["S", 3]], SHOW_SEC = 300, FLAT = "/Game/Portkey/Shared/T_Flat_MROA.T_Flat_MROA";
