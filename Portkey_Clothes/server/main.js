@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.15.0
+// Portkey_Clothes (ฝั่งเซิร์ฟเวอร์)  v1.16.0
 // ร้านชุด (ใช้ NPC ของ Portkey_Shop) + ตู้เสื้อผ้า + เซตชุด + วงล้อถอดชุด (F4) + ร้านตัดผม
 // ย้ายมาจาก Portkey_character 1.2.4 (PortkeyProj) ให้ใช้กับระบบปัจจุบัน:
 // - เมนูแอดมิน = sixski-admin (หน้า 👗 ร้านชุด) · เงิน = Portkey_Bag · NPC ร้าน = Portkey_Shop (ประเภทร้าน "ร้านชุด")
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Clothes";
-const VERSION = "1.15.0";
+const VERSION = "1.16.0";
 const HOST = "sixski-admin", BAG = "Portkey_Bag", SHOP = "Portkey_Shop", DORM = "Portkey_Dormitory", SCHOOL = "Portkey_School";
 const PAGE_ID = "clothes";
 
@@ -347,7 +347,7 @@ const forPlayer = (line, player) => forHouse(line, houseOf(player)) && forYear(l
 const genderOnly = (id) => (isCharm(id) ? CHARMS.get(id).g : isLook(id) ? LOOKS.get(id) || "" : (MOD.get(String(id || "")) || {}).g) || "";
 const fitsBody = (player, id) => { const g = genderOnly(id); return !g || g === genderOf(player); };
 // v1.13.0 ชุดเอี๊ยม ผ้าคลุม เบเรต์: โมเดลใหม่มีแต่ของผู้หญิง v1.14.0 มีของผู้ชายแล้ว (portkey_models 1.0.22) = ขายทั้งสองเพศ
-const shopFits = (player, id) => fitsBody(player, id);
+const shopFits = (player, id) => fitsBody(player, id) && !(LONG.rx.test(String(id || "")) && genderOf(player) !== "F");   // v1.16.0 ชุด 054 ขายเฉพาะหญิง (ชายได้เสื้อไหมพรมเดิม) · คนที่มีอยู่แล้วยังใส่ได้
 const shopSees = (player, line) => shopFits(player, line.id) && (forPlayer(line, player) || can(player, "manage"));
 // ชุดประจำปีของปีนี้ + บ้านนี้: { slot: gear }
 // ทับกันทีละช่อง: ทุกบ้าน › ทุกบ้าน เฉพาะเพศ › บ้าน › บ้าน เฉพาะเพศ
@@ -449,7 +449,16 @@ const LOOKS = new Map([[VEST, ""]]);   // รหัส -> เพศที่ใ�
 // v1.13.0 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ (portkey_models 1.0.18 วางทับชุดเดิมของเกม): ใส่แบบเดียวกับชุดกั๊ก (รอให้ขึ้นบนตัว ลองซ้ำ ขึ้นแล้วค่อยหักเงิน)
 // ยังไม่เคยลอง = ใช้รหัสจริงไปก่อน คนที่มีชุดเดิมอยู่แล้วใส่ได้ตามปกติ
 const SET = [{ slot: "Outfit", rx: /^Outfit_106_[A-Za-z]+$/, en: "Dress" }, { slot: "Back", rx: /^Back_006_[A-Za-z]+$/, en: "Cape" }, { slot: "Head", rx: /^Head_046_[A-Za-z]+$/, en: "Beret" }];
-function setPiece(id) { return SET.find((x) => x.rx.test(String(id || ""))) || null; }
+// v1.16.0 ชุดแขนยาว + ถุงน่อง (portkey_models 1.0.24 วางทับ Outfit_054 หญิง · ชายได้เสื้อไหมพรมเดิมของเกม)
+const LONG = { slot: "Outfit", rx: /^Outfit_054_[A-Za-z]+$/, en: "Dress" };
+// เลขชุดของคำสั่ง /dress1 /dress2 /dress3 (ชุดใหม่เพิ่มต่อท้ายที่นี่)
+const DRESS = {
+  1: { items: [{ slot: "Outfit", id: VEST, en: "Dress" }], F: "summer vest dress, short sleeves, socks", M: "summer vest, short sleeves, plain shorts" },
+  2: { items: SET, F: "tartan skirt dress, short cape, beret", M: "vest + tie + tartan trousers, black cape, beret" },
+  3: { items: [LONG], F: "vest dress, long sleeves, tights", M: "the game's own winter sweater (dress 3 is for girls)" },
+};
+const dressNo = (id) => Object.keys(DRESS).find((k) => DRESS[k].items.some((x) => (x.id ? x.id === id : x.rx.test(String(id || ""))))) || "";
+function setPiece(id) { return [...SET, LONG].find((x) => x.rx.test(String(id || ""))) || null; }
 const LOOK_WAIT = "ชุดนี้ยังใส่ไม่ได้ รอแอดมินลองใส่ให้ผ่านก่อน";
 if (!settings.lookHosts || typeof settings.lookHosts !== "object") settings.lookHosts = {};
 for (const k of Object.keys(settings.lookHosts)) if (!isLook(k) || !isGear(settings.lookHosts[k]) || slotOf(settings.lookHosts[k]) !== slotOf(k)) delete settings.lookHosts[k];
@@ -1498,10 +1507,10 @@ function adminTry(actor, id) {
     let bad = "";
     try {
       // v1.12.0 ชุดหน้าตา: ครั้งแรกหาตัวแทนให้ก่อน
-      if (isLook(id) && !lookTested(id)) { await endTrial(me, false); if (!(await findHost(me, id))) throw new Error(`เกมยังไม่รับชุดนี้ พิมพ์ ${setPiece(id) ? "/settest" : "/vesttest"} ดูรายละเอียด`); }
+      if (isLook(id) && !lookTested(id)) { await endTrial(me, false); if (!(await findHost(me, id))) throw new Error(`เกมยังไม่รับชุดนี้ พิมพ์ /dress${dressNo(id)} ดูรายละเอียด`); }
       await tryOn(me, id);
       if (!isLook(id)) { await wait(400); const w = wornId(me, slotOf(id)); if (!w || w.itemId !== id) bad = "ใส่แล้วไม่ติดตัว"; }
-      else if (!shopFits(me, id)) adminToast(actor, `ชุดนี้ขายเฉพาะตัวละครหญิง บนตัวผู้ชายจะเห็นเป็นกั๊กเดิมของเกม`, false); } catch (e) { bad = errText(e); }
+      else if (!shopFits(me, id)) adminToast(actor, `ชุดนี้ขายเฉพาะตัวละครหญิง บนตัวผู้ชายจะเห็นเป็นชุดเดิมของเกม`, false); } catch (e) { bad = errText(e); }
     if (bad) {
       await endTrial(me, false).catch(() => {});
       // v1.12.0 ไม่ซ่อนให้เองแล้ว (บางครั้งใส่ไม่ได้แค่ชั่วคราว ชุดดี ๆ เลยหายไปจากรายการ)
@@ -1876,8 +1885,9 @@ function checkLines(player) {
   try { shown = typeof player.getCosmetics === "function" ? Object.keys(player.getCosmetics() || {}).map((x) => x.toLowerCase()) : null; } catch { shown = null; }
   const ch = CHARM_SLOTS.map((s) => { const id = charmWorn(player, s.id); return id ? `${s.id}=${id}${shown ? (shown.includes(s.key) ? " (on)" : " (NOT ON) ❌") : ""}` : null; }).filter(Boolean);
   out.push(`Accessories: ${canCharm(player) ? "OK ✅" : "NOT AVAILABLE, update ArcaneMP ❌"} · owned ${ownedList(player).filter(isCharm).length} · wearing: ${ch.join(", ") || "none"}`);
-  out.push(`Vest (076 look): ${hostOf(VEST) ? `ready, worn through ${hostOf(VEST)}` : "not ready, an admin must type /vesttest"}${ownedList(player).includes(VEST) ? " · owned" : ""}${wornId(player, "Outfit")?.itemId === VEST ? ` · wearing ${lookShown(player, VEST) ? "✅" : "but the look is lost ❌"}` : ""}`);
-  out.push(`Pinafore set: ${SET.map((x) => { const id = setId(x); return !id ? `${x.en} not in the game list ❌` : `${x.en} ${id} ${lookTested(id) ? "ready" : "not tested, type /settest"}${ownedList(player).includes(id) ? ", owned" : ""}${wornId(player, x.slot)?.itemId === id ? `, wearing ${lookShown(player, id) ? "✅" : "but the look is lost ❌"}` : ""}`; }).join(" · ")}`);
+  out.push(`Vest (076 look): ${hostOf(VEST) ? `ready, worn through ${hostOf(VEST)}` : "not ready, an admin must type /dress1"}${ownedList(player).includes(VEST) ? " · owned" : ""}${wornId(player, "Outfit")?.itemId === VEST ? ` · wearing ${lookShown(player, VEST) ? "✅" : "but the look is lost ❌"}` : ""}`);
+  out.push(`Pinafore set: ${SET.map((x) => { const id = setId(x); return !id ? `${x.en} not in the game list ❌` : `${x.en} ${id} ${lookTested(id) ? "ready" : "not tested, type /dress2"}${ownedList(player).includes(id) ? ", owned" : ""}${wornId(player, x.slot)?.itemId === id ? `, wearing ${lookShown(player, id) ? "✅" : "but the look is lost ❌"}` : ""}`; }).join(" · ")}`);
+  { const id = setId(LONG), w = wornId(player, "Outfit"); out.push(`Long sleeve dress: ${!id ? "not in the game list ❌" : `${id} ${lookTested(id) ? "ready" : "not tested, type /dress3"}${ownedList(player).includes(id) ? ", owned" : ""}${w && w.itemId === id ? `, wearing ${lookShown(player, id) ? "✅" : "but the look is lost ❌"}` : ""}`}`); }
   const icn = Object.keys(settings.icons.wheel).length;
   // v1.8.0 ชุดจากม็อดใส่แบบของตกแต่ง (เกมไม่มีในรายชื่อของ) · บอกชิ้นที่ใส่อยู่ + ชุดของเกมที่ซ่อนไว้ข้างใต้
   const mods = [...CHARMS.values()].filter((c) => c.mod).length;
@@ -1996,48 +2006,53 @@ Events.on("chatCommand", (player, message, command, args) => {
   }).catch((e) => say(player, `vesttest: FAILED (${errText(e)})`, false));
 });
 
-// v1.13.0 /settest: แอดมินใส่ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์พร้อมกัน 3 ชิ้น · /settest off ถอดแล้วใส่ของเดิมคืน
+// v1.16.0 /dress1 /dress2 /dress3: แอดมินใส่ชุดของเซิร์ฟทั้งชุดในคำสั่งเดียว (ดู DRESS) · /dress1 off ถอดแล้วใส่ของเดิมคืน · /settest = /dress2
 // ชิ้นที่ยังไม่มีจะเข้าตู้ให้ชั่วคราว (จำใน rec.setTest) ออกเกมกลางคันก็ยังถอดคืนได้ · ได้ลองเข้าเกมใหม่ด้วยว่าชุดยังอยู่
 function setId(x) {
+  if (x.id) return x.id;
   const ids = ((gameGear() || {})[x.slot] || []).filter((id) => x.rx.test(id)), sold = new Set(Object.values(linesData).flat().map((l) => l && l.id));
   return ids.find(lookTested) || ids.find((id) => sold.has(id)) || ids.find((id) => !/_Legendary$/.test(id)) || ids[0] || "";
 }
 async function setTestOff(player) {
   const r = rec(player), t = r && r.setTest;
   if (!t) return false;
-  for (const x of SET) {
+  for (const x of SLOTS.map((v) => ({ slot: v.id }))) {
     const id = t.on[x.slot];
     if (!id) continue;
     const mine = (wornId(player, x.slot) || {}).itemId === id, old = t.prev[x.slot];
     if (t.added.includes(id)) { r.owned = r.owned.filter((o) => o !== id); await removeOne(player, id); }
     if (!mine) continue;   // เปลี่ยนเป็นชุดอื่นไปแล้ว ไม่ต้องยุ่ง
-    try { if (old && owns(player, old)) await wear(player, old); else await unequipP(player, x.slot); } catch (e) { console.warn(`[${RES}] settest off ${x.slot}: ${errText(e)}`); }
+    try { if (old && owns(player, old)) await wear(player, old); else await unequipP(player, x.slot); } catch (e) { console.warn(`[${RES}] dress off ${x.slot}: ${errText(e)}`); }
   }
   delete r.setTest; save("players"); snapLook(player);
   return true;
 }
 Events.on("chatCommand", (player, message, command, args) => {
-  if (String(command || "").toLowerCase() !== "settest") return;
-  if (!can(player, "manage")) return say(player, "/settest is for admins only", false);
-  const arg = String((Array.isArray(args) ? args[0] : String(message || "").replace(/^\s*\/?settest\b/i, "").trim()) || "").toLowerCase();
-  if (!gearReady(player) || !rec(player)) return say(player, "settest: your character is still loading, try again", false);
+  const cmd = String(command || "").toLowerCase();
+  if (!/^(settest|dress\d*)$/.test(cmd)) return;
+  if (!can(player, "manage")) return say(player, `/${cmd} is for admins only`, false);
+  // "/dress1 off" · "/dress 1 off" (เว้นวรรคก็ได้)
+  const words = (Array.isArray(args) ? args.map(String) : String(message || "").replace(/^\s*\/?[a-z]+\d*/i, "").trim().split(/\s+/)).filter(Boolean).map((x) => x.toLowerCase());
+  const no = cmd === "settest" ? "2" : cmd.slice(5) || (/^\d+$/.test(words[0] || "") ? words.shift() : ""), arg = words[0] || "", dress = DRESS[no], tag = cmd === "settest" ? cmd : `dress${no}`;
+  if (!dress && !(no === "" && arg === "off")) return say(player, `Type ${Object.keys(DRESS).map((k) => `/dress${k} (${DRESS[k].F})`).join(" · ")} · /dress off takes it off`, false);
+  if (!gearReady(player) || !rec(player)) return say(player, `${tag}: your character is still loading, try again`, false);
   queued(player, async () => {
     const r = rec(player);
     await endTrial(player, false);
     const had = await setTestOff(player);
-    if (arg === "off") return say(player, had ? "settest: taken off" : "settest: nothing to take off");
-    if (r.fly && r.fly.on) return say(player, "settest: take off your flying outfit first", false);
+    if (arg === "off") return say(player, had ? `${tag}: taken off` : `${tag}: nothing to take off`);
+    if (r.fly && r.fly.on) return say(player, `${tag}: take off your flying outfit first`, false);
     if (testing.has(player.id)) { try { player.setCosmetic(TEST_KEY, null); } catch { /* ไม่เป็นไร */ } testing.delete(player.id); }
-    say(player, `settest: Portkey_Clothes v${VERSION}, please wait (up to 30 seconds)`);
-    say(player, `settest: ${genderOf(player) === "F" ? "girls' set: tartan skirt dress, short cape, beret" : "boys' set: shirt + tie + tartan trousers, black cape, beret"}`);
+    say(player, `${tag}: Portkey_Clothes v${VERSION}, please wait (up to 30 seconds)`);
+    say(player, `${tag}: ${genderOf(player) === "F" ? "girls'" : "boys'"} set: ${dress[genderOf(player) === "F" ? "F" : "M"]}`);
     const t = r.setTest = { on: {}, prev: {}, added: [] };
     let ok = 0;
-    for (const x of SET) {
+    for (const x of dress.items) {
       if (player.connected === false) return;
       const id = setId(x);
-      if (!id) { say(player, `settest: ${x.en}: FAILED, not in the game's item list`, false); continue; }
+      if (!id) { say(player, `${tag}: ${x.en}: FAILED, not in the game's item list`, false); continue; }
       const before = (wornId(player, x.slot) || {}).itemId || "";
-      if (!(await findHost(player, id, (h, bad) => { if (bad) say(player, `settest: ${x.en}: ${h === id ? "real" : "stand-in"} ${h}: ${bad}`, false); }))) { say(player, `settest: ${x.en}: FAILED, the game refused every way`, false); continue; }
+      if (!(await findHost(player, id, (h, bad) => { if (bad) say(player, `${tag}: ${x.en}: ${h === id ? "real" : "stand-in"} ${h}: ${bad}`, false); }))) { say(player, `${tag}: ${x.en}: FAILED, the game refused every way`, false); continue; }
       // จดก่อนใส่ ออกเกมกลางคันจะได้ถอดคืนได้
       t.on[x.slot] = id; t.prev[x.slot] = before === id ? "" : before;
       if (!owns(player, id)) { t.added.push(id); r.owned.push(id); }
@@ -2045,12 +2060,12 @@ Events.on("chatCommand", (player, message, command, args) => {
       try {
         if (charmsOf(player)[MOD_SLOT_OF(x.slot)]) await setCharm(player, MOD_SLOT_OF(x.slot), "");
         await wear(player, id); ok++;
-        say(player, `settest: ${x.en}: OK, ${id}${hostOf(id) === id ? "" : ` worn through ${hostOf(id)}`}`);
-      } catch (e) { say(player, `settest: ${x.en}: FAILED while wearing (${errText(e)})`, false); }
+        say(player, `${tag}: ${x.en}: OK, ${id}${hostOf(id) === id ? "" : ` worn through ${hostOf(id)}`}`);
+      } catch (e) { say(player, `${tag}: ${x.en}: FAILED while wearing (${errText(e)})`, false); }
     }
     snapLook(player);
-    say(player, `settest: ${ok} of ${SET.length} worn. Take a full body picture, front and back. Type /settest off to take it off`, ok === SET.length);
-  }).catch((e) => say(player, `settest: FAILED (${errText(e)})`, false));
+    say(player, `${tag}: ${ok} of ${dress.items.length} worn. Take a full body picture, front and back. Type /${tag} off to take it off`, ok === dress.items.length);
+  }).catch((e) => say(player, `${tag}: FAILED (${errText(e)})`, false));
 });
 
 // ---------------------------------------------------------------------
