@@ -1122,7 +1122,36 @@ t("v1.13.0 admin: cannot sell before trying on, can after; /clothescheck names e
   const { w, adm } = pinSet({ lines: {} }); const act = (k, d) => w.page("clothes").act(adm, k, d);
   const r = act("lineSave", { shop: "s1", id: PIN[0], name: "x", price: 5 }); yes(/ลองใส่/.test((r && r.error) || ""), JSON.stringify(r));
   act("tryOn", { id: PIN[0] }); await flush(120); eq(adm.worn.Outfit, PIN[0]); yes(!(act("lineSave", { shop: "s1", id: PIN[0], name: "x", price: 5 }) || {}).error);
-  w.fire("Portkey_Clothes", "chatCommand", adm, "/clothescheck", "clothescheck"); yes(/Pinafore set: Dress Outfit_106_Epic ready, wearing ✅ · Cape Back_006_Common not tested, type \/settest · Beret/.test(vestSaid(w, adm)), vestSaid(w, adm));
+  w.fire("Portkey_Clothes", "chatCommand", adm, "/clothescheck", "clothescheck"); yes(/Pinafore set: Dress Outfit_106_Epic ready, wearing ✅ · Cape Back_006_Common not tested, type \/dress2 · Beret/.test(vestSaid(w, adm)), vestSaid(w, adm));
+});
+
+// ---------------- v1.16.0 /dress1 /dress2 /dress3 ----------------
+const LONGV = "Outfit_054_Common", dressSet = (o = {}) => pinSet({ gear: [...PGEAR, LONGV], ...o });
+const OLD = "Outfit_022_Common", wearOld = (w, a) => { a.inv.set(OLD, 1); a.worn.Outfit = OLD; w.clo.run("rec")(a).owned.push(OLD); };
+t("v1.16.0 /dress1 → /dress2 → /dress3 → /dress off: each puts the whole set on, nothing left from the one before, old clothes back", async () => {
+  const { w, p, adm } = dressSet(); wearOld(w, adm);
+  for (const c of ["dress1", "dress2", "dress3", "dress"]) { chat(w, p, "/" + c, []); await flush(); } eq((vestSaid(w, p).match(/admins only/g) || []).length, 4); eq(w.C().owned(p), []);
+  chat(w, adm, "/dress1", []); await flush(200); eq(wornAll(adm), [VEST, "", ""]); yes(/dress1: girls' set: summer vest dress[\s\S]*dress1: 1 of 1 worn[\s\S]*\/dress1 off/.test(vestSaid(w, adm)), vestSaid(w, adm));
+  chat(w, adm, "/dress2", []); await flush(300); eq(wornAll(adm), PIN); yes(!adm.inv.has(VEST)); yes(/dress2: 3 of 3 worn/.test(vestSaid(w, adm)));
+  chat(w, adm, "/dress 3", ["3"]); await flush(200); eq(wornAll(adm), [LONGV, "", ""]); yes(/dress3: girls' set: vest dress, long sleeves, tights[\s\S]*dress3: 1 of 1 worn/.test(vestSaid(w, adm))); eq(w.C().owned(adm), [OLD, LONGV]);
+  chat(w, adm, "/dress off", ["off"]); await flush(100); eq(wornAll(adm), [OLD, "", ""]); eq(w.C().owned(adm), [OLD]); yes(!/[^\x20-\x7e\n]/.test(vestSaid(w, adm).replace(/·/g, "")), "no Thai in the game chat");
+});
+t("v1.16.0 /dress1 through a stand-in, off takes the stand-in out; args missing = read from the message; wrong number = list", async () => {
+  const { w, adm } = dressSet({ adm: REFUSE }); wearOld(w, adm);
+  chat(w, adm, "/dress1", []); await flush(300); yes(/worn through/.test(vestSaid(w, adm)), vestSaid(w, adm)); eq(adm.ov.Outfit, VEST); const host = adm.worn.Outfit;
+  chat(w, adm, "/dress1 off"); await flush(100); eq(adm.worn.Outfit, OLD); yes(!adm.inv.has(host)); yes(!adm.inv.has(VEST));
+  for (const m of ["/dress9", "/dress"]) { const n = w.chat.length; chat(w, adm, m); await flush(); yes(/\/dress1 .*\/dress2 .*\/dress3/.test(w.chat[n][1])); } eq(adm.worn.Outfit, OLD);
+  chat(w, adm, "/dressup", []); await flush(); eq(adm.worn.Outfit, OLD);
+});
+t("v1.16.0 long sleeve dress: sold to girls only, tried before selling, a boy who already has it keeps wearing it; /clothescheck shows it", async () => {
+  const x = dressSet({ lines: { s1: [{ id: LONGV, name: "long", price: 100, houses: [] }] } }), { w, open, cli } = x;
+  const m = w.mkP(10, { name: "M", gender: "male", at: { x: 50, y: 0, z: 95 } }); w.bag.run("acct")(m).money = 1000;
+  const see = (q) => w.clo.run("shopView")(q, "s1").items.map((i) => i.id); eq(see(m), []); eq(see(x.g), [LONGV]);
+  open(m); cli("pkclo:buy", m, { id: LONGV }); await flush(100); eq(w.B().money(m), 1000); eq(w.C().owned(m), []);
+  open(x.g); cli("pkclo:buy", x.g, { id: LONGV }); await flush(150); eq(w.B().money(x.g), 900); eq(x.g.worn.Outfit, LONGV);
+  w.clo.run("rec")(m).owned.push(LONGV); await w.clo.run("wear")(m, LONGV); eq(m.worn.Outfit, LONGV);
+  w.fire("Portkey_Clothes", "chatCommand", x.adm, "/clothescheck", "clothescheck"); yes(/Long sleeve dress: Outfit_054_Common not tested, type \/dress3/.test(vestSaid(w, x.adm)));
+  const b = w.mkP(12, { name: "AdminB", gender: "male" }); w.clo.run("rec")(b); chat(w, b, "/dress3", []); await flush(150); if (/admins only/.test(vestSaid(w, b))) throw new Error("admin expected"); yes(/winter sweater/.test(vestSaid(w, b)), vestSaid(w, b));
 });
 
 done();

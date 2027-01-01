@@ -131,7 +131,7 @@ for (const [G, pak, nSk] of [["F", "portkeyvest_p", 2], ["M", "portkeyvestboy_p"
   const i = ga.names.indexOf("UV scale"); assert.ok(i >= 0); const key = Buffer.alloc(8); key.writeUInt32LE(i, 0); const v = []; for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push(ga.b.readFloatLE(p + 8));
   assert.strictEqual(v.length, 5); assert.strictEqual(v[0], 1); assert.strictEqual(v[1], 1); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.02));
   // รองเท้ารวมในโมเดลชุดแล้ว ช่องรองเท้าเดิมต้องไม่มี ไม่งั้นซ้อนสองคู่ · เหลือ เสื้อ + ถุงเท้า
-  const has = (n) => { const j = ga.names.indexOf(n), k = Buffer.alloc(8); if (j < 0) return false; k.writeUInt32LE(j, 0); return ga.b.indexOf(k, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Socks") && !has("Shoes") && !has("Lower"));
+  const has = (n) => { const j = ga.names.indexOf(n), k = Buffer.alloc(8); if (j < 0) return false; k.writeUInt32LE(j, 0); return ga.b.indexOf(k, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes") && !has("Lower"), "v1.0.24 ถุงน่องเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น");
   for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), h);
 });
 // ---- v1.0.18 ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ ----
@@ -174,6 +174,22 @@ test("ชุดเอี๊ยม: ทุกช่องสีในแผ่น
     const light = v.slice(1).map((c) => c[0] + c[1] + c[2] > 1.8); if (![1, 3, 5, 7].includes(z)) light.forEach((x, h) => look[h].push(x ? 1 : 0));
   }
   assert.strictEqual(new Set(look.map((x) => x.join(""))).size, 4, "ตรา 4 บ้านต้องต่างกัน");
+});
+// ---- v1.0.24 ชุดกั๊กแขนยาว + ถุงน่อง (ทับ 054) ----
+test("portkeylongvest_p: ทับไฟล์เดิมครบ ไม่ซ้ำไฟล์ชุดอื่น · หญิงมีถุงน่อง ไม่มีรองเท้า/กระโปรงซ้อน · แขนยาว · ชายยังต่อกันครบ", () => {
+  const n = "portkeylongvest_p", all = pkgsOf(n), d = (g) => `${CL}Upper_${g}/Jacket_WinterSweater/`, ga = (g) => `/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_054_${g}`, toc = fs.readFileSync(path.join(root, `paks/${n}.utoc`), "latin1").toLowerCase();
+  const want = [ga("F"), ga("M"), `${d("F")}DA_HUM_F_Upp_WinterSweater_Master`, ...["F", "M"].flatMap((g) => ["", "_A"].map((k) => `${d(g)}SK_HUM_${g}_Upp_WinterSweater_Master${k}`))];
+  assert.strictEqual(all.length, 12); assert.strictEqual(chunksOf(n).filter((x) => x.type === 3).length, 7); // ลาย 5 + โมเดลชาย 2 (เกมเก็บ LOD แยก)
+  for (const w of want) { assert.ok(toc.includes(`${w.split("/").pop().toLowerCase()}.uasset`), w); assert.ok(all.some((x) => x.low.includes(w.toLowerCase())), w); }
+  for (const x of all) assert.ok(!x.names.some((y) => /Portkey/i.test(y)), x.names[0]);
+  const idsOf = (o) => chunksOf(o).filter((x) => x.type !== 10).map((x) => `${x.id}-${x.type}`), ids = new Set(idsOf(n)); assert.strictEqual(ids.size, 19);
+  for (const o of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".utoc") && x !== `${n}.utoc`)) { const u = fs.readFileSync(path.join(root, "paks", o)); for (let i = 0; i < u.readUInt32LE(24); i++) assert.ok(!ids.has(`${u.readBigUInt64LE(144 + 12 * i)}-${u[144 + 12 * i + 11]}`), `${o} ทับชิ้นเดียวกัน`); }
+  const gf = all.find((x) => x.names.includes(ga("F")) && x.names.includes("OutfitItems")), da = all.find((x) => x.names.includes("CharacterPieceType")), has = (x, k) => { const j = x.names.indexOf(k), b = Buffer.alloc(8); if (j < 0) return false; b.writeUInt32LE(j, 0); return x.b.indexOf(b, x.b.readInt32LE(56)) >= 0; };
+  assert.ok(has(gf, "Upper") && has(gf, "Socks") && !has(gf, "Shoes") && !has(gf, "Lower")); assert.ok(importsOf(gf.b).includes(pubOf(da.b)[0]));
+  for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(gf.names.includes(`EGearHouseID::HOUSE_${h}`), h);
+  const body = da.b.readInt32LE(56), key = (k) => { const b = Buffer.alloc(8); b.writeUInt32LE(da.names.indexOf(k), 0); return b; };
+  assert.notStrictEqual(da.b.readUInt32LE(da.b.indexOf(key("DefaultMesh"), body) - 8), da.names.indexOf("ESleeveLengthEnum::SLEEVE_LENGTH_SHORT"), "แขนยาวต้องไม่ตั้งเป็นแขนสั้น");
+  for (const e of ["pak", "ucas", "utoc"]) assert.ok(fs.statSync(path.join(root, `paks/${n}.${e}`)).size < 95e6);
 });
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
 function vest(o = {}) {
@@ -228,6 +244,16 @@ test("v1.0.22 /setcheck ตัวละครชาย: โชว์โมเด
   assert.match(w.text(), /3 boys' models[\s\S]*vest with a crest[\s\S]*trousers/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
   const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); assert.strictEqual(w.spawned.length, 3);
   for (const [m] of w.spawned) { assert.match(m, /_M\//); assert.ok(names.includes(m.split(".")[0].toLowerCase()), m); }
+});
+test("v1.0.24 /dresscheck1 2 3: โชว์โมเดลตรงชุด ตรงเพศ มีในไฟล์ของเราจริง · ใส่ผิดชุดบอกรหัสถูก · ชื่อเดิมได้ผลเหมือนกัน", () => {
+  const long = pkgsOf("portkeylongvest_p").flatMap((x) => x.low);
+  for (const g of ["female", "male"]) {
+    const w = vest({ gear: { Outfit: { itemId: "Outfit_054_Common" } }, p: { gender: g } }); w.sv.chatCommand(w.p, "/dresscheck3", "dresscheck3");
+    assert.match(w.text(), g === "male" ? /Outfit_054_Common OK[\s\S]*winter sweater for boys/ : /Outfit_054_Common OK[\s\S]*LONG sleeves/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+    assert.strictEqual(w.spawned.length, 1); assert.match(w.spawned[0][0], g === "male" ? /SK_HUM_M_/ : /SK_HUM_F_/); assert.ok(long.includes(w.spawned[0][0].split(".")[0].toLowerCase())); w.timers[0](); assert.deepStrictEqual([...w.gone], [11]);
+  }
+  const w = vest(); w.sv.chatCommand(w.p, "", "dresscheck3"); assert.match(w.text(), /Outfit_076_Epic -> wear Outfit 054/);
+  for (const [a, b, o] of [["vestcheck", "dresscheck1", {}], ["setcheck", "dresscheck2", { gear: WORE, load: [11, 12, 13] }]]) { const x = vest(o), y = vest(o); x.sv.chatCommand(x.p, "", a); y.sv.chatCommand(y.p, "", b); assert.ok(x.chat.length > 3); assert.strictEqual(x.text(), y.text()); }
 });
 /** เซิร์ฟจำลองของ /maleshow */
 function show(o = {}) {
