@@ -1,5 +1,5 @@
-// portkey_models v1.0.25 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กไฟล์ชุด /dresscheck1 /dresscheck2 /dresscheck3 (ชื่อเดิม /vestcheck /setcheck ใช้ได้) · หุ่นชุดผู้ชาย /maleshow
-const VERSION = "1.0.25";
+// portkey_models v1.0.26 — ที่เก็บไฟล์โมเดล (paks) + คำสั่งเช็กไฟล์ชุด /dresscheck1 /dresscheck2 /dresscheck3 (ชื่อเดิม /vestcheck /setcheck ใช้ได้) · หุ่นชุดผู้ชาย /maleshow
+const VERSION = "1.0.26";
 /** ให้ระบบอื่นเช็กว่าไฟล์โมเดลเป็นรุ่นไหน (เช่น /rosecheck ของ Portkey_Bag) */
 Exports.register("api", { version: VERSION });
 
@@ -41,6 +41,7 @@ Events.onClient("pkmodels:vest", (player, raw) => {
 });
 // v1.0.18 /setcheck (= /dresscheck2): ชุดเอี๊ยม + ผ้าคลุมไหล่ + เบเรต์ (วางทับ Outfit_106 / Back_006 / Head_046 · v1.0.22 มีทั้งตัวละครหญิงและชาย)
 const SET = [["Outfit", /^Outfit_106(_|$)/i, "Dress", "Outfit 106"], ["Back", /^Back_006(_|$)/i, "Cape", "Back 006"], ["Head", /^Head_046(_|$)/i, "Beret", "Head 046"]];
+const HAIR_TIP = "Hair: with the beret on, your hairstyle should stay the same. Hair that turns flat, or a brown band behind the hat = old files, restart the game"; // v1.0.26
 const askedSet = new Map(); // player.id → เวลาที่ถาม ใช้แค่ตอนรอคำตอบ
 /** ชิ้นที่ใส่อยู่ช่องนั้น นับชุดตัวแทนที่โชว์หน้าตานี้ด้วย · null = อ่านไม่ได้ */
 function wornOf(p, slot, rx) {
@@ -67,6 +68,7 @@ Events.onClient("pkmodels:set", (player, raw) => {
   if (!d || d.err === true || !Array.isArray(d.ok)) return say(player, "Files: could not test on your PC, send a picture", false);
   const bad = SET.filter((_, i) => d.ok[i] !== true).map((x) => x[2]);
   if (bad.length) return say(player, `Files: NOT loaded: ${bad.join(", ")} -> leave the game and join again`, false);
+  say(player, HAIR_TIP);
   if (t.m) return say(player, "Files: 3 boys' models stand in front of you for 20 seconds (their colours are not the real ones). Plain vest with a crest over a shirt and tie, tartan ankle-length trousers + short all-black open cape with one raised line along the edge, a thin chain with a small hanging crest, and a full-width house crest right below it + plain round beret = new files OK. A narrow squeezed crest near the arm, a tartan edge on the cape, a coat or a long cape = old files, restart the game");
   say(player, "Files: 3 models stand in front of you for 20 seconds (their colours are not the real ones). Knee-length tartan skirt dress, hem level all around, with a crest on the shirt + short cape with a big bow and the crest at chest height (beside the bow) + plain round beret = new files OK. A skirt longer at the back, a long old dress or a long cape = old files, restart the game");
 });

@@ -139,11 +139,11 @@ const SETP = {
   portkeypinafore_p: { ga: "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_106_F", dir: `${CL}Upper_F/Jacket_PeriodDress01/`, sk: ["", "_A", "_B", "_C"].map((k) => `SK_HUM_F_Upp_PeriodDress01_Master${k}`), tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Upp_PeriodDress01_${k}`) },
   portkeyboyset_p: { ga: "/Game/Data/GearAppearances/Outfit/DA_GA_Outfit_106_M", dir: `${CL}Upper_M/Jacket_PortraitJacket01/`, sk: ["", "_A", "_B", "_C"].map((k) => `SK_HUM_M_Upp_PortraitJacket01_Master${k}`), tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_M_Upp_PortraitJacket01_${k}`) },
   portkeycapelet_p: { ga: "/Game/Data/GearAppearances/Back/DA_GA_Back_006_F", dir: `${CL}Robe_F/DruidCape/`, ga2: "DA_GA_Back_006_M", sk: ["SK_hum_f_robe_druidcape_master_clothjoint", "sk_hum_m_robe_druidcape_master_clothjoint"], tx: ["D", "N", "MRO"].map((k) => `T_HUM_F_Robe_DruidCape_${k}`) },
-  portkeyberet_p: { ga: "/Game/Data/GearAppearances/Head/DA_GA_Head_046_F", dir: `${CL}Hat_F/Beret01/`, ga2: "DA_GA_Head_046_M", sk: ["SK_HUM_F_Hat_Beret01_Master", "SK_HUM_M_Hat_Beret01_Master"], tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Hat_Beret01_${k}`) },
+  portkeyberet_p: { ga: "/Game/Data/GearAppearances/Head/DA_GA_Head_046_F", dir: `${CL}Hat_F/Beret01/`, ga2: "DA_GA_Head_046_M", sk: ["SK_HUM_F_Hat_Beret01_Master", "SK_HUM_M_Hat_Beret01_Master"], da: ["DA_HUM_F_Hat_Beret01_Master", "DA_HUM_M_Hat_Beret01_Master"], tx: ["D", "N", "SRO", "I", "IB"].map((k) => `T_HUM_F_Hat_Beret01_${k}`) },
 };
 const pkgsOf = (n) => chunksOf(n).filter((x) => x.type === 2).map((x) => ({ ...x, names: namesOf(x.b), low: namesOf(x.b).map((y) => y.toLowerCase()) }));
 for (const [n, c] of Object.entries(SETP)) test(`${n}: ทุกชิ้นไม่เสีย · ทับไฟล์เดิมของเกมครบ ไม่มีชื่อใหม่ · ไม่ซ้ำกับไฟล์ชุดอื่น`, () => {
-  const all = pkgsOf(n), toc = fs.readFileSync(path.join(root, `paks/${n}.utoc`), "latin1").toLowerCase(), files = [...c.sk, ...c.tx, c.ga.split("/").pop(), ...(c.ga2 ? [c.ga2] : [])];
+  const all = pkgsOf(n), toc = fs.readFileSync(path.join(root, `paks/${n}.utoc`), "latin1").toLowerCase(), files = [...c.sk, ...c.tx, c.ga.split("/").pop(), ...(c.ga2 ? [c.ga2] : []), ...(c.da || [])];
   assert.strictEqual(all.length, files.length); assert.strictEqual(chunksOf(n).filter((x) => x.type === 3).length, c.tx.length);
   for (const f of files) { assert.ok(toc.includes(`${f.toLowerCase()}.uasset`), f); assert.ok(all.some((x) => x.low.includes(f.toLowerCase())), f); }
   for (const x of all) assert.ok(!x.names.some((y) => /Portkey/i.test(y)), x.names[0]);
@@ -152,6 +152,15 @@ for (const [n, c] of Object.entries(SETP)) test(`${n}: ทุกชิ้นไ�
   const idsOf = (o) => { const u = fs.readFileSync(path.join(root, `paks/${o}.utoc`)); return Array.from({ length: u.readUInt32LE(24) }, (_, i) => u.subarray(144 + 12 * i, 156 + 12 * i)).filter((x) => x[11] !== 10).map((x) => x.toString("hex")); }, ids = new Set(idsOf(n));
   for (const o of fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".utoc") && x !== `${n}.utoc`)) for (const x of idsOf(o.slice(0, -5))) assert.ok(!ids.has(x), `${o} ทับชิ้นเดียวกัน`);
   for (const e of ["pak", "ucas", "utoc"]) assert.ok(fs.statSync(path.join(root, `paks/${n}.${e}`)).size < 95e6);
+});
+test("v1.0.26 เบเรต์: แบบหมวก C ทั้งหญิงและชาย ผมไม่สลับเป็นทรงใส่หมวก · ยังซ่อนหมวกตอนใส่ฮู้ด", () => {
+  for (const n of SETP.portkeyberet_p.da) {
+    const d = pkgsOf("portkeyberet_p").find((x) => x.names.includes("HatType") && x.low.some((y) => y.endsWith(`/${n.toLowerCase()}`))); assert.ok(d, n);
+    const key = (...k) => Buffer.concat(k.map((y) => { const b = Buffer.alloc(8), i = d.names.indexOf(y); assert.ok(i >= 0, y); b.writeUInt32LE(i, 0); return b; }));
+    const body = d.b.readInt32LE(56), head = key("HatType", "EnumProperty"), at = d.b.indexOf(head, body), own = d.b.indexOf(key("DefaultMesh", "ObjectProperty"), body);
+    assert.ok(at > 0 && own === at + 41, "ช่องแบบหมวกต้องอยู่ระดับเดียวกับโมเดล ไม่ใช่ในกฎ"); assert.ok(d.b.subarray(at + 33, at + 41).equals(key("EHatTypeEnum::HAT_TYPE_C")));
+    assert.ok(d.names.includes("CC.Rules.HoodUp"));
+  }
 });
 test("ชุดเอี๊ยม ผ้าคลุม เบเรต์: มีสีครบ 4 บ้าน · รองเท้าอยู่ในชุดแล้ว · ผ้าคลุมเลื่อนลายไม่ซ้ำกัน", () => {
   const floats = (ga, name) => { const i = ga.names.indexOf(name), key = Buffer.alloc(8), v = []; assert.ok(i >= 0, name); key.writeUInt32LE(i, 0); for (let p = ga.b.indexOf(key, ga.b.readInt32LE(56)); p >= 0; p = ga.b.indexOf(key, p + 8)) v.push(ga.b.readFloatLE(p + 8)); return v; };
@@ -230,6 +239,7 @@ const WORE = { Outfit: { itemId: "Outfit_106_Epic" }, Back: { itemId: "Back_006_
 test("/setcheck: ใส่ครบ 3 ชิ้น = OK หมด · โมเดลโชว์ตรงกับไฟล์ในชุด หายเองครบ", () => {
   const w = vest({ gear: WORE, load: [11, 12, 13] }); w.sv.chatCommand(w.p, "/setcheck", "setcheck");
   assert.match(w.text(), /v1\.0\.\d+[\s\S]*Dress: Outfit_106_Epic OK[\s\S]*Cape: Back_006_Common OK[\s\S]*Beret: Head_046_Basic OK[\s\S]*Files: 3 models[\s\S]*crest at chest height/); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+  assert.match(w.text(), /your hairstyle should stay the same/);
   assert.strictEqual(w.spawned.length, 3); w.timers[0](); assert.deepStrictEqual([...w.gone], [11, 12, 13]);
   const names = Object.keys(SETP).flatMap((n) => pkgsOf(n).flatMap((x) => x.low)); for (const [m] of w.spawned) assert.ok(names.includes(m.split(".")[0].toLowerCase()), m);
 });

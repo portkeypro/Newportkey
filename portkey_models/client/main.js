@@ -1,4 +1,4 @@
-// portkey_models v1.0.25 — /dresscheck1 /dresscheck3 (/vestcheck): ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
+// portkey_models v1.0.26 — /dresscheck1 /dresscheck3 (/vestcheck): ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
 const VEST = "/Game/RiggedObjects/Characters/Human/Clothing/Upper_F/Jacket_ArcaneVest01/SK_HUM_F_Upp_ArcaneVest01_Master.SK_HUM_F_Upp_ArcaneVest01_Master", VEST_M = VEST.replace("Upper_F", "Upper_M").replace(/_F_/g, "_M_");
 const LONG = VEST.replace(/ArcaneVest01/g, "WinterSweater"), LONG_M = VEST_M.replace(/ArcaneVest01/g, "WinterSweater");   // v1.0.24 ชุดแขนยาว (054)
 let shown = [], timer = null;
