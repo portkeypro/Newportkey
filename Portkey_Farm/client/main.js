@@ -513,6 +513,25 @@ Events.on("pkfarm:herbIds", () => {
   } catch (e) { lines.push(`อ่านกระถางไม่ได้: ${(e && e.message) || e}`); }
   try { Events.emitServer("pkfarm:herbIdsRes", JSON.stringify({ lines })); } catch { /* ไม่เป็นไร */ }
 });
+// v3.25.0 /aquacheck: ฝั่งเกมบอกว่า Aguamenti อยู่ช่องไหน ล็อกอยู่ไหม · cast = ลองร่ายให้ดู
+let aquaWatch = null;
+Events.on("localSpellCast", (...a) => { if (aquaWatch) aquaWatch.fired.push(String(a.map((x) => (x && typeof x === "object" ? x.name || x.spell || x.id || "" : x)).filter(Boolean).join("/")).slice(0, 60)); });
+try { Events.on("localSpellCastBlocked", (...a) => { if (aquaWatch) aquaWatch.blocked.push(String(a.map((x) => (x && typeof x === "object" ? x.name || x.spell || x.reason || "" : x)).filter(Boolean).join("/")).slice(0, 60)); }); } catch { /* รุ่นเก่า */ }
+Events.on("pkfarm:aquaProbe", (raw) => {
+  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+  d = d || {};
+  const id = String(d.id || "Aguamenti"), low = id.toLowerCase(), out = { slot: -1, slots: "-", unlocked: null, cast: !!d.cast };
+  try { const lo = typeof Spells !== "undefined" && Spells.loadout ? Spells.loadout() : null; if (lo && Array.isArray(lo.slots)) { out.slots = lo.slots.map((x) => x || "ว่าง").join(", "); out.slot = lo.slots.findIndex((x) => String(x || "").toLowerCase().includes(low)); } } catch (e) { out.slots = `อ่านไม่ได้ ${e && e.message}`; }
+  try { if (typeof Doors !== "undefined" && Doors.isUnlocked) { const u = Doors.isUnlocked(String(d.lock || `Spell_${id}`)); out.unlocked = u === true ? true : u === false ? false : null; } } catch { out.unlocked = null; }
+  const res = (r) => (r ? `${r.accepted ? "รับ" : "ไม่รับ"}${r.reason ? ` (${r.reason})` : ""}${r.spellName ? ` ${r.spellName}` : ""}` : "-");
+  if (!d.cast) return Events.emitServer("pkfarm:aquaProbeRes", out);
+  aquaWatch = { fired: [], blocked: [] };
+  try { out.castRes = out.slot >= 0 && Spells.cast ? res(Spells.cast(out.slot)) : "ไม่มีในช่อง"; } catch (e) { out.castRes = `พัง ${e && e.message}`; }
+  setTimeout(() => {
+    try { out.recRes = Spells.castRecord ? res(Spells.castRecord(id)) : "-"; } catch (e) { out.recRes = `พัง ${e && e.message}`; }
+    setTimeout(() => { out.fired = aquaWatch.fired.join(", ") || "ไม่มี"; out.blocked = aquaWatch.blocked.join(", ") || "ไม่มี"; aquaWatch = null; Events.emitServer("pkfarm:aquaProbeRes", out); }, 2500);
+  }, 2500);
+});
 Events.on("pkfarm:diag", () => {
   let me = null; try { me = LocalPlayer.getPosition(); } catch { me = null; }
   const dist = (q) => (me && q ? Math.round(Math.hypot(q.x - me.x, q.y - me.y, q.z - (me.z - 95))) : -1);
