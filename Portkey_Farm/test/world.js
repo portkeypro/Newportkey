@@ -28,7 +28,7 @@ function world(opts = {}) {
     registerPerms: (res, list, group) => perms.push([res, list.map((x) => x[0]), group]), menuKey: () => "home",
   };
   const mana = new Map();
-  const hud = { getMana: (p) => (mana.has(p.id) ? mana.get(p.id) : opts.mana ?? 100), take: (p, n) => { const m = hud.getMana(p); if (m < n) return false; mana.set(p.id, m - n); return true; } };
+  const hud = { ...(opts.fprompt ? { fprompt: opts.fprompt } : {}), getMana: (p) => (mana.has(p.id) ? mana.get(p.id) : opts.mana ?? 100), take: (p, n) => { const m = hud.getMana(p); if (m < n) return false; mana.set(p.id, m - n); return true; } };
   const exportsMap = {};
   if (!opts.noHost) exportsMap["sixski-admin"] = host;
   if (!opts.noHud) exportsMap["sixski-hud"] = hud;

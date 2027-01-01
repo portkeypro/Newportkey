@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.18.0";   // v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.19.0";   // v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -132,6 +132,44 @@ function status() {
   if (!h || typeof h.getMana !== "function" || typeof h.take !== "function") return null;
   return { get: (p, stat) => (stat === "mana" ? h.getMana(p) : null), take: (p, stat, n) => (stat === "mana" ? h.take(p, n) : true) };
 }
+// ---------------------------------------------------------------------
+// v3.19.0 ป้าย F ตัวกลาง (sixski-hud 3.12.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ และหน้าตา มาจากตัวกลาง
+// ครั้งแรกที่ลงทะเบียน ตัวกลางจำค่าเดิมของฟาร์มไว้ หน้าตาในเกมจึงไม่เปลี่ยน · ไม่มี sixski-hud = ใช้ค่าในตั้งค่าฟาร์มเหมือนเดิม
+// ---------------------------------------------------------------------
+const FP_IDS = { plant: "Portkey_Farm.plant", harvest: "Portkey_Farm.harvest", water: "Portkey_Farm.water", bin: "Portkey_Farm.bin" };
+const FP_NAMES = { plant: "ฟาร์ม · ปลูก", harvest: "ฟาร์ม · เก็บเกี่ยว", water: "ฟาร์ม · รดน้ำ", bin: "ฟาร์ม · ถังหมักปุ๋ย" };
+const HOLD_HEX = { gold: "#f3d58e", green: "#4ade80", blue: "#5fd4e8", white: "#ffffff" };
+let fpCfg = null;   // { plant, harvest, water, bin } = ค่าจากตัวกลาง · null = ไม่มีตัวกลาง
+function hudFp() { const h = apiOf("sixski-hud"); return h && h.fprompt && typeof h.fprompt.register === "function" && typeof h.fprompt.cfg === "function" ? h.fprompt : null; }
+const hvText = () => { const t = String((settings.harvest || {}).text || "").trim(); return !t || t === "F ค้าง 🌾 เก็บเกี่ยว" ? "เก็บ {ชื่อ}" : t; };
+/** หน้าตาป้าย F ที่ฟาร์มใช้อยู่ (ส่งให้ตัวกลางเป็นค่าเริ่มต้นครั้งแรก) */
+function farmLook() {
+  const h = settings.harvest || {}, pr = settings.prompt || {};
+  return { style: h.style === "bar" ? "bar" : "ring", hex: /^#[0-9a-f]{6}$/i.test(String(h.hex || "")) ? h.hex : HOLD_HEX[h.color] || HOLD_HEX.gold, ringSz: h.ringSz, ringW: h.ringW, bg: h.bg, bgImage: h.bgImage, scale: pr.harvestScale ?? pr.scale };
+}
+function farmFpBase(k) {
+  const pr = settings.prompt || {}, keys = settings.keys || {}, reach = settings.reachM;
+  if (k === "plant") return { key: keys.plant, text: pr.plantText || "ปลูก", zCm: pr.plantZ ?? 45, rangeM: reach };
+  if (k === "harvest") return { key: keys.harvest, text: hvText(), zCm: pr.harvestZ ?? 45, rangeM: reach };
+  if (k === "water") return { key: keys.plant, text: "💧 รดน้ำ", zCm: pr.harvestZ ?? 45, rangeM: reach };
+  return { key: keys.plant, text: ((settings.compost || {}).text) || "หมักปุ๋ย", zCm: binLbl().promptZ, rangeM: reach };
+}
+function fpRefresh() {
+  const f = hudFp(); if (!f) { fpCfg = null; return; }
+  try { fpCfg = Object.fromEntries(Object.entries(FP_IDS).map(([k, id]) => [k, f.cfg(id)])); } catch { fpCfg = null; }
+}
+function registerFPrompt() {
+  const f = hudFp(); if (!f) { fpCfg = null; return false; }
+  const onChange = () => { fpRefresh(); pushAll(); };
+  try {
+    for (const [k, id] of Object.entries(FP_IDS)) f.register(id, { name: FP_NAMES[k], res: RES, ...farmFpBase(k), look: farmLook(), onChange });
+  } catch (e) { console.error(`[${RES}] register F prompt failed: ${e && e.message}`); fpCfg = null; return false; }
+  fpRefresh();
+  return !!fpCfg;
+}
+/** ค่าป้าย F ที่ใช้จริงของแต่ละชนิด (ตัวกลาง หรือค่าในฟาร์ม) */
+const fpOf = (k) => (fpCfg && fpCfg[k]) || { ...farmFpBase(k), look: farmLook() };
+const reachMaxCm = () => Math.max(...Object.keys(FP_IDS).map((k) => Number(fpOf(k).rangeM) || settings.reachM)) * 100;
 const can = (player, perm) => adapter.can(player, perm);
 const sessionOf = (player) => adapter.session(player);
 const log = (type, actor, target, detail) => adapter.log(type, actor, target, detail);
@@ -1102,7 +1140,7 @@ function posOf(player) {
 }
 const FEET = 95;
 const dist2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const nearPos = (player, pos, extraCm = 0) => { const at = posOf(player); return !!at && (pos.areaId || "Overland") === at.areaId && Math.hypot(pos.x - at.x, pos.y - at.y, pos.z - (at.z - FEET)) <= settings.reachM * 100 + 150 + extraCm; };
+const nearPos = (player, pos, extraCm = 0) => { const at = posOf(player); return !!at && (pos.areaId || "Overland") === at.areaId && Math.hypot(pos.x - at.x, pos.y - at.y, pos.z - (at.z - FEET)) <= reachMaxCm() + 150 + extraCm; };   // v3.19.0 ระยะจากป้าย F ตัวกลาง (ค่ามากสุดของฟาร์ม)
 // จุดตรงหน้าผู้เล่น (ใช้ดูตัวอย่าง)
 function frontOf(at, cm) { const y = (at.yaw * Math.PI) / 180; return { x: at.x + Math.cos(y) * cm, y: at.y + Math.sin(y) * cm, z: at.z - FEET, yaw: at.yaw + 180, areaId: at.areaId }; }
 
@@ -1110,6 +1148,20 @@ function frontOf(at, cm) { const y = (at.yaw * Math.PI) / 180; return { x: at.x 
 // ส่งข้อมูลให้ผู้เล่น
 // ---------------------------------------------------------------------
 function labelFor(t) { const l = (t && t.label) || {}; return { frame: l.frame || settings.frame || "game", image: l.image || "" }; }
+/** v3.19.0 ค่าป้าย F ที่ส่งให้เครื่องผู้เล่น: ปุ่ม / ข้อความ / ความสูง / ระยะ แยกตามชนิด + หน้าตา */
+function fpState() {
+  const P = fpOf("plant"), H = fpOf("harvest"), Wt = fpOf("water"), B = fpOf("bin"), L = H.look || farmLook();
+  const shared = !!fpCfg;
+  return {
+    fpShared: shared,
+    keys: { act: P.key, plant: P.key, harvest: H.key, water: Wt.key, bin: B.key },
+    plantText: P.text, waterText: Wt.text,
+    reachCm: Number(P.rangeM) * 100, reachBy: { plant: Number(P.rangeM) * 100, harvest: Number(H.rangeM) * 100, water: Number(Wt.rangeM) * 100, bin: Number(B.rangeM) * 100 },
+    hv: shared ? { ...settings.harvest, text: H.text, style: L.style, hex: L.hex, color: "", ringSz: L.ringSz, ringW: L.ringW, bg: L.bg, bgImage: L.bgImage } : settings.harvest,
+    promptScale: shared ? L.scale : settings.prompt.scale, harvestScale: shared ? L.scale : settings.prompt.harvestScale,
+    harvestZ: Number(H.zCm), plantZ: Number(P.zCm), waterZ: Number(Wt.zCm),
+  };
+}
 function clientState() {
   const styles = {};
   // v2.8.0 รูปบนป้าย = รูปที่เลือกจากคลัง (คอลัมน์รูปในตารางพืช) · ถ้าไม่เลือก ใช้รูปของไอเท็มผลผลิตแถวแรก
@@ -1131,21 +1183,21 @@ function clientState() {
   }
   const fl = {}; for (const f of settings.ferts || []) if (f.itemId) fl[f.itemId] = f.label || (bag() ? bag().itemLabel(f.itemId) : f.itemId);
   // v3.8.0 ถังหมักปุ๋ย: ว่าง = ปุ่มหมักปุ๋ย · กำลังหมัก = ป้ายเวลา · เสร็จแล้ว = กดค้างเก็บ (ใช้ป้าย/ปุ่มเดียวกับกระถาง)
-  const binJobs = [], nowB = Date.now(), cpText = (settings.compost || COMPOST_DEFAULT).text;
+  const binJobs = [], nowB = Date.now(), fpB = fpOf("bin"), cpText = fpB.text || (settings.compost || COMPOST_DEFAULT).text;
   for (const b of binData.list || []) {
-    const top = binTop(b);
-    pots.push({ id: b.id, name: b.name, x: b.x, y: b.y, z: top, areaId: b.areaId || "Overland", state: !b.job ? "free" : binReady(b, nowB) ? "ripe" : "grow", slots: [], text: cpText, bin: true });
+    const fz = b.z + (Number(fpB.zCm) || 0) * num(b.scale, 0.05, 10, 1);   // v3.19.0 ความสูงปุ่ม F ของถังจากตัวกลาง
+    pots.push({ id: b.id, name: b.name, x: b.x, y: b.y, z: fz, areaId: b.areaId || "Overland", state: !b.job ? "free" : binReady(b, nowB) ? "ripe" : "grow", slots: [], text: cpText, bin: true });
     if (!b.job) continue;
     const j = b.job, ty = `__bin_${j.out}`, total = Math.max(1, j.readyAt - j.start);
     if (!styles[ty]) styles[ty] = { frame: "magic", image: "", yieldImage: itemPic(j.out) };
-    binJobs.push({ id: `${b.id}_job`, type: ty, name: `${fl[j.out] || (bag() ? bag().itemLabel(j.out) : j.out)} (${j.ownerName || "?"})`, pot: b.id, fert: "", x: b.x, y: b.y, z: top, lz: binLz(b), areaId: b.areaId || "Overland", h: 0,
+    binJobs.push({ id: `${b.id}_job`, type: ty, name: `${fl[j.out] || (bag() ? bag().itemLabel(j.out) : j.out)} (${j.ownerName || "?"})`, pot: b.id, fert: "", x: b.x, y: b.y, z: fz, lz: binLz(b), areaId: b.areaId || "Overland", h: 0,
       total, done: 0, cur: total, from: j.start, ripe: binReady(b, nowB), stage: 1, stages: 1, bin: true });
   }
   return {
-    now: Date.now(), potKeys: potKeys(), potPts: potPts(), imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/", keys: settings.keys, plantText: settings.prompt.plantText,
-    reachCm: settings.reachM * 100, labelRangeCm: settings.labelRangeM * 100, harvestHoldMs: settings.harvest.holdSec * 1000, hv: settings.harvest, styles, pots,
+    now: Date.now(), potKeys: potKeys(), potPts: potPts(), imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/", ...fpState(), styles, pots,
+    labelRangeCm: settings.labelRangeM * 100, harvestHoldMs: settings.harvest.holdSec * 1000,
     binLabel: (() => { const l = binLbl(); return { near: l.near, far: l.far, rangeCm: l.rangeM * 100 }; })(),
-    labelZ: settings.label.zCm, labelSoil: true, labelScale: settings.label.scale, promptScale: settings.prompt.scale, harvestScale: settings.prompt.harvestScale, harvestZ: settings.prompt.harvestZ, plantZ: settings.prompt.plantZ,
+    labelZ: settings.label.zCm, labelSoil: true, labelScale: settings.label.scale,
     plants: plantsData.list.map((p) => {
       const t = typeById(p.type);
       const w = waterOf(t);   // v3.11.0 ป้ายบอกรดน้ำ: wDue = ถึงรอบ · wEnd = หมดเวลา (ต้นตาย)
@@ -2048,7 +2100,7 @@ function extState(player) {
     templates: tplData.list,
     bins: (binData.list || []).map((b) => ({ ...b, model: binModel(b), ownModel: binModelOk(b.model) ? b.model : "", point: binIsPoint(b), ready: binReady(b) })), binDefault: BIN_MODEL,   // v3.8.0
     plants: can(player, "farmView") ? plantsData.list.map((p) => { const t = typeById(p.type); const pt = p.point ? pointById(p.point.id) : null; const f = p.fert ? fertOf(p.fert.itemId) : null; return { id: p.id, type: p.type, name: t ? t.name : p.type, owner: charOf(p.owner, p.ownerName), sub: subOf(p.owner, p.ownerName), ownerKey: p.owner, point: pt ? pt.name : "", pointId: pt ? pt.id : "", area: pt ? pt.area || "" : "", fert: f ? f.label : p.fert ? p.fert.itemId : "", plantedAt: p.plantedAt, x: p.x, y: p.y, z: p.z, ...growInfo(p), goneAt: goneAt(p) }; }) : [],
-    settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"),
+    settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"), fpShared: !!fpCfg,
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
     library: bag() ? bag().library() : { anims: [], props: [] }, now: Date.now(), me: posOf(player),
     fx: fxCatalog(), fxOn: fxOk(), waterAuto: autoWaterFx(), canDefault: CAN_MODEL, canModels: CAN_MODELS, castDefault: CAST_CLIP, potModels: [...new Set([SAMPLE_POT, ...POT_MODELS])],
@@ -3816,6 +3868,7 @@ function startUp() {
   registerWithBag();
   registerFxUsage();
   defineAqua(true);   // v3.11.0 คาถา Aguamenti
+  registerFPrompt();   // v3.19.0 ป้าย F ตัวกลาง
   if ((settings.soundMute || []).length) { const e = soundApply(); if (e) console.warn(`[${RES}] sound mute: ${e}`); }   // v3.16.0 🔇
   const now = Date.now();
   let gone = 0;
@@ -3980,10 +4033,12 @@ Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
   if (started && name === HOST) setTimeout(registerWithAdmin, 500);
   if (started && name === "Portkey_Bag") setTimeout(registerWithBag, 500);
+  if (started && name === "sixski-hud") setTimeout(() => { if (registerFPrompt()) pushAll(); }, 800);   // v3.19.0
   if (name === "Portkey_Effects" && started) setTimeout(() => { registerFxUsage(); try { admin() && admin().refreshMenus(); } catch { /* ไม่เป็นไร */ } }, 500);
 });
 setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
+  if (name === "sixski-hud" && fpCfg) { fpCfg = null; pushAll(); }   // v3.19.0 ตัวกลางปิด = กลับไปใช้ค่าในฟาร์ม
   if (name !== RES) return;
   econ.stop();
   try { effects() && effects().unregisterUsage(RES); } catch { /* ไม่เป็นไร */ }
