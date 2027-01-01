@@ -16,8 +16,8 @@ function makeWorld(dataDir, opts = {}) {
     console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => errors.push(a.join(" ")), error: (...a) => errors.push(a.join(" ")) },
     setInterval: (fn) => { intervals.push(fn); return intervals.length; },
     clearInterval: () => {},
-    setTimeout: (fn) => { timeouts.push(fn); return timeouts.length; },
-    clearTimeout: () => {},
+    setTimeout: (fn) => { timeouts.push(fn); return fn; },
+    clearTimeout: (fn) => { const i = timeouts.indexOf(fn); if (i >= 0) timeouts.splice(i, 1); },
     Events: {
       on: (n, fn) => { (handlers[n] = handlers[n] || []).push(fn); },
       onClient: (n, fn) => { clientHandlers[n] = fn; },
@@ -37,6 +37,7 @@ function makeWorld(dataDir, opts = {}) {
     ctx, handlers, clientHandlers, exportsReg, errors, logs, players,
     api: () => exportsReg.api,
     tick: () => intervals.forEach((f) => f()),
+    step: (n) => { for (const fn of timeouts.splice(0, n)) fn(); },
     flush: () => { while (timeouts.length) timeouts.shift()(); },
     addPlayer(p) { players.push(p); return p; },
     client: (ev, p, data) => clientHandlers[ev](p, JSON.stringify(data || {})),
@@ -60,7 +61,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.14.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.15.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -74,7 +75,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.14.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.15.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -555,6 +556,7 @@ function bodyPlayer(id, acc, name, extra = {}) {
   p.has = (...c) => p.calls.some((x) => JSON.stringify(x) === JSON.stringify(c));
   return p;
 }
+const arrived = (w, p, req, status) => (w.handlers.playerTeleportCompleted || []).forEach((h) => h(p, req, status, {}));
 const seconds = (w, n) => { for (let i = 0; i < n; i++) w.tick(); };
 
 test("food at 0 takes 2% max HP every 10s and stops health recovery", () => {
@@ -609,13 +611,58 @@ test("health running out: ragdoll for 5 min, then hospital with 30% HP and food/
   seconds(w, 174);
   assert.ok(!p.has("ragdoll", false), "still down before 5 min");
   seconds(w, 1);
-  assert.ok(p.has("ragdoll", false), "stood up at 5 min");
+  assert.ok(!p.has("ragdoll", false), "v3.15.0: does not stand up where they fell");
+  assert.strictEqual(p.last("sxhud:dim").on, true, "black first");
+  w.step(99);
+  assert.ok(p.has("teleport", 5000, 6000, 700) && !p.has("ragdoll", false), "moved while lying");
+  arrived(w, p, 1, 0);
+  assert.ok(p.has("ragdoll", false), "stands at the hospital");
   w.flush();
+  assert.strictEqual(p.last("sxhud:dim").on, false, "screen back");
   assert.ok(p.has("teleport", 5000, 6000, 700), JSON.stringify(p.calls));
   assert.ok(p.has("setHealth", 300), "v2.3.1: wake with 30% HP");
   assert.deepStrictEqual(w.added, [["food", 30], ["water", 30]]);
   assert.ok(p.has("recovery", true));
   assert.strictEqual(p.last("sxhud:state").down, 0);
+});
+
+const nearWake = (dir = tmp()) => {
+  const w = starveWorld(dir, { food: 0, water: 0 });
+  const p = w.addPlayer(bodyPlayer(1, "acc1", "Seamus", { health: 10 }));
+  w.command(p, "sethospital"); w.api().setConfig({ starve: { downMin: 1 } });
+  seconds(w, 10); w.flush(); seconds(w, 60);
+  return { w, p };
+};
+test("v3.15.0 game refuses to move a lying body: stands up in the dark, tries again, screen always comes back", () => {
+  const { w, p } = nearWake();
+  w.step(99); arrived(w, p, 1, 4);
+  assert.ok(p.has("ragdoll", false));
+  assert.strictEqual(p.last("sxhud:dim").on, true, "still dark");
+  w.flush();
+  assert.strictEqual(p.calls.filter((c) => c[0] === "teleport").length, 2, JSON.stringify(p.calls));
+  assert.ok(p.has("setHealth", 300));
+  assert.strictEqual(p.last("sxhud:dim").on, false);
+  assert.ok(w.errors.some((e) => e.includes("status 4")));
+});
+test("v3.15.0 ticks while moving do nothing twice; admin revive on the way ends it", () => {
+  const { w, p } = nearWake();
+  assert.strictEqual(w.api().isDown(p), true);
+  seconds(w, 3);
+  assert.strictEqual(p.emitted.filter((e) => e[0] === "sxhud:dim").length, 1);
+  assert.strictEqual(w.api().wake(p, { here: true }), true);
+  assert.strictEqual(w.api().isDown(p), false);
+  w.flush();
+  assert.ok(!p.calls.some((c) => c[0] === "teleport"));
+  assert.strictEqual(p.last("sxhud:dim").on, false);
+});
+test("v3.15.0 leaving on the way: rejoin still goes to the hospital", () => {
+  const dir = tmp(), { w, p } = nearWake(dir);
+  (w.handlers.playerDisconnected || []).forEach((h) => h(p)); p.connected = false;
+  w.stop();
+  const w2 = starveWorld(dir, { food: 0, water: 0 });
+  const q = w2.addPlayer(bodyPlayer(9, "acc1", "Seamus"));
+  seconds(w2, 1); w2.flush();
+  assert.ok(q.calls.some((c) => c[0] === "teleport"), JSON.stringify(q.calls));
 });
 
 test("down time is kept with the character across a rejoin", () => {
@@ -817,10 +864,11 @@ test("v2.3.4: timed-out collapse still goes to hospital, also protected right af
   p.location = () => ({ x: 5, y: 6, z: 7, yaw: 0, areaId: "Overland" });
   w.command(p, "sethospital");
   seconds(w, 10); seconds(w, 300);
-  assert.strictEqual(w.api().isDown(p), false);
-  seconds(w, 2); // ก่อนเติมอาหาร (ยังไม่ flush): ต้องไม่สลบซ้ำ
-  assert.strictEqual(w.api().isDown(p), false);
+  seconds(w, 2);
   w.flush();
+  needs.food = 0; needs.water = 0; p.health = 1;
+  seconds(w, 2); // เพิ่งตื่น: ต้องไม่สลบซ้ำ
+  assert.strictEqual(w.api().isDown(p), false);
   assert.ok(p.has("teleport", 5, 6, 7));
   assert.ok(p.chat.some((c) => c.includes("You woke up at the hospital.")));
 });
@@ -986,7 +1034,9 @@ test("v2.9.0 death by NPC: no auto respawn, down timer, EXP loss, then respawn a
   assert.ok(!p.calls.some((c) => c[0] === "respawn"), "still down");
   seconds(w, 1);
   assert.ok(p.has("respawn", 5000, 6000, 700), JSON.stringify(p.calls));
-  upEnded(w, p);
+  assert.strictEqual(p.last("sxhud:dim").on, true);
+  upEnded(w, p); w.flush();
+  assert.strictEqual(p.last("sxhud:dim").on, false);
   assert.ok(p.has("setHealth", 300), JSON.stringify(p.calls));
   assert.deepStrictEqual(w.added, []); // food/water already above 30: nothing added
   assert.strictEqual(p.last("sxhud:state").down, 0);
