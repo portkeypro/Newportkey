@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.16.0";
+const VERSION = "1.17.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -415,7 +415,8 @@ function openFor(player, by, opts) {
   const back = warp && !create ? here : null;
   const nowH = form && fr && fr.on ? cleanHeight(fr.height) || 100 : heightOf(cid);   // ส่วนสูงของร่างที่ยืนอยู่ตอนนี้
   const height = form && fr && fr.look ? cleanHeight(fr.height) || 100 : nowH;
-  const sess = { form, height, oldHeight: nowH, cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
+  // v1.17.0 จำหน้าตาก่อนเปิด: ปรับส่วนสูงใส่หน้าตาที่แต่งเข้าเซิร์ฟ · ไม่บันทึก = ใส่หน้าตานี้กลับ
+  const sess = { form, height, oldHeight: nowH, lookBefore: typeof player.setLook === "function" ? lookNow(player) : null, lookPut: false, cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
   if (settings.isolate) {
     const cur = worldOf(player);
     if (cur === 0) { const w = WORLD_BASE + (Number(player.id) || 0); if (setWorld(player, w)) sess.world = w; }
@@ -425,13 +426,14 @@ function openFor(player, by, opts) {
   sess.timer = setTimeout(() => { console.error(`[${RES}] creator session of player ${player.id} timed out after 30 min`); finish(player, false); }, SESSION_MAX_MS);
   sessions.set(player.id, sess);
   const info = charInfo.get(player.id) || {};
+  if (!sess.lookBefore && typeof player.setLook === "function") console.log(`[${RES}] player ${player.id}: no look to put back yet (height change will not undo the look on cancel)`);
   send(player, "pkcreator:open", {
     spot: warp ? settings.spot : null, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
     hidden: settings.hidden, thai: settings.thai && !form, thaiRequired: settings.thaiRequired && !form,
     form: form ? { gender: formGender(fr), look: fr && fr.look && !fr.on ? fr.look : null, on: !!(fr && fr.on) } : null,   // v1.13.0 แปลงร่าง
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
     profile: (cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
-    height, heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
+    height, heightOk: typeof player.setScale === "function" || typeof player.setLook === "function", heightLater: settings.heightLater,
     presets: settings.presets && !form ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
   });
@@ -443,12 +445,13 @@ function finish(player, keep) {
   const sess = player && sessions.get(player.id);
   if (!sess) return;
   sessions.delete(player.id);
+  sess.closedKeep = !!keep;
   clearTimeout(sess.timer);
   if (keep && sess.cid && !sess.form) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now(), height: sess.height }; saveChars(); }
   if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
   // ไม่บันทึก = คืนส่วนสูงเดิม · ตัวละครใหม่ที่สร้างสำเร็จ ส่วนสูงเก็บใน createCharacter แล้ว
-  if (!keep && sess.height !== sess.oldHeight && !settings.heightLater) setHeight(player, sess.oldHeight, "closed without saving");
+  if (!keep) undoHeight(player, sess, "closed without saving");
   if (keep && sess.cid && settings.heightLater && sess.height !== sess.oldHeight) setHeight(player, sess.height, "saved");
   if (sess.world !== null) backToMain(player, "closed the creator");
   if (sess.warp && sess.back) moveTo(player, sess.back);
@@ -710,7 +713,7 @@ function onSkip(player) {
   }
   // ข้าม = ไม่เอาที่ปรับในหน้านี้ รวมส่วนสูง
   const sess = sessions.get(player.id);
-  if (sess.height !== sess.oldHeight) { if (!settings.heightLater) setHeight(player, sess.oldHeight, "skipped"); sess.height = sess.oldHeight; }
+  undoHeight(player, sess, "skipped");
   finish(player, true);
 }
 // client เปิดหน้าไม่ได้
@@ -1039,15 +1042,63 @@ Events.onClient("pkcreator:diag", (player, raw) => {
   say(player, `🎥 ตั้งกล้อง ${Math.trunc(Number(d.camCalls) || 0)} ครั้ง ${v(d.camOk)} · ความสูง ${Number(d.height) || 0} · ระยะ ${Number(d.dist) || 0} · ตรึงตัว ${v(d.anchorOk)} (มีจุดยืน ${v(d.hasAt)}) · หมุนด้วย: ${String(d.rotate || "-").slice(0, 10)}`);
 });
 // v1.9.0 เลื่อนแถบส่วนสูง
+// v1.17.0 ปรับส่วนสูง = ใส่หน้าตาที่แต่งอยู่ (ทั้งตัว) พร้อมส่วนสูงใหม่ในครั้งเดียว (setLook)
+// เดิม setScale แล้วเกมสร้างตัวใหม่จากหน้าตาในเซิร์ฟ (ตัวละครใหม่ = ตัวผู้ชาย) = ผู้หญิงกลายเป็นผู้ชาย
+// ทำไม่ได้ = setScale แบบเดิม · เลื่อนรัว = ทำทีละครั้ง ใช้ค่าล่าสุด
+const MAX_LOOK_JSON = 20000;
+function cleanLook(l) {
+  if (!hasPresets(l) || !genderOf(l.gender)) return null;
+  let t; try { t = JSON.stringify(l); } catch { return null; }
+  if (t.length > MAX_LOOK_JSON) return null;
+  return JSON.parse(t);
+}
 function onHeight(player, raw) {
   const sess = player && sessions.get(player.id);
   if (!sess) return;
-  const pct = cleanHeight(parse(raw).pct);
-  if (pct === null || pct === sess.height) return;
+  const d = parse(raw);
+  const pct = cleanHeight(d.pct);
+  if (pct === null) return;
   if (settings.heightLater) { sess.height = pct; return; }   // ย่อขยายตัวหลังบันทึก (finish)
+  const look = cleanLook(d.look);
+  if (look && !sess.form && typeof player.setLook === "function") {   // แปลงร่างมีระบบใส่ร่างของตัวเอง = ใช้ setScale แบบเดิม
+    if (sess.heightBusy) { sess.heightNext = { pct, look }; return; }
+    return heightByLook(player, sess, pct, look);
+  }
+  if (d.look && !look) console.error(`[${RES}] player ${player.id} sent a bad look with the height change: using setScale`);
+  if (pct === sess.height) return;
   if (!setHeight(player, pct, "creator slider")) { toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false); return; }
   sess.height = pct;
   send(player, "pkcreator:rescaled", { pct });   // v1.11.0 ให้ผู้เล่นเช็กว่าหน้าตายังเป็นตัวที่แต่งไว้
+}
+function heightByLook(player, sess, pct, look) {
+  sess.heightBusy = true;
+  putLook(player, look, pct).then((err) => {
+    sess.heightBusy = false;
+    if (sessions.get(player.id) !== sess) {   // ปิดหน้าไประหว่างรอ: ไม่บันทึก = ใส่หน้าตาเดิมกลับ
+      if (!err && (!sess.closedKeep || sess.undone) && player.connected) { sess.lookPut = true; sess.height = pct; undoHeight(player, sess, "closed while resizing"); }
+      return;
+    }
+    if (err) {
+      console.error(`[${RES}] put look with height ${pct}% for player ${player.id} failed (${err}): using setScale`);
+      if (setHeight(player, pct, "creator slider fallback")) { sess.height = pct; send(player, "pkcreator:rescaled", { pct }); }
+      else toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false);
+    } else {
+      sess.height = pct; sess.lookPut = true;
+      send(player, "pkcreator:rescaled", { pct, look: true });
+    }
+    const next = sess.heightNext; sess.heightNext = null;
+    if (next && player.connected) heightByLook(player, sess, next.pct, next.look);
+  });
+}
+// ไม่บันทึก / ข้าม: คืนหน้าตาและส่วนสูงก่อนเปิด
+function undoHeight(player, sess, why) {
+  sess.heightNext = null; sess.undone = true;
+  if (settings.heightLater && !sess.lookPut) { sess.height = sess.oldHeight; return; }
+  if (sess.lookPut && sess.lookBefore) {
+    sess.lookPut = false;
+    putLook(player, sess.lookBefore, sess.oldHeight).then((err) => { if (err) { console.error(`[${RES}] put old look back for player ${player.id} failed (${err}, ${why})`); setHeight(player, sess.oldHeight, why); } });
+  } else if (sess.height !== sess.oldHeight) setHeight(player, sess.oldHeight, why);
+  sess.height = sess.oldHeight;
 }
 Events.onClient("pkcreator:height", onHeight);
 // v1.12.0 ปิดหน้าแล้วแจ้งผลใส่หน้าตากลับหลังปรับส่วนสูง (ผู้เล่นพิมพ์แชตระหว่างแต่งตัวไม่ได้)
