@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8"><title>Portkey_Boat</title>
+<style>
+/* Cinzel · Trirong · Sarabun: SIL Open Font License 1.1 */
+@font-face { font-family: Cinzel; src: url(fonts/cinzel-400.ttf); }
+@font-face { font-family: Trirong; font-weight: 300; src: url(fonts/trirong-300.ttf); }
+@font-face { font-family: Trirong; font-weight: 400; src: url(fonts/trirong-400.ttf); }
+@font-face { font-family: Sarabun; src: url(fonts/Sarabun-SemiBold.ttf); }
+html { font-size: min(1.4815vh, .8333vw); } /* 16px ที่ 1920x1080 */
+body { margin: 0; overflow: hidden; background: transparent; color: #f3ead6; font-family: Sarabun, sans-serif; user-select: none; }
+.p { position: fixed; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .35s; pointer-events: none; text-align: center; }
+.p.on { opacity: 1; }
+#sub { bottom: 12.5rem; width: 62rem; text-shadow: 0 .1rem .5rem #000, 0 0 .2rem #000; }
+#sub b { display: block; font: 400 1.25rem Trirong; color: #e9c46a; margin-bottom: .25rem; }
+#sub span { font-size: 1.7rem; line-height: 1.5; }
+#ask { bottom: 20.5rem; }
+#ask h3 { margin: 0 0 .8rem; font: 400 1.35rem Trirong; text-shadow: 0 .1rem .5rem #000; }
+#ask .row { display: flex; gap: 1.1rem; }
+#ask .h { width: 8.6rem; padding: .8rem .4rem .7rem; border-radius: .7rem; background: rgba(12, 13, 20, .72); border: 1px solid #c9a96a55; transition: transform .2s, border-color .2s, opacity .2s; }
+#ask img { height: 5.6rem; display: block; margin: 0 auto .45rem; }
+#ask i { font-style: normal; display: inline-block; min-width: 1.5rem; margin-right: .35rem; border-radius: .3rem; background: #e9c46a; color: #1a1508; }
+#ask .h.sel { border-color: #e9c46a; transform: scale(1.07); } #ask .h.dim { opacity: .35; }
+#bar { height: .2rem; margin-top: .8rem; background: #e9c46a; border-radius: 1rem; transform-origin: center; }
+#skip { bottom: 2.2rem; font-size: 1.05rem; color: #e5dcc6; text-shadow: 0 0 .35rem #000, 0 .1rem .3rem #000; }
+kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem; border-radius: .3rem; background: #f3ead6; color: #1a1508; text-shadow: none; }
+#hint { bottom: 8rem; font: 400 1.5rem Trirong; color: #f2d58c; text-shadow: 0 .1rem .5rem #000, 0 0 .2rem #000; }
+#prompt { bottom: 17rem; padding: .5rem 1rem; border-radius: .6rem; background: rgba(12, 13, 20, .78); font-size: 1.2rem; }
+#title { top: 36.5%; width: 100%; transition: opacity 1.4s; }
+#title:before { content: ""; position: absolute; left: 50%; top: 50%; width: 82rem; height: 26rem; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(4, 7, 16, .5), transparent); }
+#title > * { position: relative; }
+#t1 { font: 400 5.25rem Cinzel, Trirong; letter-spacing: .2em; margin-right: -.2em; background: linear-gradient(#fbf3dc, #e3c88d 55%, #b8935a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 .12rem .6rem rgba(0, 0, 0, .75)); }
+.ln { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .9rem 0 1rem; } .ln u { width: 15.6rem; height: 1px; background: linear-gradient(90deg, transparent, #dcc08a); } .ln u:last-child { transform: scaleX(-1); } .ln s { width: .45rem; height: .45rem; transform: rotate(45deg); border: 1px solid #e6cd99; }
+#t2 { font: 300 1.95rem Trirong; letter-spacing: .06em; color: #eee6d2; text-shadow: 0 .06rem .5rem #000; }
+#black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; } #black.on { opacity: 1; transition: none; }
+</style></head><body>
+<div id="sub" class="p"><b></b><span></span></div>
+<div id="ask" class="p"><h3>อยากอยู่บ้านไหน</h3><div class="row"></div><div id="bar"></div></div>
+<div id="skip" class="p"></div><div id="hint" class="p"></div><div id="prompt" class="p"></div>
+<div id="title" class="p"><div id="t1"></div><div class="ln"><u></u><s></s><u></u></div><div id="t2"></div></div>
+<div id="black"></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), show = (id, v) => $(id).classList.toggle("on", !!v);
+  const send = (ev, d) => { try { if (typeof callEvent === "function") callEvent(ev, JSON.stringify(d || {})); } catch { /* ไม่เป็นไร */ } };
+  const on = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } } fn(d || {}); });
+  const HOUSES = [["gryffindor", "กริฟฟินดอร์"], ["hufflepuff", "ฮัฟเฟิลพัฟ"], ["ravenclaw", "เรเวนคลอ"], ["slytherin", "สลิธีริน"]];
+  document.querySelector("#ask .row").innerHTML = HOUSES.map(([h, n], i) => `<div class="h" data-h="${h}"><img src="img/crest-${h}.png" alt=""><i>${i + 1}</i>${n}</div>`).join("");
+
+  // เสียงพูด + คำบรรยาย: ตัวหนังสืออยู่จนพูดจบ เล่นเสียงไม่ได้ก็อยู่เท่าความยาวเสียง
+  let voice = null, subT = null, vol = 1, told = false;
+  const hush = () => { clearTimeout(subT); show("sub", false); if (voice) { voice.pause(); voice = null; } };
+  const audio = (ok) => { if (!told || !ok) { told = true; send("bo:audio", { ok }); } };
+  on("bo:say", (d) => {
+    hush(); vol = Number.isFinite(d.v) ? d.v : 1;
+    $("sub").querySelector("b").textContent = d.name || ""; $("sub").querySelector("span").textContent = d.text || ""; show("sub", true);
+    subT = setTimeout(() => show("sub", false), (Number(d.ms) || 3000) + 700);
+    if (!/^[a-z0-9_]+$/.test(d.file || "")) return;
+    const a = voice = new Audio(`voice/${d.file}.mp3`); a.volume = vol; a.onplaying = () => audio(true); a.onerror = () => audio(false);
+    const r = a.play(); if (r && r.catch) r.catch((e) => { if (e && e.name !== "AbortError") audio(false); });
+  });
+  on("bo:vol", (d) => { vol = Number(d.v) || 0; if (voice) voice.volume = vol; });
+  on("bo:quiet", hush);
+
+  let askT = null;
+  on("bo:ask", (d) => {
+    clearTimeout(askT);
+    if (!d.on) { askT = setTimeout(() => show("ask", false), document.querySelector("#ask .sel") ? 900 : 0); return; }
+    document.querySelectorAll("#ask .h").forEach((e) => e.classList.remove("sel", "dim")); show("ask", true);
+    const b = $("bar"); b.style.transition = "none"; b.style.transform = "scaleX(1)"; void b.offsetWidth; b.style.transition = `transform ${d.ms || 15000}ms linear`; b.style.transform = "scaleX(0)";
+  });
+  on("bo:picked", (d) => document.querySelectorAll("#ask .h").forEach((e) => e.classList.add(e.dataset.h === d.house ? "sel" : "dim")));
+  on("bo:skip", (d) => { if (d.on) $("skip").innerHTML = d.sure ? "กด <kbd>K</kbd> อีกครั้ง เพื่อไปท่าเรือทันที" : "ไม่อยากเดิน กด <kbd>K</kbd> ข้ามไปท่าเรือ"; show("skip", d.on); });
+  on("bo:hint", (d) => { if (d.on) $("hint").textContent = d.text || ""; show("hint", d.on); });
+  on("bo:prompt", (d) => { if (d.on) { $("prompt").innerHTML = "<kbd>F</kbd> "; $("prompt").append(d.text || ""); } show("prompt", d.on); });
+  let titleT = null;
+  on("bo:title", (d) => { clearTimeout(titleT); $("t1").textContent = d.title || ""; $("t2").textContent = d.sub || ""; show("title", true); titleT = setTimeout(() => show("title", false), 5400); });
+  on("bo:flash", () => { $("black").classList.add("on"); setTimeout(() => $("black").classList.remove("on"), 500); });
+
+  // เสียงน้ำ: วนต่อกัน ค่อย ๆ ดังขึ้นและเบาลง
+  const water = new Audio(); let want = 0, fade = null; water.loop = true; water.volume = 0;
+  on("bo:water", (d) => {
+    want = d.on ? .45 : 0; if (d.on) { if (!water.src) water.src = "voice/water.mp3"; const r = water.play(); if (r && r.catch) r.catch(() => {}); }
+    clearInterval(fade); fade = setInterval(() => { const v = water.volume + Math.sign(want - water.volume) * .03; if (Math.abs(want - v) < .03) { water.volume = want; clearInterval(fade); if (!want) water.pause(); } else water.volume = Math.max(0, Math.min(1, v)); }, 80);
+  });
+  send("bo:ready");
+})();
+</script></body></html>

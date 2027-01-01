@@ -1,0 +1,13 @@
+{
+  "name": "Portkey_Boat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "พาเด็กใหม่จากสถานีฮอกส์มี้ดไปฮอกวอตส์: พี่พรีเฟ็คถือโคมนำทาง เรือข้ามทะเลสาบ แสงทองนำไปลงทะเบียนคัดสรร",
+  "mafiahub": {
+    "serverScripts": ["server/main.js"],
+    "clientScripts": ["client/main.js"],
+    "files": ["ui/**"],
+    "exports": ["api"],
+    "errorBehavior": "continue"
+  }
+}
