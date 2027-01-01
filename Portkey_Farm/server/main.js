@@ -12,7 +12,8 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.15.0";   // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
+const VERSION = "3.16.0";   // v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+// v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
 // v3.4.0 หน้าต่างปลูกแบบใหม่ (กรอบไม้ หน้าเดียว) · มานาไม่พอ/ไม่มีปุ๋ย = เตือนกลางจอ · ต้นโปร่งในกระถาง · แอดมินตั้งขนาด/ฝั่งหน้าต่าง · รูปในหน้าต่างปลูกต่อพืช
@@ -441,6 +442,7 @@ function cleanSettings(p, prev) {
     s.gnome = { on: g.on !== false, who: g.who === "all" ? "all" : "owner", everyMin: num(g.everyMin, 0.5, 120, GNOME_DEFAULT.everyMin), chance: int(g.chance, 0, 100, GNOME_DEFAULT.chance),
       sec: int(g.sec, 10, 600, GNOME_DEFAULT.sec), safeM: num(g.safeM, 1, 30, GNOME_DEFAULT.safeM), eatPct: int(g.eatPct, 0, 100, GNOME_DEFAULT.eatPct) };
   }
+  s.soundMute = [...new Set((Array.isArray(s.soundMute) ? s.soundMute : []).map((x) => String(x || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 120)).filter(Boolean))].slice(0, 64);   // v3.16.0 🔇 ตั้งด้วยคำสั่งแชทเท่านั้น
   for (const k of ["mode", "item", "spell", "plantClip", "deadGoneMin", "harvestHoldSec"]) delete s[k];   // ของระบบดูแลเดิม (v1.4.x)
   return s;
 }
@@ -588,6 +590,103 @@ function gnomeRaidCmd(player) {
   if (!best) return farmSay(player, "🐾 ไม่มีกระถางในระยะ 10 เมตร", false);
   const e = raidStart(best);
   farmSay(player, e ? `🐾 ${best.name}: ${e}` : `🐾 โนมโผล่ที่ ${best.name} แล้ว · ไล่ภายใน ${settings.gnome.sec} วินาที`, !e);
+}
+// ---------------------------------------------------------------------
+// v3.16.0 🔇 หาและปิดเสียงของเกม (เช่น เสียงมูนคาล์ฟที่ติดมากับรางอาหาร)
+// ArcaneMP ปิดเสียงได้ทีละชื่อ (Audio.setMutedEvents) แต่ไม่มีคำสั่งบอกชื่อเสียงที่ดังอยู่
+// เลยเดาชื่อจากคำที่พิมพ์ แล้วเช็กด้วย Audio.bankFor (ชื่อที่ไม่มีในเกมได้ "")
+// รายการปิดเสียงใช้ร่วมกับ resource อื่น (เช่น Props ปิดเสียงห้องโถง): อ่านของเดิมแล้วเพิ่ม/ลบเฉพาะของฟาร์ม
+// ---------------------------------------------------------------------
+const SOUND_MAX = 64;
+const SOUND_PRE = ["", "cre_", "creature_", "beast_", "amb3d_", "amb_", "sanc_", "vivarium_", "viv_"];
+const SOUND_MID = ["", "vox", "vo", "vocal", "vocals", "voice", "idle", "idles", "call", "calls", "moo", "moos", "bleat", "happy", "sad", "content", "eat", "eating", "feed", "feeding", "fed", "chew",
+  "amb", "ambience", "ambient", "loop", "breath", "breathe", "breathing", "walk", "footstep", "footsteps", "sleep", "sleeping", "pet", "petting", "grunt", "grunts", "chatter", "react", "alert",
+  "spawn", "dance", "play", "release", "hide", "unhide", "drop", "pour", "food", "seed", "grain"];
+const SOUND_VOX = ["vox", "vo", "vocal", "vocals", "voice", "sfx", "foley"];
+const SOUND_MID2 = ["idle", "happy", "sad", "content", "eat", "eating", "call", "calls", "moo", "bleat", "loop", "breath", "breathe", "walk", "sleep", "pet", "react", "alert", "grunt", "amb"];
+const SOUND_SUF = ["", "_play", "_start", "_loop", "_loop_start"];
+const soundFound = new Map();   // player.id -> รายชื่อที่ /soundfind เจอล่าสุด (ใช้เลขแทนชื่อได้)
+const audioApi = () => { try { return typeof Audio !== "undefined" && Audio ? Audio : null; } catch { return null; } };
+const soundName = (v) => String(v || "").trim().toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 120);
+function soundExists(a, ev) { try { return typeof a.bankFor === "function" ? String(a.bankFor(ev) || "") : ""; } catch { return ""; } }
+/** ชื่อเสียงที่เดาจากคำ (เช่น mooncalf → mooncalf_vox_idle_play …) */
+function soundGuesses(words) {
+  const out = new Set();
+  for (const w0 of words) {
+    const w = soundName(w0); if (!w) continue;
+    out.add(w);
+    for (const pre of SOUND_PRE) for (const mid of SOUND_MID) for (const suf of SOUND_SUF) {
+      out.add(`${pre}${w}${mid ? "_" + mid : ""}${suf}`);
+      if (mid) out.add(`${pre}${mid}_${w}${suf}`);
+    }
+    for (const pre of SOUND_PRE) for (const v of SOUND_VOX) for (const m2 of SOUND_MID2) for (const suf of SOUND_SUF) out.add(`${pre}${w}_${v}_${m2}${suf}`);   // เช่น mooncalf_vox_idle_play
+  }
+  return [...out];
+}
+/** ใส่รายการปิดเสียงของฟาร์มลงเกม โดยไม่ลบของ resource อื่น · old = ชื่อที่ฟาร์มเคยปิดแล้วเพิ่งเอาออก */
+function soundApply(old = []) {
+  const a = audioApi(); if (!a || typeof a.setMutedEvents !== "function") return "ตัวเซิร์ฟยังไม่มีคำสั่งปิดเสียง (Audio.setMutedEvents)";
+  const mine = settings.soundMute || [];
+  const now = (Array.isArray(a.mutedEvents) ? a.mutedEvents : []).map(soundName).filter((x) => x && !old.includes(x));
+  const list = [...new Set([...now, ...mine])];
+  if (list.length > SOUND_MAX) return `ปิดเสียงได้รวมไม่เกิน ${SOUND_MAX} ชื่อ (ตอนนี้ ${list.length})`;
+  try { a.setMutedEvents(list); } catch (e) { return `ปิดเสียงไม่สำเร็จ: ${e.message}`; }
+  return "";
+}
+function soundPick(player, arg) {
+  const n = Number(arg), list = soundFound.get(player.id) || [];
+  if (/^\d+$/.test(String(arg || "")) && n >= 1 && n <= list.length) return list[n - 1];
+  return soundName(arg);
+}
+function soundCmd(player, c, args) {
+  if (!can(player, "farmPoints")) return farmSay(player, "🔇 ใช้ได้เฉพาะแอดมินฟาร์ม", false);
+  const a = audioApi();
+  if (!a) return farmSay(player, "🔇 ตัวเซิร์ฟไม่มีระบบเสียง (Audio)", false);
+  if (c === "soundfind") {
+    const words = (args.length ? args : ["mooncalf", "groundfeeder"]).slice(0, 3);
+    const guesses = soundGuesses(words);
+    const t0 = Date.now(), hit = []; let tried = 0;   // กันเซิร์ฟค้าง: เช็กไม่เกิน 3 วินาที
+    for (const ev of guesses) { if (hit.length >= 60 || Date.now() - t0 > 3000) break; tried++; if (soundExists(a, ev)) hit.push(ev); }
+    const cut = tried < guesses.length ? ` (เช็กทัน ${tried}/${guesses.length} ชื่อ)` : "";
+    soundFound.set(player.id, hit);
+    if (!hit.length) return farmSay(player, `🔇 ลองเดา ${guesses.length} ชื่อจากคำ "${words.join(" ")}" ไม่เจอชื่อเสียงที่มีในเกมเลย${cut} · ลองคำอื่น เช่น /soundfind calf`, false);
+    const show = hit.slice(0, 25).map((ev, i) => `${i + 1}. ${ev} (${soundExists(a, ev)})`).join(" · ");
+    return farmSay(player, `🔇 เจอ ${hit.length} ชื่อ${cut}: ${show}${hit.length > 25 ? ` · …อีก ${hit.length - 25}` : ""} · ฟังด้วย /soundtest เลข · ปิดด้วย /soundmute เลข`, true);
+  }
+  if (c === "soundtest") {
+    const ev = soundPick(player, args[0]);
+    if (!ev) return farmSay(player, "🔇 พิมพ์ /soundtest ชื่อเสียง หรือเลขจาก /soundfind", false);
+    if (!soundExists(a, ev)) return farmSay(player, `🔇 ไม่มีเสียงชื่อ ${ev} ในเกม`, false);
+    try { a.playSoundForPlayer(player, ev, { duration: 5 }); } catch (e) { return farmSay(player, `🔇 เล่นเสียงไม่ได้: ${e.message}`, false); }
+    return farmSay(player, `🔇 กำลังเล่น ${ev} (5 วินาที)${(settings.soundMute || []).includes(ev) ? " · ชื่อนี้ถูกปิดอยู่ จะไม่ได้ยิน" : ""}`, true);
+  }
+  // soundmute
+  const sub = String(args[0] || "").toLowerCase();
+  const mine = settings.soundMute = Array.isArray(settings.soundMute) ? settings.soundMute : [];
+  if (!sub || sub === "list") return farmSay(player, mine.length ? `🔇 ฟาร์มปิดเสียงอยู่ ${mine.length} ชื่อ: ${mine.map((x, i) => `${i + 1}. ${x}`).join(" · ")} · เปิดคืนด้วย /soundmute off ชื่อ` : "🔇 ฟาร์มยังไม่ได้ปิดเสียงไหน · หาชื่อด้วย /soundfind", true);
+  if (sub === "clear") {
+    const old = mine.splice(0); save("settings");
+    const e = soundApply(old);
+    return farmSay(player, e ? `🔇 ${e}` : `🔇 เปิดเสียงคืนทั้งหมด ${old.length} ชื่อแล้ว`, !e);
+  }
+  if (sub === "off") {
+    const raw = args[1], n = Number(raw);
+    const ev = /^\d+$/.test(String(raw || "")) && n >= 1 && n <= mine.length ? mine[n - 1] : soundName(raw);   // เลข = ลำดับใน /soundmute list
+    const i = mine.indexOf(ev); if (i < 0) return farmSay(player, `🔇 ${ev || "(ไม่ได้พิมพ์ชื่อ)"} ไม่ได้ถูกปิดโดยฟาร์ม · ดูรายการด้วย /soundmute list`, false);
+    mine.splice(i, 1); save("settings");
+    const e = soundApply([ev]);
+    return farmSay(player, e ? `🔇 ${e}` : `🔇 เปิดเสียง ${ev} คืนแล้ว`, !e);
+  }
+  const ev = soundPick(player, args[0]);
+  if (!ev) return farmSay(player, "🔇 พิมพ์ /soundmute ชื่อเสียง หรือเลขจาก /soundfind", false);
+  if (!soundExists(a, ev)) return farmSay(player, `🔇 ไม่มีเสียงชื่อ ${ev} ในเกม · หาชื่อด้วย /soundfind`, false);
+  if (mine.includes(ev)) return farmSay(player, `🔇 ${ev} ปิดอยู่แล้ว`, true);
+  if (mine.length >= SOUND_MAX) return farmSay(player, `🔇 ปิดได้ไม่เกิน ${SOUND_MAX} ชื่อ`, false);
+  mine.push(ev);
+  const e = soundApply();
+  if (e) { mine.pop(); return farmSay(player, `🔇 ${e}`, false); }
+  save("settings");
+  return farmSay(player, `🔇 ปิดเสียง ${ev} แล้ว (ทั้งเซิร์ฟ · จำไว้หลังรีสตาร์ท) · ยังได้ยินอยู่ = ไม่ใช่ชื่อนี้ ลองชื่อถัดไป · เปิดคืน /soundmute off ${ev}`, true);
 }
 /** รดน้ำต้นที่ถึงรอบของคนนี้ในกระถาง · คืนจำนวนต้นที่รด หรือข้อความเหตุผล */
 function waterPot(player, potId, now) {
@@ -1762,7 +1861,7 @@ Events.on("chatCommand", (player, message, command) => {
   } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
   try {   // v3.15.0 🐾 โนม · ✍️ ลากเส้นรูน · 💧 ใครรดน้ำ
     const gs = settings.gnome;
-    admin().say(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"}`, true);
+    admin().say(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"} · 🔇 ปิดเสียง: ${(settings.soundMute || []).length} ชื่อ`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck gnome: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
@@ -1839,6 +1938,7 @@ Events.on("chatCommand", (player, message, command) => {
   const c = String(command || "").toLowerCase();
   if (c === "seedtest") return seedTest(player);
   if (c === "gnomeraid") return gnomeRaidCmd(player);   // v3.15.0 🐾
+  if (c === "soundfind" || c === "soundtest" || c === "soundmute") return soundCmd(player, c, String(message || "").trim().split(/\s+/).slice(1));   // v3.16.0 🔇
   if (c === "pottable") return potSet(player, String(message || "").trim().split(/\s+/).pop());
 });
 // v2.8.2 รับเฉพาะโต๊ะปลูก: ชื่อหรือโมเดลต้องเป็นโต๊ะปลูก (มีคำว่า Potting หรือเป็นโมเดลในรายการปลูก)
@@ -3688,6 +3788,7 @@ function startUp() {
   registerWithBag();
   registerFxUsage();
   defineAqua(true);   // v3.11.0 คาถา Aguamenti
+  if ((settings.soundMute || []).length) { const e = soundApply(); if (e) console.warn(`[${RES}] sound mute: ${e}`); }   // v3.16.0 🔇
   const now = Date.now();
   let gone = 0;
   for (const p of [...plantsData.list]) {
