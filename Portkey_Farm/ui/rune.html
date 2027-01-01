@@ -2,139 +2,176 @@
 <html lang="th">
 <head>
 <meta charset="utf-8">
-<title>ลากเส้นรูน</title>
+<title>ร่ายมนต์ปลูกพืช</title>
 <link rel="stylesheet" href="fonts/fonts.css">
 <style>
-  /* v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก: ลากเมาส์ตามเส้นจุดสีทองจากดาว ✦ ไปจนสุด · ปล่อยกลางทาง/หลุดเส้น = ลองใหม่ · Esc = ยกเลิก */
-  html, body { margin: 0; height: 100%; overflow: hidden; font-family: Sarabun, "Leelawadee UI", sans-serif; color: #efe6cf; user-select: none; }
-  body { background: radial-gradient(ellipse at center, rgba(20, 10, 40, .30) 0%, rgba(8, 4, 18, .62) 70%, rgba(4, 2, 10, .78) 100%); cursor: crosshair; }
-  html.dark body { background: radial-gradient(ellipse at center, rgba(4, 2, 10, .55) 0%, rgba(2, 1, 6, .82) 75%); }
+  /* v3.26.0 🪄 มินิเกมร่ายมนต์ก่อนปลูก: ไม่มีหน้าต่างบังจอ มีแค่เส้นเรืองแสง ไม้กายสิทธิ์ และป้ายกระดาษ
+     กด Space ที่ดาวเพื่อเริ่มวาด · ไม้วาดเส้นเอง · ปลายไม้ถึงวงกลม กด Space · 3 รูป x 3 จุด · Esc = ยกเลิกการปลูก (ของไม่หาย) */
+  @font-face { font-family: PKFPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; font-family: Sarabun, "Leelawadee UI", sans-serif; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
-  #top { position: fixed; left: 0; right: 0; top: 9vh; text-align: center; pointer-events: none; }
-  #ttl { font-family: Taviraj, serif; font-weight: 600; font-size: 4.2vh; color: #f6d98f; text-shadow: 0 0 18px rgba(246, 200, 110, .55), 0 2px 4px #000; }
-  #sub { margin-top: 1.2vh; font-size: 2.1vh; color: #d9cfe8; text-shadow: 0 1px 3px #000; }
-  #msg { position: fixed; left: 0; right: 0; top: 76vh; text-align: center; font-size: 2.4vh; font-weight: 600; color: #ffb3c7; text-shadow: 0 0 10px rgba(255, 90, 140, .6), 0 1px 3px #000; opacity: 0; transition: opacity .25s; pointer-events: none; }
-  #msg.on { opacity: 1; }
-  #msg.good { color: #bff3fb; text-shadow: 0 0 12px rgba(95, 212, 232, .8), 0 1px 3px #000; }
-  #help { position: fixed; left: 0; right: 0; bottom: 7vh; text-align: center; font-size: 1.9vh; color: #c9bedb; pointer-events: none; text-shadow: 0 1px 3px #000; }
-  kbd { font-family: inherit; font-weight: 700; padding: .15em .55em; margin: 0 .2em; border-radius: 4px; border: 1px solid #b892ff; background: rgba(40, 20, 70, .85); color: #f1e6ff; }
-  #x { position: fixed; right: 3vh; top: 3vh; width: 4.6vh; height: 4.6vh; border-radius: 50%; border: 1px solid rgba(217, 180, 106, .7); background: rgba(30, 16, 50, .8); color: #f3d58e; font-size: 2.4vh; cursor: pointer; }
-  #x:hover { filter: brightness(1.25); }
+  #wand { position: fixed; left: 0; top: 0; width: 8vw; pointer-events: none; transform-origin: 0 0; display: none; filter: drop-shadow(0 3px 4px #0008); }
+  #ban { position: fixed; left: 50%; top: 7vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 1.1vw 3.6vw 1.3vw;
+    background: url(img/parchment.webp) center/100% 100% no-repeat; color: #3a2412; font: 600 clamp(11px, 1.15vw, 17px)/1.35 PKFPridi, Sarabun, sans-serif; white-space: nowrap;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,.55)); pointer-events: none; transition: opacity .3s; }
+  #ban b { font: 600 clamp(15px, 1.75vw, 26px)/1.2 Taviraj, PKFPridi, serif; color: #7d5208; }
+  #ban i { font-style: normal; color: #5b4331; }
+  #ban span { margin-top: 4px; display: flex; align-items: center; gap: 6px; }
+  .k { display: inline-flex; align-items: center; height: 1.6em; padding: 0 .55em; border-radius: 6px; background: #1f7a3a; color: #eafff0; box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 .95em PKFPridi, sans-serif; }
+  #esc { position: fixed; left: 0; right: 0; bottom: 5vh; text-align: center; color: #e8e2d2; font-size: 1.7vh; text-shadow: 0 1px 3px #000; pointer-events: none; }
 </style>
 </head>
 <body>
   <canvas id="c"></canvas>
-  <div id="top"><div id="ttl">✍️ ลากเส้นรูนเพื่อปลูก</div><div id="sub">กดเมาส์ซ้ายค้างที่ดาว ✦ แล้วลากตามเส้นจุดสีทองจนสุดเส้น</div></div>
-  <div id="msg"></div>
-  <div id="help"><kbd>คลิกซ้ายค้าง</kbd> ลากตามเส้น · <kbd>Esc</kbd> ยกเลิกการปลูก (เมล็ดไม่หาย)</div>
-  <button id="x" title="ยกเลิก (Esc)">✕</button>
+  <img id="wand" src="img/wand.png" alt="">
+  <div id="ban"><b id="ttl">ร่ายมนต์ให้ทันทุกจุด</b><i id="sub">เพื่อรับโบนัสลดเวลาโต 5 นาที</i><span id="bhow"></span></div>
+  <div id="esc"><span class="k">Esc</span> ยกเลิกการปลูก (ของไม่หาย)</div>
 <script>
-"use strict";
 function send(name, payload) { if (typeof callEvent === "function") callEvent(name, payload == null ? null : JSON.stringify(payload)); }
 function on(name, fn) { window.addEventListener(name, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); }); }
-const $ = (id) => document.getElementById(id);
-const cv = $("c"), cx = cv.getContext("2d");
-
-// ลายรูน: จุดในกรอบ -1..1 (y ลงล่าง) เรียงตามทิศที่ต้องลาก · ทุกลายเส้นเดียว ลากรวดเดียวจบ
-const TAU = Math.PI * 2;
-const curve = (n, f) => Array.from({ length: n + 1 }, (_, i) => f(i / n));
-const poly = (pts) => { const out = []; for (let i = 0; i < pts.length - 1; i++) { const [a, b] = [pts[i], pts[i + 1]]; for (let k = 0; k < 24; k++) out.push([a[0] + (b[0] - a[0]) * k / 24, a[1] + (b[1] - a[1]) * k / 24]); } out.push(pts[pts.length - 1]); return out; };
-const PATS = {
-  arc: () => curve(80, (t) => [-Math.cos(Math.PI * t) * 0.8, 0.35 - Math.sin(Math.PI * t) * 0.75]),
-  s: () => curve(90, (t) => [-Math.sin(TAU * t) * 0.5, -0.8 + 1.6 * t]),
-  zig: () => poly([[-0.8, -0.35], [-0.27, 0.4], [0.27, -0.4], [0.8, 0.35]]),
-  loop: () => curve(100, (t) => [Math.sin(TAU * 0.92 * t) * 0.7, -Math.cos(TAU * 0.92 * t) * 0.7]),
-  v: () => poly([[-0.6, -0.6], [0, 0.6], [0.6, -0.6]]),
-  wave: () => curve(100, (t) => [-0.85 + 1.7 * t, Math.sin(TAU * 1.5 * t) * 0.32]),
+const $ = (i) => document.getElementById(i);
+const cv = $("c"), cx = cv.getContext("2d"), wand = $("wand"), ban = $("ban");
+// รูปร่างในพิกัด 1600x900 (กลางจอ)
+function dense(p, n) { const a = []; for (let i = 0; i < p.length - 1; i++) for (let k = 0; k < n; k++) { const t = k / n; a.push([p[i][0] + (p[i + 1][0] - p[i][0]) * t, p[i][1] + (p[i + 1][1] - p[i][1]) * t]); } a.push(p[p.length - 1]); return a; }
+const SHAPES = {
+  zig: () => dense([[650, 300], [950, 360], [660, 430], [960, 500], [680, 570], [800, 620]], 14),
+  wave: () => { const a = []; for (let i = 0; i <= 60; i++) a.push([560 + i * 8, 450 - Math.sin(i / 60 * Math.PI * 3) * 70]); return a; },
+  spiral: () => { const a = []; for (let i = 0; i <= 90; i++) { const t = i / 90, r = 210 * (1 - t) + 12, an = t * Math.PI * 4.2 - Math.PI / 2; a.push([800 + Math.cos(an) * r * 1.2, 440 + Math.sin(an) * r * .8]); } return a; },
+  heart: () => { const a = []; for (let i = 0; i <= 80; i++) { const t = i / 80 * Math.PI * 2; a.push([800 + 16 * Math.sin(t) ** 3 * 13, 420 - (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) * 13]); } return a; },
+  star: () => { const p = []; for (let i = 0; i <= 5; i++) { const an = -Math.PI / 2 + i * Math.PI * 4 / 5; p.push([800 + Math.cos(an) * 220, 440 + Math.sin(an) * 200]); } return dense(p, 16); },
+  eight: () => { const a = []; for (let i = 0; i <= 80; i++) { const t = i / 80 * Math.PI * 2; a.push([800 + Math.sin(t) * 260, 440 + Math.sin(2 * t) * 120]); } return a; },
+  tri: () => dense([[800, 240], [1020, 620], [580, 620], [800, 240]], 24),
 };
-let pat = null, pts = [], cps = [], tolBase = 70, next = 0, down = false, trail = [], done = false, dpr = 1, W = 0, H = 0, R = 0, ox = 0, oy = 0, msgT = 0, t0 = performance.now(), sparks = [];
-
-function layout() {
-  dpr = window.devicePixelRatio || 1; W = window.innerWidth; H = window.innerHeight;
-  cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  R = Math.min(W, H) * 0.27; ox = W / 2; oy = H * 0.5;
-  if (pat) pts = PATS[pat]().map(([x, y]) => ({ x: ox + x * R, y: oy + y * R }));
-  cps = []; const step = Math.max(1, Math.floor(pts.length / 14));
-  for (let i = 0; i < pts.length; i += step) cps.push(pts[i]);
-  if (pts.length && cps[cps.length - 1] !== pts[pts.length - 1]) cps.push(pts[pts.length - 1]);
+const SINK = [800, 880];   // เส้นสลายเป็นละอองไหลลงล่างจอ (กระถางอยู่ตรงหน้าตัวละคร)
+let S = [], win = 0.07, bonus = 5, perf = null, draw = null, vol = 0.8;
+let st = 0, t0 = Infinity, hits = [], presses = [], parts = [], busy = false, swingT = 0, miss = 0, res = null, done = false, tip = null;
+const trail = [];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+function build(x) {
+  const f = SHAPES[x && x.shape] || SHAPES.zig;
+  let path = f().map((q) => [x && x.mirror ? 1600 - q[0] : q[0], q[1]]);
+  if (x && x.rev) path.reverse();
+  const marks = (Array.isArray(x && x.marks) ? x.marks : [0.3, 0.6, 0.9]).slice(0, 3).map((m) => clamp(Number(m) || 0.5, 0.05, 0.99));
+  return { name: String((x && x.name) || ""), path, marks, sec: clamp(Number(x && x.sec) || 5, 2, 12) };
 }
-const tol = () => tolBase * (H / 1080);
-const d2 = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const offPath = (p) => pts.reduce((m, q) => Math.min(m, d2(p, q)), Infinity);
-function say(text, good) { const m = $("msg"); m.textContent = text; m.className = good ? "on good" : "on"; clearTimeout(msgT); msgT = setTimeout(() => { m.className = good ? "good" : ""; }, 1400); }
-function reset(text) { down = false; next = 0; trail = []; if (text) say(text); }
-
-function start(e) {
-  if (done || !pts.length || e.button !== 0) return;
-  const p = { x: e.clientX, y: e.clientY };
-  if (d2(p, cps[0]) > tol() * 1.4) return say("เริ่มจากดาว ✦ ที่ปลายเส้นนะ");
-  down = true; next = 1; trail = [p];
+function audio(src) { if (!src) return null; try { const a = new Audio(src); a.volume = vol; return a; } catch { return null; } }
+on("rune:init", (d) => {
+  S = (Array.isArray(d.steps) && d.steps.length ? d.steps : [{}, {}, {}]).slice(0, 5).map(build);
+  win = clamp(Number(d.win) || 0.07, 0.02, 0.2); bonus = Math.max(0, Number(d.bonus) || 0); vol = clamp((Number(d.vol) || 0) / 100, 0, 1);
+  perf = audio(d.perf); draw = audio(d.draw); if (draw) draw.loop = true;
+  $("sub").textContent = bonus > 0 ? `เพื่อรับโบนัสลดเวลาโต ${bonus} นาที` : `ปลูก${d.name || ""}`;
+  $("sub").style.display = "";
+  st = 0; t0 = Infinity; hits = S[0].marks.map(() => 0); presses = []; parts = []; busy = false; res = null; done = false;
+});
+on("rune:dark", () => {});
+on("rune:res", (d) => {
+  const all = Number(d.all) || S.length * 3, n = Math.max(0, Number(d.hits) || 0);
+  res = [performance.now(), !!d.perfect, n, all, Number(d.bonus) || bonus];
+  setTimeout(() => send("rune:close"), 2600);
+});
+function begin() { t0 = Infinity; hits = S[st].marks.map(() => 0); }
+function stopDraw() { try { if (draw) draw.pause(); } catch { /* ไม่เป็นไร */ } }
+function at(path, f) { return path[clamp(Math.round(f * (path.length - 1)), 0, path.length - 1)]; }
+function burst(q) { for (let i = 0; i < 30; i++) parts.push({ x: q[0], y: q[1], vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, g: 0, l: 1, c: [243, 207, 122], r: 2 + Math.random() * 2 }); }
+function dissolve(path) { for (let i = 0; i < path.length; i += 2) { const q = path[i]; parts.push({ x: q[0], y: q[1], vx: (SINK[0] - q[0]) / 70 + (Math.random() - .5), vy: (SINK[1] - q[1]) / 70 - 1.5, g: .05, l: 1, c: [255, 226, 150], r: 2 + Math.random() * 2 }); } }
+function complete() {
+  stopDraw(); busy = true; swingT = performance.now() + 420;
+  setTimeout(() => {
+    st++; busy = false;
+    if (st < S.length) return begin();
+    done = true; ban.style.display = "none";
+    send("rune:ok", { presses });
+  }, 900);
 }
-function move(e) {
-  if (!down || done) return;
-  const p = { x: e.clientX, y: e.clientY };
-  trail.push(p); if (trail.length > 600) trail.shift();
-  if (Math.random() < 0.5) sparks.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6 - 0.4, life: 1 });
-  if (offPath(p) > tol() * 2.2) return reset("หลุดเส้นไปหน่อย ลองใหม่อีกครั้ง");
-  while (next < cps.length && d2(p, cps[next]) < tol()) next++;
-  if (next >= cps.length) finish();
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { e.preventDefault(); stopDraw(); if (!done) send("rune:cancel"); return; }
+  if (e.code !== "Space" && e.key !== " ") return;
+  e.preventDefault();
+  if (e.repeat || busy || done || st >= S.length) return;
+  const n = performance.now(), s = S[st];
+  if (t0 === Infinity) { t0 = n; try { if (draw) { draw.currentTime = 0; draw.play().catch(() => {}); } } catch { /* ไม่เป็นไร */ } burst(s.path[0]); swingT = n + 300; return; }
+  const f = (n - t0) / (s.sec * 1000);
+  presses.push([st, Math.round(f * 1000) / 1000]);
+  let best = -1, bd = 1; s.marks.forEach((m, i) => { const d = Math.abs(m - f); if (!hits[i] && d < bd) { bd = d; best = i; } });
+  if (best >= 0 && bd <= win) { hits[best] = n; try { if (perf) { const a = perf.cloneNode(); a.volume = vol; a.play().catch(() => {}); } } catch { /* ไม่เป็นไร */ } burst(at(s.path, s.marks[best])); swingT = n + 300; }
+  else miss = n;
+});
+function size() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+addEventListener("resize", size);
+const K = () => Math.min(cv.width / 1600, cv.height / 900);
+const OX = () => (cv.width - 1600 * K()) / 2, OY = () => (cv.height - 900 * K()) / 2;
+const X = (x) => OX() + x * K(), Y = (y) => OY() + y * K();
+function line(path, from, to, style, w, glow) {
+  if (to - from < 1) return; const k = K();
+  cx.beginPath(); cx.moveTo(X(path[from][0]), Y(path[from][1]));
+  for (let i = from + 1; i <= to; i++) cx.lineTo(X(path[i][0]), Y(path[i][1]));
+  cx.strokeStyle = style; cx.lineWidth = w * k; cx.lineCap = cx.lineJoin = "round"; cx.shadowColor = "#f3cf7a"; cx.shadowBlur = glow * k; cx.stroke(); cx.shadowBlur = 0;
 }
-function up() { if (!down || done) return; reset(next > 1 ? "ปล่อยเมาส์ก่อนสุดเส้น ลองใหม่อีกครั้ง" : ""); }
-function finish() {
-  done = true; down = false; say("✨ รูนสำเร็จ! กำลังปลูก...", true);
-  for (const q of pts) if (Math.random() < 0.35) sparks.push({ x: q.x, y: q.y, vx: (Math.random() - 0.5) * 3, vy: (Math.random() - 0.5) * 3 - 1, life: 1.4 });
-  setTimeout(() => send("rune:ok"), 650);
+function star(x, y, r, a) { const k = K(); cx.save(); cx.translate(X(x), Y(y)); cx.globalAlpha = a; cx.fillStyle = "#fff4cf"; cx.shadowColor = "#f3cf7a"; cx.shadowBlur = 18 * k; cx.beginPath(); for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * .35 : r; const an = i / 8 * Math.PI * 2 - Math.PI / 2; cx.lineTo(Math.cos(an) * rr * k, Math.sin(an) * rr * k); } cx.fill(); cx.restore(); }
+function setWand(q) {
+  if (!q) { wand.style.display = "none"; return; }
+  wand.style.display = "block";
+  wand.style.transform = `translate(${X(q[0]) / devicePixelRatio - 1}px, ${Y(q[1]) / devicePixelRatio - 1}px) rotate(${swingT > performance.now() ? 12 : 0}deg)`;
 }
-function cancel() { if (done) return; done = true; send("rune:cancel"); }
-
-function glowLine(list, w, color, blur) {
-  if (list.length < 2) return;
-  cx.save(); cx.lineCap = "round"; cx.lineJoin = "round"; cx.lineWidth = w; cx.strokeStyle = color; cx.shadowColor = color; cx.shadowBlur = blur;
-  cx.beginPath(); cx.moveTo(list[0].x, list[0].y); for (const q of list.slice(1)) cx.lineTo(q.x, q.y); cx.stroke(); cx.restore();
-}
-function star(x, y, r, a) {
-  cx.save(); cx.translate(x, y); cx.rotate(a); cx.fillStyle = "#fff3c4"; cx.shadowColor = "#f6c86e"; cx.shadowBlur = 18; cx.beginPath();
-  for (let i = 0; i < 8; i++) { const rr = i % 2 ? r * 0.32 : r, t = (i * Math.PI) / 4; cx.lineTo(Math.cos(t) * rr, Math.sin(t) * rr); }
-  cx.closePath(); cx.fill(); cx.restore();
-}
-function frame(now) {
-  const t = (now - t0) / 1000;
-  cx.clearRect(0, 0, W, H);
-  if (pts.length) {
-    cx.save(); cx.strokeStyle = "rgba(217, 180, 106, .28)"; cx.setLineDash([3, 9]); cx.lineWidth = 1.2;   // วงเวทรอบลาย
-    cx.beginPath(); cx.arc(ox, oy, R * 1.18, t * 0.15, t * 0.15 + TAU); cx.stroke(); cx.restore();
-    glowLine(pts, tol() * 0.9, "rgba(246, 200, 110, .07)", 0);   // แถบที่นับว่าโดน (จางๆ)
-    cx.save(); cx.fillStyle = "#f6d98f"; cx.shadowColor = "#f6c86e"; cx.shadowBlur = 10;   // เส้นจุดทอง
-    pts.forEach((q, i) => { if (i % 3) return; cx.globalAlpha = 0.55 + 0.45 * Math.sin(t * 3 - i * 0.15); cx.beginPath(); cx.arc(q.x, q.y, Math.max(2, H / 380), 0, TAU); cx.fill(); });
-    cx.restore();
-    if (down || done) { const hit = pts.slice(0, Math.max(2, Math.round(((next - (done ? 0 : 1)) / Math.max(1, cps.length - 1)) * (pts.length - 1)) + 1)); glowLine(hit, H / 150, "rgba(255, 140, 220, .95)", 22); glowLine(hit, H / 420, "#ffffff", 6); }
-    if (down) glowLine(trail.slice(-40), H / 260, "rgba(120, 220, 255, .85)", 16);
-    const s = cps[0], e = cps[cps.length - 1];
-    if (!down && !done) { cx.save(); cx.strokeStyle = "rgba(246, 217, 143, .8)"; cx.lineWidth = 2; cx.beginPath(); cx.arc(s.x, s.y, tol() * (0.7 + 0.25 * Math.sin(t * 4)), 0, TAU); cx.stroke(); cx.restore(); }
-    star(s.x, s.y, H / 50, t * 0.8);
-    cx.save(); cx.globalAlpha = 0.7; cx.fillStyle = "#bff3fb"; cx.shadowColor = "#5fd4e8"; cx.shadowBlur = 14; cx.beginPath(); cx.arc(e.x, e.y, H / 150, 0, TAU); cx.fill(); cx.restore();
+function frame(n) {
+  const k = K(); cx.clearRect(0, 0, cv.width, cv.height);
+  const playing = S.length && st < S.length && !done;
+  if (playing || busy) { const g = cx.createRadialGradient(cv.width / 2, cv.height * .48, cv.height * .25, cv.width / 2, cv.height * .48, cv.height * .85); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(4,8,18,.5)"); cx.fillStyle = g; cx.fillRect(0, 0, cv.width, cv.height); }
+  tip = null;
+  if (playing && !busy) {
+    const s = S[st], f = t0 === Infinity ? 0 : Math.max(0, (n - t0) / (s.sec * 1000)), pulse = .6 + Math.sin(n / 300) * .25;
+    const idx = Math.min(s.path.length - 1, Math.round(Math.min(1, f) * (s.path.length - 1)));
+    cx.setLineDash([2 * k, 14 * k]); cx.lineDashOffset = -n / 40 * k;
+    line(s.path, idx, s.path.length - 1, `rgba(220,235,255,${.35 + .2 * pulse})`, 5, 8);
+    cx.setLineDash([]);
+    line(s.path, 0, idx, "rgba(255,200,90,.25)", 26, 30);
+    line(s.path, 0, idx, "rgba(255,226,150,.85)", 9, 18);
+    line(s.path, 0, idx, "rgba(255,255,245,1)", 3, 6);
+    if (idx > 2 && Math.random() < .7) { const q = s.path[Math.floor(Math.random() * idx)]; parts.push({ x: q[0], y: q[1], vx: (Math.random() - .5) * .6, vy: -.4 - Math.random() * .6, g: 0, l: .9, c: [255, 232, 160], r: 1.2 + Math.random() * 1.8 }); }
+    s.marks.forEach((m, i) => {
+      const q = at(s.path, m), late = !hits[i] && f > m + win, near = m - f;
+      cx.save(); cx.translate(X(q[0]), Y(q[1]));
+      if (hits[i]) { const e = Math.min(1, (n - hits[i]) / 450); cx.strokeStyle = `rgba(255,236,160,${1 - e})`; cx.lineWidth = 4 * k; cx.beginPath(); cx.arc(0, 0, (22 + e * 40) * k, 0, 7); cx.stroke();
+        cx.fillStyle = "rgba(255,226,140,.95)"; cx.shadowColor = "#ffd36b"; cx.shadowBlur = 24 * k; cx.beginPath(); cx.arc(0, 0, 11 * k, 0, 7); cx.fill(); }
+      else if (late) { cx.strokeStyle = "rgba(150,150,160,.45)"; cx.lineWidth = 3 * k; cx.beginPath(); cx.arc(0, 0, 16 * k, 0, 7); cx.stroke(); }
+      else {
+        cx.rotate(n / 900 + i); cx.strokeStyle = "rgba(190,225,255,.9)"; cx.lineWidth = 2.5 * k; cx.shadowColor = "#9fd3ff"; cx.shadowBlur = 12 * k;
+        for (let j = 0; j < 4; j++) { cx.beginPath(); cx.arc(0, 0, 20 * k, j * Math.PI / 2 + .25, j * Math.PI / 2 + 1.3); cx.stroke(); }
+        cx.rotate(-(n / 900 + i)); cx.fillStyle = "rgba(20,40,70,.45)"; cx.beginPath(); cx.arc(0, 0, 14 * k, 0, 7); cx.fill();
+        cx.fillStyle = "rgba(210,235,255,.95)"; cx.beginPath(); for (let j = 0; j < 4; j++) { const an = j * Math.PI / 2; cx.lineTo(Math.cos(an) * 8 * k, Math.sin(an) * 8 * k); cx.lineTo(Math.cos(an + .785) * 2.5 * k, Math.sin(an + .785) * 2.5 * k); } cx.fill();
+        if (t0 !== Infinity && near > 0 && near < .25) { const r = 20 + near / .25 * 44; cx.strokeStyle = `rgba(255,236,170,${1 - near / .25})`; cx.lineWidth = 2.5 * k; cx.shadowBlur = 0; cx.beginPath(); cx.arc(0, 0, r * k, 0, 7); cx.stroke(); }
+      }
+      cx.restore();
+    });
+    if (t0 === Infinity) {
+      const q = s.path[0]; star(q[0], q[1], 24 + Math.sin(n / 180) * 4, pulse + .25);
+      cx.save(); cx.translate(X(q[0]), Y(q[1] + 44)); cx.fillStyle = "#1f7a3a"; cx.shadowColor = "rgba(47,168,86,.7)"; cx.shadowBlur = 10 * k; cx.beginPath(); cx.roundRect(-40 * k, -14 * k, 80 * k, 28 * k, 7 * k); cx.fill(); cx.shadowBlur = 0;
+      cx.fillStyle = "#eafff0"; cx.font = `600 ${15 * k}px PKFPridi, Sarabun`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("Space", 0, 1 * k); cx.restore();
+    }
+    ban.style.display = ""; ban.style.opacity = t0 === Infinity ? 1 : Math.max(.7, 1 - (n - t0) / 1500);
+    const want = t0 === Infinity ? "0" : "1";
+    if (ban.dataset.m !== want) { ban.dataset.m = want; $("bhow").innerHTML = want === "1" ? 'เมื่อถึงจุด กด <span class="k">Space</span> เพื่อโบกไม้' : 'กด <span class="k">Space</span> เพื่อเริ่ม'; }
+    $("ttl").textContent = s.name ? `ร่ายมนต์ให้ทันทุกจุด · ${s.name}` : "ร่ายมนต์ให้ทันทุกจุด";
+    const bx = 800 - (S.length - 1) * 12; for (let i = 0; i < S.length; i++) { cx.fillStyle = i < st ? "rgba(255,226,150,.95)" : i === st ? `rgba(255,236,180,${pulse + .2})` : "rgba(255,255,255,.22)"; cx.beginPath(); cx.arc(X(bx + i * 24), Y(690), (i === st ? 6 : 4.5) * k, 0, 7); cx.fill(); }
+    const h = at(s.path, Math.min(1, f)); tip = h;
+    const g2 = cx.createRadialGradient(X(h[0]), Y(h[1]), 0, X(h[0]), Y(h[1]), 34 * k); g2.addColorStop(0, "rgba(255,255,240,.95)"); g2.addColorStop(.25, "rgba(255,220,130,.6)"); g2.addColorStop(1, "rgba(255,200,90,0)"); cx.fillStyle = g2; cx.beginPath(); cx.arc(X(h[0]), Y(h[1]), 34 * k, 0, 7); cx.fill();
+    trail.push([h[0], h[1], n]);
+    if (f >= 1.02) { dissolve(s.path); complete(); }
   }
-  sparks = sparks.filter((p) => (p.life -= 0.025) > 0);
-  cx.save(); for (const p of sparks) { p.x += p.vx; p.y += p.vy; cx.globalAlpha = Math.min(1, p.life); cx.fillStyle = p.life > 0.9 ? "#ffffff" : "#ffd6f5"; cx.shadowColor = "#ff9ee6"; cx.shadowBlur = 8; cx.beginPath(); cx.arc(p.x, p.y, 1.6, 0, TAU); cx.fill(); } cx.restore();
+  if (miss && n - miss < 300 && tip) { const e = (n - miss) / 300; cx.strokeStyle = `rgba(160,190,255,${.5 * (1 - e)})`; cx.lineWidth = 3 * k; cx.beginPath(); cx.arc(X(tip[0]), Y(tip[1]), (20 + e * 30) * k, 0, 7); cx.stroke(); }
+  while (trail.length && n - trail[0][2] > 350) trail.shift();
+  trail.forEach((t) => { const a = 1 - (n - t[2]) / 350; cx.fillStyle = `rgba(255,236,170,${a * .8})`; cx.beginPath(); cx.arc(X(t[0]), Y(t[1]), (1.5 + a * 3) * k, 0, 7); cx.fill(); });
+  parts = parts.filter((p) => { p.x += p.vx; p.y += p.vy; p.vy += p.g; p.l -= .018; cx.fillStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},${Math.max(0, p.l)})`; cx.beginPath(); cx.arc(X(p.x), Y(p.y), p.r * k, 0, 7); cx.fill(); return p.l > 0; });
+  if (res && n - res[0] < 2600) {
+    const a = Math.min(1, (n - res[0]) / 300) * Math.min(1, (2600 - (n - res[0])) / 500);
+    cx.save(); cx.globalAlpha = a; cx.textAlign = "center"; cx.font = `600 ${24 * k}px Sarabun`; cx.shadowColor = "#000"; cx.shadowBlur = 8 * k;
+    cx.fillStyle = res[1] ? "#ffe39a" : "#e8e2d2";
+    cx.fillText(res[1] ? `เพอร์เฟกต์ทุกจุด · โตเร็วขึ้น ${res[4]} นาที` : `ตรงจังหวะ ${res[2]}/${res[3]} จุด`, X(800), Y(460)); cx.restore();
+  }
+  setWand(playing && !busy ? tip : null);
   requestAnimationFrame(frame);
 }
-
-on("rune:init", (d) => {
-  pat = Object.prototype.hasOwnProperty.call(PATS, d.pat) ? d.pat : "arc";
-  tolBase = Math.max(30, Math.min(140, Number(d.tol) || 70));
-  if (d.name) $("ttl").textContent = `✍️ ลากเส้นรูนเพื่อปลูก${d.name}`;
-  done = false; reset(""); layout();
-});
-on("rune:dark", (d) => document.documentElement.classList.toggle("dark", !!d.on));
-window.addEventListener("mousedown", start);
-window.addEventListener("mousemove", move);
-window.addEventListener("mouseup", up);
-window.addEventListener("blur", up);
-window.addEventListener("resize", layout);
-window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Backspace") { e.preventDefault(); cancel(); } });
-$("x").addEventListener("mousedown", (e) => e.stopPropagation());
-$("x").addEventListener("click", cancel);
-layout(); requestAnimationFrame(frame);
+size(); requestAnimationFrame(frame);
 send("rune:ready");
 </script>
 </body>

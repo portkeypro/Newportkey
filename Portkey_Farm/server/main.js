@@ -294,6 +294,7 @@ function waterDefault(off, fxU, fxF) {
   return { f: Math.round(D * 0.6 + (Number(fxF) || 0)), r: 0, u: Math.round(Math.max(10, o.u - 15) + (Number(fxU) || 0) - o.u), rot: 0, tilt: 0 };
 }
 const cleanW = (w, d) => ({ f: int(w.f, -300, 300, d.f), r: int(w.r, -300, 300, d.r), u: int(w.u, -300, 300, d.u), rot: int(w.rot, -180, 180, d.rot), tilt: int(w.tilt, -90, 90, d.tilt) });
+const SFX_BASE = "fw://resources/Portkey_Effects/ui/sounds/";   // v3.26.0 เสียงจากคลังเสียงของ Portkey_Effects
 const CAST_CLIP = "/Game/Animation/Human/AnimForge/Body/PoseGroups/_Female/HndsDown/Silver/HU_AF_YF_STND_HoldWand_Cast_anm.HU_AF_YF_STND_HoldWand_Cast_anm";
 const FERT_DEFAULT = [{ itemId: "fert_basic", label: "ปุ๋ยธรรมดา", image: "", ab: {}, mult: 1 }, { itemId: "fert_magic", label: "ปุ๋ยวิเศษ", image: "", ab: { yield: 1.5 }, mult: 1.5 }];
 // v2.3.4 ความสามารถปุ๋ย (ใส่ได้หลายอย่างต่อปุ๋ย 1 ชนิด) · [ต่ำสุด, สูงสุด, ค่าที่ไม่มีผล]
@@ -354,9 +355,13 @@ const HOLD_STYLES = ["bar", "ring"], HOLD_COLORS = ["gold", "green", "blue", "wh
 const RAIN_SIZES = ["Small_Plant", "Medium_Plant", "Large_Plant"];
 const RAIN_DEFAULT = { size: "Small_Plant", f: 0, r: 0, u: 0, sec: 4, plant: "Mandrake", clip: CAST_CLIP, clipSec: 3 };
 const GFERT_DEFAULT = { on: false, id: "MooncalfDungFertilizer", sec: 7 };
-// v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก (กิมมิค ไม่มีโบนัส ไม่จับเวลา) · tol = ความกว้างเส้นที่ยังนับว่าโดน (px ที่จอสูง 1080) · pats = ลายที่สุ่มได้
-const RUNE_PATS = ["arc", "s", "zig", "loop", "v", "wave"];
-const RUNE_DEFAULT = { on: true, tol: 70, pats: RUNE_PATS };
+// v3.15.0 ✍️ ลากเส้นรูน · v3.26.0 เปลี่ยนเป็น 🪄 มินิเกมร่ายมนต์ (กด Space ตามจังหวะ · ครบทุกจุด = โบนัสโตเร็วขึ้น)
+// v3.26.0 🪄 มินิเกมร่ายมนต์ก่อนปลูก: 3 รูปสุ่ม · กด Space ที่ดาว แล้วกดตามจังหวะ 3 จุดต่อรูป · ครบ 9 จุด = โตเร็วขึ้น
+const RUNE_PATS = ["zig", "wave", "spiral", "heart", "star", "eight", "tri"];
+const RUNE_STEPS = ["ขุดดิน", "กลบดิน", "เรียกฝน"];
+const RUNE_WIN = 0.07;   // กดห่างจุดได้ไม่เกินนี้ (สัดส่วนของเส้น)
+const RUNE_DEFAULT = { on: true, pats: RUNE_PATS, sec: 5, bonus: 5, clip: "", perf: "wand-perfect.mp3", draw: "wand-draw.mp3", vol: 80 };
+const sndFile = (f, d) => (f === "" ? "" : /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || "")) ? String(f) : d);
 // v3.15.0 🐾 โนมมากินพืชกลางคืน (ต้องมี Portkey_Gnome 0.4.0+) · ตอนกลางคืน ทุก everyMin นาที กระถางที่มีพืชกลางคืนมีโอกาส chance% ·
 //   ไล่ภายใน sec วินาที (กด F จับ คลิกซ้ายขว้างให้ห่างกระถาง safeM เมตร) · ไม่ทัน = ผลผลิตหาย eatPct% (ต้นละครั้ง) · who = ใครไล่ได้
 const GNOME_DEFAULT = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50 };
@@ -376,7 +381,7 @@ const SETTINGS_DEFAULT = {
   label: { zCm: 40, scale: 1, soil: true },     // v2.2.0 ป้ายสถานะ 1 อันต่อกระถาง · v2.3.4 วัดความสูงจากผิวดิน
   prompt: { scale: 1, harvestScale: 1, harvestZ: 45, plantZ: 45, plantText: "ปลูก" },   // v2.2.0 ขนาดป้ายปุ่ม F · v2.3.1 ปุ่มเก็บเกี่ยวแยก (ขนาด / สูงเหนือต้น ซม.)
   harvest: { holdSec: 3, tapSec: 2, style: "ring", color: "gold", bg: "game", bgImage: "", text: "เก็บ {ชื่อ}", fx: "",
-    mode: "hold", who: "all", whoMin: 30, steal: { on: true, name: "show", offline: true, text: STEAL_TEXT, x: 0.5, y: 0.06, s: 1 }, got: { on: true, sec: 4, x: 0.015, y: 0.5, s: 1, img: 1 } },   // v2.3.4 · v2.6.3 ตำแหน่ง/ขนาดบนจอ
+    mode: "hold", who: "all", whoMin: 30, steal: { on: true, name: "show", offline: true, text: STEAL_TEXT, x: 0.5, y: 0.06, s: 1 }, got: { on: true, sec: 4, x: 0.015, y: 0.5, s: 1, img: 1 }, diff: { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "" } },   // v2.3.4 · v3.26.0 ✂️ diff = เก็บแบบร่าย Diffindo · v2.6.3 ตำแหน่ง/ขนาดบนจอ
 };
 function cleanFert(f, d) {
   f = f || {}; d = d || {};
@@ -452,6 +457,10 @@ function cleanSettings(p, prev) {
     bg: HOLD_BGS.includes(h.bg) ? h.bg : "game", bgImage: cleanImg(h.bgImage),
     // v2.6.5 ขนาดวง · ความหนาวง (1 บาง 2 กลาง 3 หนา) · สีเอง #RRGGBB ("" = ใช้สีที่เลือก)
     ringSz: num(h.ringSz, 0.6, 2, 1), ringW: int(h.ringW, 1, 3, 2), hex: /^#[0-9a-f]{6}$/i.test(String(h.hex || "")) ? String(h.hex).toLowerCase() : "", text: String(h.text ?? "").trim().slice(0, 40) || SETTINGS_DEFAULT.harvest.text, fx: h.fx === "" ? "" : isFxPath(h.fx) ? h.fx : "" };
+  {   // v3.26.0 ✂️ กด F เก็บ = ท่าร่าย Diffindo + เสียง (+ เอฟเฟกต์ของเกมที่ต้น ถ้าตั้ง) · แม่แบบ/พืชที่ตั้งท่าเก็บเอง = ใช้ของพืช
+    const x = { ...SETTINGS_DEFAULT.harvest.diff, ...(h.diff || {}) };
+    s.harvest.diff = { on: x.on !== false, clip: isGamePath(x.clip) ? String(x.clip) : "", snd: sndFile(x.snd, SETTINGS_DEFAULT.harvest.diff.snd), fx: isFxPath(x.fx) ? String(x.fx).slice(0, 200) : "" };
+  }
   {   // v2.3.4 วิธีกด · ใครเก็บได้ · แจ้งเตือนถูกขโมย · การ์ด "ได้รับ"
     const d = SETTINGS_DEFAULT.harvest, st = { ...d.steal, ...(h.steal || {}) }, g = { ...d.got, ...(h.got || {}) };
     Object.assign(s.harvest, { mode: HV_MODES.includes(h.mode) ? h.mode : "hold", who: HV_WHO.includes(h.who) ? h.who : "all", whoMin: int(h.whoMin, 1, 1440, 30),
@@ -479,7 +488,8 @@ function cleanSettings(p, prev) {
   {   // v3.15.0 ✍️ ลากเส้นรูน · 🐾 โนมมากินพืชกลางคืน
     const r = { ...RUNE_DEFAULT, ...(s.rune || {}), ...(p.rune || {}) };
     const pats = [...new Set((Array.isArray(r.pats) ? r.pats : []).filter((x) => RUNE_PATS.includes(x)))];
-    s.rune = { on: r.on !== false, tol: int(r.tol, 30, 140, RUNE_DEFAULT.tol), pats: pats.length ? pats : RUNE_PATS.slice() };
+    s.rune = { on: r.on !== false, pats: pats.length ? pats : RUNE_PATS.slice(), sec: num(r.sec, 3, 9, RUNE_DEFAULT.sec), bonus: num(r.bonus, 0, 60, RUNE_DEFAULT.bonus),
+      clip: isGamePath(r.clip) ? String(r.clip) : "", perf: sndFile(r.perf, RUNE_DEFAULT.perf), draw: sndFile(r.draw, RUNE_DEFAULT.draw), vol: int(r.vol, 0, 100, RUNE_DEFAULT.vol) };
     const g = { ...GNOME_DEFAULT, ...(s.gnome || {}), ...(p.gnome || {}) };
     s.gnome = { on: g.on !== false, who: g.who === "all" ? "all" : "owner", everyMin: num(g.everyMin, 0.5, 120, GNOME_DEFAULT.everyMin), chance: int(g.chance, 0, 100, GNOME_DEFAULT.chance),
       sec: int(g.sec, 10, 600, GNOME_DEFAULT.sec), safeM: num(g.safeM, 1, 30, GNOME_DEFAULT.safeM), eatPct: int(g.eatPct, 0, 100, GNOME_DEFAULT.eatPct) };
@@ -1372,7 +1382,7 @@ function pickerData(player, pt, mana) {
   return { id: pt.id, name: pt.name, mana, manaOn: mana !== null, ferts: fv, fertOn, seeds, ui: { scale: settings.pickScale || 100, side: settings.pickSide || "right" } };
 }
 onClient("pkfarm:plant", (player, d) => doPlant(player, d, false));
-function doPlant(player, d, runeOk) {
+function doPlant(player, d, runeOk, rr) {
   if (!bag() || !d) return;
   const r = checkPoint(player, String(d.id || ""));
   if (!r.pt) return toast(player, r.msg, false);
@@ -1397,6 +1407,7 @@ function doPlant(player, d, runeOk) {
   const now = Date.now();
   const free = freeSlots(r.pt, t).sort((a, b) => a.i - b.i).slice(0, n);
   for (const f of free) createPlant(player, t, r.pt, f.i, fert, now);
+  const bonusMs = rr && rr.perfect ? runeBonus(plantsAt(r.pt), now) : 0;   // v3.26.0 🪄 เพอร์เฟกต์ทุกจุด = โตเร็วขึ้น
   save("plants");
   questEvent(player, "plant", { id: t.seed, name: t.name, n });   // v3.1.0 ภารกิจ: ปลูกพืช
   // บัวลอยรดน้ำเหนือกระถาง + ผู้เล่นโบกไม้กายสิทธิ์
@@ -1408,34 +1419,76 @@ function doPlant(player, d, runeOk) {
   const useCan = !!cs.model, useWater = !cs.noWater, total = canTotal(cs, n), fab = (fert && fert.ab) || {};
   const sets = plantSetsOf(t, cs);   // v2.7.0 ชุดตอนปลูกเฉพาะพืช ทับค่าของบัว
   // v2.6.3 ไม่ใช้บัวและไม่ใช้สายน้ำ = ปลูกทันที ไม่มีอะไรลอย
-  const rainy = cs.style === "rain" && herbOk(), gf = fert && settings.gfert && settings.gfert.on && herbOk() ? settings.gfert : null;
+  const rainy = (cs.style === "rain" || !!(rr && rr.wand)) && herbOk(), gf = fert && settings.gfert && settings.gfert.on && herbOk() ? settings.gfert : null;
   if (rainy || gf) setTimeout(() => { if (!playRain(spot, cs.rain, me, gf ? { fert: gf.id, sec: gf.sec } : {}) && rainy) playCan(spot, { ...cs, sec: total }, me, {}); }, 400);   // v3.13.0 🧪 ฝน/ปุ๋ยของเกม
   if ((useCan || useWater) && !rainy) setTimeout(() => playCan(spot, { ...cs, sec: total }, me, useWater ? (fab.water ? { water: fab.water } : {}) : { water: "" }), 400);   // 💧 สายน้ำพิเศษของปุ๋ย
   const fx = plantFx(player, sets, spot, useCan || useWater ? 400 + total * 1000 : 200, fab.done);   // v2.6.6 ปุ๋ยมี ✨ เอฟเฟกต์ตอนปลูกเสร็จ = ใช้แทน
   { const sc = styleClip(cs); if (sc.clip && (useCan || useWater || rainy) && !fx.anim) send(player, "pkfarm:clip", { clip: sc.clip, seconds: Math.max(sc.sec, Math.min(total, 15)) }); }
   const fl = fert ? fert.label || bag().itemLabel(fert.itemId) : "";
-  toast(player, `ปลูก${t.name} ${n} ต้น · ใช้เมล็ด ${n}${fert ? ` · ${fl} ${n}` : ""}${mana !== null && manaUse ? ` · มานา ${manaUse}` : ""}${n < plan.free ? ` · ปลูกได้ ${n} จาก ${plan.free} ช่อง` : ""}`);
+  toast(player, `ปลูก${t.name} ${n} ต้น${bonusMs ? ` · 🌟 โตเร็วขึ้น ${minText(bonusMs)}` : ""} · ใช้เมล็ด ${n}${fert ? ` · ${fl} ${n}` : ""}${mana !== null && manaUse ? ` · มานา ${manaUse}` : ""}${n < plan.free ? ` · ปลูกได้ ${n} จาก ${plan.free} ช่อง` : ""}`);
   workFor(player, 60);
   log("farmPlant", player, null, { plant: t.name, type: t.id, point: r.pt.name, n, fert: fert ? fert.itemId : "", mana: mana !== null ? manaUse : 0 });
   pushAll();
+}
+// v3.26.0 🪄 โบนัสเพอร์เฟกต์: เลื่อนเวลาเริ่มโตถอยหลัง (ไม่เกินครึ่งหนึ่งของเวลาโตทั้งหมด) แล้วให้ต้นโตตามทันที
+function runeBonus(list, now) {
+  const want = Math.round((Number(settings.rune.bonus) || 0) * 60000); if (!want) return 0;
+  let used = 0;
+  for (const p of list) {
+    const t = typeById(p.type); if (!t || p.ripe) continue;
+    let total = 0; for (let i = 0; i < growStages(t); i++) total += plantStageMs(p, t, i);
+    const ms = Math.min(want, Math.floor(total / 2)); if (ms <= 0) continue;
+    p.stageAt -= ms;
+    const a = advance(p, now); if (a.changed) showPlant(p);
+    used = Math.max(used, ms);
+  }
+  return used;
 }
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก: กดเริ่มปลูก = เปิดหน้าลากเส้น (ยังไม่หักอะไร) · ลากผ่าน = ปลูกจริง (เช็กของซ้ำอีกรอบ) · Esc = ยกเลิก ของไม่หาย
 const runes = new Map();   // player.id -> { tok, id, type, fert, at }
 const RUNE_TTL_MS = 5 * 60000;
 const runeNeed = (t) => !!(settings.rune && settings.rune.on && t && !t.noRune);
+function runeMarks() { for (let g = 0; g < 200; g++) { const m = [0, 0, 0].map(() => Math.round((0.2 + Math.random() * 0.78) * 1000) / 1000).sort((x, y) => x - y); if (m[1] - m[0] > 0.17 && m[2] - m[1] > 0.17) return m; } return [0.3, 0.6, 0.9]; }
+function runePlan() {
+  const pats = (settings.rune.pats || []).length ? settings.rune.pats : RUNE_PATS, R = settings.rune;
+  let last = "";
+  return RUNE_STEPS.map((name) => {
+    let shape = pats[Math.floor(Math.random() * pats.length)];
+    if (pats.length > 1) for (let g = 0; g < 20 && shape === last; g++) shape = pats[Math.floor(Math.random() * pats.length)];
+    last = shape;
+    return { name, shape, mirror: Math.random() < 0.5, rev: Math.random() < 0.5, marks: runeMarks(), sec: Math.round(R.sec * (0.85 + Math.random() * 0.3) * 100) / 100 };
+  });
+}
 function runeStart(player, pt, t, fert) {
-  const pats = (settings.rune.pats || []).length ? settings.rune.pats : RUNE_PATS, pat = pats[Math.floor(Math.random() * pats.length)];
-  const tok = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-  runes.set(player.id, { tok, id: pt.id, type: t.id, fert: fert ? fert.itemId : "", at: Date.now() });
-  send(player, "pkfarm:rune", { tok, pat, tol: settings.rune.tol, name: t.name, pot: pt.name });
+  const tok = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, steps = runePlan(), R = settings.rune;
+  runes.set(player.id, { tok, id: pt.id, type: t.id, fert: fert ? fert.itemId : "", at: Date.now(), steps });
+  send(player, "pkfarm:rune", { tok, steps, win: RUNE_WIN, name: t.name, pot: pt.name, bonus: R.bonus, clip: R.clip || CAST_CLIP, vol: R.vol,
+    perf: R.perf ? `${SFX_BASE}${R.perf}` : "", draw: R.draw ? `${SFX_BASE}${R.draw}` : "" });
+}
+// ผลกดตามจังหวะ: เซิร์ฟนับเองจากจุดที่สุ่มไว้ · กดรัวเกิน 6 ครั้งต่อรูป = รูปนั้นไม่นับ · จบเร็วกว่าเวลาจริง = ไม่ได้โบนัส
+function runeScore(r, presses) {
+  const list = Array.isArray(presses) ? presses.slice(0, 60) : [];
+  let hits = 0;
+  r.steps.forEach((st, i) => {
+    const mine = list.filter((x) => Array.isArray(x) && Number(x[0]) === i && Number.isFinite(Number(x[1]))).map((x) => Number(x[1]));
+    if (mine.length > 6) return;
+    const used = new Set();
+    for (const f of mine) { let best = -1, bd = RUNE_WIN + 1e-9; st.marks.forEach((m, j) => { const d = Math.abs(m - f); if (!used.has(j) && d <= bd) { bd = d; best = j; } }); if (best >= 0) used.add(best); }
+    hits += used.size;
+  });
+  const need = r.steps.reduce((a, x) => a + x.sec, 0) * 1000 * 0.85, fast = Date.now() - r.at < need;
+  return { hits, all: r.steps.length * 3, perfect: !fast && hits >= r.steps.length * 3, fast };
 }
 onClient("pkfarm:runeOk", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
   const r = runes.get(player.id);
   if (!r || r.tok !== String(d.tok || "")) return;
   runes.delete(player.id);
-  if (Date.now() - r.at > RUNE_TTL_MS) return toast(player, "ลากเส้นนานเกินไป กดปลูกใหม่อีกครั้ง", false);
-  doPlant(player, { id: r.id, type: r.type, fert: r.fert }, true);
+  if (Date.now() - r.at > RUNE_TTL_MS) return toast(player, "ร่ายมนต์นานเกินไป กดปลูกใหม่อีกครั้ง", false);
+  const sc = runeScore(r, d.presses);
+  send(player, "pkfarm:runeRes", { hits: sc.hits, all: sc.all, perfect: sc.perfect && settings.rune.bonus > 0, bonus: settings.rune.bonus });
+  doPlant(player, { id: r.id, type: r.type, fert: r.fert }, true, { perfect: sc.perfect, wand: true });
+  log("farmRune", player, null, { hits: sc.hits, perfect: sc.perfect, fast: sc.fast });
 });
 onClient("pkfarm:runeCancel", (player) => { runes.delete(player.id); clearPickGhosts(player); });
 
@@ -1678,13 +1731,23 @@ onClient("pkfarm:harvestBegin", (player, d) => {
   if (isTap()) tapStart(player, hh);
   const t = typeById(r.inside[0].type);
   // v2.4.1 เล่นชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ · ของในมือ) · ไม่มี Portkey_Effects → ท่าตอนเก็บแบบเดิม
-  const refs = hvSets(t);
+  const refs = hvSets(t), dur = (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5;
+  const dfx = diffPlay(player, r, refs);   // v3.26.0 ✂️ เสียง + เอฟเฟกต์ Diffindo
   if ((effOk() || String(refs.anim || "").startsWith("clip:")) && Object.values(refs).some(Boolean)) {
-    try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5); hh.fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
+    try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, dur); hh.fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
     if (refsHasAnim(refs)) return;
   }
-  if (t && !t.fxDef && t.harvestClip) send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5 });
+  if (t && !t.fxDef && t.harvestClip) return send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: dur });
+  if (dfx) send(player, "pkfarm:clip", { clip: settings.harvest.diff.clip || CAST_CLIP, seconds: dur });   // ท่าร่ายไม้ (ไม่มีท่าของพืช/ชุด)
 });
+// v3.26.0 ✂️ เก็บแบบร่าย Diffindo: เสียงจากคลังเสียง (คนรอบๆ ได้ยิน) · ชุดตอนเก็บมีเสียงเองแล้ว = ไม่เล่นซ้ำ
+function diffPlay(player, r, refs) {
+  const D = settings.harvest.diff; if (!D || !D.on) return false;
+  const e = effects();
+  if (D.snd && !(refs && refs.snd) && e && typeof e.playSound === "function") { try { e.playSound(player, D.snd, { near: true, range: 15, spot: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }); } catch { /* ไม่เป็นไร */ } }
+  if (D.fx) { try { fxOnce(D.fx, { x: r.b.x, y: r.b.y, z: r.b.z + 40, areaId: r.b.areaId }, 1, 3); } catch { /* ไม่เป็นไร */ } }
+  return true;
+}
 // ชุดที่ใช้ตอนเก็บ: ต่อพืช ("" = ตามค่ากลาง, "-" = ไม่ใช้) แล้วค่อยค่ากลาง
 // v2.8.0 "ใช้ค่ากลาง" ของพืช: ไม่ลบค่าที่ตั้งไว้ แค่ไม่ใช้ (กดตั้งเฉพาะพืชนี้อีกครั้ง ค่าเดิมกลับมา)
 const fxT = (t) => (t && t.fxDef ? { ...t, fxSets: {}, plantSets: {}, hvMsg: "", hvAnim: "", noSteal: false, harvestClip: "" } : t && t.evOff ? { ...t, hvMsg: "", hvAnim: "" } : t);
@@ -1996,7 +2059,7 @@ Events.on("chatCommand", (player, message, command) => {
   } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
   try {   // v3.15.0 🐾 โนม · ✍️ ลากเส้นรูน · 💧 ใครรดน้ำ
     const gs = settings.gnome;
-    farmSay(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"} · 🔇 ปิดเสียง: ${(settings.soundMute || []).length} ชื่อ`, true);
+    farmSay(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · 🪄 ร่ายมนต์ก่อนปลูก: ${settings.rune.on ? `เปิด (รูปละ ${settings.rune.sec} วิ · เพอร์เฟกต์ลด ${settings.rune.bonus} นาที)` : "ปิด"} · ✂️ เก็บแบบ Diffindo: ${settings.harvest.diff.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"} · 🔇 ปิดเสียง: ${(settings.soundMute || []).length} ชื่อ`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck gnome: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
@@ -2228,6 +2291,7 @@ function extState(player) {
     settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"), fpShared: !!fpCfg,
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
     library: bag() ? bag().library() : { anims: [], props: [] }, now: Date.now(), me: posOf(player),
+    sounds: (() => { try { const e = effects(); return e && typeof e.sounds === "function" ? e.sounds() : []; } catch { return []; } })(),   // v3.26.0 🔊 คลังเสียง (มินิเกม · เก็บด้วย Diffindo)
     fx: fxCatalog(), fxOn: fxOk(), waterAuto: autoWaterFx(), canDefault: CAN_MODEL, canModels: CAN_MODELS, castDefault: CAST_CLIP, potModels: [...new Set([SAMPLE_POT, ...POT_MODELS])],
     shops: bag() && typeof bag().shops === "function" ? bag().shops() : null, currency: bag() && bag().currency ? bag().currency() : "",
   };

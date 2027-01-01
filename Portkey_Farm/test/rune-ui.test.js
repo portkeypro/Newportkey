@@ -1,4 +1,4 @@
-// เทสหน้าลากเส้นรูน v3.15.0 (หน้าจริงใน ui/rune.html): node Portkey_Farm/test/rune-ui.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
+// เทสหน้ามินิเกมร่ายมนต์ v3.26.0 (หน้าจริงใน ui/rune.html): node Portkey_Farm/test/rune-ui.test.js   (SHOT=โฟลเดอร์ = เก็บภาพ)
 const { chromium } = require("playwright");
 const path = require("path");
 const UI = path.join(__dirname, "..", "ui");
@@ -9,42 +9,55 @@ const UI = path.join(__dirname, "..", "ui");
   await page.addInitScript(() => { window.sent = []; window.callEvent = (n, p) => window.sent.push([n, p ? JSON.parse(p) : null]); });
   const open = async () => { await page.goto("file://" + path.join(UI, "rune.html")); await page.waitForTimeout(50); };
   const fire = (n, d) => page.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: JSON.stringify(x) })), [n, d]);
-  const sent = (n) => page.evaluate((x) => window.sent.filter((s) => s[0] === x).length, n);
-  const path0 = () => page.evaluate(() => pts.map((q) => [q.x, q.y]));
-  const drag = async (list, o = {}) => {
-    const [x0, y0] = list[0]; await page.mouse.move(x0, y0); await page.mouse.down();
-    const stop = o.stopAt ? Math.floor(list.length * o.stopAt) : list.length;
-    for (let i = 1; i < stop; i++) { const [x, y] = list[i]; await page.mouse.move(x + (o.wobble ? Math.sin(i) * o.wobble : 0), y + (o.off || 0)); }
-    await page.mouse.up(); await page.waitForTimeout(800);
-  };
+  const sent = (n) => page.evaluate((x) => window.sent.filter((s) => s[0] === x), n);
   const shot = async (n) => { if (process.env.SHOT) await page.screenshot({ path: path.join(process.env.SHOT, `${n}.png`) }); };
+  const STEPS = [
+    { name: "ขุดดิน", shape: "zig", mirror: false, rev: false, marks: [0.3, 0.55, 0.8], sec: 2 },
+    { name: "กลบดิน", shape: "heart", mirror: true, rev: true, marks: [0.25, 0.5, 0.9], sec: 2 },
+    { name: "เรียกฝน", shape: "spiral", mirror: false, rev: true, marks: [0.35, 0.6, 0.85], sec: 2 },
+  ];
+  // กด Space ตอนเวลาที่ปลายไม้ถึงจุด (off = กดเลื่อนไปกี่ส่วนของเส้น)
+  const playStep = async (i, off = 0) => {
+    await page.keyboard.press("Space");
+    await page.evaluate(([marks, sec, o]) => new Promise((res) => {
+      const base = t0;
+      marks.forEach((m) => setTimeout(() => dispatchEvent(new KeyboardEvent("keydown", { code: "Space", key: " " })), Math.max(0, base + (m + o) * sec * 1000 - performance.now())));
+      setTimeout(res, base + sec * 1000 * 1.05 - performance.now() + 50);
+    }), [STEPS[i].marks, STEPS[i].sec, off]);
+    await page.waitForTimeout(1000);
+  };
 
   await open();
-  ok("บอกว่าพร้อมแล้ว", (await sent("rune:ready")) === 1);
-  for (const pat of ["arc", "s", "zig", "loop", "v", "wave"]) {
-    await open(); await fire("rune:init", { pat, tol: 70, name: "มัลโลว์" });
-    ok(`ลาย ${pat}: หัวข้อบอกชื่อพืช`, (await page.textContent("#ttl")).includes("มัลโลว์"));
-    if (pat === "s") { await page.waitForTimeout(300); await shot("rune-s"); }
-    await drag(await path0(), { wobble: 25 });
-    ok(`ลาย ${pat}: ลากตามเส้น (มือสั่นนิดหน่อย) = ผ่าน`, (await sent("rune:ok")) === 1);
-  }
-  await open(); await fire("rune:init", { pat: "zig", tol: 70 });
-  await drag(await path0(), { stopAt: 0.5 });
-  ok("ปล่อยเมาส์กลางทาง = ไม่ผ่าน บอกให้ลองใหม่", (await sent("rune:ok")) === 0 && /ลองใหม่/.test(await page.textContent("#msg")));
-  await drag(await path0(), { off: 200 });
-  ok("ลากห่างเส้นมาก = ไม่ผ่าน", (await sent("rune:ok")) === 0);
-  const p = await path0(); await drag(p.slice().reverse());
-  ok("ลากย้อนจากปลายเส้น = ไม่ผ่าน (ต้องเริ่มที่ดาว)", (await sent("rune:ok")) === 0);
-  await drag(await path0());
-  ok("ลองใหม่ได้ไม่จำกัด แล้วผ่าน", (await sent("rune:ok")) === 1);
-  await open(); await fire("rune:init", { pat: "arc", tol: 70 });
+  ok("บอกว่าพร้อมแล้ว", (await sent("rune:ready")).length === 1);
+  await fire("rune:init", { tok: "a", steps: STEPS, win: 0.07, bonus: 5, name: "มัลโลว์", perf: "", draw: "", vol: 80 });
+  ok("ป้ายกระดาษ: ร่ายมนต์ให้ทันทุกจุด + โบนัส 5 นาที + ชื่อขั้น", /ร่ายมนต์ให้ทันทุกจุด/.test(await page.textContent("#ban")) && /ลดเวลาโต 5 นาที/.test(await page.textContent("#sub")));
+  await page.waitForTimeout(100);
+  ok("ก่อนเริ่ม: กด Space เพื่อเริ่ม", /กด\s*Space\s*เพื่อเริ่ม/.test(await page.textContent("#bhow")));
+  await shot("wand-start");
+  await playStep(0);
+  ok("ขั้นที่ 1 ตรงทุกจุด · ไปขั้นที่ 2", (await page.evaluate(() => st)) === 1);
+  await playStep(1);
+  await shot("wand-step3");
+  await playStep(2);
+  const okMsg = await sent("rune:ok");
+  ok("ครบ 3 รูป = ส่งผลกดไปให้เซิร์ฟนับ (9 ครั้ง บอกขั้นและตำแหน่ง)", okMsg.length === 1 && okMsg[0][1].presses.length === 9 && okMsg[0][1].presses.every((x) => Math.abs(x[1] - STEPS[x[0]].marks.find((m) => Math.abs(m - x[1]) < 0.07)) < 0.07), okMsg[0] && okMsg[0][1]);
+  await fire("rune:res", { hits: 9, all: 9, perfect: true, bonus: 5 });
+  await page.waitForTimeout(400); await shot("wand-perfect");
+  await page.waitForTimeout(2600);
+  ok("ขึ้นผลแล้วปิดหน้าเอง", (await sent("rune:close")).length === 1);
+
+  await open(); await fire("rune:init", { tok: "b", steps: STEPS.slice(0, 1), win: 0.07, bonus: 5 });
+  await playStep(0, 0.15);
+  const miss = await sent("rune:ok");
+  ok("กดไม่ตรงจุด = ยังปลูกได้ (ส่งผลกดไปให้เซิร์ฟตัดสิน)", miss.length === 1 && miss[0][1].presses.length === 3);
+  ok("กดไม่ตรง = ในหน้าไม่นับเป็นจุดโดน", (await page.evaluate(() => hits.filter(Boolean).length)) === 0);
+
+  await open(); await fire("rune:init", { tok: "c", steps: STEPS, bonus: 5 });
   await page.keyboard.press("Escape");
-  ok("Esc = ยกเลิก", (await sent("rune:cancel")) === 1 && (await sent("rune:ok")) === 0);
-  await open(); await fire("rune:init", { pat: "arc", tol: 70 }); await page.click("#x");
-  ok("ปุ่ม ✕ = ยกเลิก", (await sent("rune:cancel")) === 1);
-  await open(); await fire("rune:init", { pat: "nope", tol: 9999 });
-  ok("ลายแปลก / ค่าแปลก = ใช้ค่าปลอดภัย", (await page.evaluate(() => [pat, tolBase])).join() === "arc,140");
-  await fire("rune:dark", { on: true }); ok("โหมดมืด", await page.evaluate(() => document.documentElement.classList.contains("dark")));
+  ok("Esc = ยกเลิกการปลูก", (await sent("rune:cancel")).length === 1 && (await sent("rune:ok")).length === 0);
+  await open(); await fire("rune:init", { steps: [{ shape: "nope", marks: ["x", 9], sec: 999 }], win: 5, bonus: 0 });
+  ok("ค่าแปลก = ใช้ค่าปลอดภัย (รูปซิกแซก · เวลาไม่เกิน 12 วิ · ระยะกดไม่เกิน 0.2)", (await page.evaluate(() => [S.length, S[0].sec, win, S[0].marks.length])).join() === "1,12,0.2,2");
+  ok("ไม่มีโบนัส = ไม่บอกเรื่องโบนัส", !/โบนัส/.test(await page.textContent("#sub")));
   ok("ไม่มี error ในหน้า", errs.length === 0, errs);
   await b.close();
   console.log(`${pass}/${pass + fail} passed`); if (fail) process.exit(1);
