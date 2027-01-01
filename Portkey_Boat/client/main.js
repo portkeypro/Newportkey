@@ -1,11 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.1.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.2.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
 // ป้าย F ที่พี่พรีเฟ็คและท่าเรือ · เสียงพูด + คำบรรยาย (ดังเบาตามระยะจากพี่) · เลือกบ้าน 1-4 · ข้ามทางเดิน (K สองครั้ง)
 // บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ขึ้นฝั่ง: แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.1.0", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.2.0", URL = `fw://resources/${RES}/ui/hud.html`;
   const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
@@ -55,18 +55,19 @@ try {
   safe("bind f", () => Key.bind("f", "down", () => { if (!hub() && near) press(near.what); }));
 
   // ---------------- ระหว่างเดิน ----------------
-  let walking = false, npc = null, skipAt = 0, bound = [];
+  let walking = false, npc = null, gain = 1, skipAt = 0, bound = [];
   const bind = (k, fn) => { if (safe(`bind ${k}`, () => { Key.bind(k, "down", fn); return true; }, false)) bound.push([k, fn]); };
   const unbind = (keys) => { bound = bound.filter(([k, fn]) => { if (!keys.includes(k)) return true; quiet(() => Key.unbind(k, "down", fn)); return false; }); };
-  const volume = () => { const me = myPos(); if (!npc || !me) return 1; const m = d3(me, npc) / 100; return Math.round(Math.max(0.12, Math.min(1, 1 - (m - 4) / 26)) * 100) / 100; };   // ใกล้ 4 ม. = เต็ม · 30 ม. ขึ้นไป = เบาสุด
+  const setGain = (d) => { if (Number.isFinite(d.gain)) gain = Math.max(0, Math.min(1, d.gain)); };   // ความดังที่แอดมินตั้ง
+  const volume = () => { const me = myPos(); if (!npc || !me) return gain; const m = d3(me, npc) / 100; return Math.round(Math.max(0.12, Math.min(1, 1 - (m - 4) / 26)) * gain * 100) / 100; };   // ใกล้ 4 ม. = เต็ม · 30 ม. ขึ้นไป = เบาสุด
   function skip() { if (busy() || !walking) return; if (Date.now() - skipAt < 4000) { skipAt = 0; toServer("pkboat:skip"); return; } skipAt = Date.now(); ui("bo:skip", { on: true, sure: true }); setTimeout(() => { if (walking && skipAt && Date.now() - skipAt >= 4000) { skipAt = 0; ui("bo:skip", { on: true }); } }, 4100); }
   on("pkboat:walk", (d) => {
     if (d.on && !walking) { walking = true; bind("k", skip); ui("bo:skip", { on: true }); }
     if (!d.on) { walking = false; skipAt = 0; unbind(["k"]); ui("bo:skip", { on: false }); if (!d.keep) { npc = null; endAsk(); ui("bo:quiet"); } }
   });
   let volSent = -1;
-  on("pkboat:npc", (d) => { npc = d; const v = volume(); if (v !== volSent) { volSent = v; ui("bo:vol", { v }); } });
-  on("pkboat:say", (d) => { if (d.at) npc = d.at; ui("bo:say", { file: d.file, text: d.text, ms: d.ms, name: d.name, v: volume() }); });
+  on("pkboat:npc", (d) => { npc = d; setGain(d); const v = volume(); if (v !== volSent) { volSent = v; ui("bo:vol", { v }); } });
+  on("pkboat:say", (d) => { if (d.at) npc = d.at; setGain(d); volSent = -1; ui("bo:say", { file: d.file, text: d.text, ms: d.ms, name: d.name, v: volume() }); });
 
   // ---------------- เลือกบ้าน (1-4 · ระหว่างนี้ปุ่มเลขไม่ร่ายคาถา) ----------------
   let asking = false, askTimer = null;
@@ -116,6 +117,9 @@ try {
     if (trail.seen) return light();                                          // ครบ 30 วิ แสงดับ = เรียกใหม่
     if (Date.now() - trail.askAt > 12000) { trail.fail++; if (trail.fail >= 2) return toSign(); light(); }   // เกมหาทางไม่เจอ
   }
+
+  // ---------------- บันทึกเส้นทาง (แอดมิน) ----------------
+  on("pkboat:rec", (d) => ui("bo:rec", d));
 
   // ---------------- อื่น ๆ ----------------
   on("pkboat:notify", (d) => notify(String(d.text || ""), d.ok !== false));

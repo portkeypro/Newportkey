@@ -76,4 +76,27 @@ function quat(yaw, pitch = 0, roll = 0) {
 /** จุดในกรอบหัวเรือ (x = ไปทางหัวเรือ, y = ขวา) เป็นกรอบของโมเดลที่หัวหันไป fwd องศา */
 function toMesh(v, fwd) { const r = (-fwd * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c, z: v.z }; }
 
-module.exports = { MUST, WALK, DROP, dist3, measure, planLines, smooth, along, nearestS, wrap, turnTo, quat, toMesh };
+/** ระยะจากจุด p ถึงส่วนของเส้น a-b (flat = ไม่สนความสูง) */
+function offLine(p, a, b, flat) {
+  const z = flat ? 0 : 1, d = { x: b.x - a.x, y: b.y - a.y, z: (b.z - a.z) * z }, v = { x: p.x - a.x, y: p.y - a.y, z: (p.z - a.z) * z }, L = d.x * d.x + d.y * d.y + d.z * d.z;
+  const f = L ? Math.max(0, Math.min(1, (v.x * d.x + v.y * d.y + v.z * d.z) / L)) : 0; return Math.hypot(v.x - d.x * f, v.y - d.y * f, v.z - d.z * f);
+}
+/** รอยเดินที่บันทึกไว้ → เหลือเฉพาะจุดที่จำเป็น (โค้ง บันได) ไม่เกิน max จุด · tol = ยอมให้ห่างจากรอยจริงกี่ ซม. */
+function simplify(pts, tol, max, flat) {
+  if (pts.length < 3) return pts.slice();
+  for (let t = tol; ; t *= 1.3) {
+    const keep = new Uint8Array(pts.length), todo = [[0, pts.length - 1]]; keep[0] = keep[pts.length - 1] = 1;
+    while (todo.length) { const [a, b] = todo.pop(); let w = t, at = -1; for (let i = a + 1; i < b; i++) { const d = offLine(pts[i], pts[a], pts[b], flat); if (d > w) { w = d; at = i; } } if (at > 0) { keep[at] = 1; todo.push([a, at], [at, b]); } }
+    const out = pts.filter((_, i) => keep[i]); if (out.length <= max) return out;
+  }
+}
+
+/** ตัดรอยช่วงต้นที่ยืนอยู่ข้าง ๆ หรือข้างหลังจุดเริ่ม: นับจากครั้งที่เข้าใกล้จุดเริ่มที่สุด แล้วออกห่างเกิน r ซม. · pts[0] = จุดเริ่ม */
+function trimStart(pts, r) {
+  const o = pts[0], d = pts.map((p) => Math.hypot(p.x - o.x, p.y - o.y)); let near = 1;
+  for (let i = 1; i < pts.length && d[i] < 7000; i++) if (d[i] <= d[near]) near = i;
+  let k = near; while (k < pts.length - 1 && d[k] < r) k++;
+  return [o, ...pts.slice(k)];
+}
+
+module.exports = { simplify, trimStart, MUST, WALK, DROP, dist3, measure, planLines, smooth, along, nearestS, wrap, turnTo, quat, toMesh };

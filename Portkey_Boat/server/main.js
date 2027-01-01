@@ -1,6 +1,6 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.1.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
-// 1) สถานี: พี่พรีเฟ็คถือโคมยืนรอ กด F เข้ากลุ่ม · ครบเวลาหรือครบที่นั่ง = ออกเดิน แล้วพี่คนใหม่มายืนแทน
+// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.2.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
+// 1) สถานี: พี่พรีเฟ็คชูไม้กายสิทธิ์ (Lumos) ยืนรอ กด F เข้ากลุ่ม · ครบเวลาหรือครบที่นั่ง = ออกเดิน แล้วพี่คนใหม่มายืนแทน
 // 2) ระหว่างเดิน: พูดตามระยะทาง (server/plan.js) · ถามบ้าน กด 1-4 · กด K สองครั้ง = ข้ามไปท่าเรือ
 // 3) ท่าเรือ: ปกติว่าง · มีเด็กใหม่มาถึง เรือแล่นเข้ามารับ กด F ขึ้น · แล่นเองถึงโรงเรือ
 // 4) ขึ้นฝั่ง: แสงทองของเกมนำไปจุดลงทะเบียนคัดสรร (ไม่ได้ = ป้ายบอกระยะ)
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.1.0", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.2.0", PAGE_ID = "boat";
 const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
@@ -19,12 +19,15 @@ const BOATS = [
   ["row", "เรือพายฮอกส์มี้ด", env("Hogsmeade/Common/Meshes/MiscProps", "SM_HM_HogsHead_RowBoat")],
   ["old", "เรือไม้เก่า", env("Overland_Common/Objects/Coast/Static_Meshes", "SM_OL_OldBoat")],
 ];
-const HANDS = [
-  ["hm", "โคมฮอกส์มี้ด", env("Hogsmeade/Common/Meshes/LightPosts", "SM_HM_Lantern_A")],
-  ["hang", "โคมแขวน", env("Hogsmeade/Common/Meshes/LightFixtures", "SM_HM_Hanging_Lantern")],
-  ["camp", "โคมค่ายพัก", env("BanditCamps/Interactables", "SM_BCProps_Lantern_001")],
-  ["cage", "โคมกรงถือมือ", env("HauntedShop/Meshes", "SM_PoltergeistDun_LanternCage_Hand")],
-];
+const balloon = (n) => env("Hogsmeade/Common/Meshes/Balloons", `SM_HM_Zonkos_Balloon_${n}_Glow`);
+// ดวงไฟปลายไม้: โมเดลที่เรืองแสงในเกม ย่อให้เล็ก แล้วติดกับมือ (ขยับตามแขน)
+const GLOWS = [["b2", "ดวงไฟ 1", balloon("02")], ["b5", "ดวงไฟ 2", balloon("05")], ["b6", "ดวงไฟ 3", balloon("06")], ["b7", "ดวงไฟ 4", balloon("07")], ["b8", "ดวงไฟ 5", balloon("08")],
+  ["bulb", "หลอดไฟ", env("Hogwarts/Meshes/Props", "SM_HW_Muggle_LightBulbs_A")], ["candle", "เปลวเทียน", env("Lighting/LightFixtures/LanternPieces", "SM_Light_Candle_1")], ["none", "ไม่มีดวงไฟ", ""]];
+const DIRS = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];      // ทิศที่ไม้ชี้ออกจากมือ
+const patrol = (n) => `/Game/Animation/Human/Stations/Standing/STU_STN_STND_FS_PrefectPatrol_Lumos_${n}_anm.STU_STN_STND_FS_PrefectPatrol_Lumos_${n}_anm`;
+const STAND = patrol("Stand");
+const GAITS = [["r1", "ชูไม้ แบบ 1", patrol("PaceF_v01")], ["r2", "ชูไม้ แบบ 2", patrol("PaceF_v02")], ["r3", "ชูไม้ แบบ 3", patrol("PaceF_v03")], ["walk", "เดินปกติ ปล่อยแขน", ""]];
+const TRAIN_SOUNDS = ["we_hogwartsexpress_engine_lp_start", "we_hogwartsexpress_whistle_lp_start", "we_hogwartsexpress_car_lp_start"];
 const MOON = "/Game/Portkey/MoonLantern/SK_MoonLantern.SK_MoonLantern";
 const HAT_MAT = "/Game/RiggedObjects/Props/SortingHat/Materials/MI_SortingHat.MI_SortingHat";   // วัสดุของเกมที่เปลี่ยนรูปได้ (แบบเดียวกับ Portkey_Bag)
 const MOON_SKIN = { "Diffuse Map": "/Game/Portkey/MoonLantern/T_MoonLantern_D.T_MoonLantern_D", "Normal Map": "/Game/Portkey/MoonLantern/T_MoonLantern_N.T_MoonLantern_N", "MROA Map": "/Game/Portkey/Shared/T_Flat_MROA.T_Flat_MROA" };
@@ -63,12 +66,14 @@ function readJson(name) {
 const SEATS = [[95, 0], [30, 0], [-35, 0], [-100, 0]].map(([x, y]) => ({ x, y, z: 20, yaw: 0 }));
 const DEFAULTS = {
   on: true, train: true, night: true, waitSec: 15, walkSpeed: 150, boatSpeed: 450, stand: null, walk: [], dock: null, route: [], land: null, titleS: null, target: null, via: [],
-  boat: "castle", fwd: 0, seats: SEATS, pose: "bench", lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 }, hand: { id: "hm", x: 0, y: 0, z: -25, pitch: 0, yaw: 0, roll: 0, scale: 0.6, power: 1 },
+  boat: "castle", fwd: 0, seats: SEATS, pose: "bench", lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 }, wand: { glow: "b2", dir: 0, tip: 28, x: 0, y: 0, z: 0, scale: 0.06, gait: "r1", lift: 0, light: false, power: 1 },
+  voice: 50, trainAlways: false, trainFrom: 17, trainTo: 20, trainShift: 0, trainMute: true,
   lines: {}, looks: {}, title: "HOGWHAT LEGAZU", sub: "ยินดีต้อนรับ",
 };
 const cfg = (() => {
   const c = readJson("config"), d = JSON.parse(JSON.stringify(DEFAULTS)), o = { ...d, ...c };
-  for (const k of ["lantern", "hand"]) o[k] = { ...d[k], ...(c[k] || {}) };
+  delete o.hand;                                        // โคมในมือของ 0.1.0 เลิกใช้แล้ว
+  for (const k of ["lantern", "wand"]) o[k] = { ...d[k], ...(c[k] || {}) };
   for (const k of ["walk", "route", "via"]) if (!Array.isArray(o[k])) o[k] = [];
   for (const k of ["lines", "looks"]) if (!o[k] || typeof o[k] !== "object") o[k] = {};
   if (!Array.isArray(o.seats) || !o.seats.length) o.seats = d.seats;
@@ -144,7 +149,7 @@ function fpJoin() {
 let seq = 0, station = null, nextGuideAt = 0;
 const walks = new Set();
 function makeGuide(at, gender) {
-  const key = `${RES}-guide-${++seq}`, look = cfg.looks[gender], g = { key, gender, name: GUIDE_NAME[gender], char: null, label: null, light: null, area: at.areaId || "Overland" };
+  const key = `${RES}-guide-${++seq}`, look = cfg.looks[gender], g = { key, gender, name: GUIDE_NAME[gender], char: null, label: null, light: null, carry: null, area: at.areaId || "Overland" };
   const tries = (look ? [[LOOK_BODY, { look }]] : []).concat(GUIDES[gender].map((id) => [id, {}]));
   for (const [id, more] of tries) {
     try {
@@ -154,29 +159,62 @@ function makeGuide(at, gender) {
     } catch (e) { warn(`guide "${id}"`, e); }
   }
   if (!g.char) { console.error(`[${RES}] could not create any guide character`); return null; }
-  dressHand(g);
-  g.label = tryDo("head label", () => inArea(TextLabel.create(at.x, at.y, at.z, " ", { attachTo: g.char, offset: { x: 0, y: 0, z: 118 }, anchor: "bottom", align: "center", markup: true, font: RES, fontSize: 17, style: "none", background: { padding: 8, radius: 8, color: "#0E0E10B3" }, drawDistance: 2500 }), g.area), null);
+  dressHand(g); pose(g);
+  g.label = tryDo("head label", () => inArea(TextLabel.create(at.x, at.y, at.z, " ", { attachTo: g.char, attachBone: "head", offset: { x: 0, y: 0, z: 34 }, anchor: "bottom", align: "center", markup: true, font: RES, fontSize: 17, style: "none", background: { padding: 8, radius: 8, color: "#0E0E10B3" }, drawDistance: 2500 }), g.area), null);
   return g;
 }
+/** ไม้กายสิทธิ์ + ดวงไฟที่ปลายไม้ (ติดกับมือ) · แสงส่องรอบตัวเปิดเพิ่มได้ */
 function dressHand(g) {
-  const h = cfg.hand, prop = (HANDS.find(([id]) => id === h.id) || HANDS[0])[2];
-  tryDo("lantern in hand", () => g.char.equipProp(prop, { socket: "SKT_RightHandSocket", offset: { x: h.x, y: h.y, z: h.z, pitch: h.pitch, yaw: h.yaw, roll: h.roll, scale: h.scale } }));
-  if (g.light) quiet(() => Light.destroy(`${g.key}-light`));
-  g.light = tryDo("guide light", () => { const at = g.char.position, l = Light.create(`${g.key}-light`, "point", { x: at.x, y: at.y, z: at.z, ...GLOW, radius: 600, intensity: h.power }); inArea(l, g.area); l.attachTo(g.char, { x: 45, y: 25, z: 10 }); return l; }, null);
+  const h = cfg.wand, mesh = (GLOWS.find(([id]) => id === h.glow) || GLOWS[0])[2], d = DIRS[h.dir] || DIRS[0];
+  tryDo("wand", () => g.char.setWand(true));
+  if (mesh) tryDo("wand glow", () => g.char.equipProp(mesh, { socket: "WandSocket", offset: { x: d[0] * h.tip + h.x, y: d[1] * h.tip + h.y, z: d[2] * h.tip + h.z, pitch: 0, yaw: 0, roll: 0, scale: h.scale } }));
+  else quiet(() => g.char.clearProp());
+  if (g.light) { quiet(() => Light.destroy(`${g.key}-light`)); g.light = null; }
+  if (h.light) g.light = tryDo("guide light", () => { const at = guidePos(g), l = Light.create(`${g.key}-light`, "point", { x: at.x, y: at.y, z: at.z, ...GLOW, temperature: 5500, radius: 600, intensity: h.power }); inArea(l, g.area); l.attachTo(g.char, { x: 45, y: 25, z: 40 }); return l; }, null);
 }
-function killGuide(g) { if (!g) return; quiet(() => g.label && g.label.destroy()); quiet(() => Light.destroy(`${g.key}-light`)); quiet(() => Character.destroy(g.key)); }
+/** ยืนชูไม้ */
+const pose = (g) => tryDo("guide pose", () => g.char.playClip(STAND, { loop: true }));
+const guidePos = (g) => { const c = g.carry; return c ? { x: c.x, y: c.y, z: c.z } : quiet(() => g.char.position); };
+
+// เดินชูไม้: ตัวละครที่เดินเองเล่นท่าค้างไม่ได้ จึงให้ยืนบนของชิ้นจิ๋วใต้เท้าที่เลื่อนไปตามทาง แล้วเล่นท่าเดินของพรีเฟ็ค
+const FEET = 90;
+function carryPose(g, clip_) { return tryDo("guide ride", () => g.char.attachTo(g.carry.obj, { offset: { x: 0, y: 0, z: 0 }, yaw: 0, pose: clip_ }) !== false, false); }
+function carryStart(g, pts, cum) {
+  const gait = GAITS.find(([id]) => id === cfg.wand.gait) || GAITS[0]; if (!gait[2]) return false;
+  const a = pts[0], key = `${g.key}-step`, yaw = a.yaw || 0, z = a.z - FEET + cfg.wand.lift;
+  const obj = tryDo("guide step", () => inArea(WorldObject.create(key, GLOWS[6][2], { x: a.x, y: a.y, z, yaw, scale: 0.01, collision: false, streamRange: 30000 }), g.area), null); if (!obj) return false;
+  g.carry = { obj, key, clip: gait[2], path: { pts, cum, total: cum[cum.length - 1] }, s: 0, v: 0, x: a.x, y: a.y, z: a.z, yaw };
+  if (carryPose(g, gait[2])) return true;
+  g.carry = null; quiet(() => WorldObject.destroy(key)); return false;
+}
+function tickCarry(w, dt) {
+  const c = w.g.carry; if (!c || w.paused || w.over) return;
+  c.v = Math.min(cfg.walkSpeed, c.v + 300 * dt); c.s = Math.min(c.path.total, c.s + c.v * dt);
+  const q = P.along(c.path, c.s), ahead = P.along(c.path, Math.min(c.path.total, c.s + 60));
+  c.x = q.x; c.y = q.y; c.z = q.z; if (c.path.total - c.s > 5) c.yaw = P.turnTo(c.yaw, yawTo(q, ahead), 240 * dt);
+  tryDo("move guide", () => { c.obj.position = vec({ x: c.x, y: c.y, z: c.z - FEET + cfg.wand.lift }); c.obj.rotation = quat(c.yaw); });
+  if (c.s >= c.path.total) { w.over = true; carryPose(w.g, STAND); }
+}
+function killGuide(g) { if (!g) return; quiet(() => g.label && g.label.destroy()); quiet(() => Light.destroy(`${g.key}-light`)); quiet(() => Character.destroy(g.key)); if (g.carry) quiet(() => WorldObject.destroy(g.carry.key)); g.carry = null; }
 function setLabel(g, head, body) {
   const t = `{#e9c46a}${head}{#}\n${body}`; if (!g.label || g.text === t) return; g.text = t;
   tryDo("label text", () => g.label.setText(t));
 }
 function stationOff() { if (station) killGuide(station.g); station = null; }
 function stationOn() {
-  if (station || !ready() || now() < nextGuideAt) return;
+  if (station || !cfg.on || !cfg.stand || now() < nextGuideAt) return;
   const g = makeGuide(cfg.stand, Math.random() < 0.5 ? "m" : "f"); if (!g) { nextGuideAt = now() + 60000; return; }
-  station = { g, members: new Map(), startAt: 0, endAt: 0 };
+  station = { g, members: new Map(), startAt: 0, endAt: 0, draft: !ready(), seen: null };
+  if (station.draft) draftLabel();
+}
+/** ยังตั้งจุดไม่ครบ: พี่ยืนให้เห็นตำแหน่ง แต่กด F ไม่ได้ · ป้ายบนหัวเห็นเฉพาะแอดมิน */
+function draftLabel() {
+  const s = station, to = all().filter(can), ids = to.map((p) => p.id).join();
+  if (s.seen !== ids && s.g.label) { s.seen = ids; tryDo("label audience", () => s.g.label.update({ showTo: to })); }
+  setLabel(s.g, "ยังตั้งไม่ครบ", `ขาด: ${missing().join(", ")}`);
 }
 function joinStation(p) {
-  const s = station; if (!s) return;
+  const s = station; if (!s || s.draft) return;
   const key = charKey(p);
   if (s.members.has(p.id)) { s.members.delete(p.id); notify(p, "ออกจากกลุ่มแล้ว"); return tickStation(); }
   if (!isNew(p, key)) return notify(p, "เรือนี้สำหรับเด็กปี 1 ที่เพิ่งมาถึง", false);
@@ -188,7 +226,9 @@ function joinStation(p) {
   s.members.set(p.id, key); tickStation();
 }
 function tickStation() {
+  if (station && (!cfg.on || !cfg.stand || station.draft !== !ready())) { stationOff(); nextGuideAt = 0; }
   stationOn(); const s = station; if (!s) return;
+  if (s.draft) return draftLabel();
   const t = now();
   for (const [id, key] of [...s.members]) { const p = byId(id); if (!p || charKey(p) !== key || distM(posOf(p), cfg.stand) > LEAVE_M) { s.members.delete(id); if (p) notify(p, "เดินออกห่าง ออกจากกลุ่มแล้ว"); } }
   const n = s.members.size, max = cfg.seats.length;
@@ -207,15 +247,16 @@ function depart() {
 const lineCfg = (id) => cfg.lines[id] || {};
 const textOf = (id, g) => lineCfg(id)[g] || lineOf(id)[g].text;
 function walkPlan(gender) {
+  // พี่ผู้ชายทักว่า "นั่งรถไฟมาเหนื่อยไหม" เฉพาะตอนมีรถไฟจอดอยู่
   const pts = [cfg.stand, ...cfg.walk], cum = P.measure(pts), total = cum[cum.length - 1];
-  const ls = P.WALK.filter((id) => P.MUST.has(id) || lineCfg(id).on !== false).map((id) => { const at = lineCfg(id).at; return { id, sec: lineOf(id)[gender].ms / 1000, pin: Number.isInteger(at) && at >= 0 && at < pts.length ? cum[at] : null }; });
+  const ls = P.WALK.filter((id) => P.MUST.has(id) || lineCfg(id).on !== false).filter((id) => id !== "train" || gender !== "m" || trainState === "parked").map((id) => { const c = lineCfg(id), at = c.at; return { id, sec: lineOf(id)[gender].ms / 1000, pin: Number.isFinite(c.atM) ? c.atM * 100 : Number.isInteger(at) && at >= 0 && at < pts.length ? cum[at] : null }; });
   return { pts, cum, total, ...P.planLines(ls, Math.max(1, total), cfg.walkSpeed) };
 }
 const walkOfPlayer = (id) => [...walks].find((w) => w.members.has(id)) || null;
 function startWalk(g, members, test) {
   const plan = walkPlan(g.gender), w = { g, members: new Map(members), test, plan, queue: plan.list.slice(), i: 0, s: 0, busyUntil: 0, waiting: 0, skipWait: new Set(), lost: new Map(), phase: "walk", ask: 0, asked: new Map(), at: now() };
-  setLabel(g, "ออกเดินทางแล้ว", "ตามแสงโคมมาเลย");
-  const ok = tryDo("guide walk", () => g.char.moveAlong(cfg.walk.map((q) => ({ x: q.x, y: q.y, z: q.z })), { speed: cfg.walkSpeed, loop: "once" }) !== false, false);
+  setLabel(g, "ออกเดินทางแล้ว", "ตามแสงไม้กายสิทธิ์มาเลย");
+  const ok = carryStart(g, plan.pts, plan.cum) || tryDo("guide walk", () => g.char.moveAlong(cfg.walk.map((q) => ({ x: q.x, y: q.y, z: q.z })), { speed: cfg.walkSpeed, loop: "once" }) !== false, false);
   if (!ok) { killGuide(g); return false; }
   walks.add(w);
   for (const [id, key] of w.members) { if (!test) setStage(key, "walk"); const p = byId(id); if (p) send(p, "pkboat:walk", { on: true, test }); }
@@ -223,30 +264,30 @@ function startWalk(g, members, test) {
 }
 const walkers = (w) => [...w.members.keys()].map(byId).filter(Boolean);
 function speak(w, id, only) {
-  const l = lineOf(id)[w.g.gender], at = quiet(() => w.g.char.position);
+  const l = lineOf(id)[w.g.gender], at = guidePos(w.g);
   w.busyUntil = now() + l.ms + 800; w.said = id;
-  for (const p of only ? [only] : walkers(w)) send(p, "pkboat:say", { file: l.file, text: textOf(id, w.g.gender), ms: l.ms, name: w.g.name, at: at ? { x: r1(at.x), y: r1(at.y), z: r1(at.z) } : null });
+  for (const p of only ? [only] : walkers(w)) send(p, "pkboat:say", { file: l.file, text: textOf(id, w.g.gender), ms: l.ms, name: w.g.name, gain: cfg.voice / 100, at: at ? { x: r1(at.x), y: r1(at.y), z: r1(at.z) } : null });
 }
 function dropWalker(w, id, silent) { w.members.delete(id); w.lost.delete(id); w.skipWait.delete(id); const p = byId(id); if (p && !silent) send(p, "pkboat:walk", { on: false }); }
 function endWalk(w) { walks.delete(w); for (const id of [...w.members.keys()]) dropWalker(w, id); killGuide(w.g); }
-function pauseWalk(w, on) { if (!!w.paused === on) return; w.paused = on; tryDo("guide pause", () => (on ? w.g.char.pause() : w.g.char.resume())); }
+function pauseWalk(w, on) { if (!!w.paused === on) return; w.paused = on; if (w.g.carry) { w.g.carry.v = 0; carryPose(w.g, on ? STAND : w.g.carry.clip); return; } tryDo("guide pause", () => (on ? w.g.char.pause() : w.g.char.resume())); }
 function tickWalk(w) {
-  const t = now(), at = quiet(() => w.g.char.position);
+  const t = now(), at = guidePos(w.g);
   for (const [id, key] of [...w.members]) { const p = byId(id); if (!p || charKey(p) !== key) dropWalker(w, id, !p); }
   if (!w.members.size || !at) return endWalk(w);
   const list = walkers(w), gpos = { x: at.x, y: at.y, z: at.z, areaId: w.g.area };
-  for (const p of list) send(p, "pkboat:npc", { x: r1(at.x), y: r1(at.y), z: r1(at.z) });
+  for (const p of list) send(p, "pkboat:npc", { x: r1(at.x), y: r1(at.y), z: r1(at.z), gain: cfg.voice / 100 });
   if (w.phase === "walk") {
     // ระยะที่เดินมาแล้ว (หยุดรอเพื่อน = บทหยุดด้วย)
     const mv = quiet(() => w.g.char.movement) || {}, next = Math.min(w.plan.pts.length - 1, (Number(mv.waypoint) || 0) + 1);
-    if (!w.over) w.s = Math.max(w.s, w.plan.cum[next] - P.dist3(at, w.plan.pts[next])); else w.s = w.plan.total;
+    if (w.g.carry) w.s = w.g.carry.s; else if (!w.over) w.s = Math.max(w.s, w.plan.cum[next] - P.dist3(at, w.plan.pts[next])); else w.s = w.plan.total;
     // มีคนตามไม่ทัน = รอ ไม่เกิน 30 วิ · คนที่เดินนำหน้าไม่นับ
     const end = dockSpot(), behind = list.filter((p) => { const q = posOf(p), d = distM(q, gpos); if (d <= FAR_M) { w.skipWait.delete(p.id); w.lost.delete(p.id); return false; } return !(q && P.dist3(q, end) < P.dist3(at, end) && d < 80); });
     for (const p of behind) { const a = w.lost.get(p.id) || t; w.lost.set(p.id, a); if (t - a > LOST_MS) { notify(p, "หลงทางนานแล้ว พาไปท่าเรือให้เลยนะ"); skipWalk(p); } }
     if (!walks.has(w)) return;
     const hold = behind.filter((p) => w.members.has(p.id) && !w.skipWait.has(p.id));
     if (!hold.length) { w.waiting = 0; pauseWalk(w, false); }
-    else if (!w.waiting) { w.waiting = t; pauseWalk(w, true); for (const p of hold) notify(p, "พี่หยุดรออยู่ ตามแสงโคมมานะ"); }
+    else if (!w.waiting) { w.waiting = t; pauseWalk(w, true); for (const p of hold) notify(p, "พี่หยุดรออยู่ ตามแสงมานะ"); }
     else if (t - w.waiting > WAIT_MAX_MS) { for (const p of hold) w.skipWait.add(p.id); w.waiting = 0; pauseWalk(w, false); }
     if (w.over) arrive(w);
   }
@@ -264,7 +305,7 @@ function tickWalk(w) {
   else if (w.phase === "dock" && t - w.dockAt > 240000) endWalk(w);
 }
 function arrive(w) {
-  w.phase = "dock"; w.dockAt = now(); setLabel(w.g, "ถึงท่าเรือแล้ว", "รอเรือแล้วกด F เพื่อขึ้น");
+  w.phase = "dock"; w.dockAt = now(); if (!w.g.carry) pose(w.g); setLabel(w.g, "ถึงท่าเรือแล้ว", "รอเรือแล้วกด F เพื่อขึ้น");
   for (const [id, key] of w.members) { const p = byId(id); if (!p) continue; if (!w.test && stageOf(key) === "walk") setStage(key, "dock"); send(p, "pkboat:walk", { on: false, keep: true }); }
 }
 function skipWalk(p) {
@@ -398,7 +439,7 @@ function spotsFor(p) {
   const key = charKey(p), out = { guide: null, boat: null }, at = posOf(p); if (!at || !ready()) return out;
   const inWalk = walkOfPlayer(p.id), mine = boatOfPlayer(p.id);
   if (mine) { if (mine.phase === "wait" && !mine.test) out.boat = { x: r1(at.x), y: r1(at.y), z: r1(at.z), r: 99, text: `ลงจากเรือ · ${aboard(mine).length}/${mine.seats.length}` }; return out; }
-  if (station && !inWalk && distM(at, cfg.stand) < 30) out.guide = { x: cfg.stand.x, y: cfg.stand.y, z: cfg.stand.z, r: JOIN_M, text: station.members.has(p.id) ? "ออกจากกลุ่ม" : "ไปฮอกวอตส์กับพี่" };
+  if (station && !station.draft && !inWalk && distM(at, cfg.stand) < 30) out.guide = { x: cfg.stand.x, y: cfg.stand.y, z: cfg.stand.z, r: JOIN_M, text: station.members.has(p.id) ? "ออกจากกลุ่ม" : "ไปฮอกวอตส์กับพี่" };
   const d = dockSpot();
   if (isNew(p, key) && distM(at, d) < 40) {
     const b = dockBoat && !dockBoat.test ? dockBoat : null;
@@ -418,7 +459,6 @@ function restore(p, key) {
   return undefined;
 }
 function slowTick() {
-  if (!ready() && station) stationOff();
   tickStation();
   for (const w of [...walks]) tickWalk(w);
   const near = ready() ? waiting() : [];
@@ -433,19 +473,67 @@ function slowTick() {
   if (sample && now() > sample.until) dropSample();
 }
 let lastStep = now();
-function fastTick() { const t = now(), dt = Math.min(0.5, (t - lastStep) / 1000); lastStep = t; for (const b of [...boats]) tickBoat(b, dt); }
+function fastTick() { const t = now(), dt = Math.min(0.5, (t - lastStep) / 1000); lastStep = t; for (const b of [...boats]) tickBoat(b, dt); for (const w of [...walks]) if (w.phase === "walk") tickCarry(w, dt); tickRecs(t); }
 
 // ---------------------------------------------------------------------
-// รถไฟด่วนฮอกวอตส์ (ของเกม) จอดนิ่งที่ชานชาลา
+// บันทึกเส้นทางจากการเดินหรือบินจริงของแอดมิน
 // ---------------------------------------------------------------------
-let trainMine = false, trainState = "off";
+const recs = new Map(), REC_MAX = 20000;                          // รหัสผู้เล่น → { list, pts, m }
+const REC_NAME = { walk: "ทางเดิน", route: "เส้นทางเรือ" };
+const spotOf = (q) => ({ x: r1(q.x), y: r1(q.y), z: r1(q.z), areaId: q.areaId });
+function recEnd(id, text, ok) { const p = byId(id); recs.delete(id); if (p) { send(p, "pkboat:rec", { on: false }); if (text) notify(p, text, ok); } refreshAdmin(); }
+function tickRecs(t) {
+  for (const [id, r] of [...recs]) {
+    const p = byId(id); if (!p) { recs.delete(id); continue; }
+    const q = posOf(p); if (!q) continue;
+    const last = r.pts[r.pts.length - 1], far = distM(q, last);
+    if (far > 40) { recEnd(id, "หยุดบันทึกแล้ว เพราะคุณวาร์ปหรือเปลี่ยนแผนที่ · ของเดิมยังอยู่", false); continue; }
+    if (far >= 0.4) { r.pts.push(spotOf(q)); r.m += far; if (r.pts.length > REC_MAX) { recEnd(id, "ทางยาวเกินไป หยุดบันทึกแล้ว · ของเดิมยังอยู่", false); continue; } }
+    if (t - r.sent >= 500) { r.sent = t; send(p, "pkboat:rec", { on: true, name: REC_NAME[r.list], m: Math.round(r.m) }); }
+  }
+}
+
+// ---------------------------------------------------------------------
+// รถไฟด่วนฮอกวอตส์ (ของเกม) จอดที่ชานชาลาตามเวลาในเกม
+// ---------------------------------------------------------------------
+let trainMine = false, trainState = "off", trainAt = "";
+const clockNow = () => { const h = typeof World !== "undefined" && World ? Number(World.hour) : NaN; return Number.isFinite(h) ? h + (Number(World.minute) || 0) / 60 : null; };
+/** อยู่ในช่วงเวลาที่รถไฟจอดไหม (ข้ามเที่ยงคืนได้) · อ่านเวลาเกมไม่ได้ = จอดตลอด */
+function trainDue() {
+  const h = clockNow(), a = cfg.trainFrom, b = cfg.trainTo; if (!cfg.on || !cfg.train) return false;
+  return cfg.trainAlways || h === null || a === b || (a < b ? h >= a && h < b : h >= a || h < b);
+}
 function trainTick() {
+  tryDo("train sounds", muteTrain);
   const x = typeof World !== "undefined" && World ? World.hogwartsExpress : null; if (!x) { trainState = "unsupported"; return; }
   tryDo("train", () => {
     const out = !!(x.get() || {}).spawned;
-    if (cfg.on && cfg.train) { if (!out) trainMine = x.spawn("hogsmeade") !== false; trainState = out || trainMine ? "parked" : "refused"; }
-    else { if (out && (trainMine || trainState === "parked")) x.despawn(); trainMine = false; trainState = "off"; }
+    if (trainDue()) {
+      const want = String(cfg.trainShift);
+      if (!out || (trainMine && trainAt !== want)) {
+        const st = cfg.trainShift ? (x.stops || []).find((q) => q.id === "hogsmeade") : null, len = Number(x.length) || 0;
+        trainMine = x.spawn(st && len ? Math.min(1, Math.max(0, st.t + cfg.trainShift / len)) : "hogsmeade") !== false; trainAt = want;
+      }
+      trainState = out || trainMine ? "parked" : "refused";
+    } else { if (out && (trainMine || trainState === "parked")) x.despawn(); trainMine = false; trainState = cfg.on && cfg.train ? "away" : "off"; }
   });
+}
+/** ปิดเสียงรถไฟทั้งเซิร์ฟ · รายการนี้ใช้ร่วมกับ resource อื่น จึงเพิ่ม/ลบเฉพาะชื่อของรถไฟ */
+let muteState = "";
+function muteTrain() {
+  const a = typeof Audio !== "undefined" ? Audio : null; if (!a || typeof a.setMutedEvents !== "function") { muteState = "ไม่รองรับ"; return; }
+  const cur = (Array.isArray(a.mutedEvents) ? a.mutedEvents : []).map((v) => String(v).toLowerCase()), has = TRAIN_SOUNDS.filter((n) => cur.includes(n));
+  if (cfg.trainMute) {
+    if (has.length < TRAIN_SOUNDS.length) { const list = [...new Set([...cur, ...TRAIN_SOUNDS])]; if (list.length > 64) { muteState = "รายการปิดเสียงเต็ม"; return; } a.setMutedEvents(list); }
+    muteState = "ปิดอยู่";
+  } else { if (has.length && muteState !== "เปิดอยู่") a.setMutedEvents(cur.filter((n) => !TRAIN_SOUNDS.includes(n))); muteState = "เปิดอยู่"; }
+}
+const hhmm = (h) => `${String(Math.floor(h)).padStart(2, "0")}:${String(Math.floor((h % 1) * 60)).padStart(2, "0")}`;
+function trainText() {
+  const h = clockNow(), sp = typeof World !== "undefined" && World && Number.isFinite(Number(World.timeScale)) ? Number(World.timeScale) : 1;
+  if (trainState === "parked") return cfg.trainAlways || h === null ? "จอดอยู่ (จอดตลอด)" : `จอดอยู่ ถึง ${hhmm(cfg.trainTo)}`;
+  if (trainState === "away") return `ยังไม่มา · มาตอน ${hhmm(cfg.trainFrom)}${h === null || !(sp > 0) ? "" : ` (อีกราว ${Math.ceil((((cfg.trainFrom - h + 24) % 24) * 60) / sp / 60)} นาทีจริง)`}`;
+  return { off: "ปิด", refused: "เกมไม่ยอมให้จอด", unsupported: "ไม่รองรับ" }[trainState] || trainState;
 }
 
 // ---------------------------------------------------------------------
@@ -488,9 +576,10 @@ Events.on("chatCommand", (p, message, command) => {
   const key = charKey(p), miss = missing(), at = posOf(p), w = walkOfPlayer(p.id);
   say(p, `Portkey_Boat v${VERSION} · ${cfg.on ? "เปิด" : "ปิด"}${miss.length ? ` · ยังขาด: ${miss.join(", ")}` : " · จุดครบ"}`);
   say(p, `คุณ: ${isNew(p, key) ? "เด็กใหม่ นั่งเรือได้" : people.done[key] ? "เคยนั่งเรือแล้ว" : `มีบ้านแล้ว (${houseOf(p)})`}${stageOf(key) ? ` · ค้างอยู่ช่วง ${stageOf(key)}` : ""}${cfg.stand ? ` · ห่างพี่พรีเฟ็ค ${Number.isFinite(distM(at, cfg.stand)) ? Math.round(distM(at, cfg.stand)) + " ม." : "คนละแผนที่"}` : ""}`);
-  say(p, `พี่ที่สถานี: ${station ? `${station.g.body} รออยู่ ${station.members.size}/${cfg.seats.length}` : "ไม่มี"} · กำลังเดิน ${walks.size} กลุ่ม${w ? ` · กลุ่มคุณเดินแล้ว ${Math.round(w.s / 100)}/${Math.round(w.plan.total / 100)} ม.` : ""} · เรือ ${boats.size} ลำ${dockBoat ? ` (ที่ท่า: ${dockBoat.phase})` : ""}`);
+  say(p, `พี่ที่สถานี: ${station ? station.draft ? "ยืนให้ดูตำแหน่ง (จุดยังไม่ครบ)" : `${station.g.body} รออยู่ ${station.members.size}/${cfg.seats.length}` : "ไม่มี"} · กำลังเดิน ${walks.size} กลุ่ม${w ? ` · กลุ่มคุณเดินแล้ว ${Math.round(w.s / 100)}/${Math.round(w.plan.total / 100)} ม.` : ""} · เรือ ${boats.size} ลำ${dockBoat ? ` (ที่ท่า: ${dockBoat.phase})` : ""}`);
   if (walkOk()) { const pl = walkPlan("m"); say(p, `ทางเดิน ${Math.round(pl.total / 100)} ม. ราว ${Math.round(pl.total / cfg.walkSpeed)} วิ · พูด ${pl.list.length + 1} ประโยค · เงียบนานสุด ${pl.gap} วิ${pl.more ? ` · ควรอัดเพิ่ม ${pl.more} ประโยค` : ""}${pl.dropped.length ? ` · ทางสั้น ตัดออก ${pl.dropped.length}` : ""}`); }
-  say(p, `รถไฟ: ${trainState} · จุดลงทะเบียน: ${targetOf() ? (cfg.target ? "ตั้งเอง" : "จากระบบคัดสรรบ้าน") : "ไม่พบ"} · นำทางล่าสุด: ${trail.mode ? `${trail.mode === "gold" ? "แสงทอง" : "ป้ายบอกระยะ"} (${trail.name})` : "ยังไม่มี"}`);
+  say(p, `รถไฟ: ${trainText()} · เสียงรถไฟ: ${muteState} · เวลาเกม ${clockNow() === null ? "?" : hhmm(clockNow())}`);
+  say(p, `เสียงพูด ${cfg.voice}% · ท่าเดิน: ${(GAITS.find(([id]) => id === cfg.wand.gait) || GAITS[0])[1]} · จุดลงทะเบียน: ${targetOf() ? (cfg.target ? "ตั้งเอง" : "จากระบบคัดสรรบ้าน") : "ไม่พบ"} · นำทางล่าสุด: ${trail.mode ? `${trail.mode === "gold" ? "แสงทอง" : "ป้ายบอกระยะ"} (${trail.name})` : "ยังไม่มี"}`);
   send(p, "pkboat:check", {}); clearTimeout(checks.get(p.id));
   checks.set(p.id, setTimeout(() => { checks.delete(p.id); say(p, "เครื่องคุณ: ไม่ตอบ (ออกเกมแล้วเข้าใหม่)"); }, 4000));
 });
@@ -508,20 +597,21 @@ function pageState(p) {
   if (!can(p)) return null;
   const at = posOf(p), d = (q) => { const m = distM(at, q); return q && Number.isFinite(m) ? Math.round(m) : null; }, pl = walkOk() ? walkPlan("m") : null;
   return {
-    version: VERSION, missing: missing(), ready: ready(), maxPoints: MAX_POINTS, sample: !!sample, train: trainState, target: targetOf() ? (cfg.target ? "set" : "auto") : "",
-    cfg: { on: cfg.on, train: cfg.train, night: cfg.night, waitSec: cfg.waitSec, walkSpeed: cfg.walkSpeed, boatSpeed: cfg.boatSpeed, boat: cfg.boat, fwd: cfg.fwd, pose: cfg.pose, seats: cfg.seats, lantern: cfg.lantern, hand: cfg.hand, title: cfg.title, sub: cfg.sub, titleS: cfg.titleS, looks: { m: !!cfg.looks.m, f: !!cfg.looks.f } },
+    version: VERSION, missing: missing(), ready: ready(), maxPoints: MAX_POINTS, sample: !!sample, train: trainState, trainText: trainText(), rec: recs.has(p.id) ? recs.get(p.id).list : "", target: targetOf() ? (cfg.target ? "set" : "auto") : "",
+    cfg: { on: cfg.on, train: cfg.train, night: cfg.night, waitSec: cfg.waitSec, walkSpeed: cfg.walkSpeed, boatSpeed: cfg.boatSpeed, boat: cfg.boat, fwd: cfg.fwd, pose: cfg.pose, seats: cfg.seats, lantern: cfg.lantern, wand: cfg.wand, voice: cfg.voice, trainAlways: cfg.trainAlways, trainFrom: cfg.trainFrom, trainTo: cfg.trainTo, trainShift: cfg.trainShift, trainMute: cfg.trainMute, title: cfg.title, sub: cfg.sub, titleS: cfg.titleS, looks: { m: !!cfg.looks.m, f: !!cfg.looks.f } },
     d: { stand: d(cfg.stand), dock: d(cfg.dock), land: d(cfg.land), target: d(targetOf()) }, walk: cfg.walk.map(d), route: cfg.route.map(d), via: cfg.via.map(d),
     plan: pl && { m: Math.round(pl.total / 100), sec: Math.round(pl.total / cfg.walkSpeed), gap: pl.gap, more: pl.more, dropped: pl.dropped, at: Object.fromEntries(pl.list.map((x) => [x.id, Math.round(x.s / 100)])) },
     ride: boatOk() ? { m: Math.round(routePath().total / 100), sec: Math.round(routePath().total / cfg.boatSpeed) } : null,
-    lines: LINES.map((l) => ({ id: l.id, m: textOf(l.id, "m"), f: textOf(l.id, "f"), must: P.MUST.has(l.id) || HOUSES.includes(l.id), walk: P.WALK.includes(l.id), on: lineCfg(l.id).on !== false, at: Number.isInteger(lineCfg(l.id).at) ? lineCfg(l.id).at : null })),
-    boats: BOATS.map(([id, n]) => [id, n]), hands: HANDS.map(([id, n]) => [id, n]), poses: POSES.map(([id, n]) => [id, n]),
+    lines: LINES.map((l) => ({ id: l.id, m: textOf(l.id, "m"), f: textOf(l.id, "f"), must: P.MUST.has(l.id) || HOUSES.includes(l.id), walk: P.WALK.includes(l.id), on: lineCfg(l.id).on !== false, pin: Number.isFinite(lineCfg(l.id).atM) || Number.isInteger(lineCfg(l.id).at) })),
+    boats: BOATS.map(([id, n]) => [id, n]), glows: GLOWS.map(([id, n]) => [id, n]), gaits: GAITS.map(([id, n]) => [id, n]), poses: POSES.map(([id, n]) => [id, n]),
     players: all().map((o) => { const k = charKey(o); return { id: o.id, name: nameOf(o), isNew: isNew(o, k), stage: boatOfPlayer(o.id) ? "ride" : stageOf(k) }; }),
   };
 }
 const here = (a) => { const q = posOf(a); return q ? { x: r1(q.x), y: r1(q.y), z: r1(q.z), yaw: r1(q.yaw), areaId: q.areaId } : null; };
 const NOPOS = "อ่านตำแหน่งของคุณไม่ได้";
-const NUMS = { waitSec: [3, 120], walkSpeed: [80, 475], boatSpeed: [100, 1500] };
-const AXES = { dock: ["x", "y", "z", "yaw"], lantern: ["x", "y", "z", "yaw", "scale", "power"], seat: ["x", "y", "z", "yaw"], hand: ["x", "y", "z", "pitch", "yaw", "roll", "scale", "power"] };
+const NUMS = { waitSec: [3, 120], walkSpeed: [80, 475], boatSpeed: [100, 1500], voice: [10, 100], trainFrom: [0, 23], trainTo: [0, 23], trainShift: [-300, 300] };
+const AXES = { dock: ["x", "y", "z", "yaw"], lantern: ["x", "y", "z", "yaw", "scale", "power"], seat: ["x", "y", "z", "yaw"], wand: ["tip", "x", "y", "z", "scale", "lift", "power"] };
+const guides = () => [...(station ? [station.g] : []), ...[...walks].map((w) => w.g)];
 const listOf = (k) => (k === "walk" ? cfg.walk : k === "route" ? cfg.route : k === "via" ? cfg.via : null);
 /** ค่าเปลี่ยน: พี่ที่ยืนรอและเรือตัวอย่างขึ้นใหม่ตามค่าล่าสุด */
 function changed(what) {
@@ -533,15 +623,35 @@ function changed(what) {
 const ADMIN = {
   set(a, d) {
     for (const [k, [lo, hi]] of Object.entries(NUMS)) if (d[k] !== undefined) { const n = Number(d[k]); if (d[k] === "" || !Number.isFinite(n) || n < lo || n > hi) return err(`ต้องเป็นตัวเลข ${lo}–${hi}`); cfg[k] = Math.round(n); }
-    for (const k of ["on", "train", "night"]) if (d[k] !== undefined) cfg[k] = !!d[k];
+    for (const k of ["on", "train", "night", "trainAlways", "trainMute"]) if (d[k] !== undefined) cfg[k] = !!d[k];
     if (d.title !== undefined) { const v = clip(d.title, 30); if (!v) return err("ใส่ข้อความก่อน"); cfg.title = v; }
     if (d.sub !== undefined) cfg.sub = clip(d.sub, 60);
     if (d.pose !== undefined && POSES.some(([id]) => id === d.pose)) cfg.pose = d.pose;
     if (d.boat !== undefined && BOATS.some(([id]) => id === d.boat)) cfg.boat = d.boat;
-    if (d.hand !== undefined && HANDS.some(([id]) => id === d.hand)) { cfg.hand.id = d.hand; changed("guide"); }
+    if (d.glow !== undefined && GLOWS.some(([id]) => id === d.glow)) cfg.wand.glow = d.glow;
+    if (d.gait !== undefined && GAITS.some(([id]) => id === d.gait)) cfg.wand.gait = d.gait;
+    if (Number.isInteger(d.dir) && DIRS[d.dir]) cfg.wand.dir = d.dir;
+    if (d.light !== undefined) cfg.wand.light = !!d.light;
+    if (["glow", "dir", "light"].some((k) => d[k] !== undefined)) guides().forEach(dressHand);
     changed(d.boat !== undefined || d.pose !== undefined ? "boat" : ""); trainTick(); return "บันทึกแล้ว";
   },
-  stand(a) { const q = here(a); if (!q) return err(NOPOS); cfg.stand = q; changed("guide"); return "วางพี่พรีเฟ็คแล้ว · ต่อไปปักทางเดิน"; },
+  stand(a) { const q = here(a); if (!q) return err(NOPOS); cfg.stand = q; changed("guide"); return cfg.on ? "วางพี่พรีเฟ็คแล้ว · ต่อไปบันทึกทางเดิน" : "วางพี่พรีเฟ็คแล้ว · เปิดระบบก่อน พี่ถึงจะโผล่มา"; },
+  rec(a, d) {
+    const k = d.list, q = here(a), ref = k === "walk" ? cfg.stand : k === "route" ? cfg.dock : null; if (k !== "walk" && k !== "route") return err("ไม่รู้จักรายการนี้"); if (!q) return err(NOPOS);
+    if (!ref) return err(k === "walk" ? "วางพี่พรีเฟ็คก่อน" : "วางเรือก่อน"); if (walkOfPlayer(a.id) || boatOfPlayer(a.id)) return err("หยุดทดสอบก่อน");
+    const m = distM(q, ref), max = k === "walk" ? 10 : 60; if (m > max) return err(k === "walk" ? `ไปยืนใกล้พี่พรีเฟ็คก่อน (ไม่เกิน ${max} ม.)` : `ไปที่เรือก่อน (ไม่เกิน ${max} ม.)`);
+    recs.set(a.id, { list: k, pts: [spotOf(ref), spotOf(q)], m: 0, sent: 0 });
+    return k === "walk" ? "⏺ กำลังบันทึก ปิดเมนูแล้วเดินไปท่าเรือได้เลย" : "⏺ กำลังบันทึก ปิดเมนูแล้วขี่ไม้กวาดไปโรงเรือได้เลย";
+  },
+  recStop(a) {
+    const r = recs.get(a.id); if (!r) return err("ไม่ได้บันทึกอยู่"); const q = here(a); if (q && distM(q, r.pts[r.pts.length - 1]) < 40) r.pts.push(spotOf(q));
+    const flat = r.list === "route", pts = P.simplify(P.trimStart(r.pts, flat ? 800 : 300), flat ? 100 : 15, MAX_POINTS + 1, flat).slice(1);
+    if (r.m < 3 || !pts.length) return err("ยังเดินไม่ถึง 3 ม. เดินต่อก่อน หรือกดยกเลิก");
+    const l = listOf(r.list); l.splice(0, l.length, ...pts); if (r.list === "walk") for (const c of Object.values(cfg.lines)) delete c.at;   // เลขจุดเดิมใช้กับทางใหม่ไม่ได้
+    recEnd(a.id); changed(); return `บันทึก${REC_NAME[r.list]}แล้ว ${Math.round(r.m)} ม.`;
+  },
+  recCancel(a) { if (!recs.has(a.id)) return err("ไม่ได้บันทึกอยู่"); recEnd(a.id); return "ยกเลิกแล้ว · เส้นทางเดิมยังอยู่"; },
+  hear(a, d) { const g = d.g === "f" ? "f" : "m", l = lineOf("follow")[g], q = posOf(a); send(a, "pkboat:say", { file: l.file, text: textOf("follow", g), ms: l.ms, name: GUIDE_NAME[g], gain: cfg.voice / 100, at: q && { x: q.x, y: q.y, z: q.z } }); return null; },
   add(a, d) {
     const l = listOf(d.list), q = here(a); if (!l) return err("ไม่รู้จักรายการนี้"); if (!q) return err(NOPOS);
     if (l.length >= MAX_POINTS) return err(`ปักได้ไม่เกิน ${MAX_POINTS} จุด`);
@@ -556,14 +666,14 @@ const ADMIN = {
   dock(a) { const q = here(a); if (!q) return err(NOPOS); if (dockBoat) return err("มีเรือจริงจอดอยู่ รอเรือออกก่อน"); const r = (q.yaw * Math.PI) / 180; cfg.dock = { ...q, x: r1(q.x + Math.cos(r) * 300), y: r1(q.y + Math.sin(r) * 300), z: r1(q.z - 90) }; changed(); showSample(); return "วางเรือตัวอย่างข้างหน้าคุณแล้ว · เลื่อนให้พอดีน้ำ"; },
   sample(a) { if (sample) { dropSample(); return "เก็บเรือตัวอย่างแล้ว"; } if (!cfg.dock) return err("วางเรือก่อน"); return showSample() ? "เรือตัวอย่างจอดที่ท่าแล้ว (หายเองใน 10 นาที)" : err(dockBoat ? "มีเรือจริงจอดอยู่ รอเรือออกก่อน" : "สร้างเรือไม่ได้ ลองเปลี่ยนแบบเรือ"); },
   nudge(a, d) {
-    const what = String(d.what || ""), i = Math.round(num(d.i, 0, 3, 0)), o = what === "seat" ? cfg.seats[i] : ["dock", "lantern", "hand"].includes(what) ? cfg[what] : null, v = num(d.v, -500, 500, 0);
+    const what = String(d.what || ""), i = Math.round(num(d.i, 0, 3, 0)), o = what === "seat" ? cfg.seats[i] : ["dock", "lantern", "wand"].includes(what) ? cfg[what] : null, v = num(d.v, -500, 500, 0);
     if (!o || !AXES[what].includes(d.k) || !v) return err("ปรับไม่ได้");
     if (what === "dock" && (d.k === "x" || d.k === "y")) { const r = ((o.yaw + (d.k === "y" ? 90 : 0)) * Math.PI) / 180; o.x = r1(o.x + Math.cos(r) * v); o.y = r1(o.y + Math.sin(r) * v); }   // หน้า-หลัง / ซ้าย-ขวา ตามหัวเรือ
-    else if (d.k === "scale" || d.k === "power") o[d.k] = Math.round(num(o[d.k] + v, 0.05, 20, 1) * 100) / 100;
+    else if (d.k === "scale" || d.k === "power") o[d.k] = Math.round(num(o[d.k] + v, what === "wand" && d.k === "scale" ? 0.01 : 0.05, 20, 1) * 100) / 100;
     else if (["yaw", "pitch", "roll"].includes(d.k)) o[d.k] = r1(P.wrap(o[d.k] + v));
     else o[d.k] = r1(num(o[d.k] + v, what === "dock" ? -1e7 : -1000, what === "dock" ? 1e7 : 1000, 0));
     save("config"); routeCache = null;
-    if (what === "hand") { if (station) dressHand(station.g); } else if (sample) showSample();
+    if (what === "wand") guides().forEach(dressHand); else if (sample) showSample();
     return null;
   },
   fwd() { cfg.fwd = P.wrap(cfg.fwd + 90); changed("boat"); return "หมุนโมเดลเรือ 90° แล้ว"; },
@@ -576,12 +686,14 @@ const ADMIN = {
     const l = lineOf(String(d.id)); if (!l) return err("ไม่พบประโยค"); const c = (cfg.lines[l.id] = cfg.lines[l.id] || {});
     for (const g of ["m", "f"]) if (d[g] !== undefined) { const t = clip(d[g], 200); if (t && t !== l[g].text) c[g] = t; else delete c[g]; }
     if (d.on !== undefined) c.on = !!d.on;
-    if (d.at !== undefined) { const n = Number(d.at); if (d.at === null || d.at === "") delete c.at; else if (!Number.isInteger(n) || n < 0 || n > cfg.walk.length) return err(`ใส่เลขจุดทางเดิน 0–${cfg.walk.length} (เว้นว่าง = อัตโนมัติ)`); else c.at = n; }
+    if (d.atM !== undefined) { const n = Number(d.atM), max = walkOk() ? Math.floor(walkPlan("m").total / 100) : 0; if (d.atM === null || d.atM === "") { delete c.atM; delete c.at; } else if (!Number.isFinite(n) || n < 0 || n > max) return err(`ใส่ระยะ 0–${max} ม. (เว้นว่าง = อัตโนมัติ)`); else { c.atM = Math.round(n); delete c.at; } }
     save("config"); return "บันทึกแล้ว";
   },
   look(a, d) { const g = d.g === "f" ? "f" : "m"; if (d.clear) { delete cfg.looks[g]; changed("guide"); return "กลับไปใช้ชุดพรีเฟ็คของเกมแล้ว"; } const l = quiet(() => a.getLook()); if (!l) return err("อ่านหน้าตาตัวละครของคุณไม่ได้"); cfg.looks[g] = JSON.parse(JSON.stringify(l)); changed("guide"); return "ใช้หน้าตาและชุดของคุณตอนนี้แล้ว"; },
   testWalk(a) {
     if (!walkOk()) return err("วางพี่พรีเฟ็คและทางเดินก่อน"); if (walkOfPlayer(a.id) || boatOfPlayer(a.id)) return err("คุณอยู่ระหว่างทดสอบแล้ว"); if (distM(posOf(a), cfg.stand) > 60) return err("ไปที่จุดยืนพี่พรีเฟ็คก่อน");
+    recs.delete(a.id); send(a, "pkboat:rec", { on: false });
+    if (station && !station.members.size) { stationOff(); nextGuideAt = now() + NEXT_GUIDE_MS; }      // ไม่ให้พี่สองคนยืนทับกัน
     const g = makeGuide(cfg.stand, Math.random() < 0.5 ? "m" : "f"); if (!g) return err("สร้างพี่พรีเฟ็คไม่ได้");
     return startWalk(g, new Map([[a.id, charKey(a)]]), true) ? "▶ เดินตามพี่ไปเลย" : err("พี่เดินไม่ได้ ดู console");
   },
@@ -617,7 +729,7 @@ function start() {
   setTimeout(fpJoin, 3000); trainTick();
   setInterval(() => { try { slowTick(); } catch (e) { console.error(`[${RES}] tick: ${e && e.stack}`); } }, 500);
   setInterval(() => { try { fastTick(); } catch (e) { console.error(`[${RES}] boat tick: ${e && e.stack}`); } }, STEP);
-  setInterval(trainTick, 60000);
+  setInterval(trainTick, 5000);
   const m = missing(); console.log(`[${RES}] v${VERSION} ready · ${m.length ? `not set yet: ${m.length} point(s), open ADMIN > ⛵` : "all points set"}`);
 }
 Events.on("resourceStart", (n) => { if (n === RES) start(); if (n === "sixski-admin") setTimeout(registerAdmin, 1000); if (n === "sixski-hud") setTimeout(fpJoin, 1000); });

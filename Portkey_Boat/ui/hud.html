@@ -31,12 +31,14 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
 #t1 { font: 400 5.25rem Cinzel, Trirong; letter-spacing: .2em; margin-right: -.2em; background: linear-gradient(#fbf3dc, #e3c88d 55%, #b8935a); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 .12rem .6rem rgba(0, 0, 0, .75)); }
 .ln { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .9rem 0 1rem; } .ln u { width: 15.6rem; height: 1px; background: linear-gradient(90deg, transparent, #dcc08a); } .ln u:last-child { transform: scaleX(-1); } .ln s { width: .45rem; height: .45rem; transform: rotate(45deg); border: 1px solid #e6cd99; }
 #t2 { font: 300 1.95rem Trirong; letter-spacing: .06em; color: #eee6d2; text-shadow: 0 .06rem .5rem #000; }
+#rec { position: fixed; top: 3rem; left: 50%; transform: translateX(-50%); padding: .5rem 1.1rem; border-radius: 2rem; background: rgba(12, 13, 20, .82); font-size: 1.25rem; display: none; } #rec.on { display: block; } #rec i { display: inline-block; width: .8rem; height: .8rem; margin-right: .55rem; border-radius: 50%; background: #e5484d; animation: rec 1.2s infinite; } @keyframes rec { 50% { opacity: .25; } }
 #black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; } #black.on { opacity: 1; transition: none; }
 </style></head><body>
 <div id="sub" class="p"><b></b><span></span></div>
 <div id="ask" class="p"><h3>อยากอยู่บ้านไหน</h3><div class="row"></div><div id="bar"></div></div>
 <div id="skip" class="p"></div><div id="hint" class="p"></div><div id="prompt" class="p"></div>
 <div id="title" class="p"><div id="t1"></div><div class="ln"><u></u><s></s><u></u></div><div id="t2"></div></div>
+<div id="rec"><i></i><span></span></div>
 <div id="black"></div>
 <script>
 (() => {
@@ -72,6 +74,7 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
   on("bo:skip", (d) => { if (d.on) $("skip").innerHTML = d.sure ? "กด <kbd>K</kbd> อีกครั้ง เพื่อไปท่าเรือทันที" : "ไม่อยากเดิน กด <kbd>K</kbd> ข้ามไปท่าเรือ"; show("skip", d.on); });
   on("bo:hint", (d) => { if (d.on) $("hint").textContent = d.text || ""; show("hint", d.on); });
   on("bo:prompt", (d) => { if (d.on) { $("prompt").innerHTML = "<kbd>F</kbd> "; $("prompt").append(d.text || ""); } show("prompt", d.on); });
+  on("bo:rec", (d) => { if (d.on) $("rec").querySelector("span").textContent = `กำลังบันทึก${d.name || ""} · ${d.m || 0} ม. · ถึงแล้วเปิดเมนูกด จบ`; show("rec", d.on); });
   let titleT = null;
   on("bo:title", (d) => { clearTimeout(titleT); $("t1").textContent = d.title || ""; $("t2").textContent = d.sub || ""; show("title", true); titleT = setTimeout(() => show("title", false), 5400); });
   on("bo:flash", () => { $("black").classList.add("on"); setTimeout(() => $("black").classList.remove("on"), 500); });
