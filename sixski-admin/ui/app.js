@@ -17,12 +17,12 @@ function onEvent(name, fn) {
 const S = {
   perms: {}, head: false, rank: null, lv: 99, me: { name: "-", id: "" }, state: {}, players: [], bansCount: 0,
   clock: null, clockAt: 0, openKey: "home", tags: { show: true, mine: true, mode: "all" },
-  page: "self", back: [],
-  settings: null, bans: null, security: null, selfInfo: null,
+  page: "dash", back: [],
+  settings: null, bans: null, security: null, dash: null, plAll: null,
   ranks: { head: { id: "head", name: "Head_Admin", color: "#b8860b" }, colors: [], ranks: [], topics: [], members: [], players: [] },
   menu: { items: [], shortcuts: {} },
   selRank: null, editColor: null, renaming: null, rankTab: "ranks",
-  sel: null, warpTarget: "",
+  warpTarget: "",
   menuDraft: null, menuRen: null, scEdit: null, // ร่างที่ Head กำลังแก้
   needsCfg: null, hudCfg: null, spellList: false,
   viewAs: null, real: null, // v1.6.0 ดูในมุมมองยศ (ดูอย่างเดียว)
@@ -34,11 +34,12 @@ const canAny = (...ks) => ks.some(can);
 
 // หน้าในตัว: ชื่อเริ่มต้น + เงื่อนไขสิทธิ์
 const PAGES = {
-  self: { show: () => canAny("godmode", "invisible", "fly", "heal", "needs", "revive") || true },
-  players: { show: () => canAny("heal", "needs", "revive", "kick", "ban", "warn", "warp", "goto", "bring"), badge: () => [S.players.length, ""] },
+  // v1.34.0 dash = Head_Admin + ยศ Admin · คนอื่น (Helper) เห็นหน้าผู้เล่นแค่ 6 คำสั่ง
+  dash: { show: () => can("dash") },
+  players: { show: () => can("dash") || canAny("heal", "revive", "kick", "warn", "goto", "bring"), badge: () => [S.players.length, ""] },
   warp: { show: () => can("warp") },
   announce: { show: () => can("announce") },
-  bans: { show: () => canAny("ban", "warn"), badge: () => [S.bansCount, "r"] },
+  bans: { show: () => can("dash") && canAny("ban", "warn"), badge: () => [S.bansCount, "r"] },
   settings: { show: () => canAny("time", "weather", "season", "tags", "voices") },
   needscfg: { show: () => can("needsCfg") },
   security: { show: () => can("security") }, // v1.10.0
@@ -46,7 +47,7 @@ const PAGES = {
   props: { show: () => !!S.exts.props },
   fit: { show: () => !!(S.exts.dorm || S.exts.clothes) },
 };
-const DEFAULT_MENU = [["self", "คำสั่งตัวเอง"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"]]
+const DEFAULT_MENU = [["dash", "แดชบอร์ด"], ["#mg1", "ผู้เล่น"], ["players", "ผู้เล่น"], ["give", "แจกของ"], ["warp", "สถานที่"], ["announce", "ประกาศ"], ["bans", "รายชื่อแบน"], ["needscfg", "สถานะตัวละคร"], ["#mg5", "โลกในเกม"], ["settings", "ตั้งค่าเซิร์ฟ"], ["props", "พร็อพ"], ["#mg6", "ดูแลระบบ"], ["ranks", "จัดการยศ"], ["security", "ความปลอดภัย"]]
   .map(([id, name]) => (id.startsWith("#") ? { id: id.slice(1), kind: "group", name } : { id, kind: "page", page: id, name, ranks: [] }));
 const menuItems = () => (S.menu.items && S.menu.items.length ? S.menu.items : DEFAULT_MENU);
 const pageKey = (i) => (i.kind === "short" ? "sc:" + i.id : i.page);
@@ -59,10 +60,10 @@ function itemVisible(i) {
 }
 function pageName(key) {
   const i = menuItems().find((x) => pageKey(x) === key);
-  return i ? i.name : key === "self" ? "คำสั่งตัวเอง" : "";
+  return i ? i.name : "";
 }
 function visiblePage(key) { const i = menuItems().find((x) => pageKey(x) === key); return !!(i && itemVisible(i)); }
-function firstPage() { const i = menuItems().find(itemVisible); return i ? pageKey(i) : "self"; }
+function firstPage() { const i = menuItems().find(itemVisible); return i ? pageKey(i) : "none"; }
 
 // v1.12.0 ช่องค้นหาเมนู (S.navQ) + หัวข้อกลุ่มกดหุบได้ (S.fold · จำต่อบัญชี)
 function renderNav() {
@@ -102,11 +103,11 @@ function go(key, noHistory) {
   $("content").scrollTop = 0;
 }
 function load(key) {
-  const req = { bans: "bans", settings: "setGet", ranks: "rkGet", self: "selfInfo", needscfg: "ndGet", security: "secGet" }[key];
+  const req = { bans: "bans", settings: "setGet", ranks: "rkGet", needscfg: "ndGet", security: "secGet" }[key];
   if (req) emit(req);
-  if (["players", "warp", "self", "give"].includes(key)) emit("refreshPlayers");
+  if (["players", "warp", "dash", "give"].includes(key)) emit("refreshPlayers");
   if (key === "give") { emit("giveList"); S.extData = {}; GP.asked = 0; } // รายการล่าสุดเสมอ
-  if (key === "self" && S.exts.pkcreator) emit("xGet", { ext: "pkcreator", opts: {} });
+  if (key === "dash" || key === "players") pxLoad(key);
   if (key === "ranks") emit("mnGet");
   if (key === "needscfg") { emit("hdGet"); emit("lvtGet"); }
   if (S.exts[key]) emit("xGet", { ext: key, opts: EXT[key] && EXT[key].opts ? EXT[key].opts() : {} });
@@ -253,7 +254,7 @@ function renderAll() {
   const scroll = c.scrollTop;
   const samePage = lastDrawn === S.page;
   const inner = samePage ? saveInnerScroll(c) : [];
-  const fn = S.page.startsWith("sc:") ? () => RENDER.shortcut(S.page.slice(3)) : EXT[S.page] ? () => EXT[S.page].render() : S.exts[S.page] ? () => `<div class="empty">กำลังโหลด…</div>` : RENDER[S.page] || RENDER.self;
+  const fn = S.page.startsWith("sc:") ? () => RENDER.shortcut(S.page.slice(3)) : EXT[S.page] ? () => EXT[S.page].render() : S.exts[S.page] ? () => `<div class="empty">กำลังโหลด…</div>` : RENDER[S.page] || RENDER.none;
   c.innerHTML = fn();
   for (const [id, v] of Object.entries(keep)) { const el = $(id); if (el && el.dataset.keep !== "no") el.value = v; }
   if (active && $(active)) $(active).focus();
@@ -270,8 +271,8 @@ function renderAll() {
 // ---------------------------------------------------------------------
 // 🧩 หน้าเสริม (v1.9.1): resource อื่นส่งสคริปต์มาวาดหน้าเอง ผ่าน window.SX.registerPage
 // ---------------------------------------------------------------------
-// หน้า คำสั่งตัวเอง ใช้ข้อมูลของ Portkey_creator (สลับชาย / หญิง)
-const uses = (id) => { if (S.page === "self") return id === "pkcreator"; const x = EXT[S.page]; return !!(x && x.also && x.also.includes(id)); };
+// แดชบอร์ด ใช้ข้อมูลของ Portkey_creator (สลับชาย / หญิง)
+const uses = (id) => { if (S.page === "dash") return id === "pkcreator"; const x = EXT[S.page]; return !!(x && x.also && x.also.includes(id)); };
 const EXT = {};          // id -> { render(), click(e)→true ถ้าจัดการแล้ว, input(e), change(e), keydown(e), data(d)→true = วาดใหม่, opts() }
 const extLoaded = {};    // url -> true
 function loadAsset(url, css) {
@@ -335,8 +336,9 @@ function fmtAt(t) { const d = new Date(t); const same = new Date().toDateString(
 // หน้าต่างเลือก / ถาม / แจ้งเตือน
 // ---------------------------------------------------------------------
 let sheetFn = null;
-function openSheet(html, fn) { $("sheet-box").classList.remove("wide"); $("sheet-box").innerHTML = html; sheetFn = fn || null; $("sheet").classList.remove("hidden"); const f = $("sheet-box").querySelector("input,textarea"); if (f) f.focus(); }
-function closeSheet() { $("sheet").classList.add("hidden"); sheetFn = null; }
+const win2Off = () => { const w = $("adm-pl-win2"); if (w) w.remove(); }; // หน้าต่างที่สองของ ให้ไอเท็ม (players.js)
+function openSheet(html, fn) { win2Off(); $("sheet-box").className = "box"; $("sheet-box").innerHTML = html; sheetFn = fn || null; $("sheet").classList.remove("hidden"); const f = $("sheet-box").querySelector("input,textarea"); if (f) f.focus(); }
+function closeSheet() { win2Off(); $("sheet").classList.add("hidden"); sheetFn = null; }
 $("sheet").addEventListener("click", (e) => {
   if (e.target.id === "sheet" || e.target.closest("[data-cancel]")) return closeSheet();
   const el = e.target.closest("[data-pick],[data-ok]");
@@ -358,59 +360,12 @@ function toast(msg, ok = true) { const t = $("toast"); t.textContent = msg; t.cl
 // ---------------------------------------------------------------------
 // หน้าต่าง ๆ
 // ---------------------------------------------------------------------
-const PLAYER_ACTS = [
-  ["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"],
-  ["goto", "🏃 ไปหา", "ไปยืนข้าง ๆ"], ["bring", "🧲 ดึงมา", "มาข้าง ๆ เรา"], ["give", "🎁 แจกของ", "ไอเทม เงิน ฯลฯ"], ["bag", "🎒 ดูกระเป๋า", "เงิน + ของทั้งหมด"],
-  ["warn", "⚠️ เตือน", "เก็บเป็นประวัติ"], ["hist", "📋 ประวัติ", "เตือน เตะ แบน"], ["kick", "👢 เตะ", "ใส่เหตุผลได้"], ["ban", "🚫 แบน", "กี่วัน หรือถาวร", "dg"],
-];
-// v1.29.0 สลับชาย / หญิง ของตัวเอง (ย้ายมาจากหน้าสร้างตัวละคร · ทำงานโดย Portkey_creator · เห็นเฉพาะคนที่มีสิทธิ์)
-function selfForm() {
-  const f = S.exts.pkcreator && (S.extData.pkcreator || {}).form; if (!f) return "";
-  const b = (act, label, sub, on, dis) => `<button class="ab${on ? " on" : ""}" data-self-form="${act}" ${f.busy || dis ? "disabled" : ""}>${label}<small>${sub}</small></button>`;
-  return `<div class="cap">สลับชาย / หญิง (${f.busy ? "กำลังเปลี่ยน…" : f.on ? "เป็นร่างแปลงอยู่" : "ร่างจริง"} · เข้าเกมใหม่ = ร่างจริง)</div>
-      <div class="acts">${f.on ? b("formOff", "↩ กลับร่างเดิม", "ตัวจริงของคุณ", true) : b("formOn", `⚧ สลับเป็น${esc(f.to)}`, !f.ok ? "ตัวละครยังไม่โหลด" : f.has ? "ใช้ร่างที่แต่งไว้" : "ครั้งแรกเปิดหน้าแต่งตัว", false, !f.ok)}${f.has ? b("formEdit", "✏️ แต่งร่างแปลง", "หน้า ผม ผิว ส่วนสูง", false, !f.ok) : ""}</div>`;
-}
+const DATA_IN = {}; // ข้อมูลจากเซิร์ฟที่หน้าอื่นรับเอง: kind -> fn(data) (ดู players.js)
 const RENDER = {
-  self() {
-    const st = S.state || {}, si = S.selfInfo || {};
-    const r = S.head ? { name: "Head_Admin", color: "#b8860b" } : S.rank;
-    const stats = [si.hp != null ? `เลือด ${si.hp}%` : null, si.food != null ? `🍗 อาหาร ${si.food}%` : null, si.water != null ? `💧 น้ำ ${si.water}%` : null].filter(Boolean).join(" · ");
-    const cmd = [["heal", "❤️ ฮีล", "ชุบ + เลือดเต็ม"], ["needs", "🍗 ฟื้นฟู", "อาหาร + น้ำ"], ["revive", "⟲ ชุบ", "ตอนตาย"], ["warp", "📍 วาร์ป", "ไปหน้าสถานที่"]];
-    const tog = [["godmode", "🛡 อมตะ", "ไม่โดนดาเมจ", !!st.god], ["invisible", "👻 ล่องหน", "คนอื่นมองไม่เห็น", !!st.invisible], ["fly", "🧹 บิน", "WASD · Space · Ctrl", !!st.fly], ["mytags", "🏷 ป้ายบนหัว", "บนจอของฉัน", S.tags.mine !== false]];
-    // v1.32.0 เรื่องค้าง: ขึ้นเฉพาะตอนมี (เดิมอยู่หน้าภาพรวม)
-    const todo = (si.todo || []).map((t) => row(`data-nav-go="${esc(t.page)}"`, "", `<span class="tt ${t.color}">${esc(t.tag)}</span>${esc(t.title)}`, esc(t.sub), `${t.count ? `<b>${esc(t.count)}</b>` : ""}<span class="v">${esc(t.go)}</span><span class="ch">›</span>`));
-    return `${todo.length ? `<div class="sec"><span class="grow">ต้องจัดการ</span>${todo.length} เรื่อง</div>${todo.join("")}` : ""}<div class="card">
-      <div class="who">${av(S.me.name, r && r.color)}<div><div class="n">[${esc(S.me.id)}] ${esc(S.me.name)}${rankTag(r && r.name, r && r.color)}${nmSub(S.me.sub)}</div><div class="s">${esc(stats || "-")}</div></div></div>
-      <div class="cap">คำสั่ง</div>
-      <div class="acts">${cmd.map(([k, l, s]) => `<button class="ab" data-self="${k}" ${can(k) ? "" : "disabled"}>${l}<small>${s}</small></button>`).join("")}</div>
-      <div class="cap">สถานะ (กดเพื่อเปิด/ปิด · สีเขียว = เปิดอยู่)</div>
-      <div class="acts">${tog.map(([k, l, s, on]) => `<button class="ab${on ? " on" : ""}" data-self="${k}" ${k === "mytags" || can(k) ? "" : "disabled"}>${l}<small>${on ? "เปิดอยู่" : s}</small></button>`).join("")}</div>
-      ${selfForm()}
-    </div>`;
-  },
-
-  players() {
-    if (S.sel && !S.players.some((p) => String(p.id) === String(S.sel))) S.sel = null;
-    const p = S.players.find((x) => String(x.id) === String(S.sel));
-    const self = p && String(p.id) === String(S.me.id);
-    const lower = p && !self && (S.head ? p.lv > 0 : S.lv < (p.lv ?? 99));
-    const NEED_OK = { give: () => PAGES.give.show() && mayManage(p), bag: () => can("bagView") && mayManage(p), hist: () => canAny("ban", "warn", "kick") };
-    const off = (k) => !p || !(NEED_OK[k] ? NEED_OK[k]() : can(k)) || ((k === "goto" || k === "bring") && self) || (["kick", "ban", "bring", "warn"].includes(k) && !lower);
-    const note = (k, t) => (k === "hist" && p && p.warns ? `เตือนแล้ว ${p.warns} ครั้ง` : t);
-    setTimeout(filterPlayers, 0);
-    return `<div class="card">
-      <div class="who">${p ? `${av(p.nickname, p.color)}<div><div class="n">[${esc(p.id)}] ${esc(p.nickname)}${rankTag(p.rank, p.color)}</div><div class="s">${p.sub ? `${esc(p.sub)} · ` : ""}${self ? "คุณเอง" : "เป้าหมายที่เลือก"}</div></div>` : `${av("?")}<div><div class="n">ยังไม่ได้เลือกผู้เล่น</div><div class="s">กดชื่อด้านล่างก่อน</div></div>`}</div>
-      <div class="acts">${PLAYER_ACTS.map(([k, l, s, cls]) => `<button class="ab ${cls || ""}" data-pa="${k}" ${off(k) ? "disabled" : ""}>${l}<small>${note(k, s)}</small></button>`).join("")}</div>
-    </div>
-    <div class="sec"><span class="grow">ออนไลน์ ${S.players.length} คน · กดชื่อเพื่อเลือก</span><button class="btn sm" data-refresh="players">↻ รีเฟรช</button></div>
-    <div class="pl-q"><input id="md-pq" class="in" data-keep="no" placeholder="🔍 ค้นหาชื่อ Discord หรือเลข ID" value="${esc(MD.pq)}" autocomplete="off"></div><div id="md-none" class="empty hidden">ไม่พบผู้เล่น · ถ้าเพิ่งออกไป ดูที่ รายชื่อแบน › เพิ่งออกไป</div>
-    ${S.players.map((x) => `<div class="pl${String(x.id) === String(S.sel) ? " sel" : ""}" data-pl="${esc(x.id)}">${av(x.nickname, x.color)}<span>[${esc(x.id)}] ${esc(x.nickname)}${rankTag(x.rank, x.color)}${String(x.id) === String(S.me.id) ? ' <span class="mu" style="font-size:11px">(คุณ)</span>' : ""}${nmSub(x.sub)}</span><span class="rad"></span></div>`).join("") || `<div class="empty">ไม่มีผู้เล่นออนไลน์</div>`}`;
-  },
-
   warp() {
     const w = S.players.find((x) => String(x.id) === String(S.warpTarget));
     return `<div class="sec">วาร์ปไปพิกัด · วางลงพื้นให้อัตโนมัติ</div>
-      ${row('data-warp-who="1"', "", "ใครจะวาร์ป", "ตัวเอง หรือผู้เล่นคนอื่น", `<span class="v">${w ? `[${esc(w.id)}] ${esc(w.nickname)}${nmSub(w.sub)}` : "ตัวเอง"}</span><span class="ch">›</span>`)}
+      ${!can("dash") ? "" : row('data-warp-who="1"', "", "ใครจะวาร์ป", "ตัวเอง หรือผู้เล่นคนอื่น", `<span class="v">${w ? `[${esc(w.id)}] ${esc(w.nickname)}${nmSub(w.sub)}` : "ตัวเอง"}</span><span class="ch">›</span>`)}
       ${row("", "", "พิกัด", "วางแบบ 367110, -461423, -77 หรือ X=.. Y=.. Z=..", `<input id="warp-input" class="in" style="width:230px" placeholder="x, y, z" autocomplete="off" spellcheck="false" />`, false)}
       <div style="display:flex;justify-content:flex-end;gap:7px;padding:4px 10px"><button class="btn" data-do="getPos">📍 ใช้ตำแหน่งตอนนี้</button><button class="btn p" data-do="warpGo">✈ วาร์ป</button></div>`;
   },
@@ -801,26 +756,6 @@ $("content").addEventListener("click", (e) => {
   if (d.navGo === "give") return goGive(d.giveTab || "", "");
   if (d.navGo) return go(d.navGo);
   if (d.refresh) return load(d.refresh);
-  if (d.selfForm) return SX.act("pkcreator", d.selfForm, {});
-  // คำสั่งตัวเอง
-  if (d.self) {
-    if (d.self === "warp") { S.warpTarget = ""; return go("warp"); }
-    if (d.self === "mytags") return emit("myTags", { on: S.tags.mine === false });
-    emit(d.self); if (["heal", "needs", "revive"].includes(d.self)) setTimeout(() => emit("selfInfo"), 600); return;
-  }
-  // ผู้เล่น
-  if (d.pl) { S.sel = String(S.sel) === d.pl ? null : d.pl; return renderAll(); }
-  if (d.pa) {
-    const p = S.players.find((x) => String(x.id) === String(S.sel)); if (!p) return;
-    if (d.pa === "warp") { S.warpTarget = String(p.id) === String(S.me.id) ? "" : String(p.id); return go("warp"); }
-    if (d.pa === "give") return goGive("", p.id);
-    if (d.pa === "bag") return SX.act("bag", "viewBag", { sid: p.id });
-    if (d.pa === "hist") return emit("hist", { targetId: p.id });
-    if (d.pa === "warn") return warnSheet(p);
-    if (d.pa === "kick") return askText("เตะผู้เล่น", `เตะ ${oneLine(p)} ออกจากเซิร์ฟ`, "เหตุผล (ไม่ใส่ก็ได้)", (reason) => emit("kick", { targetId: p.id, reason }), { ok: "เตะ", danger: true });
-    if (d.pa === "ban") return banSheet({ name: `[${p.id}] ${p.nickname}`, sub: p.sub, id: p.id, warns: p.warns });
-    return emit(d.pa, { targetId: p.id });
-  }
   // วาร์ป
   if (d.warpWho) return pickList("ใครจะวาร์ป", [["", "ตัวเอง"]].concat(S.players.filter((p) => String(p.id) !== String(S.me.id)).map((p) => [p.id, `[${p.id}] ${p.nickname}`, [p.sub, p.rank].filter(Boolean).join(" · ")])), S.warpTarget, (v) => { S.warpTarget = v; renderAll(); });
   if (d.do === "getPos") { pendingPosField = "warp-input"; return emit("getPos"); }
@@ -1247,7 +1182,7 @@ onEvent("ui:boot", (d) => {
   loadWin(d.pos || null);
   S.perms = d.perms || {}; S.head = !!d.head; S.rank = d.rank || null; S.lv = d.lv ?? 99;
   S.me = d.me || S.me; S.state = d.state || {}; S.players = d.players || [];
-  S.bansCount = d.bans || 0; S.extData = {}; S.openKey = String(d.key || "home").toLowerCase();
+  S.bansCount = d.bans || 0; S.extData = {}; S.dash = S.plAll = null; PX.info = {}; S.openKey = String(d.key || "home").toLowerCase();
   if (d.clock) { S.clock = d.clock; S.clockAt = Date.now(); }
   setExts(d.exts);
   applyMe();
@@ -1275,8 +1210,8 @@ onEvent("ui:menu", (m) => {
   S.menu = { items: m.items || [], shortcuts: m.shortcuts || {} };
   settle();
 });
-onEvent("ui:tags", (t) => { if (t) { if (same("tags", t)) return; S.tags = t; if (["self", "settings"].includes(S.page)) renderAll(); } });
-onEvent("ui:state", (st) => { if (same("state", st)) return; S.state = st || {}; if (S.page === "self") renderAll(); });
+onEvent("ui:tags", (t) => { if (t) { if (same("tags", t)) return; S.tags = t; if (["dash", "settings"].includes(S.page)) renderAll(); } });
+onEvent("ui:state", (st) => { if (same("state", st)) return; S.state = st || {}; if (S.page === "dash") renderAll(); });
 onEvent("ui:playersList", (list) => { if (same("players", list)) return; S.players = Array.isArray(list) ? list : []; renderAll(); });
 onEvent("ui:ranks", (d) => { S.ranks = { ...S.ranks, ...(d || {}) }; if (S.page === "ranks") renderAll(); });
 onEvent("ui:data", (msg) => {
@@ -1293,10 +1228,11 @@ onEvent("ui:data", (msg) => {
     return;
   }
   if (msg.kind === "hist") return histSheet(msg.data || {});
+  if (DATA_IN[msg.kind]) return DATA_IN[msg.kind](msg.data);
   S[msg.kind] = msg.data;
   if (msg.kind === "bans") S.bansCount = (msg.data || []).length;
   if (msg.kind === "settings" && msg.data) { S.clock = msg.data; S.clockAt = Date.now(); }
-  if (S.page === msg.kind || (msg.kind === "mods" && S.page === "bans") || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg" || msg.kind === "lvTable") && S.page === "needscfg") || (msg.kind === "selfInfo" && S.page === "self") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
+  if (S.page === msg.kind || (msg.kind === "mods" && S.page === "bans") || (msg.kind === "snaps" && S.page === "ranks") || ((msg.kind === "needsCfg" || msg.kind === "hudCfg" || msg.kind === "lvTable") && S.page === "needscfg") || (msg.kind === "settings" && S.page.startsWith("sc:"))) renderAll(); else renderNav();
 });
 onEvent("ui:clock", (c) => { if (c) { S.clock = c; S.clockAt = Date.now(); } tickClock(); });
 onEvent("ui:pos", (p) => {
@@ -1308,8 +1244,7 @@ onEvent("ui:dark", (d) => { win.dark = !!(d && d.on); applyWin(); }); // v1.18.0
 onEvent("ui:toast", (d) => {
   if (!d || !d.msg) return;
   toast(d.msg, d.ok !== false);
-  if (S.page === "self") emit("selfInfo");
-  if (["players", "self"].includes(S.page) && /เตะ|แบน|ดึง|ฮีล|เตือน/.test(d.msg)) emit("refreshPlayers");
+  pxSoon();
 });
 
 // Esc: ปิดหน้าต่างเลือกก่อน · ปุ่มเปิดเมนู = ปิด

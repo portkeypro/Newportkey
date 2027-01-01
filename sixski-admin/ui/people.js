@@ -5,7 +5,6 @@
 const chips = (list, cur, key) => `<div class="tabs pl-wrap">${list.map(([v, l]) => `<button class="${String(v) === String(cur) ? "on" : ""}" data-md="${key}" data-v="${esc(v)}">${esc(l)}</button>`).join("")}</div>`;
 const since = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? "เมื่อกี้" : m < 60 ? `${m} นาทีก่อน` : m < 1440 ? `${Math.round(m / 60)} ชม.ก่อน` : `${Math.round(m / 1440)} วันก่อน`; };
 const leftText = (ms) => { const h = Math.max(1, Math.ceil(ms / 36e5)); return h > 24 ? `อีก ${Math.floor(h / 24)} วัน${h % 24 ? ` ${h % 24} ชม.` : ""}` : `อีก ${h} ชม.`; };
-const playerSel = () => S.players.find((p) => String(p.id) === String(S.sel)) || null;
 /** จัดการคนนี้ได้ไหม (ตัวเอง หรือยศต่ำกว่า) */
 const mayManage = (p) => !!p && (String(p.id) === String(S.me.id) || (S.head ? p.lv > 0 : S.lv < (p.lv ?? 99)));
 
@@ -15,11 +14,11 @@ const mayManage = (p) => !!p && (String(p.id) === String(S.me.id) || (S.head ? p
 const GP = { who: "", tab: "item", cat: "", q: "", sign: "1", n: 1, style: "", handle: "", asked: 0 };
 const GIVE_EXT = { skin: "wand" }; // แท็บ -> หน้าเสริมที่ให้ข้อมูล
 const giveTabsList = () => [["item", "🎒 ไอเทม", can("bagItems")], ["money", "💰 เงิน", can("bagMoney")], ["skin", "🪄 สกินไม้", !!S.exts.wand]].filter((t) => t[2]);
-PAGES.give = { show: () => giveTabsList().length > 0 };
+PAGES.give = { show: () => can("dash") && giveTabsList().length > 0 };
 const giveImg = (p) => (!p ? "" : /^(https?:|\/|data:|fw:)/.test(p) ? p : typeof window.PKBagImg === "function" ? window.PKBagImg(p) : `/Portkey_Bag/ui/${p}`);
 const giveThumb = (it) => (it.image ? `<img src="${esc(giveImg(it.image))}" alt="" loading="lazy" data-fb="${esc(it.icon || "📦")}">` : `<span class="gi-ic">${esc(it.icon || "📦")}</span>`);
 // รูปโหลดไม่ได้ = ใช้ไอคอนแทน
-document.addEventListener("error", (e) => { const im = e.target; if (!im || !im.matches || !im.matches("#content .pl-grid img[data-fb]")) return; const s = document.createElement("span"); s.className = "gi-ic"; s.textContent = im.dataset.fb; im.replaceWith(s); }, true);
+document.addEventListener("error", (e) => { const im = e.target; if (!im || !im.matches || !im.matches("#content .pl-grid img[data-fb], #sheet img[data-fb]")) return; const s = document.createElement("span"); s.className = "gi-ic"; s.textContent = im.dataset.fb; im.replaceWith(s); }, true);
 const giveCount = (max) => `<span class="pl-num"><button class="btn sm" data-md="n" data-v="-1" ${GP.n <= 1 ? "disabled" : ""}>−</button><input id="gp-n" class="in" data-keep="no" inputmode="numeric" value="${GP.n}" data-max="${max}" style="width:62px;text-align:center"><button class="btn sm" data-md="n" data-v="1" ${GP.n >= max ? "disabled" : ""}>＋</button></span>`;
 const giveSign = () => chips([["1", "ให้"], ["-1", "หักคืน"]], GP.sign, "sign");
 function giveItems() {
@@ -72,15 +71,7 @@ function goGive(tab, who) { if (tab) GP.tab = tab; if (who) GP.who = String(who)
 // ---------------------------------------------------------------------
 // 👥 หน้า ผู้เล่น: ค้นหา + เตือน / ประวัติ / แบนมีกำหนด
 // ---------------------------------------------------------------------
-const MD = { pq: "", tab: "ban", len: "1440" };
-function filterPlayers() {
-  const q = MD.pq.trim().toLowerCase(); let n = 0;
-  for (const el of $("content").querySelectorAll(".pl[data-pl]")) {
-    const p = S.players.find((x) => String(x.id) === el.dataset.pl), hit = !q || (p && (`${p.nickname} ${p.sub || ""} ${p.rank}`.toLowerCase().includes(q) || String(p.id) === q));
-    el.style.display = hit ? "" : "none"; if (hit) n++;
-  }
-  const e = $("md-none"); if (e) e.classList.toggle("hidden", !(q && !n));
-}
+const MD = { tab: "ban", len: "1440" };
 const LENS = [["60", "1 ชม."], ["1440", "1 วัน"], ["4320", "3 วัน"], ["10080", "7 วัน"], ["43200", "30 วัน"], ["0", "ถาวร"]];
 const WHYS = ["ก่อกวนผู้เล่นอื่น", "พูดจาไม่สุภาพ", "ใช้โปรแกรมช่วยเล่น", "ใช้บั๊กหาประโยชน์"];
 const lenChips = () => `<div class="tabs pl-wrap">${LENS.map(([v, l]) => `<button class="${v === MD.len ? "on" : ""}" data-pick="len:${v}">${l}</button>`).join("")}</div>`;
@@ -190,7 +181,7 @@ const MD_CLICK = {
     el.classList.remove("bad"); emit("giveMoney", { targetId: GP.who, cur: v, amount: n * Number(GP.sign) }); el.value = "";
   },
   skin() { SX.act("wand", "giveSkin", { sid: GP.who, style: $("gp-style").value, handle: $("gp-handle").value }); },
-  bag() { SX.act("bag", "viewBag", { sid: GP.who }); },
+  bag() { const t = giveTarget(); if (t) openBox(t.id, `[${t.id}] ${t.nickname}`); },
   tab(v) { MD.tab = v; renderAll(); }, hist(v) { emit("hist", { acc: v }); },
   banLeft(v) { const l = ((S.mods || {}).left || []).find((x) => x.acc === v); if (l) banSheet({ name: l.name, sub: l.sub, acc: l.acc, warns: l.warns }); },
 };
@@ -200,7 +191,6 @@ $("content").addEventListener("click", (e) => {
 });
 $("content").addEventListener("input", (e) => {
   const id = e.target.id;
-  if (id === "md-pq") { MD.pq = e.target.value; filterPlayers(); }
   if (id === "gp-q") { GP.q = e.target.value; $("gp-items").innerHTML = giveItems(); }
   if (id === "gp-n") { const n = Math.trunc(Number(e.target.value)); if (n >= 1) { GP.n = Math.min(giveMax(), n); if ($("gp-nn")) $("gp-nn").textContent = GP.n; } }
 });

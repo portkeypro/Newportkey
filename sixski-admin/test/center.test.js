@@ -32,7 +32,7 @@ const STATE = {
   await page.goto("http://sx.test/ui/index.html");
   const fire = (n, d) => page.evaluate(([e, x]) => window.dispatchEvent(new CustomEvent(e, { detail: x })), [n, d]);
   const boot = (ids) => fire("ui:boot", { head: true, perms: {}, me: { name: "Boss", id: "1" }, state: {}, players: [{ id: "1", nickname: "Boss", lv: 0 }], exts: ids.map((id) => ({ id, script: `/${EXT[id][0]}/ui/${EXT[id][1]}.js`, style: `/${EXT[id][0]}/ui/${EXT[id][1]}.css` })),
-    menu: { items: ["self", "give", "fit", ...Object.keys(EXT)].map((id) => ({ id, kind: "page", page: id, name: id, ranks: [] })) } });
+    menu: { items: ["dash", "give", "fit", ...Object.keys(EXT)].map((id) => ({ id, kind: "page", page: id, name: id, ranks: [] })) } });
   await boot(Object.keys(EXT)); await page.waitForTimeout(500);
   const go = async (id) => { await page.evaluate((x) => go(x), id); await page.waitForTimeout(60); };
   const text = () => page.$eval("#content", (e) => e.textContent), last = () => page.evaluate(() => window.sent[window.sent.length - 1]);
@@ -48,11 +48,11 @@ const STATE = {
   }
 
   // ---------- 🙋 คำสั่งตัวเอง: สลับชาย / หญิง ----------
-  await go("self"); await page.waitForTimeout(60); await shot("self");
-  ok("v1.29.0 self page has swap + edit", /สลับเป็นหญิง/.test(await text()) && !!(await page.$('[data-self-form="formEdit"]')), await text());
-  await page.click('[data-self-form="formOn"]'); ok("swap goes to Portkey_creator", JSON.stringify(await last()) === JSON.stringify(["pkcreator", "formOn", {}]), JSON.stringify(await last()));
-  await page.evaluate(() => { STATE.pkcreator.form.on = true; push("pkcreator"); }); await page.waitForTimeout(40); await page.click('[data-self-form="formOff"]'); ok("button changes to back", (await last())[1] === "formOff");
-  await page.evaluate(() => { delete STATE.pkcreator.form; push("pkcreator"); }); await page.waitForTimeout(40); ok("no permission = no buttons", !(await page.$("[data-self-form]")));
+  await go("dash"); await page.click('[data-px="self"]'); await page.waitForTimeout(60); await shot("self");
+  ok("v1.29.0 self page has swap + edit", /สลับเป็นหญิง/.test(await text()) && !!(await page.$('[data-px="formEdit"]')), await text());
+  await page.click('[data-px="formOn"]'); ok("swap goes to Portkey_creator", JSON.stringify(await last()) === JSON.stringify(["pkcreator", "formOn", {}]), JSON.stringify(await last()));
+  await page.evaluate(() => { STATE.pkcreator.form.on = true; push("pkcreator"); }); await page.waitForTimeout(40); await page.click('[data-px="formOff"]'); ok("button changes to back", (await last())[1] === "formOff");
+  await page.evaluate(() => { delete STATE.pkcreator.form; push("pkcreator"); }); await page.waitForTimeout(40); ok("no permission = no buttons", !(await page.$('[data-px^="form"]')));
 
   // ---------- 🎓 ชุดนักเรียน ----------
   await go("fit"); await shot("fit-base");

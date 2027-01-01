@@ -99,7 +99,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   ok("try: Esc stops early", (await page.evaluate(() => window.stopped)) === 1 && !(await page.$("#pkb-shrink")));
   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่ (ฝั่งเซิร์ฟ)
   const v = state.srv;
-  ok("server: page registered after bag", v.pages.join() === "bag,newplayer", v.pages.join());
+  ok("server: page registered after bag", v.pages.join() === "bag,newplayer,adminbox", v.pages.join());
   ok("server: save keeps valid rows once, rounds money", v.msg === "บันทึกของผู้เล่นใหม่แล้ว" && v.after.money === 1234 && JSON.stringify(v.after.items) === JSON.stringify([{ itemId: v.id, n: 3 }]), JSON.stringify(v.after.items));
   ok("server: bag settings save does not touch new-player values", v.kept.money === 1234 && v.kept.items.length === 1);
   ok("server: no permission = hidden and refused", v.show === false && !!v.deny.error);

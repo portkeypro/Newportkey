@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.13.0";
+const VERSION = "0.14.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1048,6 +1048,8 @@ const api = {
   houseOf(player) { try { return currentHouse(player); } catch { return ""; } },
   /** v0.4.3 นักเรียนที่คัดสรรแล้วทั้งหมด (รวมคนออฟไลน์) ต่อบ้าน { Gryffindor: 12, ... } */
   houseCounts() { const o = {}; for (const h of HOUSES) o[h] = 0; for (const r of Object.values(records)) if (r && HOUSES.includes(r.house)) o[r.house]++; return o; },
+  /** v0.14.0 ทุกคนที่คัดสรรแล้ว (รวมคนออฟไลน์) ให้หน้าผู้เล่นของ sixski-admin กรองตามบ้าน */
+  members() { return Object.entries(records).filter(([, r]) => r && HOUSES.includes(r.house)).map(([key, r]) => ({ key, name: r.name || "", house: r.house, at: Number(r.at) || 0, lastSeen: Number(r.lastSeen) || 0 })); },
   label(house) { return HOUSE_TH[house] || "ยังไม่มีบ้าน"; },
   /** วันเวลาที่ได้บ้าน (ms) หรือ 0 */
   sortedAt(player) { try { const r = records[accKey(player)]; return r ? Number(r.at) || 0 : 0; } catch { return 0; } },

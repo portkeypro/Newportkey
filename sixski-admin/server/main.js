@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.33.0";
+const VERSION = "1.34.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -147,7 +147,8 @@ function registerPerms(resource, list, group) {
 // ฟังก์ชันของเมนูนี้
 const SETTINGS_GROUP = "ตั้งค่าเซิร์ฟ";
 const OWN = [
-  ["heal", "ฮีล (ชุบ + เลือดเต็ม)"], ["needs", "ฟื้นฟู (อาหาร + น้ำ)"], ["revive", "ชุบ"],
+  ["dash", "แดชบอร์ด + คำสั่งผู้เล่นทั้งหมด (ไม่ติ๊ก = ทำได้แค่ 6 อย่างแบบ Helper)"],
+  ["revive", "ช่วยชีวิต (ตอนสลบ)"], ["heal", "เติมเลือด"], ["needs", "ฟื้นฟู (อาหาร + น้ำ)"],
   ["godmode", "อมตะ"], ["invisible", "ล่องหน"], ["fly", "บิน"],
   ["warp", "วาร์ป"], ["goto", "ไปหาผู้เล่น"], ["bring", "ดึงผู้เล่นมาหา"],
   ["kick", "เตะ"], ["ban", "แบน / ปลดแบน"], ["warn", "เตือนผู้เล่น (ใบเตือน)"], ["announce", "ประกาศ"],
@@ -162,6 +163,9 @@ FRIENDLY[DIRECTOR] = "📷 กล้อง";
 registerPerms(DIRECTOR, [["director", "กล้องผู้กำกับ (/director)"]]);
 const own = (what) => `${RES}.${what}`;
 
+// v1.34.0 คนที่ไม่มีสิทธิ์ dash (เช่น Helper) ทำกับผู้เล่นได้แค่ 6 อย่างนี้ · สิทธิ์ใน FULL_ONLY ใช้ไม่ได้แม้ติ๊กไว้
+const HELPER_ACTS = ["revive", "heal", "goto", "bring", "warn", "kick"];
+const FULL_ONLY = new Set([...["needs", "ban", "godmode", "invisible", "fly"].map(own), "Portkey_Bag.items", "Portkey_Bag.money", "Portkey_Bag.viewBag", "Portkey_Mic.manage"]);
 let rk = readJson(RANKS_FILE, null);
 let migrated = false, firstRun = false;
 if (!rk || typeof rk !== "object") {
@@ -194,6 +198,12 @@ if (rk.v < 16) {
   for (const r of rk.ranks) if ((r.perms.includes(own("ban")) || r.perms.includes(own("kick"))) && !r.perms.includes(own("warn"))) r.perms.push(own("warn"));
   rk.v = 16; migrated = true;
 }
+// v1.34.0 แดชบอร์ดและหน้าผู้เล่นแบบเต็ม = Head_Admin กับยศ Admin · Helper ได้ 6 คำสั่งในหน้าผู้เล่น
+if (rk.v < 17) {
+  const give = (r, l) => { for (const k of l) if (!r.perms.includes(own(k))) r.perms.push(own(k)); };
+  for (const r of rk.ranks) { if (r.id === "admin" || /^admin$/i.test(r.name || "")) give(r, ["dash"]); else if (/helper|เฮลเปอร์/i.test(r.name || "")) give(r, HELPER_ACTS); }
+  rk.v = 17; migrated = true;
+}
 const saveRanks = () => { try { writeJson(RANKS_FILE, rk); } catch (e) { console.error(`[${RES}] save ranks failed: ${e.message}`); } };
 if (migrated) saveRanks();
 
@@ -220,11 +230,13 @@ function can(player, what) {
   if (!r) return false;
   if (r === HEAD) return true;
   const key = String(what).includes(".") ? String(what) : own(what);
+  if (FULL_ONLY.has(key) && !can(player, "dash")) return false;
   const m = rk.members[typeof player === "string" ? player : accOf(player)];
   if (m && Array.isArray(m.deny) && m.deny.includes(key)) return false;
   if (m && Array.isArray(m.allow) && m.allow.includes(key)) return true;
   return r.perms.includes(key);
 }
+const isFull = (player) => can(player, "dash");
 const canAny = (player) => !!rankOf(player); // มียศ = เปิดเมนูได้
 function outranks(player, target) {
   const t = typeof target === "string" ? target : accOf(target);
@@ -285,7 +297,7 @@ function log(type, actor, target, detail) {
 }
 // v1.10.0 กิจกรรมแอดมิน -> Discord (เลือกหัวข้อได้ในหน้า ความปลอดภัย)
 const LOG_KIND = { ban: "ban", unban: "ban", kick: "kick", rank: "rank", ranks: "rank" };
-const LOG_ICON = { warn: "⚠️ เตือน", ban: "🚫 แบน", unban: "✅ ปลดแบน", kick: "👢 เตะ", rank: "🎖 ตั้งยศ", ranks: "🎖 แก้ยศ", heal: "💚 ฮีล", revive: "💫 ชุบ", needs: "🍞 ฟื้นฟู", goto: "🏃 ไปหา", bring: "🧲 ดึงมา", bringAll: "🧲 ดึงทุกคน", teleport: "🌀 วาร์ป", announce: "📢 ประกาศ", time: "🕒 เวลา", day: "🕒 ความยาววัน", freeze: "🕒 หยุดเวลา", weather: "🌦 อากาศ", season: "🍂 ฤดู", tags: "🏷 ป้าย", menu: "🗂 เมนู", snapSave: "💾 บันทึกค่าทั้งเซิร์ฟ", snapRestore: "↩ คืนค่าทั้งเซิร์ฟ", needsCfg: "⚙️ สถานะตัวละคร", preset: "⚙️ ค่าสำเร็จรูป", self: "🪄 คำสั่งตัวเอง" };
+const LOG_ICON = { warn: "⚠️ เตือน", ban: "🚫 แบน", unban: "✅ ปลดแบน", kick: "👢 เตะ", rank: "🎖 ตั้งยศ", ranks: "🎖 แก้ยศ", boxBurn: "🔥 ทำลายของทั้งกล่องแอดมิน", heal: "💚 เติมเลือด", revive: "💫 ช่วยชีวิต", needs: "🍞 ฟื้นฟู", goto: "🏃 ไปหา", bring: "🧲 ดึงมา", bringAll: "🧲 ดึงทุกคน", teleport: "🌀 วาร์ป", announce: "📢 ประกาศ", time: "🕒 เวลา", day: "🕒 ความยาววัน", freeze: "🕒 หยุดเวลา", weather: "🌦 อากาศ", season: "🍂 ฤดู", tags: "🏷 ป้าย", menu: "🗂 เมนู", snapSave: "💾 บันทึกค่าทั้งเซิร์ฟ", snapRestore: "↩ คืนค่าทั้งเซิร์ฟ", needsCfg: "⚙️ สถานะตัวละคร", preset: "⚙️ ค่าสำเร็จรูป", self: "🪄 คำสั่งตัวเอง" };
 function discordLog(type, actor, target, detail) {
   const kind = LOG_KIND[type] || "admin";
   const who = actor ? nameOf(actor) : "console";
@@ -328,12 +340,14 @@ const charNames = new Map(); // player.id -> ชื่อตัวละคร�
 let peopleTimer = null;
 const savePeople = () => { clearTimeout(peopleTimer); peopleTimer = null; try { writeJson(PEOPLE_FILE, people); } catch (e) { console.error(`[${RES}] save people failed: ${e.message}`); } };
 Events.on("resourceStop", (name) => { if (name === RES && peopleTimer) savePeople(); });
+/** วันที่แบบต่างๆ ของฐานข้อมูล -> ms (0 = ไม่รู้) */
+function timeOf(v) { const n = typeof v === "number" ? (v < 1e12 ? v * 1000 : v) : v ? new Date(v).getTime() : 0; return Number.isFinite(n) ? n : 0; }
 function activeChar(p) {
   try {
     const core = typeof Imports === "object" && Imports ? Imports.get("hmp-core") : null, ch = core && core.characters && core.characters.active(p);
     if (!ch) return null;
     const name = [ch.firstName, ch.middleName, ch.lastName].map((x) => String(x || "").trim()).filter(Boolean).join(" ") || String(ch.name || "").trim();
-    return name ? { id: ch.id == null ? "" : String(ch.id), name: name.slice(0, 60) } : null;
+    return name ? { id: ch.id == null ? "" : String(ch.id), name: name.slice(0, 60), at: timeOf(ch.createdAt || ch.created_at || ch.created) } : null;
   } catch { return null; }
 }
 const gameName = (p) => { try { return String((p && (p.nickname || p.name)) || ""); } catch { return ""; } };
@@ -344,10 +358,10 @@ function notePerson(p) {
   if (ch) charNames.set(p.id, ch.name);
   if (!acc) return;
   const old = people[acc] || {}, d = discordOf(p) || old.d || "", g = gameName(p) || old.g || "", c = (ch && ch.name) || old.c || "";
-  const ids = old.ids || [], more = ch && ch.id && !ids.includes(ch.id);
+  const at = (ch && ch.at) || old.at || 0, ids = old.ids || [], more = ch && ch.id && !ids.includes(ch.id);
   if (ch && ch.id) accByChar.set(ch.id, acc);
-  if (!more && old.c === c && old.d === d && old.g === g) return;
-  people[acc] = { c, d, g, ids: more ? ids.concat(ch.id) : ids };
+  if (!more && old.c === c && old.d === d && old.g === g && (old.at || 0) === at) return;
+  people[acc] = { ...old, c, d, g, ids: more ? ids.concat(ch.id) : ids, ...(at ? { at } : {}) };
   if (!peopleTimer) peopleTimer = setTimeout(savePeople, 2000);
 }
 /** ชื่อที่แสดง: ชื่อตัวละคร · ยังโหลดไม่เสร็จ = ชื่อบัญชีเกม · รับเป้าหมายที่ระบบอื่นส่งมาเป็น { sid, name, accountId } ได้ */
@@ -391,13 +405,31 @@ function sidOf(p) {
 // คนที่ออนไลน์อยู่ตอนเปิด resource: ให้เลขตามลำดับ player.id
 for (const p of allPlayers().slice().sort((a, b) => Number(a.id) - Number(b.id))) sidOf(p);
 function playerList() {
-  return allPlayers().map((p) => { const r = rankOf(p); const lv = levelOf(p); return { id: String(sidOf(p)), nickname: nameOf(p), sub: subOf(p), rank: r ? r.name : "", color: r ? r.color : "", lv: Number.isFinite(lv) ? lv : 99, warns: warnCount(accOf(p)) }; }).sort((a, b) => Number(a.id) - Number(b.id));
+  return allPlayers().map((p) => { const r = rankOf(p); const lv = levelOf(p); return { id: String(sidOf(p)), nickname: nameOf(p), sub: subOf(p), rank: r ? r.name : "", color: r ? r.color : "", lv: Number.isFinite(lv) ? lv : 99, warns: warnCount(accOf(p)), house: houseOfP(p), down: isDown(p) }; }).sort((a, b) => Number(a.id) - Number(b.id));
 }
 function findPlayer(id) { return allPlayers().find((p) => String(sidOf(p)) === String(id)) || null; }
 const state = new Map(); // player.id -> { god, invisible, fly }
 const st = (p) => { if (!state.has(p.id)) state.set(p.id, { god: false, invisible: false, fly: false }); return state.get(p.id); };
 function pushState(p) { send(p, "sixski:state", st(p)); }
 
+/** v1.34.0 สลบอยู่ไหม: ล้มในระบบ sixski-hud หรือตายในเกม */
+function isDead(p) { try { return typeof p.isDead === "function" && !!p.isDead(); } catch { return false; } }
+function isDown(p) { const h = hudApi(); try { if (h && typeof h.isDown === "function" && h.isDown(p)) return true; } catch { /* กำลังเปิดใหม่ */ } return isDead(p); }
+/** ช่วยชีวิตแล้วยังนอนอยู่ = สั่งซ้ำให้เอง (สูงสุด 2 รอบ ห่างกัน 4 วิ) */
+function ensureUp(t, left = 2) {
+  setTimeout(() => {
+    if (!allPlayers().some((p) => p.id === t.id)) return;
+    let lying = false; try { lying = typeof t.isRagdoll === "function" && !!t.isRagdoll(); } catch { /* ไม่มี */ }
+    if (!isDown(t) && !lying) return;
+    console.warn(`[${RES}] ${nameOf(t)} is still down after revive, trying again`);
+    if (!wakeDown(t) && isDead(t)) doRevive(t); else standUp(t);
+    if (left > 1) ensureUp(t, left - 1);
+  }, 4000);
+}
+function standUp(p) { try { if (typeof p.setRagdoll !== "function" || isDead(p)) return false; p.setRagdoll(false); return true; } catch { return false; } }
+function dormApi() { try { return Exports.get("Portkey_Dormitory", "api") || null; } catch { return null; } }
+function houseOfP(p) { const a = dormApi(); try { return (a && typeof a.houseOf === "function" && a.houseOf(p)) || ""; } catch { return ""; } }
+function micApi() { try { return Exports.get("Portkey_Mic", "api") || null; } catch { return null; } }
 function fullHeal(p) { try { p.setHealth(Number(p.maxHealth) || 1000); return true; } catch { return false; } }
 // v1.9.12 ล้มเพราะหิว/กระหาย (sixski-hud) ไม่ได้ตายในเกม p.revive จึงใช้ไม่ได้: ปลุกผ่าน sixski-hud ให้ลุกตรงนั้นพร้อมเลือดเต็ม
 function wakeDown(p) {
@@ -416,9 +448,18 @@ function bagAct(player, type, data) {
   if (r && typeof r === "object" && r.error) return notify(player, String(r.error), false);
   if (typeof r === "string") {
     const t = findPlayer(data.sid);
-    sec.discord("give", `🎁 ${sec.safe(nameOf(player))} → **${sec.safe(t ? nameOf(t) : "#" + data.sid)}** · ${sec.safe(type === "money" ? `${data.amount} ${data.cur === "g" ? "เกลเลียน" : "ซิกเกิ้ล"}` : `${data.itemId} x${data.qty}`)} · ${sec.safe(r)}`);
-    return notify(player, r);
+    sec.discord("give", `🎁 ${sec.safe(nameOf(player))} → **${sec.safe(t ? (t === player || accOf(t) === accOf(player) ? "ตัวเอง" : nameOf(t)) : "#" + data.sid)}** · ${sec.safe(type === "money" ? `${data.amount} ${data.cur === "g" ? "เกลเลียน" : "ซิกเกิ้ล"}` : `${data.itemId} x${data.qty}`)} · ${sec.safe(r)}`);
+    notify(player, r);
+    return true;
   }
+}
+/** ส่งกระเป๋าของผู้เล่น (+ กล่องแอดมิน) ให้หน้าต่างที่เปิดอยู่ · done = สิ่งที่เพิ่งย้าย/ให้ */
+function pushBox(player, t, mode, done) {
+  const b = bagApi();
+  if (!b || typeof b.boxView !== "function") return notify(player, "ต้องใช้ Portkey_Bag 2.34.0 ขึ้นไป", false);
+  const v = b.boxView(player, sidOf(t), mode === "give" ? "items" : "viewBag");
+  if (v && v.error) return notify(player, v.error, false);
+  sendData(player, "plBag", { ...v, mode, done: done || null });
 }
 function doRevive(p) { try { return p.revive({ health: "max" }) !== false; } catch (e) { console.error(`[${RES}] revive ${nameOf(p)} failed: ${e && e.message}`); return false; } }
 function setGod(p, on) {
@@ -480,19 +521,20 @@ function target(player, d, what, selfOk) {
   if (!d.targetId) return selfOk ? player : null;
   const t = findPlayer(d.targetId);
   if (!t) { notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false); return null; }
-  if (t !== player && (what === "kick" || what === "ban" || what === "bring" || what === "warn") && !outranks(player, t)) { notify(player, "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้", false); return null; }
+  if (t !== player && !isFull(player) && !HELPER_ACTS.includes(what)) { notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false); return null; }
+  if (t !== player && (what === "mute" || what === "kick" || what === "ban" || what === "bring" || what === "warn") && !outranks(player, t)) { notify(player, "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้", false); return null; }
   return t;
 }
 const ACTIONS = {
   players(player) { send(player, "sixski:players", playerList()); },
-  // v1.5.0 ฮีล = ชุบถ้าตาย + เลือดเต็ม (ไม่ปิดอมตะ/ล่องหน/บิน)
+  // v1.34.0 เติมเลือด = เลือดเต็มอย่างเดียว · คนสลบต้องกดช่วยชีวิต (เดิมเติมเลือดทับตอนสลบ เลือดเต็มแต่ไม่ลุก แล้วชุบต่อไม่ได้)
   heal(player, d) {
     const t = target(player, d, "heal", true); if (!t) return;
-    if (!wakeDown(t)) doRevive(t);
-    if (!fullHeal(t)) return notify(player, "ฮีลไม่ได้", false);
+    if (isDown(t)) return notify(player, `${t === player ? "คุณ" : nameOf(t)}สลบอยู่ กด ช่วยชีวิต แทน`, false);
+    if (!fullHeal(t)) return notify(player, "เติมเลือดไม่ได้", false);
     log("heal", player, t, {});
-    if (t !== player) notify(t, "แอดมินฮีลให้คุณแล้ว");
-    notify(player, t === player ? "ฮีลตัวเองแล้ว (ชุบ + เลือดเต็ม)" : `ฮีล ${nameOf(t)} แล้ว`);
+    if (t !== player) notify(t, "แอดมินเติมเลือดให้คุณแล้ว");
+    notify(player, t === player ? "เติมเลือดเต็มแล้ว" : `เติมเลือดให้ ${nameOf(t)} แล้ว`);
   },
   // v1.5.0 ฟื้นฟู = อาหาร + น้ำ เต็ม 100 (ระบบ rp-needs)
   needs(player, d) {
@@ -546,13 +588,45 @@ const ACTIONS = {
   },
   revive(player, d) {
     const t = target(player, d, "revive", true); if (!t) return;
-    if (wakeDown(t)) {
-      log("revive", player, t, { down: true });
-      return notify(player, t === player ? "ปลุกจากการล้ม (หิว/กระหาย) แล้ว" : `ปลุก ${nameOf(t)} จากการล้ม (หิว/กระหาย) แล้ว`);
-    }
-    if (!doRevive(t)) return notify(player, "ชุบไม่ได้ (ยังไม่ตาย หรือกำลังเกิดใหม่อยู่)", false);
+    const was = isDown(t), ok = wakeDown(t) || (isDead(t) && doRevive(t)) || (!was && standUp(t));
+    if (!ok && !was) return notify(player, `${t === player ? "คุณ" : nameOf(t)}ไม่ได้สลบอยู่`, false);
+    ensureUp(t);
     log("revive", player, t, {});
-    notify(player, t === player ? "ชุบชีวิตเรียบร้อย" : `ชุบชีวิต ${nameOf(t)} เรียบร้อย`);
+    if (t !== player) notify(t, "แอดมินช่วยชีวิตคุณแล้ว");
+    notify(player, ok ? (t === player ? "ช่วยชีวิตตัวเองแล้ว" : `ช่วยชีวิต ${nameOf(t)} แล้ว`) : "กำลังลุกอยู่ ถ้ายังนอนอยู่จะสั่งซ้ำให้เอง");
+  },
+  // v1.34.0 หน้า ผู้เล่น / แดชบอร์ด
+  sendTo(player, d) {
+    const t = target(player, d, "warp", true); if (!t) return;
+    const pin = (warpPins() || []).find((x) => String(x.id) === String(d.place || ""));
+    if (!pin) return notify(player, "ไม่พบสถานที่นี้ อาจถูกลบไปแล้ว", false);
+    if (!moveTo(t, { x: pin.x, y: pin.y, z: pin.z })) return notify(player, "ส่งไปไม่ได้", false);
+    log("teleport", player, t === player ? null : t, { x: pin.x, y: pin.y, z: pin.z, place: pin.name });
+    if (t !== player) notify(t, `แอดมินพาคุณไป ${pin.name}`);
+    notify(player, t === player ? `ไป ${pin.name} แล้ว` : `ส่ง ${nameOf(t)} ไป ${pin.name} แล้ว`);
+  },
+  mute(player, d) {
+    const t = target(player, d, "mute", false); if (!t) return;
+    const m = micApi(); if (!m || typeof m.setMuted !== "function") return notify(player, "ไม่พบระบบไมค์ (Portkey_Mic)", false);
+    if (!m.setMuted(t, !!d.on, player)) return notify(player, "ตัวละครของผู้เล่นยังโหลดไม่เสร็จ", false);
+    notify(player, `${d.on ? "ใบ้ไมค์" : "เลิกใบ้ไมค์"} ${nameOf(t)} แล้ว`);
+    INFO_ACTIONS.plInfo[1](player, { targetId: d.targetId });
+  },
+  // หน้าต่าง ดูกระเป๋า / ให้ไอเท็ม · กล่องแอดมินอยู่ที่ Portkey_Bag 2.34.0+
+  bagOpen(player, d) { const t = target(player, d, "bag", true); if (t) { if (d.mode !== "give") log("viewBag", player, t, {}); pushBox(player, t, d.mode === "give" ? "give" : "box"); } },
+  bagMove(player, d) {
+    const t = target(player, d, "bag", true), b = bagApi(); if (!t || !b || typeof b.boxMove !== "function") return;
+    const r = b.boxMove(player, { sid: sidOf(t), dir: d.dir === "out" ? "out" : "in", itemId: String(d.itemId || ""), qty: d.qty });
+    if (r && r.error) notify(player, r.error, false);
+    else if (r) { notify(player, r.text); sec.discord("give", `📦 ${sec.safe(nameOf(player))} ${d.dir === "out" ? "ให้จากกล่องแอดมิน →" : "เก็บเข้ากล่องแอดมิน ←"} **${sec.safe(t === player ? "ตัวเอง" : nameOf(t))}** · ${sec.safe(`${r.label} x${r.n}`)}`); }
+    pushBox(player, t, "box", r && !r.error ? { id: String(d.itemId), n: r.n, dir: d.dir } : null);
+  },
+  bagGive(player, d) {
+    const t = target(player, d, "give", true); if (!t) return;
+    const n = Math.trunc(Number(d.qty) || 0), id = String(d.itemId || "");
+    if (!(n > 0)) return notify(player, "จำนวนไม่ถูกต้อง", false);
+    const ok = bagAct(player, "item", { quiet: true, sid: sidOf(t), itemId: id, qty: n });
+    pushBox(player, t, "give", ok ? { id, n } : null);
   },
   godmode(player) { const on = !st(player).god; setGod(player, on); pushState(player); log("self", player, null, { god: on });
     const rn = on ? rpNeeds() : null;
@@ -583,8 +657,8 @@ const ACTIONS = {
   },
   // v1.14.0 แบนคนที่เพิ่งออกจากเซิร์ฟไป (เลือกจากหน้า รายชื่อแบน › เพิ่งออกไป)
   banLeft(player, d) {
-    const x = left.find((l) => l.acc === String(d.acc || ""));
-    if (!x) return notify(player, "ไม่พบคนนี้ในรายชื่อเพิ่งออกไป", false);
+    const key = String(d.acc || ""), x = left.find((l) => l.acc === key) || (people[key] && { acc: key, name: lastName(key, ""), ids: {} });
+    if (!x) return notify(player, "ไม่พบคนนี้ในรายชื่อผู้เล่น", false);
     const on = allPlayers().find((p) => accOf(p) === x.acc);
     if (on) return ACTIONS.ban(player, { ...d, targetId: String(sidOf(on)) }); // กลับเข้ามาแล้ว = แบนแบบปกติ
     if (x.acc === accOf(player)) return notify(player, "แบนตัวเองไม่ได้", false);
@@ -651,13 +725,12 @@ function rankData() {
   };
 }
 // ส่งสิทธิ์ใหม่ให้ทุกคนที่ออนไลน์ (เมนูที่เปิดอยู่จะอัปเดตปุ่มเอง)
+const OUT_PERMS = [["bagItems", "Portkey_Bag.items"], ["bagMoney", "Portkey_Bag.money"], ["bagView", "Portkey_Bag.viewBag"], ["mute", "Portkey_Mic.manage"]];
 function permsFor(player) {
   const perms = {};
   for (const [k] of OWN) perms[k] = can(player, k);
   // v1.9.14 ปุ่ม 🎁 ให้ไอเทม / 💰 ให้เงิน ในหน้า ผู้เล่น ใช้สิทธิ์ของกระเป๋า
-  perms.bagItems = can(player, "Portkey_Bag.items");
-  perms.bagMoney = can(player, "Portkey_Bag.money");
-  perms.bagView = can(player, "Portkey_Bag.viewBag");
+  for (const [k, key] of OUT_PERMS) perms[k] = can(player, key);
   const lv = levelOf(player);
   return { perms, head: isHead(player), lv: Number.isFinite(lv) ? lv : 99, rank: rankOf(player) ? { name: rankOf(player).name, color: rankOf(player).color } : null };
 }
@@ -1042,7 +1115,7 @@ const SETTING_ACTIONS = {
 };
 
 // ---------------------------------------------------------------------
-// ต้องจัดการ (บนสุดของหน้า คำสั่งตัวเอง) · 🚫 รายชื่อแบน · ข้อความกิจกรรม
+// ต้องจัดการ (ในหน้า แดชบอร์ด) · 🚫 รายชื่อแบน · ข้อความกิจกรรม
 // ---------------------------------------------------------------------
 function sendData(player, kind, data) { send(player, "sixski:data", { kind, data }); }
 const isToday = (iso) => { const d = new Date(iso); const n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
@@ -1065,7 +1138,48 @@ function todoOf(player) {
     const c = readClock();
     todo.push({ kind: "frozen", tag: "ตั้งค่าค้าง", color: "b", title: "เวลาในเกมหยุดอยู่", sub: `หยุดที่ ${String(c.h).padStart(2, "0")}:${String(c.m).padStart(2, "0")}`, count: "", page: "settings", go: "ไปตั้งค่า" });
   }
+  // v1.34.0 งานรอของหน้าอื่น = เลขแดงหลังชื่อเมนู
+  for (const x of extsFor(player)) if (x.n) { const i = menu.items.find((m) => m.kind === "page" && m.page === x.id); todo.push({ kind: "ext", tag: "รออยู่", color: "y", title: (i && i.name) || (exts.get(x.id) || {}).name || x.id, sub: "มีเรื่องรอแอดมินจัดการ", count: String(x.n), page: x.id, go: "เปิดหน้า" }); }
   return todo;
+}
+// ---------------------------------------------------------------------
+// v1.34.0 แดชบอร์ด + หน้าผู้เล่น
+// ---------------------------------------------------------------------
+const HOUSE_IDS = ["Gryffindor", "Slytherin", "Ravenclaw", "Hufflepuff"];
+const MAX_PLAYERS = (() => { const n = Number((readJson(path.join(path.resolve(RES_DIR, "..", ".."), "server.json"), {}) || {}).maxplayers); return n > 0 ? Math.floor(n) : 0; })();
+function houseBook() {   // accountId -> บ้าน (รวมคนออฟไลน์)
+  const a = dormApi(), m = new Map();
+  try { if (a && typeof a.members === "function") for (const r of a.members()) m.set(accFrom(r.key), r); } catch (e) { console.error(`[${RES}] Portkey_Dormitory members() failed: ${e && e.message}`); }
+  return m;
+}
+/** ทุกบัญชีที่เคยเข้าเซิร์ฟและมีตัวละคร (ตั้งแต่ v1.21.0) + คนที่คัดสรรแล้ว */
+function everyone() {
+  const book = houseBook(), on = new Map(allPlayers().map((p) => [accOf(p), p])), out = [];
+  for (const acc of new Set([...Object.keys(people), ...book.keys()])) {
+    const r = people[acc] || {}, h = book.get(acc), p = on.get(acc); if (!p && !r.c && !h) continue;
+    const rank = rankOf(acc), lv = levelOf(acc);
+    out.push({ acc, id: p ? String(sidOf(p)) : "", nickname: p ? nameOf(p) : lastName(acc, h && h.name), sub: subOf(p || acc), house: p ? houseOfP(p) : (h && h.house) || "", seen: p ? 0 : Math.max(r.seen || 0, (h && h.lastSeen) || 0), rank: rank ? rank.name : "", color: rank ? rank.color : "", lv: Number.isFinite(lv) ? lv : 99, warns: warnCount(acc), banned: !!bans[acc] });
+  }
+  for (const p of allPlayers()) if (!accOf(p)) out.push({ acc: "", id: String(sidOf(p)), nickname: nameOf(p), sub: subOf(p), house: houseOfP(p), seen: 0, rank: "", color: "", lv: 99, warns: 0 });
+  return out.sort((a, b) => (b.id ? 1 : 0) - (a.id ? 1 : 0) || b.seen - a.seen || a.nickname.localeCompare(b.nickname, "th"));
+}
+function dashData(player) {
+  expireBans();
+  const all = everyone(), n = (fn) => all.filter(fn).length;
+  return { online: allPlayers().length, max: MAX_PLAYERS, total: all.length, noHouse: n((x) => !x.house), banned: Object.keys(bans).length, wxAuto: !!sv.wx.auto,
+    houses: HOUSE_IDS.map((id) => ({ id, online: n((x) => x.house === id && x.id), members: n((x) => x.house === id) })), todo: todoOf(player) };
+}
+/** ข้อมูลในแถบที่กางใต้ชื่อ · คนที่ไม่มีสิทธิ์เต็มไม่เห็นเงิน */
+function playerInfo(player, t) {
+  const o = { id: String(sidOf(t)), down: isDown(t), warns: warnCount(accOf(t)), house: houseOfP(t), hp: null, food: null, water: null };
+  try { const h = Number(t.health), mx = Number(t.maxHealth); if (Number.isFinite(h) && mx > 0) o.hp = Math.max(0, Math.min(100, Math.round((h / mx) * 100))); } catch { /* ไม่มี */ }
+  try { const n = rpNeeds() && rpNeeds().get(t); if (n) { o.food = Math.round(n.food); o.water = Math.round(n.water); } } catch { /* ไม่มี */ }
+  try { const D = dunApi(), e = D && typeof D.expOf === "function" ? D.expOf(t) : null; if (e && e.lv) o.level = e.lv; } catch { /* ไม่มี */ }
+  const ch = activeChar(t); if (ch && ch.at) o.created = ch.at;
+  if (!isFull(player)) return o;
+  const b = bagApi(); try { if (b && typeof b.money === "function") { o.money = b.money(t); o.galleon = typeof b.galleon === "function" ? b.galleon(t) : 0; } } catch { /* ไม่มี */ }
+  const m = micApi(); try { if (m && typeof m.setMuted === "function") o.muted = !!m.isMuted(t); } catch { /* ไม่มี */ }
+  return o;
 }
 // ---------------------------------------------------------------------
 // 📜 ข้อความกิจกรรมภาษาไทย + ค้นหา (v1.14.0) · รายการเก็บเป็นข้อมูลดิบ แปลงเป็นข้อความตอนส่ง
@@ -1091,7 +1205,7 @@ const actWord = (k) => ACT_WORD[k] || actVerb(k) || k;
 const actVal = (v) => (v === true ? "เปิด" : v === false ? "ปิด" : v && typeof v === "object" ? "" : String(v).slice(0, 120));
 const actDetail = (d) => Object.entries(d || {}).filter(([k, v]) => v != null && v !== "" && typeof v !== "object" && !["by", "x", "y", "z"].includes(k)).map(([k, v]) => (["msg", "what", "text"].includes(k) ? actVal(v) : `${actWord(k)}: ${actVal(v)}`)).join(" · ");
 const ACT_TEXT = {
-  heal: ["player", "💚", (t) => `ฮีล ${t}`], needs: ["player", "🍞", (t) => `ฟื้นฟูอาหาร + น้ำ ${t}`], revive: ["player", "💫", (t) => `ชุบ ${t}`],
+  heal: ["player", "💚", (t) => `เติมเลือด ${t}`], needs: ["player", "🍞", (t) => `ฟื้นฟูอาหาร + น้ำ ${t}`], revive: ["player", "💫", (t) => `ช่วยชีวิต ${t}`],
   self: ["player", "🛡", (t, d) => { const k = Object.keys(d).find((x) => x !== "by"); return `${{ god: "อมตะ", invisible: "ล่องหน", fly: "บิน" }[k] || k} ${d[k] ? "เปิด" : "ปิด"}`; }],
   teleport: ["player", "🌀", (t, d) => `วาร์ป ${t || "ตัวเอง"} → ${d.place || `${Math.round(d.x)}, ${Math.round(d.y)}, ${Math.round(d.z)}`}`],
   goto: ["player", "🏃", (t) => `ไปหา ${t}`], bring: ["player", "🧲", (t) => `ดึง ${t} มาหา`], bringAll: ["player", "🧲", (t, d) => `ดึงผู้เล่น ${d.n} คนไป ${d.place || ""}`],
@@ -1103,7 +1217,8 @@ const ACT_TEXT = {
   timeScale: ["world", "🕒", (t, d) => `ความเร็วเวลา ${d.scale}`], weather: ["world", "⛅", (t, d) => `สภาพอากาศ → ${d.weather}`], season: ["world", "🍂", (t, d) => `ฤดู → ${d.season}`],
   voices: ["world", "🔊", (t, d) => `เสียงพูด${d.name} → ${d.on ? "เปิด" : "ปิด"}`],
   tags: ["world", "🏷", (t, d) => `ป้ายบนหัว → ${{ all: "ทุกคนเห็น", admins: "เฉพาะแอดมินเห็น", off: "ปิด" }[d.mode] || d.mode}`], preset: ["world", "⚙️", (t, d) => `ใช้ชุด ${d.name}${d.done ? ` (${d.done})` : ""}`],
-  item: ["give", "🎁", (t, d) => `${d.qty < 0 ? "หัก" : "ให้"} ${d.label || d.itemId} x${Math.abs(d.qty)} ${d.qty < 0 ? "จาก" : "แก่"} ${t}`],
+  item: ["give", "🎁", (t, d) => `${d.qty < 0 ? "หัก" : "ให้"} ${d.label || d.itemId} x${Math.abs(d.qty)} ${d.qty < 0 ? "จาก" : "แก่"} ${t}${d.box ? " (กล่องแอดมิน)" : ""}`],
+  boxBurn: ["give", "🔥", (t, d) => `ทำลายของทั้งกล่องแอดมิน ${d.n} ชิ้น`],
   money: ["give", "💰", (t, d) => (t ? `${d.amount < 0 ? "หักเงิน" : "ให้เงิน"} ${Math.abs(d.amount)} ${d.currency || ""} ${d.amount < 0 ? "จาก" : "แก่"} ${t}` : `เงินเปลี่ยน ${d.amount}`)],
   viewBag: ["player", "🎒", (t) => `ดูกระเป๋าของ ${t}`], give: ["give", "🤝", (t, d) => `ผู้เล่นให้ ${d.label || d.itemId} x${d.qty} แก่ ${t}`], giveMoney: ["give", "🤝", (t, d) => `ผู้เล่นให้เงิน ${d.amount} ${d.currency || ""} แก่ ${t}`],
   needsCfg: ["world", "🍗", (t, d) => `ตั้งค่าสถานะตัวละคร${d.what ? `: ${d.what}` : ""}`], snapSave: ["world", "💾", () => "บันทึกค่าทั้งเซิร์ฟ"], snapRestore: ["world", "⏪", () => "คืนค่าทั้งเซิร์ฟ"],
@@ -1233,14 +1348,21 @@ const INFO_ACTIONS = {
   }],
   // v1.14.0 หน้ารายชื่อแบน = แบนอยู่ + ใบเตือน + เพิ่งออกไป (แต่ละส่วนตามสิทธิ์)
   bans: [null, (player) => {
-    const b = can(player, "ban"), w = can(player, "warn");
+    const b = can(player, "ban"), w = can(player, "warn") && isFull(player);
     if (!b && !w) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     sendData(player, "mods", { warns: warnList(), left: b ? leftList() : [] });
     if (b) sendData(player, "bans", banList());
   }],
+  dash: ["dash", (player) => sendData(player, "dash", dashData(player))],
+  plAll: ["dash", (player) => sendData(player, "plAll", everyone())],
+  plPins: ["warp", (player) => sendData(player, "plPins", (warpPins() || []).map((x) => ({ id: x.id, name: x.name, cat: x.cat || x.group || "" })))],
+  plInfo: [null, (player, d) => {
+    if (d.acc && !d.targetId) { if (!isFull(player)) return; const acc = String(d.acc), r = people[acc] || {}, h = houseBook().get(acc); return sendData(player, "plInfo", { acc, off: true, warns: warnCount(acc), house: (h && h.house) || "", created: r.at || 0, seen: Math.max(r.seen || 0, (h && h.lastSeen) || 0), banned: !!bans[acc] }); }
+    const t = d.targetId ? findPlayer(d.targetId) : player; if (t) sendData(player, "plInfo", playerInfo(player, t));
+  }],
   // ประวัติรายคน (เตือน เตะ แบน ปลดแบน): ออนไลน์ใช้ targetId · ออกไปแล้วใช้ acc
   hist: [null, (player, d) => {
-    if (!["ban", "warn", "kick"].some((k) => can(player, k))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if (!isFull(player) || !["ban", "warn", "kick"].some((k) => can(player, k))) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     const t = d.targetId ? findPlayer(d.targetId) : null, acc = t ? accOf(t) : String(d.acc || "");
     if (!acc) return notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false);
     const w = warns[acc], name = t ? nameOf(t) : (w && w.name) || (bans[acc] && bans[acc].name) || (left.find((l) => l.acc === acc) || {}).name || acc.slice(0, 8);
@@ -1325,15 +1447,15 @@ setInterval(applyAllTags, 5000);
 const MENU_FILE = path.join(DATA_DIR, "menu.json");
 // v1.14.0 เมนูซ้ายจัดเป็นหมวด · หน้าของ resource อื่นรู้หมวดของตัวเองจากตารางนี้ (ไม่อยู่ในตาราง = ท้ายหมวด โลกในเกม)
 const GROUPS = [
-  ["", "", ["self"]],
-  ["mg1", "ผู้เล่น", ["players", "give", "warp", "announce", "bans", "needscfg", "skills", "morph", "pkcreator"]],
+  ["", "", ["dash"]],
+  ["mg1", "ผู้เล่น", ["players", "give", "adminbox", "warp", "announce", "bans", "needscfg", "skills", "morph", "pkcreator"]],
   ["mg2", "โรงเรียน", ["dorm", "fit", "school", "studenid", "bookSet", "bookTeach", "bookQuest"]],
   ["mg3", "ร้านค้าและไอเท็ม", ["bag", "newplayer", "shop", "clothes", "wand"]],
   ["mg4", "กิจกรรม", ["farm", "fishing", "potion", "treasure", "pets", "mounts", "dungeon", "dance"]],
   ["mg5", "โลกในเกม", ["settings", "wandstow", "props", "npc", "effects", "mic", "fishlab"]],
   ["mg6", "ดูแลระบบ", ["ranks", "security"]],
 ];
-const PAGE_NAMES = { fit: "ชุดนักเรียน", self: "คำสั่งตัวเอง", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย" };
+const PAGE_NAMES = { fit: "ชุดนักเรียน", dash: "แดชบอร์ด", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย" };
 const BUILTIN = GROUPS.flatMap(([gid, name, pages]) => (gid ? [["#" + gid, name]] : []).concat(pages.filter((id) => PAGE_NAMES[id]).map((id) => [id, PAGE_NAMES[id]])));
 const pageItem = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
 const MENU_LAYOUT = 2;
@@ -1342,6 +1464,7 @@ const defaultMenu = () => ({ layout: MENU_LAYOUT, items: BUILTIN.map(([id, name]
 function placeItem(items, item) {
   const isPage = (id) => (i) => i.kind === "page" && i.page === id;
   const g = GROUPS.find(([, , pages]) => pages.includes(item.page));
+  if (g && !g[0]) return void items.unshift(item);   // แดชบอร์ด = บนสุด
   let at = -1;
   if (g) {
     for (const pid of g[2].slice(0, g[2].indexOf(item.page)).reverse()) { at = items.findIndex(isPage(pid)); if (at >= 0) break; }
@@ -1378,8 +1501,8 @@ const menu = (() => {
   menuGrew = true;
   return regroupMenu(m);
 })();
-// v1.32.0 ลบหน้า ภาพรวม และ กิจกรรมแอดมิน ออกจากเมนูที่บันทึกไว้
-{ const n = menu.items.length; menu.items = menu.items.filter((i) => !(i && i.kind === "page" && ["overview", "activity"].includes(i.page))); if (menu.items.length !== n) menuGrew = true; }
+// v1.32.0 ลบหน้า ภาพรวม และ กิจกรรมแอดมิน · v1.34.0 คำสั่งตัวเอง (รวมเข้าแดชบอร์ด) ออกจากเมนูที่บันทึกไว้
+{ const n = menu.items.length; menu.items = menu.items.filter((i) => !(i && i.kind === "page" && ["overview", "activity", "self"].includes(i.page))); if (menu.items.length !== n) menuGrew = true; }
 menu.shortcuts = menu.shortcuts && typeof menu.shortcuts === "object" ? menu.shortcuts : {};
 for (const i of menu.items) if (i.page === "needscfg" && i.name === "อาหาร / น้ำ") i.name = "สถานะตัวละคร"; // v1.7.0 เปลี่ยนชื่อ
 for (const i of menu.items) if (i.page === "warp" && ["วาร์ป", "สถานีวาร์ป"].includes(i.name)) i.name = "สถานที่"; // v1.27.1 เปลี่ยนชื่อ (ชื่อที่ตั้งเองคงเดิม)
@@ -1579,13 +1702,6 @@ const MENU_ACTIONS = {
     send(player, "sixski:tags", tagViewFor(player));
     notify(player, `ป้ายบนจอของฉัน = ${m.tags === false ? "ปิด" : "เปิด"}`);
   }],
-  // ข้อมูลหัวการ์ดคำสั่งตัวเอง: เลือด / อาหาร / น้ำ
-  selfInfo: [false, (player) => {
-    let hp = null, food = null, water = null;
-    try { const h = Number(player.health), mx = Number(player.maxHealth); if (Number.isFinite(h) && mx > 0) hp = Math.round((h / mx) * 100); } catch { /* ไม่มี */ }
-    try { const n = rpNeeds() && rpNeeds().get(player); if (n) { food = Math.round(n.food); water = Math.round(n.water); } } catch { /* ไม่มี */ }
-    sendData(player, "selfInfo", { hp, food, water, id: sidOf(player), todo: todoOf(player) });
-  }],
   // v1.6.0 ตั้งค่าอาหาร / น้ำ (rp-needs v1.3.0)
   ndGet: [false, (player) => {
     if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
@@ -1609,8 +1725,9 @@ const MENU_ACTIONS = {
     const r = rk.ranks.find((x) => x.id === String(d.rank));
     if (!r) return notify(player, "ไม่พบยศนี้", false);
     const perms = {};
-    for (const [k] of OWN) perms[k] = r.perms.includes(own(k));
-    perms.bagItems = r.perms.includes("Portkey_Bag.items"); perms.bagMoney = r.perms.includes("Portkey_Bag.money"); perms.bagView = r.perms.includes("Portkey_Bag.viewBag");
+    const has = (key) => r.perms.includes(key) && (!FULL_ONLY.has(key) || r.perms.includes(own("dash")));
+    for (const [k] of OWN) perms[k] = has(own(k));
+    for (const [k, key] of OUT_PERMS) perms[k] = has(key);
     const items = menu.items.filter((i) => i.kind === "group" || (i.page !== "ranks" && !i.hidden && (!Array.isArray(i.ranks) || !i.ranks.length || i.ranks.includes(r.id))));
     const shortcuts = {};
     for (const i of items) if (i.kind === "short") shortcuts[i.id] = withPins(menu.shortcuts[i.id] || []);
@@ -1664,7 +1781,7 @@ function lvTableData() {
   try { return { available: true, ...D.statTable() }; } catch (e) { console.error(`[sixski-admin] statTable failed: ${e && e.message}`); return { available: false, reason: "error" }; }
 }
 
-const NEED = { annTry: "announce", players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
+const NEED = { mute: "Portkey_Mic.manage", sendTo: "warp", bagOpen: "menu", bagMove: "menu", bagGive: "Portkey_Bag.items", annTry: "announce", players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
 
 Events.onClient("sixski:act", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
@@ -1769,6 +1886,7 @@ function noteLeft(p) {
   noteSeen(p);
   const x = seen.get(p.id); seen.delete(p.id);
   if (!x) return;
+  if (people[x.acc]) { people[x.acc].seen = Date.now(); if (!peopleTimer) peopleTimer = setTimeout(savePeople, 2000); }
   const i = left.findIndex((l) => l.acc === x.acc); if (i >= 0) left.splice(i, 1);
   left.unshift({ ...x, t: Date.now() });
   if (left.length > 60) left.length = 60;
@@ -1901,7 +2019,7 @@ Events.on("playerDisconnect", (player) => { logLeave(player); sec.discord("join"
 // คำสั่งแชต / console
 // ---------------------------------------------------------------------
 // v1.14.0 /admincheck: ดูสถานะเมนูแอดมินในแชท (เฉพาะคนที่มียศ · แชทเกมไม่มีฟอนต์ไทย)
-const PARTNERS = [["Portkey_Bag", "2.11.0"], ["Portkey_Shop", "1.14.0"], ["Portkey_Fishing", "1.18.0"], ["Portkey_Clothes", "1.6.0"], ["Portkey_Dormitory", "0.4.0"], ["Portkey_School", "1.5.0"], ["Portkey_Skills", "1.8.0"], ["Portkey_studenid", "1.5.0"], ["sixski-pets", "1.20.0"]];
+const PARTNERS = [["Portkey_Bag", "2.34.0"], ["Portkey_Shop", "1.14.0"], ["Portkey_Fishing", "1.18.0"], ["Portkey_Clothes", "1.6.0"], ["Portkey_Dormitory", "0.14.0"], ["Portkey_School", "1.5.0"], ["Portkey_Skills", "1.8.0"], ["Portkey_studenid", "1.5.0"], ["sixski-pets", "1.20.0"]];
 const verNum = (v) => String(v || "0").split(".").reduce((n, x) => n * 1000 + (parseInt(x, 10) || 0), 0);
 function checkLines(player) {
   const old = PARTNERS.map(([name, need]) => {
@@ -1914,6 +2032,7 @@ function checkLines(player) {
     `[ADMIN] God mode: ${x && x.god ? "ON" : "off"} - food/water stop: ${rn && typeof rn.setFrozen === "function" ? "OK" : "FAIL (rp-needs missing or older than 1.8.0)"}`,
     `[ADMIN] Game voices: ${applyVoices() ? "OK" : "FAIL (ArcaneMP too old)"} - ${Object.entries({ floo: "Floo", world: "game NPCs", characters: "our NPCs", npcs: "enemies" }).map(([k, n]) => `${n} ${voicesNow()[k] ? "ON" : "off"}`).join(", ")}`,
     `[ADMIN] Names: ${allPlayers().filter(activeChar).length}/${allPlayers().length} online from character creation - Discord: ${allPlayers().filter(discordOf).length}/${allPlayers().length} read, ${Object.values(people).filter((r) => r.d).length} remembered - head tags: ${typeof TextLabel === "undefined" ? "FAIL (ArcaneMP too old)" : discordTagError ? "FAIL " + discordTagError : discordTags.size}`,
+    `[ADMIN] Dashboard: ${isFull(player) ? "YES" : "no (Helper: 6 player commands)"} - players known: ${everyone().length} - admin box: ${(() => { const b = bagApi(); return b && typeof b.boxView === "function" ? "OK" : "FAIL (Portkey_Bag older than 2.34.0)"; })()} - house list: ${(() => { const a = dormApi(); return a && typeof a.members === "function" ? "OK" : "FAIL (Portkey_Dormitory older than 0.14.0)"; })()}`,
     `[ADMIN] Weather: ${sv.wx.auto ? `RANDOM every ~${sv.wx.mins} min, next in ${Math.max(0, Math.ceil((sv.wx.at - Date.now()) / 60000))} min` : "FIXED by admin"} - now ${readClock().weather || "?"} - season ${["spring", "summer", "autumn", "winter"][readClock().season] || "?"}`,
     `[ADMIN] Web log: ${slog.status().ok ? `OK (${slog.status().days} days)` : "FAIL " + slog.status().error}`,
     `[ADMIN] Other systems: ${old.length ? "OLD " + old.join(", ") : "OK"}`];

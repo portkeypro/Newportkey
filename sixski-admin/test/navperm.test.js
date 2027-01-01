@@ -25,7 +25,7 @@ function world(ranks, uipos) {
 }
 const P = (acc, name) => ({ id: 1, accountId: acc, nickname: name, got: [], emit(e, d) { this.got.push([e, d]); } });
 {
-  const w = world({ ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: ["sixski-admin.heal", "sixski-admin.kick"] }], members: { H1: { rank: "head", name: "Boss" }, A1: { rank: "mod", name: "Ann" }, B1: { rank: "mod", name: "Ben" } }, topics: [], topicOf: {} });
+  const w = world({ ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: ["sixski-admin.heal", "sixski-admin.kick", "sixski-admin.dash"] }], members: { H1: { rank: "head", name: "Boss" }, A1: { rank: "mod", name: "Ann" }, B1: { rank: "mod", name: "Ben" } }, topics: [], topicOf: {} });
   const { X } = w; const head = P("H1", "Boss"), ann = P("A1", "Ann"), ben = P("B1", "Ben");
   { // v1.28.0 จุดแดงหลังชื่อเมนูของหน้าเสริม
     const no = P("Z9", "Zed"); w.PM.getAll = () => [head, ann, no]; let n = 3; const got = (p, e) => p.got.filter((x) => x[0] === e).map((x) => JSON.parse(x[1])).at(-1);
