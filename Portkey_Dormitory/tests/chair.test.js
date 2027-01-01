@@ -188,7 +188,7 @@ test("ชื่อตัวละคร: ใบลงทะเบียน ป�
   const s = load(), A = s.add(1, "anna99", 0, { ch: { id: 5, firstName: "Anna", middleName: "", lastName: "Blackwood" } }), B = s.add(2, "ben", 0, { admin: true });
   s.register(A); assert.equal(A.ev("dorm:register")[0].d.name, "Anna Blackwood"); assert.equal(s.state(B).queueList.concat(s.state(B).now ? [{ name: s.state(B).now.name }] : [])[0].name, "Anna Blackwood");
   s.sitNow(A); s.tick(40000); assert.equal(A.ev("dorm:announce")[0].d.name, "Anna Blackwood"); assert.equal(B.ev("dorm:announce")[0].d.name, "Anna Blackwood");
-  const [key, r] = Object.entries(s.m._records())[0]; assert.match(key, /anna99/); assert.equal(r.name, "Anna Blackwood"); const row = s.state(B).records[0]; assert.equal(row.name, "Anna Blackwood"); assert.equal(row.acc, "anna99");
+  const [key, r] = Object.entries(s.m._records())[0]; assert.match(key, /anna99/); assert.equal(r.name, "Anna Blackwood"); assert.equal(s.state(B).records, undefined, "v0.15.0 รายชื่ออยู่หน้าผู้เล่น");
   s.c("dorm:open", B); assert.equal(B.ev("dorm:register")[0].d.name, "ben", "ยังไม่มีตัวละคร = ชื่อบัญชี");
 });
 test("ชื่อตัวละคร: กลุ่มและคำเชิญ", () => {

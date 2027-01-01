@@ -1,74 +1,20 @@
 // =====================================================================
-// Portkey_Skills v1.10.0: หน้า 📜 สกิล ในเมนู ADMIN (sixski-admin v1.9.0+)
-// แท็บ: 👥 ผู้เล่น (ให้ / ถอน สกิล) · 📜 แจกคัมภีร์ (แยก ปี 1 / ปี 2 ถึงปี 7) · ⚙️ ตั้งค่า
+// Portkey_Skills v1.10.0: หน้า 📜 สกิล ในเมนู ADMIN (sixski-admin v1.9.0+) · v1.21.0 ให้ / ถอน / แจกคัมภีร์ย้ายไปหน้าผู้เล่น (ปุ่ม ✨ สกิล)
 // =====================================================================
 (() => {
   const ID = "skills";
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "players", sid = null, kind = "spell";
+  let X = null;
   const P = (k) => !!(X && X.perms && X.perms[k]);
 
   const yearText = (y) => (y > 7 ? " · จบแล้ว" : y ? ` · ปี ${y}` : "");
-  const GROUPS = [["ปี 1", true], ["ปี 2 ถึงปี 7", false]];
   const imgOf = (v) => (/^(https?:|\/|data:|fw:)/.test(v) ? v : typeof window.PKBagImg === "function" ? window.PKBagImg(v) : `/Portkey_Bag/ui/${v}`);
   const pic = (v, emo) => (v ? `<img class="sk-img" src="${esc(imgOf(v))}" alt="">` : `<span class="ic">${emo}</span>`);
 
-  function tabs() {
-    const T = [["players", "👥 ผู้เล่น", P("skillsGrant")], ["scroll", "📜 แจกคัมภีร์", P("skillsScroll")], ["settings", "⚙️ ตั้งค่า", P("skillsSettings")]].filter((t) => t[2]);
-    if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "players";
-    return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-sk="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
-  }
-  function playerPicker() {
-    const rows = X.players.map((p) => `<span class="sk-chip${String(p.sid) === String(sid) ? " on" : ""}" data-sk="pick" data-v="${esc(p.sid)}">[${esc(p.sid)}] ${esc(p.char || p.name)}${yearText(p.year)}${p.lv != null ? ` · Lv ${p.lv}` : ""}${SX.sub ? SX.sub(p.sub) : ""}</span>`).join("");
-    return `<div class="sec h">เลือกผู้เล่นออนไลน์</div><div class="sk-chips">${rows || `<span class="mu">ไม่มีผู้เล่นออนไลน์</span>`}</div>`;
-  }
-  function kindPicker() {
-    return `<div class="sk-chips"><span class="sk-chip${kind === "spell" ? " on" : ""}" data-sk="kind" data-v="spell">🪄 คาถา (${X.spells.length})</span><span class="sk-chip${kind === "talent" ? " on" : ""}" data-sk="kind" data-v="talent">📘 Talent (${X.talents.length})</span></div>`;
-  }
   const spellSub = (s) => `${esc(s.th)}${s.forbidden ? " · ☠️ ต้องห้าม" : ""}${s.always ? " · เกมคุมเอง มีตลอด" : s.starter ? " · คาถาเริ่มต้น" : ""}`;
   const talentSub = (t) => `${esc(t.th)} · Lv ${t.lv}+${t.needs ? ` · ต้องมี ${esc((X.spells.find((s) => s.key === t.needs) || {}).en || t.needs)}` : ""}`;
-  function playersTab() {
-    const T = X.target;
-    let body = "";
-    if (sid && !T) body = `<div class="empty">ผู้เล่นออกไปแล้ว</div>`;
-    else if (T && !T.loaded) body = `<div class="empty">ผู้เล่นยังโหลดตัวละครไม่เสร็จ</div>`;
-    else if (T) {
-      const own = new Set(kind === "spell" ? T.spells : T.talents);
-      const cats = kind === "spell" ? X.spellCats : X.talentCats;
-      const list = kind === "spell" ? X.spells : X.talents;
-      body = `${T.staff && kind === "spell" ? `<div class="sk-tip">คนนี้เป็นแอดมิน ใช้ได้ทุกคาถาอยู่แล้ว · รายการด้านล่างคือที่เรียนไว้ในตัวละคร</div>` : ""}<div class="sec">${esc(T.char || T.name)}${yearText(T.year)}${T.lv != null ? ` · Lv ${T.lv}` : ""} · คาถา ${T.spells.length}/${X.spells.length} · Talent ${T.talents.length}/${X.talents.length}</div>${kindPicker()}`;
-      for (const [cat, label] of Object.entries(cats)) {
-        const items = list.filter((x) => x.cat === cat); if (!items.length) continue;
-        body += `<div class="sec h"><span class="grow">${esc(label)}</span><button class="btn sm" data-sk="bulk" data-cat="${cat}" data-on="1">ให้ทั้งหมวด</button><button class="btn sm d" data-sk="bulk" data-cat="${cat}" data-on="0">ถอนทั้งหมวด</button></div>`;
-        body += items.map((x) => {
-          const fixed = kind === "spell" && (x.always || x.starter);
-          return SX.row("", pic(x.img, kind === "spell" ? (x.forbidden ? "☠️" : "🪄") : "📘"), esc(x.en), kind === "spell" ? spellSub(x) : talentSub(x),
-            SX.sw(own.has(x.key), `data-sk="set" data-k="${esc(x.key)}"`, fixed), false);
-        }).join("");
-      }
-    } else body = `<div class="empty">เลือกผู้เล่นด้านบนก่อน</div>`;
-    return `${playerPicker()}${body}`;
-  }
-  function scrollTab() {
-    if (!X.bag) return `<div class="sk-warn">⚠️ ไม่พบ Portkey_Bag v1.3.1+ · แจกคัมภีร์ไม่ได้</div>`;
-    const T = X.target, sp = kind === "spell";
-    let rows = "";
-    if (T && T.loaded) for (const [label, y1] of GROUPS) {
-      const own = new Set(sp ? T.spells : T.talents), inBag = new Set((sp ? T.bagSpells : T.bagTalents) || []);
-      const items = (sp ? X.spells.filter((s) => s.scroll) : X.talents.slice().sort((a, b) => a.lv - b.lv)).filter((x) => !!x.y1 === y1); if (!items.length) continue;
-      rows += `<div class="sec h"><span class="grow">คัมภีร์${sp ? "คาถา" : " Talent"} ${label} (เรียนแล้ว ${items.filter((x) => own.has(x.key)).length} / ${items.length})</span><button class="btn sm p" data-sk="missing" data-y1="${y1 ? 1 : 0}">${sp ? "ให้คัมภีร์ที่ยังขาดทั้งหมด" : "ให้คัมภีร์ที่เลเวลถึงแล้ว"}</button></div>`;
-      rows += items.map((x) => {
-        const st = own.has(x.key) ? `<span class="sk-ok">เรียนแล้ว</span>` : inBag.has(x.key) ? `<span class="sk-bag">มีคัมภีร์ในกระเป๋า ยังไม่กดเรียน</span>` : "ยังไม่มี";
-        const btn = own.has(x.key) ? (P("skillsGrant") && !x.starter ? `<button class="btn sm d" data-sk="take" data-k="${esc(x.key)}">ถอน</button>` : "") : `<button class="btn sm" data-sk="give" data-k="${esc(x.key)}">ให้คัมภีร์</button>`;
-        return SX.row("", pic(x.scrollImg, sp ? (x.forbidden ? "☠️" : "📜") : "📘"), esc(x.en) + (x.key === "stupefy" ? " + Basic Cast" : ""), `${sp ? spellSub(x) : talentSub(x)} · ${st}`, btn, false);
-      }).join("");
-    }
-    return `${playerPicker()}${kindPicker()}
-      <div class="sk-tip">ผู้เล่นเปิดกระเป๋า F5 › คลิกขวาคัมภีร์ › 📖 เรียน · ปี 1 เรียนได้เฉพาะของปี 1 · Talent ต้องถึงเลเวลก่อน · ย้ายชั้นปี / เปลี่ยนรูป: กด T เปิดสมุดคาถา (เฉพาะ Head_Admin)</div>
-      ${!T ? `<div class="empty">เลือกผู้เล่นด้านบนก่อน</div>` : T.loaded ? rows : `<div class="empty">ผู้เล่นยังโหลดตัวละครไม่เสร็จ</div>`}`;
-  }
   const NUM = [["y1Cap", "🎓", "เลเวลตันของปี 1", "0 = ไม่จำกัด", ""], ["healPct1", "🧪", "Wiggenweld Potency I", "ยาเพิ่มเลือดแรงขึ้นกี่ %", "%"], ["healPct2", "🧪", "Wiggenweld Potency II", "ใช้แทนขั้น I ไม่บวกซ้อน", "%"],
     ["manaGain", "🛡️", "Protego Mana: มานาที่ได้", "ต่อการร่าย Protego 1 ครั้ง", "มานา"], ["manaCd", "⏱️", "Protego Mana: เวลาพัก", "ได้มานาอีกครั้งหลังกี่วินาที", "วิ"],
     ["talentMana", "💧", "Talent ใช้มานา (ค่ากลาง)", "หักทุกครั้งที่ใช้ Talent · 0 = ไม่หัก · ตั้งแยกทีละอันได้ด้านล่าง", "มานา"]];
@@ -83,29 +29,48 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="sk">${tabs()}${tab === "scroll" ? scrollTab() : tab === "settings" ? settingsTab() : playersTab()}</div>`;
+    return `<div class="sk">${P("skillsSettings") ? settingsTab() : `<div class="empty">ให้ ถอน และแจกคัมภีร์: กดชื่อในหน้าผู้เล่น › ⋯ › ✨ สกิล</div>`}</div>`;
   }
   function click(e) {
     const el = e.target.closest("[data-sk]"); if (!el) return false;
     const d = el.dataset, a = d.sk;
-    if (a === "tab") { tab = d.v; SX.renderAll(); return true; }
-    if (a === "pick") { sid = d.v; SX.get(ID); return true; }
-    if (a === "kind") { kind = d.v; SX.renderAll(); return true; }
-    if (a === "set") { if (el.disabled) return true; act("set", { sid, kind, key: d.k, on: !el.classList.contains("on") }); return true; }
-    if (a === "bulk") {
-      const on = d.on === "1";
-      SX.askText(on ? "ให้ทั้งหมวด" : "ถอนทั้งหมวด", `${on ? "ให้" : "ถอน"}${kind === "spell" ? "คาถา" : " Talent"} ทั้งหมวดนี้?`, null, () => act("bulk", { sid, kind, cat: d.cat, on }), { ok: on ? "ให้" : "ถอน", danger: !on });
-      return true;
-    }
-    if (a === "give") { act("scroll", { sid, kind, key: d.k, count: 1 }); return true; }
     if (a === "starter") { if (el.disabled) return true; act("starter", { key: d.k, on: !el.classList.contains("on") }); return true; }
-    if (a === "take") { act("set", { sid, kind, key: d.k, on: false }); return true; }
-    if (a === "missing") { act("scrollMissing", { sid, kind, y1: d.y1 === "1" }); return true; }
     if (a === "num") { const n = NUM.find((x) => x[0] === d.k); SX.askText(n[2], n[3], String(X.nums[d.k]), (v) => act("num", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
     if (a === "tlv") { const t = X.talents.find((x) => x.key === d.k); SX.askText(t.en, "ต้องเลเวลเท่าไหร่ถึงเรียนได้", String(t.lv), (v) => act("talentLv", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
     if (a === "tmana") { const t = X.talents.find((x) => x.key === d.k); SX.askText(t.en, `ใช้มานาครั้งละเท่าไหร่ · 0 = ไม่หัก · เว้นว่าง = ใช้ค่ากลาง (${(X.nums || {}).talentMana})`, String(t.mana), (v) => act("talentMana", { key: d.k, value: v }), { ok: "บันทึก" }); return true; }
     if (a === "zero") { act("zeroPoints", { on: !el.classList.contains("on") }); return true; }
     return true;
   }
-  SX.registerPage(ID, { render, click, opts: () => (sid != null ? { sid } : {}), data(d) { X = d; return true; } });
+  // v1.21.0 หน้าต่าง ✨ สกิล ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  let kind = "spell", find = "";
+  const who = {
+    title: "✨ สกิล", wide: true,
+    render(w, d) {
+      if (!w.loaded) return `<div class="empty">ผู้เล่นยังโหลดตัวละครไม่เสร็จ</div>`;
+      const sp = kind === "spell", all = sp ? d.spells : d.talents, own = new Set(sp ? w.spells : w.talents), inBag = new Set((sp ? w.bagSpells : w.bagTalents) || []), q = find.trim().toLowerCase();
+      const grant = !!d.perms.skillsGrant, scroll = !!d.perms.skillsScroll && d.bag;
+      const line = (x) => {
+        const has = own.has(x.key), fixed = sp && (x.always || x.starter);
+        const st = has ? `<b class="adm-wh-ok">เรียนแล้ว</b>` : inBag.has(x.key) ? "มีคัมภีร์ในกระเป๋า ยังไม่กดเรียน" : "ยังไม่มี";
+        return `<div class="adm-wh-l">${x.img ? `<img src="${esc(imgOf(x.img))}" alt="">` : `<i>${sp ? (x.forbidden ? "☠️" : "🪄") : "📘"}</i>`}<span><b>${esc(x.en)}</b><small>${sp ? spellSub(x) : talentSub(x)} · ${st}</small></span>${scroll && !has && (!sp || x.scroll) ? `<button class="s" data-wh="scroll|${esc(x.key)}">📜 ให้คัมภีร์</button>` : ""}${grant && !fixed ? `<button class="s${has ? " dg" : ""}" data-wh="set|${esc(x.key)}|${has ? 0 : 1}">${has ? "ถอน" : "ให้เลย"}</button>` : ""}</div>`;
+      };
+      const body = Object.entries(sp ? d.spellCats : d.talentCats).map(([cat, label]) => {
+        const l = all.filter((x) => x.cat === cat && (!q || `${x.en} ${x.th}`.toLowerCase().includes(q))); if (!l.length) return "";
+        return `<div class="adm-wh-h"><span>${esc(label)}</span>${grant && !q ? `<button class="s" data-wh="bulk|${esc(cat)}|1" data-ask="กดอีกครั้งเพื่อให้">ให้ทั้งหมวด</button><button class="s dg" data-wh="bulk|${esc(cat)}|0" data-ask="กดอีกครั้งเพื่อถอน">ถอนทั้งหมวด</button>` : ""}</div>${l.map(line).join("")}`;
+      }).join("");
+      return `<div class="adm-wh-i">${w.lv != null ? `เลเวล <b>${w.lv}</b>` : ""}${yearText(w.year)} · คาถา <b>${w.spells.length}</b> / ${d.spells.length} · Talent <b>${w.talents.length}</b> / ${d.talents.length}${w.staff && sp ? "<br>คนนี้เป็นแอดมิน ใช้ได้ทุกคาถาอยู่แล้ว รายการนี้คือที่ตัวละครเรียนไว้" : ""}</div>
+        <div class="adm-wh-a"><button class="${sp ? "on" : ""}" data-wh="kind|spell">🪄 คาถา</button><button class="${sp ? "" : "on"}" data-wh="kind|talent">📘 Talent</button><input id="sk-w-q" class="in" style="flex:1" placeholder="🔍 ค้นหา" value="${esc(find)}" autocomplete="off"></div>
+        ${scroll ? `<div class="adm-wh-a" style="margin-top:8px"><small>${sp ? "ให้คัมภีร์ที่ยังขาด" : "ให้คัมภีร์ที่เลเวลถึงแล้ว"}</small><button class="s" data-wh="missing|1" data-ask="กดอีกครั้งเพื่อให้">ปี 1</button><button class="s" data-wh="missing|0" data-ask="กดอีกครั้งเพื่อให้">ปี 2 ถึงปี 7</button></div>` : ""}${body || `<div class="empty">ไม่พบ</div>`}`;
+    },
+    input(el) { if (el.id !== "sk-w-q") return false; find = el.value; return true; },
+    act(k, v, w) {
+      if (k === "kind") { kind = v[0]; return true; }
+      if (k === "set") act("set", { sid: w.sid, kind, key: v[0], on: v[1] === "1" });
+      else if (k === "scroll") act("scroll", { sid: w.sid, kind, key: v[0], count: 1 });
+      else if (k === "bulk") act("bulk", { sid: w.sid, kind, cat: v[0], on: v[1] === "1" });
+      else if (k === "missing") act("scrollMissing", { sid: w.sid, kind, y1: v[0] === "1" });
+      return undefined;
+    },
+  };
+  SX.registerPage(ID, { render, click, who, data(d) { X = d; return true; } });
 })();

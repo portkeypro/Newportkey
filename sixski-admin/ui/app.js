@@ -1218,12 +1218,13 @@ onEvent("ui:data", (msg) => {
   if (!msg || !msg.kind) return;
   if (msg.kind === "ext") {
     const d = msg.data || {}, x = EXT[d.id];
-    if (d.missing || d.denied) { S.extData[d.id] = null; if (S.page === "give" || uses(d.id)) renderAll(); if (S.page === d.id) { $("content").innerHTML = `<div class="empty">${d.missing ? "ไม่พบระบบนี้<br><span class=\"mu\">resource อาจยังไม่เปิด</span>" : "คุณไม่มีสิทธิ์ใช้หน้านี้"}</div>`; } return; }
+    if (d.missing || d.denied) { S.extData[d.id] = null; whoData(d.id); if (S.page === "give" || uses(d.id)) renderAll(); if (S.page === d.id) { $("content").innerHTML = `<div class="empty">${d.missing ? "ไม่พบระบบนี้<br><span class=\"mu\">resource อาจยังไม่เปิด</span>" : "คุณไม่มีสิทธิ์ใช้หน้านี้"}</div>`; } return; }
     if (d.event) { if (x && x.event) { try { x.event(d.event, d.data); } catch (err) { console.error(err); } } return; }
     S.extData[d.id] = d.data;
     const redraw = !!(x && x.data && x.data(d.data) === true);
     if (redraw && S.page === d.id) renderAll();
     else if (uses(d.id) && (redraw || !(EXT[S.page] || {}).strict)) ((EXT[S.page] || {}).draw || renderAll)();
+    whoData(d.id);
     if (S.page === "give" && Object.values(GIVE_EXT).includes(d.id)) renderAll();
     return;
   }

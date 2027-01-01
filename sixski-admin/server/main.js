@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.34.0";
+const VERSION = "1.35.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -358,10 +358,10 @@ function notePerson(p) {
   if (ch) charNames.set(p.id, ch.name);
   if (!acc) return;
   const old = people[acc] || {}, d = discordOf(p) || old.d || "", g = gameName(p) || old.g || "", c = (ch && ch.name) || old.c || "";
-  const at = (ch && ch.at) || old.at || 0, ids = old.ids || [], more = ch && ch.id && !ids.includes(ch.id);
+  const at = (ch && ch.at) || old.at || 0, ids = old.ids || [], more = ch && ch.id && ids[ids.length - 1] !== ch.id;   // ตัวท้าย = ตัวละครที่เล่นล่าสุด
   if (ch && ch.id) accByChar.set(ch.id, acc);
   if (!more && old.c === c && old.d === d && old.g === g && (old.at || 0) === at) return;
-  people[acc] = { ...old, c, d, g, ids: more ? ids.concat(ch.id) : ids, ...(at ? { at } : {}) };
+  people[acc] = { ...old, c, d, g, ids: more ? ids.filter((x) => x !== ch.id).concat(ch.id) : ids, ...(at ? { at } : {}) };
   if (!peopleTimer) peopleTimer = setTimeout(savePeople, 2000);
 }
 /** ชื่อที่แสดง: ชื่อตัวละคร · ยังโหลดไม่เสร็จ = ชื่อบัญชีเกม · รับเป้าหมายที่ระบบอื่นส่งมาเป็น { sid, name, accountId } ได้ */
@@ -725,7 +725,10 @@ function rankData() {
   };
 }
 // ส่งสิทธิ์ใหม่ให้ทุกคนที่ออนไลน์ (เมนูที่เปิดอยู่จะอัปเดตปุ่มเอง)
-const OUT_PERMS = [["bagItems", "Portkey_Bag.items"], ["bagMoney", "Portkey_Bag.money"], ["bagView", "Portkey_Bag.viewBag"], ["mute", "Portkey_Mic.manage"]];
+const OUT_PERMS = [["bagItems", "Portkey_Bag.items"], ["bagMoney", "Portkey_Bag.money"], ["bagView", "Portkey_Bag.viewBag"], ["mute", "Portkey_Mic.manage"],
+  // v1.35.0 ปุ่มรายคนของระบบอื่นในหน้าผู้เล่น
+  ["whoDorm", "Portkey_Dormitory.reset"], ["whoLevel", "sixski-dungeon.dunLevels"], ["whoSkill", "Portkey_Skills.skillsGrant"], ["whoScroll", "Portkey_Skills.skillsScroll"], ["whoDress", "Portkey_creator.open"],
+  ["whoCard", "Portkey_studenid.studentCard"], ["whoSchool", "Portkey_School.school"], ["whoWand", "Portkey_School.wand"], ["whoFloo", "sixski-warp.warpPlayers"], ["whoPets", "sixski-pets.petsManage"]];
 function permsFor(player) {
   const perms = {};
   for (const [k] of OWN) perms[k] = can(player, k);
@@ -1582,12 +1585,24 @@ function extRefresh(id, only) {
   const w = watchers.get(id); if (!w) return;
   for (const p of allPlayers()) if (w.has(p.id) && (!only || only === p)) extPush(p, id, w.get(p.id));
 }
+// v1.35.0 คำสั่งรายคนของระบบอื่น (กดจากหน้าผู้เล่น): ใช้ได้เฉพาะคนที่เห็นหน้าผู้เล่นเต็ม (Helper ทำไม่ได้แม้ติ๊กสิทธิ์ของระบบนั้นไว้)
+const WHO_ACTS = { dorm: ["give", "move", "reset", "rewear"], dungeon: ["expAdd", "lvSet"], skills: ["set", "bulk", "scroll", "scrollMissing"], pkcreator: ["openFor"], studenid: ["setYear", "setPos", "clearPhoto", "give"],
+  school: ["unenroll"], wand: ["giveSkin", "takeWand"], warp: ["pToggle", "pUnlockAll", "pReset"], pets: ["compKill"] };
+/** คนที่กำลังเปิดดู { sid } หรือ { acc } → { sid, acc, key } ให้ระบบอื่นใช้ (key = c<เลขตัวละคร>) */
+function whoOf(player, w) {
+  if (!w || typeof w !== "object" || !isFull(player)) return null;
+  const t = w.sid ? findPlayer(w.sid) : w.acc ? allPlayers().find((p) => accOf(p) === String(w.acc)) : null;
+  if (w.sid && !t) return { gone: true, sid: "", acc: "", key: "" };
+  const acc = t ? accOf(t) : String(w.acc || ""), ch = t ? activeChar(t) : null, ids = (people[acc] || {}).ids || [], id = (ch && ch.id) || (t ? "" : ids[ids.length - 1]) || "";
+  return { sid: t ? String(sidOf(t)) : "", acc, key: id ? `c${id}` : "" };
+}
 const MENU_ACTIONS = {
   // หน้าเสริม: ขอข้อมูล / สั่งงาน
   xGet: [false, (player, d) => {
     const id = clip(d.ext, 24);
     if (!watchers.has(id)) watchers.set(id, new Map());
-    const opts = d.opts && typeof d.opts === "object" ? d.opts : {};
+    const opts = d.opts && typeof d.opts === "object" ? { ...d.opts } : {};
+    if (opts.who) { const w = whoOf(player, opts.who); if (w) opts.who = w; else delete opts.who; }
     watchers.get(id).set(player.id, opts);
     extPush(player, id, opts);
   }],
@@ -1614,6 +1629,7 @@ const MENU_ACTIONS = {
     const id = clip(d.ext, 24), x = exts.get(id);
     if (!x) return notify(player, "ไม่พบระบบนี้ (resource อาจปิดอยู่)", false);
     if (!extSees(player, x)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    if ((WHO_ACTS[id] || []).includes(String(d.t)) && !isFull(player)) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
     const r = x.act(player, String(d.t || ""), d.data && typeof d.data === "object" ? d.data : {});
     if (typeof r === "string" && r) notify(player, r);
     else if (r && r.error) notify(player, String(r.error), false);

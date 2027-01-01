@@ -92,12 +92,13 @@ function makeWorld(opts = {}) {
   const tick = () => intervals.filter((i) => i.ms === 2000).forEach((i) => i.fn());
   const tickFast = (ms) => { clock.t += ms; tick(); };  // tick จำกัด dt ที่ 10 วิ/รอบ
   const tick1s = (ms = 0) => { clock.t += ms; intervals.filter((i) => i.ms === 1000).forEach((i) => i.fn()); };
+  const pageOf = () => apis["sixski-admin"].page;
   const admin = (p, type, data) => (type === "get" ? apis["sixski-admin"].page.state(p) : apis["sixski-admin"].page.act(p, type, data));  // v1.13.0 "get" = ข้อมูลหน้าแอดมิน
   const notes = (p) => p.events.filter(([e]) => e === "pets:notify").map(([, d]) => d);
   const data = (f) => JSON.parse(fs.readFileSync(path.join(root, "data", "sixski-pets", `${f}.json`), "utf8"));
   const runTimeouts = () => { const t = timeouts.splice(0); t.forEach((fn) => fn()); return t.length; };  // v1.12.0
   const tick3s = () => intervals.filter((i) => i.ms === 3000).forEach((i) => i.fn());
-  return { root, tick3s, bagApi, apis, players, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
+  return { root, tick3s, bagApi, apis, players, logs, warns, fire, clientHandlers, player, tick, tickFast, tick1s, admin, pageOf, notes, data, quests, beastsMade, objs, lights, clock, runTimeouts };
 }
 
 const VER = require("../package.json").version;  // เทสเลขเวอร์ชันตาม package.json
@@ -757,7 +758,7 @@ test("v1.14.0 ของต่อวัน: 5 ชิ้นต่อตัวล�
 });
 test("v1.14.0 แอดมิน: เห็นสัตว์ทุกตัว ลบเฉพาะตัว · ปรับดาว ความหิว น้ำผึ้ง · /petcheck บอกรายตัว", () => {
   const w = makeWorld({ host: true, perms: ADMIN, raise: raiseOf({ comp: { acc1: petOf(), acc5: petOf({ id: "z" }) }, box: { acc1: [petOf({ id: "b1", name: "สอง", star: 3 })] }, old: { acc1: { "Niffler:b": 2 } } }) }), p = w.player(1); hello(w, p);
-  const L = w.admin(p, "get").comp; assert.strictEqual(L.total, 3); assert.deepStrictEqual([L.list[0].old, [...L.list[0].pets.map((x) => [x.id, x.star, x.feed])]], [2, [["a1", 1, 80], ["b1", 3, 80]]]);
+  const L = w.admin(p, "get").comp; assert.strictEqual(L.total, 3); const Wh = JSON.parse(JSON.stringify(w.pageOf().state(p, { who: { sid: "1" } }).who)); assert.strictEqual(L.list, undefined); assert.ok(w.pageOf().state(p, { who: { sid: "77" } }).who.gone); assert.deepStrictEqual([Wh.old, [...Wh.pets.map((x) => [x.id, x.star, x.feed])]], [2, [["a1", 1, 80], ["b1", 3, 80]]]);
   assert.ok(!("colors" in w.admin(p, "get").species[0]));
   w.fire("chatCommand", p, "/petcheck", "petcheck");
   assert.ok(p.chat.some((l) => /Pet 2: สอง \(puffskein\) star 3 · Lv1 · color not set · hunger 80% · dies in 40h/.test(l)), p.chat.join("\n")); assert.ok(p.chat.includes("[pets] Old animals: niffler:b x2"));

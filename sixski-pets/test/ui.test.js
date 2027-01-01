@@ -100,7 +100,7 @@ test("admin-page.js: ตั้งค่า hatchMin + หลอด", () => {
 });
 test("admin-page.js: ตั้งค่าไข่ / สัตว์คู่ใจ + ลบสัตว์คู่ใจ", () => {
   const s = fs.readFileSync(path.join(UI, "admin-page.js"), "utf8");
-  assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act("compKill", { sid: d.sid, id: d.id })'));
+  assert.ok(s.includes('act("compCfg", { odds: { [sp]: n } })') && s.includes('act(k, { sid: w.sid, id: v[0] })'));
 });
 test("v1.13.0 book.html: ปุ่มเกาะบ่า / ลงเดิน (โชว์เฉพาะตอนพาออกมา) · admin-page.js: ระยะเก็บเข้าสมุด + ท่าเดินรายชนิด", () => {
   const h = fs.readFileSync(path.join(__dirname, "..", "ui", "book", "book.html"), "utf8");

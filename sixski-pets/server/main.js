@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.20.0 — 📖 สมุดสัตว์เลี้ยง
+// sixski-pets (ฝั่งเซิร์ฟเวอร์)  v1.21.0 — 📖 สมุดสัตว์เลี้ยง
 // 🛒 ร้าน ราคา และการแลกน้ำผึ้ง ตั้งที่หน้าร้านค้า ประเภท "ร้านค้าสัตว์" (Portkey_Shop 1.14.0+) · v1.20.0 ไม่มีร้านของตัวเองแล้ว
 // 📖 สมุด (/petbook หรือปุ่ม Z): ฟักไข่ · ดูแล · พาออกมาทีละตัว · ให้อาหารทุกตัว
 // 🥕 ความหิวลดตามเวลาจริง แม้อยู่ในสมุด ออกเกม หรือปิดเซิร์ฟ · 0% = ตายถาวร · 🍯 น้ำผึ้งฟีนิกซ์ = ไม่หิวไม่ตาย 3 วัน
@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -1134,7 +1134,14 @@ Events.on("playerLocationChanged", (p, cur, prev) => {
 // ---------------------------------------------------------------------
 const PERMS = [["petsFarm", "ไข่ / การดูแล / ของที่หาได้"], ["petsManage", "ดูสัตว์ของผู้เล่น / ลบ"], ["petsWild", "เสกสัตว์ป่า (/pet spawn)"], ["petsSettings", "ตั้งค่าสัตว์เลี้ยง"]];
 const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
-function pageState(p) {
+/** v1.21.0 สัตว์ของคนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+) · ออนไลน์เท่านั้น */
+function whoState(w) {
+  const pl = w.sid ? findOnline(w.sid) : null; if (!pl) return { gone: true };
+  const acc = accOf(pl), live = compOf(pl);
+  return { sid: String(sidOf(pl)), today: dayRec(acc).n, old: oldList(acc).reduce((t, x) => t + x.n, 0),
+    pets: petsOf(acc).map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) };
+}
+function pageState(p, opts) {
   if (!anyPerm(p)) return null;
   const me = posOf(p), B = bag();
   const dist = (o) => (me && o && (!o.areaId || o.areaId === me.areaId) ? Math.round(Math.hypot(o.x - me.x, o.y - me.y) / 10) / 10 : null);
@@ -1145,9 +1152,8 @@ function pageState(p) {
     drop: { good: farm.drop.good, rare: farm.drop.rare },
     wild: [...wild.entries()].map(([id, w]) => ({ id, th: w.th, em: w.em, img: w.img || "", by: w.by, d: dist(w) })).sort((a, b) => (a.d ?? 1e9) - (b.d ?? 1e9)),
     settings,
+    who: opts && opts.who && can(p, "petsManage") ? whoState(opts.who) : null,
     comp: { ...farm.comp, eggSp: EGG_SP.map((sp) => { const i = spInfo(sp) || { th: sp, em: "🐾" }; return { sp, th: i.th, em: i.em, year: eggYear(sp), hurt: canHurt(sp), gait: gaitOf(sp), gaitTh: GAIT_TH[gaitOf(sp)], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]] }; }), starOdds: starOdds(), starGood: star3("starGood", [0, 5, 10]), starRare: star3("starRare", [0, 1, 3]),
-      list: all().map((pl) => { const acc = accOf(pl), live = compOf(pl), L = petsOf(acc), old = oldList(acc).reduce((t, x) => t + x.n, 0); if (!L.length && !old) return null;
-        return { sid: String(sidOf(pl)), player: nameOf(pl), sub: subOf(pl), old, today: dayRec(acc).n, pets: L.map((c) => { const s = spInfo(c.sp) || { th: c.sp, em: "🐾" }; return { id: c.id, name: c.name, th: s.th, img: s.img, em: s.em, star: starOf(c), feed: Math.round(gaugesOf(c).feed), guard: guarded(c), happy: Math.floor(c.happy), mood: MOOD_TH[moodOf(c)], lv: lvOf(c), out: c === live && (compBeasts.has(pl.id) || compPerch.has(pl.id)) }; }) }; }).filter(Boolean),
       total: Object.keys(raise.comp).reduce((t, acc) => t + petsOf(acc).length, 0) },
   };
 }

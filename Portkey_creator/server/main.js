@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -880,15 +880,12 @@ const canOpen = (p) => { const a = sx(); try { return !!(a && (a.can(p, `${RES}.
 const pendingSpot = new Map(); // admin player.id -> name ที่รอ client ส่งตำแหน่งมา
 
 function pageState(p) {
-  const a = sx();
-  let players = [];
-  try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname, sub: x.sub || "" })); } catch (e) { fail("playerList failed", e); }
   return {
     version: VERSION, canSet: canSet(p), canOpen: canOpen(p), form: canOpen(p) ? formState(p) : null,
     points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null })), join: joinState,
     foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
     s: { login: settings.login, letter: settings.letter, presets: settings.presets, heightLater: settings.heightLater, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
-    groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length, players,
+    groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length,
   };
 }
 const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "letter", "heightLater"];

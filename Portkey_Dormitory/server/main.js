@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.14.0";
+const VERSION = "0.15.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1504,7 +1504,15 @@ const sidOf = (p) => { try { const h = host(); if (h && typeof h.sidOf === "func
 const err = (m) => ({ error: m });
 const POINT_TH = { register: "จุดลงทะเบียน", hat: "เก้าอี้หมวกคัดสรร", start: "จุดเริ่มเดิน" };
 
-function pageState(p) {
+/** v0.15.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+) · w = { sid, acc, key } */
+function whoState(w) {
+  if (w.gone) return { gone: true };
+  const t = w.sid ? [...online].find((x) => x && !x.fake && String(sidOf(x)) === String(w.sid)) : null;
+  const key = t ? accKey(t) : [w.acc, w.key].map((k) => String(k || "")).find((k) => k && records[k]) || "", r = records[key];
+  const has = !!(r && HOUSES.includes(r.house)), wait = t && !has ? noHouseList().find((x) => x.key === key) : null;
+  return { key, online: !!t, house: has ? r.house : "", at: has ? Number(r.at) || 0 : 0, given: !!(r && r.given), scores: has && !r.given ? r.scores || null : null, note: wait ? wait.note : "", busy: !!(wait && wait.busy) };
+}
+function pageState(p, opts) {
   const perms = {}; for (const [k] of PERMS) perms[k] = can(p, k);
   const min = gameMinutes();
   const points = {};
@@ -1521,17 +1529,14 @@ function pageState(p) {
   out.sitSec = inRange(cfg.sitSec, 3, 120, 15);
   if (perms.setpoint) out.voice = { slots: voice.state(), volume: voiceVol() * 100, gapMs: voiceGap(), thinkMs: voiceThink(), shoutM: inRange(cfg.voice.shoutM, 5, 200, 45), hall: !!propsInHall(), dir: voice.dir, traits: Object.entries(TRAITS).map(([k, v]) => [k, v[0]]) };
   if (perms.view || perms.reset) {
-    const onlineKeys = new Map([...online].map((x) => [accKey(x), x]));
     out.counts = activeCounts();
     out.total = Object.keys(records).length;
-    out.records = Object.entries(records).sort((a, b) => (Number(b[1].at) || 0) - (Number(a[1].at) || 0)).slice(0, 200)
-      .map(([key, r]) => ({ key, name: charOf(onlineKeys.get(key) || key, r.name), acc: accOf(r.acc, r.name), sub: subOf(onlineKeys.get(key) || key, r.acc), house: r.house, houseTh: HOUSE_TH[r.house] || r.house, at: Number(r.at) || 0, scores: r.scores, given: !!r.given, tied: Array.isArray(r.tied) && r.tied.length > 1, id: onlineKeys.has(key) ? sidOf(onlineKeys.get(key)) : null }));
     out.now = ceremony ? { name: roleName(ceremony.player), sub: ceremony.player && ceremony.player.fake ? "" : subOf(ceremony.player), stage: ceremony.stage } : null;
     out.queue = queue.map((x) => roleName(x));
     out.queueList = [...(ceremony && ceremony.stage === "turn" && !ceremony.announced ? [{ key: qKey(ceremony.player), name: roleName(ceremony.player), acc: accOf(nameOf(ceremony.player), roleName(ceremony.player)), sub: subOf(ceremony.player), turn: true }] : []), ...queue.map((x) => ({ key: qKey(x), name: roleName(x), acc: accOf(nameOf(x), roleName(x)), sub: x && x.fake ? "" : subOf(x) }))];   // v0.3.32
     out.testing = [...sessions.values()].filter((s) => s.phase === "quiz").length;
     out.testingList = testingList();   // v0.3.36
-    out.noHouse = noHouseList();       // v0.10.0
+    if (opts && opts.who) out.who = whoState(opts.who);
   }
   if (perms.outfit) {
     out.outfits = outfits;

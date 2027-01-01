@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.20.0";
+const VERSION = "1.21.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -948,13 +948,11 @@ const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 const findOnline = (sid) => all().find((x) => String(sidOf(x)) === String(sid)) || null;
 function pageState(p, opts) {
   if (!anyPerm(p)) return null;
-  const sel = opts && opts.sid != null ? findOnline(opts.sid) : null;
-  const players = all().map((pl) => { const c = characterOf(pl), r = c ? recOf(c.id) : null;
-    return { sid: String(sidOf(pl)), name: nameOf(pl), sub: subOf(pl), char: c ? c.name : null, lv: levelOf(pl), year: yearOf(pl), spells: r ? spellsOf(r).length : null, talents: r ? talentsOf(r).length : null }; });
-  let target = null;
+  const w = opts && opts.who, sel = w && w.sid ? findOnline(w.sid) : null;   // v1.21.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+)
+  let who = w ? { gone: true } : null;
   if (sel) {
     const c = characterOf(sel), r = c ? ensureRec(sel) : null;
-    target = { sid: String(sidOf(sel)), name: nameOf(sel), sub: subOf(sel), char: c ? c.name : null, lv: levelOf(sel), year: yearOf(sel), staff: isStaff(sel), loaded: !!r,
+    who = { sid: String(sidOf(sel)), lv: levelOf(sel), year: yearOf(sel), staff: isStaff(sel), loaded: !!r,
       // คัมภีร์ที่มีในกระเป๋าแต่ยังไม่กดเรียน
       bagSpells: r ? SPELLS.filter((s) => scrollable(s) && itemCount(sel, "spell", s.key) > 0).map((s) => s.key) : [], bagTalents: r ? TALENTS.filter((t) => itemCount(sel, "talent", t.key) > 0).map((t) => t.key) : [],
       spells: r ? spellsOf(r) : [], talents: r ? talentsOf(r) : [] };
@@ -964,7 +962,7 @@ function pageState(p, opts) {
     spellCats: SPELL_CATS, talentCats: TALENT_CATS,
     spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s), y1: isY1("spell", s.key), img: rawImg("spell", s.key), scrollImg: rawScroll("spell", s.key) })),
     talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: talentText(t), cat: t.cat, lv: lvOf(t), mana: TALENT_USE[t.key] ? talentMana(t.key) : null, manaOwn: config.talentManaBy[t.key] != null, needs: t.needs, y1: isY1("talent", t.key), img: rawImg("talent", t.key), scrollImg: rawScroll("talent", t.key) })),
-    players, target, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
+    who, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
     head: isHead(p),
     nums: Object.fromEntries(Object.keys(NUMS).map((k) => [k, config[k]])),
   };

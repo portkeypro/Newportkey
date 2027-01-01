@@ -7,7 +7,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "fl", fq = "", pick = false, sel = new Set(), pq = "", pqTimer = 0, pd = "";
+  let X = null, tab = "fl", fq = "", pick = false, sel = new Set();
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const dm = (d) => (d == null ? "คนละแผนที่" : `${d < 10 ? d.toFixed(1) : Math.round(d)} ม.`);
   const houseTh = (k) => ((X.houses || []).find((h) => h[0] === k) || [0, ""])[1];
@@ -19,7 +19,7 @@
   const ICONS = ["📍", "🏰", "🏘️", "🌲", "⛰️", "🌊", "🏝️", "⚔️", "🕳️", "🏛️", "⛪", "🗼", "🍺", "🛒", "🐉", "🔮", "🌙", "⭐"];
 
   function tabs() {
-    const T = [["fl", "🔥 ผงฟลู", P("warpManage")], ["ad", "🛡️ แอดมิน", P("warpManage")], ["ar", `📍 จุดบนแผนที่${X.wait ? ` <span class="wp-n">${X.wait}</span>` : ""}`, P("warpManage")], ["pp", "👤 ผู้เล่น", P("warpPlayers")], ["set", "⚙️ ตั้งค่า", P("warpSettings")]].filter((t) => t[2]);
+    const T = [["fl", "🔥 ผงฟลู", P("warpManage")], ["ad", "🛡️ แอดมิน", P("warpManage")], ["ar", `📍 จุดบนแผนที่${X.wait ? ` <span class="wp-n">${X.wait}</span>` : ""}`, P("warpManage")], ["set", "⚙️ ตั้งค่า", P("warpSettings")]].filter((t) => t[2]);
     if (!T.some((t) => t[0] === tab)) tab = T.length ? T[0][0] : "fl";
     return `<div class="tabs">${T.map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-wp="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   }
@@ -219,20 +219,6 @@
       return false;
     });
   }
-  // ---------------- 👤 ผู้เล่น ----------------
-  function ppTab() {
-    if (pd && X.pdetail && X.pdetail.acc === pd) {
-      const d = X.pdetail, has = new Set(d.ids);
-      const rows = X.stations.filter((s) => s.floo).map((p) => SX.row("", `<span class="ic">🔥</span>`, esc(p.name), `${esc(p.cat || "เตาอื่น")}${houseTh(p.house) ? ` · เฉพาะ${esc(houseTh(p.house))}` : ""}${p.start ? " · ปลดล็อกตั้งแต่แรก" : ""}`, SX.sw(has.has(p.id) || !!p.start, `data-wp="ptog" data-id="${esc(p.id)}"`, !!p.start), false)).join("");
-      return `<div class="wp-head"><button class="btn sm" data-wp="pback">‹ ทั้งหมด</button><b>👤 ${esc(d.name)}${SX.sub ? SX.sub(d.sub) : ""}</b><span class="wp-bp">${d.ids.filter((id) => { const s = stOf(id); return s && s.floo && s.on !== false; }).length} / ${X.total}</span></div>
-        <div class="wp-chips"><span class="wp-chip on" data-wp="punlock" data-acc="${esc(d.acc)}" data-n="${esc(d.name)}">🔓 ปลดล็อกทุกที่</span><span class="wp-chip red" data-wp="preset" data-acc="${esc(d.acc)}" data-n="${esc(d.name)}">⟲ รีเซ็ตการค้นพบ</span></div>
-        <div class="wp-tip">เปิด / ปิด สวิตช์ = ปลดล็อก / ล็อกทีละเตา</div>${rows || `<div class="empty">ยังไม่มีเตา</div>`}`;
-    }
-    const rows = X.players.map((r) => SX.row(`data-wp="popen" data-acc="${esc(r.acc)}"`, `<span class="ic">${r.on ? "🟢" : "⚪"}</span>`, esc(r.name) + (SX.sub ? SX.sub(r.sub) : ""), `ค้นพบ ${r.n} / ${X.total}`, `<span class="ch">›</span>`)).join("");
-    return `<div class="wp-tip">ออนไลน์ขึ้นก่อน · กดชื่อเพื่อปลดล็อก / รีเซ็ตทีละคน</div>
-      <input class="in" id="wp-pq" placeholder="ค้นหาชื่อหรือ Discord" value="${esc(pq)}" style="margin:6px 4px;width:calc(100% - 8px)">
-      ${rows || `<div class="empty">ยังไม่มีข้อมูล</div>`}`;
-  }
   // ---------------- ⚙️ ตั้งค่า ----------------
   function setTab() {
     const s = X.settings, r = (k, i, a, b, v) => SX.row(`data-wp="set" data-v="${k}"`, `<span class="ic">${i}</span>`, a, b, `<span class="v">${v}</span><span class="ch">›</span>`);
@@ -257,7 +243,7 @@
   }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    return `<div class="wpg">${tabs()}${banner()}${tab === "ad" ? adTab() : tab === "ar" ? arTab() : tab === "pp" ? ppTab() : tab === "set" ? setTab() : flTab()}</div>`;
+    return `<div class="wpg">${tabs()}${banner()}${tab === "ad" ? adTab() : tab === "ar" ? arTab() : tab === "set" ? setTab() : flTab()}</div>`;
   }
   // ---------------- คลิก ----------------
   function click(e) {
@@ -297,11 +283,6 @@
     if (a === "arok" || a === "arno") { e.stopPropagation(); act("arSet", { id: d.id, st: a === "arok" ? "ok" : "no" }); return true; }
     if (a === "argoto") { e.stopPropagation(); act("arGoto", { id: d.id }); return true; }
     if (a === "aredit") { const x = arOf(d.id); if (x) arSheet(x); return true; }
-    if (a === "popen") { pd = d.acc; SX.get(ID); return true; }
-    if (a === "pback") { pd = ""; SX.get(ID); SX.renderAll(); return true; }
-    if (a === "ptog") { act("pToggle", { acc: pd, place: d.id }); return true; }
-    if (a === "punlock") { SX.askText("ปลดล็อกทุกที่", `ให้ ${d.n} วาร์ปได้ทุกที่?`, null, () => act("pUnlockAll", { acc: d.acc }), { ok: "ปลดล็อก" }); return true; }
-    if (a === "preset") { SX.askText("รีเซ็ตการค้นพบ", `ล้างสถานที่ที่ ${d.n} ค้นพบทั้งหมด? (ต้องเดินหาใหม่)`, null, () => act("pReset", { acc: d.acc }), { ok: "รีเซ็ต", danger: true }); return true; }
     if (a === "sw") { const k = d.v, s = X.settings; act("settings", { [k]: k === "testAll" || k === "hideLocked" || k === "mapTravel" ? !s[k] : s[k] === false }); return true; }
     if (a === "set") {
       const s = X.settings, k = d.v;
@@ -313,14 +294,23 @@
   }
   function input(e) {
     if (e.target.id === "wp-fq") { fq = e.target.value; const l = document.getElementById("wp-list"); if (l) l.innerHTML = tab === "ad" ? adList() : tab === "ar" ? arList() : flList(); return true; }
-    if (e.target.id === "wp-pq") { pq = e.target.value; clearTimeout(pqTimer); pqTimer = setTimeout(() => SX.get(ID), 300); return true; }
     return false;
   }
-  SX.registerPage(ID, {
+  // v1.8.0 หน้าต่าง 🔥 ผงฟลู ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const who = {
+    title: "🔥 ผงฟลู",
+    render(w, d) {
+      if (!w.acc) return `<div class="empty">คนนี้ยังไม่เคยเข้าเกมตั้งแต่มีระบบผงฟลู</div>`;
+      const has = new Set(w.ids), L = d.stations.filter((s) => s.floo), on = (s) => has.has(s.id) || !!s.start;
+      return `<div class="adm-wh-h"><span>ปลดล็อกแล้ว ${L.filter((s) => s.on !== false && on(s)).length} / ${d.total} เตา</span><button class="s" data-wh="pUnlockAll" data-ask="กดอีกครั้งเพื่อยืนยัน">🔓 ปลดล็อกทุกที่</button><button class="s dg" data-wh="pReset" data-ask="กดอีกครั้งเพื่อยืนยัน">ล้างการค้นพบ</button></div>
+        ${L.map((s) => `<div class="adm-wh-l"><span>${esc(s.name)}<small>${esc(s.cat || "เตาอื่น")}${houseTh(s.house) ? ` · เฉพาะ${esc(houseTh(s.house))}` : ""}${s.start ? " · ปลดล็อกตั้งแต่แรก" : ""}</small></span>${s.start ? `<span class="adm-wh-ok" style="flex:none">✓ ไปได้</span>` : `<button class="s${on(s) ? " on" : ""}" data-wh="pToggle|${esc(s.id)}">${on(s) ? "✓ ปลดล็อกแล้ว" : "ปลดล็อก"}</button>`}</div>`).join("") || `<div class="empty">ยังไม่มีเตา</div>`}`;
+    },
+    act(k, v, w) { act(k, { acc: w.acc, ...(v[0] ? { place: v[0] } : {}) }); },
+  };
+  SX.registerPage(ID, { who,
     render, click, input,
-    opts: () => ({ q: pq, pd }),
     data(d) {
-      const typing = document.activeElement && ["wp-pq", "wp-fq"].includes(document.activeElement.id);
+      const typing = document.activeElement && document.activeElement.id === "wp-fq";
       X = d; return !typing;
     },
   });

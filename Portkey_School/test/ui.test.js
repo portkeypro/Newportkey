@@ -64,12 +64,8 @@ test("หน้าแอดมินร้านไม้: ทุกแท็บ
     npcs: [["GerboldOllivander", "Ollivander"]], ids: ["Wand_A", "Wand_B"], owners: [{ key: "c1", name: "<i>A</i>", wand: "ไม้โอ๊ก", look: "Notched", skin: true, got: true }, { key: "c2", name: "B", wand: "ไม้ยู", got: false }], online: [{ key: "c1", name: "A" }], links: { bag: true, dorm: false, skills: false }, sName: "ซิกเกิ้ล", gName: "เกลเลียน" });
   const click = (d) => A.def.click(btn("wd", d)), val = (o) => { for (const [k, v] of Object.entries(o)) A.els[k] = typeof v === "boolean" ? { checked: v } : { value: v }; };
   assert.match(A.def.render(), /ยังไม่มีร้านไม้/); assert.match(A.def.render(), /ระบบร้าน = <b>🪄 ร้านไม้กายสิทธิ์/);
-  for (const t of ["styles", "handles", "rule", "quiz", "own", "ids"]) { click({ wd: "tab", v: t }); const h = A.def.render(); assert.ok(!/undefined|NaN|\[object/.test(h), t); }
-  click({ wd: "tab", v: "own" });
-  let h = A.def.render();
-  assert.ok(h.includes("&#60;i&#62;A") && !h.includes("<i>A"));
-  assert.match(h, /ยังไม่ได้รับไม้/); assert.match(h, /ล้างผล/);
-  click({ wd: "take", key: "c2", name: "B" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "takeWand", { key: "c2" }]);
+  for (const t of ["styles", "handles", "rule", "quiz", "ids"]) { click({ wd: "tab", v: t }); const h = A.def.render(); assert.ok(!/undefined|NaN|\[object/.test(h), t); }
+  let h;
   // ⚙️ กติกา: ราคาเป็นไอเท็ม + จำนวนข้อ + ล็อกร่ายเวท
   click({ wd: "tab", v: "rule" }); h = A.def.render();
   assert.match(h, /Portkey_Skills 1\.5\.0/); assert.match(h, /ขนนกฮูก/); assert.ok(!/คัดสรรบ้าน<\/label>|needForSorting/.test(h));
@@ -88,9 +84,6 @@ test("หน้าแอดมินร้านไม้: ทุกแท็บ
   click({ wd: "qsel", v: "new" }); assert.match(A.def.render(), /คำถามใหม่/);
   click({ wd: "qdel", v: "q1" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "delQuestion", { id: "q1" }]);
   click({ wd: "qreset" }); A.asks.pop()(); assert.deepStrictEqual(A.acts.pop(), ["wand", "resetQuestions", {}]);
-  click({ wd: "tab", v: "own" });
-  val({ "wd-g-key": "c1", "wd-g-style": "T001_M01", "wd-g-handle": "H014_M01" });
-  click({ wd: "give" }); assert.deepStrictEqual(A.acts.pop(), ["wand", "giveSkin", { key: "c1", style: "T001_M01", handle: "H014_M01" }]);
   click({ wd: "tab", v: "handles" }); click({ wd: "sel", v: "avian" });
   h = A.def.render(); assert.match(h, /แก้ไขด้าม/);
   val({ "wd-p-name": "Avian", "wd-p-price": "4", "wd-p-on": true, "wd-c-name-0": "Brown", "wd-c-code-0": " H013_M01 ", "wd-c-hex-0": "#6b4428", "wd-c-name-1": "", "wd-c-code-1": "", "wd-c-hex-1": "#6b4428" });

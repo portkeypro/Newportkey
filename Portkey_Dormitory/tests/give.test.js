@@ -32,7 +32,8 @@ function boot() {
     w.all.push(p); w.m._online().add(p); return p;
   };
   w.act = (who, t, d) => w.page.act(who, t, d);
-  w.row = (who) => (w.page.state(w.admin).noHouse || []).find((x) => x.key === "acc-" + who);
+  w.who = (who) => w.page.state(w.admin, { who: { sid: (w.all.find((p) => p.nickname === who) || {}).id || 0, acc: "acc-" + who, key: "" } }).who;
+  w.row = (who) => { const r = w.who(who); return r.online && !r.house ? r : undefined; };
   w.quiz = (p, count = 10) => { const c = (e, d) => w.cl[e](p, d == null ? undefined : JSON.stringify(d)); c("dorm:open"); c("dorm:start"); for (let i = 0; i < count; i++) c("dorm:answer", { no: p.sent.filter((x) => x[0] === "dorm:question").at(-1)[1].no, pick: 0 }); };
   w.last = (p, e) => (p.sent.filter((x) => x[0] === e).at(-1) || [])[1];
   if (!w.page) for (const f of w.on.resourceStart || []) f("sixski-admin");
@@ -48,7 +49,7 @@ test("ให้บ้านคนที่ยังไม่คัดสรร: 
   assert.deepEqual(w.houses, [["anna", "ravenclaw"]]);
   assert.deepEqual(w.sorted, [["anna", "Ravenclaw"]]);
   assert.equal(w.row("anna"), undefined);
-  const r = w.page.state(w.admin).records.find((x) => x.key === "acc-anna");
+  const r = w.who("anna"); assert.equal(r.key, "acc-anna"); assert.equal(r.scores, null);
   assert.equal(r.house, "Ravenclaw"); assert.equal(r.given, true);
   assert.equal(w.last(a, "dorm:announce").mine, true);
   assert.equal(w.last(b, "dorm:announce"), undefined, "คนอื่นไม่เห็นประกาศ");
@@ -106,4 +107,13 @@ test("v0.14.0 members: คนที่คัดสรรแล้วทุกค
   w.act(w.admin, "give", { key: "acc-anna", house: "Ravenclaw" });
   w.all.splice(w.all.indexOf(a), 1); w.m._online().delete(a);
   const l = w.m.api.members(); assert.equal(l.length, 1); assert.equal(l[0].key, "acc-anna"); assert.equal(l[0].house, "Ravenclaw"); assert.ok(l[0].at > 0);
+});
+
+test("v0.15.0 หน้าผู้เล่นขอดูรายคน: ออฟไลน์เห็นบ้านและย้ายได้ · ไม่ส่งรายชื่อทั้งหมดแล้ว · หาไม่เจอ = ว่าง", () => {
+  const w = boot(), a = w.join("anna"); w.act(w.admin, "give", { key: "acc-anna", house: "Ravenclaw" });
+  const st = w.page.state(w.admin); assert.equal(st.records, undefined); assert.equal(st.noHouse, undefined); assert.equal(st.who, undefined);
+  w.all.splice(w.all.indexOf(a), 1); w.m._online().delete(a);
+  const r = w.who("anna"); assert.equal(r.online, false); assert.equal(r.house, "Ravenclaw");
+  assert.match(w.act(w.admin, "move", { key: r.key, house: "Slytherin" }), /ย้าย/); assert.equal(w.who("anna").house, "Slytherin");
+  assert.equal(w.who("nobody").key, ""); assert.equal(w.page.state(w.admin, { who: { gone: true } }).who.gone, true);
 });

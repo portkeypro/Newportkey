@@ -8,7 +8,7 @@
   const SX = window.SX; if (!SX) return;
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, tab = "set", find = "", oFind = "", oSet = "School", oG = "M", oColor = "", dock = false;
+  let X = null, tab = "set", oFind = "", oSet = "School", oG = "M", oColor = "", dock = false;
   // v0.3.23 หน้าต่างหดชิดขวา: เลือกชุดแล้วเห็นตัวละครที่ใส่ชุดนั้นไปด้วย (เหมือนแอดมินเดิม)
   const st = document.createElement("style");
   st.textContent = `body.pd-dock .app{position:fixed!important;left:auto!important;right:16px!important;top:50%!important;transform:translateY(-50%)!important;width:430px!important;max-width:40vw!important;height:auto!important;max-height:86vh!important;grid-template-columns:1fr!important}
@@ -209,19 +209,7 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (P("reset")) for (const w of X.queueList || []) out.push(SX.row("", `<span class="ic">${w.turn ? "🪑" : "⏳"}</span>`, who(w) + sub2(w), w.turn ? "ถึงคิวอยู่" : "รอคิว", `<div class="pd-acts"><button class="btn sm d" data-pd="qleave" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ออกจากคิว</button></div>`, false));
     // v0.3.36 คนที่กำลังทำแบบทดสอบ / รวมกลุ่ม (ยังไม่เข้าคิว)
     for (const w of X.testingList || []) out.push(SX.row("", `<span class="ic">📝</span>`, who(w) + (w.online ? "" : " (ออฟไลน์)") + sub2(w), esc(w.note), P("reset") ? `<div class="pd-acts"><button class="btn sm d" data-pd="tcancel" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ยกเลิก</button></div>` : "", false));
-    const all = X.records || [], f = find.trim().toLowerCase();
-    // v0.10.0 คนออนไลน์ที่ยังไม่มีบ้าน: ให้บ้านได้เลย ไม่ต้องคัดสรร
-    const none = X.noHouse || [], noneF = f ? none.filter((w) => `${w.name || ""} ${w.acc || ""} ${w.sub || ""}`.toLowerCase().includes(f)) : none;
-    out.push(`<div class="rw"><input id="pd-find" class="in" style="flex:1" maxlength="40" placeholder="ค้นชื่อ Discord หรือบ้าน" value="${esc(find)}" /></div>`);
-    out.push(`<div class="sec h">ยังไม่มีบ้าน (ออนไลน์ ${none.length} คน)</div>`);
-    out.push(noneF.map((w) => SX.row("", `<span class="ic">🎓</span>`, `${who(w)} <span class="pd-mu">[${esc(w.id)}]</span>${sub2(w)}`, esc(w.note), P("reset") && !w.busy ? `<div class="pd-acts"><button class="btn sm" data-pd="give" data-key="${esc(w.key)}" data-name="${esc(w.name)}">ให้บ้าน</button></div>` : "", false)).join("") || `<div class="empty">${none.length ? "ไม่พบ" : "ทุกคนที่ออนไลน์มีบ้านแล้ว"}</div>`);
-    const list = f ? all.filter((r) => `${r.name || ""} ${r.acc || ""} ${r.sub || ""}`.toLowerCase().includes(f) || String(r.houseTh || "").includes(f) || String(r.house || "").toLowerCase().includes(f)) : all;
-    out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน${all.length < (Number(X.total) || 0) ? ` (แสดง ${all.length} คนล่าสุด)` : ""}</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>`);
-    out.push(list.map((r) => {
-      const sc = r.scores ? HOUSES.map(([h]) => `${h[0]}${Number(r.scores[h]) || 0}`).join(" ") : "";
-      const right = `<div class="pd-acts"><span class="pd-badge ${esc(r.house)}">${esc(r.houseTh)}</span>${P("outfit") ? `<button class="btn sm" data-pd="rewear" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ใส่ชุดบ้านใหม่</button>` : ""}${P("reset") ? `<button class="btn sm" data-pd="move" data-key="${esc(r.key)}" data-name="${esc(r.name)}" data-v="${esc(r.house)}">ย้ายบ้าน</button><button class="btn sm d" data-pd="reset" data-key="${esc(r.key)}" data-name="${esc(r.name)}">ล้างผล</button>` : ""}</div>`;
-      return SX.row("", `<span class="ic">🧙</span>`, `${who(r)}${r.id ? ` <span class="pd-mu">ออนไลน์ [${esc(r.id)}]</span>` : ""}${sub2(r)}`, `${when(r.at)} · ${r.given ? "แอดมินให้บ้าน" : `คะแนน ${sc}${r.tied ? " · คะแนนเสมอ" : ""}`}`, right, false);
-    }).join("") || `<div class="empty">${f ? "ไม่พบ" : "ยังไม่มีใครผ่านการคัดสรร"}</div>`);
+    out.push(`<div class="sec"><span class="grow">คัดสรรแล้ว ${Number(X.total) || 0} คน · ให้บ้าน ย้ายบ้าน ล้างผล: กดชื่อในหน้าผู้เล่น › ⋯ › 🏰 บ้าน</span><button class="btn sm" data-pd="refresh">↻ รีเฟรช</button></div>${SX.links ? SX.links([["players", "👥 ไปหน้าผู้เล่น"]]) : ""}`);
     return out.join("");
   }
   // v0.3.22 ชุดประจำบ้าน: เลือกบ้าน (หรือ ไม่มีบ้าน) · ชาย/หญิง · ช่องละหนึ่งชิ้น
@@ -278,8 +266,6 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     if (a === "vplay1") { act("voicePlay", { slot: d.v }); return true; }
     if (a === "vset") { askVoice(d.v); return true; }
     if (a === "vdel") { SX.askText("ลบเสียง", `ลบเสียง "${d.name}" ที่อัปโหลดไว้ แล้วกลับไปใช้เสียงเริ่มต้น`, null, () => act("voiceDel", { slot: d.v }), { ok: "ลบ", danger: true }); return true; }
-    if (a === "move") { SX.pickList(`ย้าย ${d.name} ไปบ้าน`, HOUSES, d.v, (v) => { if (v !== d.v) act("move", { key: d.key, house: v }); }); return true; }
-    if (a === "give") { SX.pickList(`ให้ ${d.name} อยู่บ้าน (ไม่ต้องคัดสรร)`, HOUSES, "", (v) => act("give", { key: d.key, house: v })); return true; }
     if (a === "hours") {
       SX.askText("ช่วงเวลาเปิดรับ (เวลาในเกม)", "พิมพ์แบบ 17:00-19:00", `${X.from}-${X.to}`, (v) => {
         const m = /^\s*(\d{1,2}[:.]\d{2})\s*(?:-|ถึง)\s*(\d{1,2}[:.]\d{2})\s*$/.exec(v);
@@ -315,13 +301,10 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
       return true;
     }
     if (a === "qleave") { act("leaveQueue", { key: d.key }); return true; }
-    if (a === "rewear") { act("rewear", { key: d.key }); return true; }   // v0.12.5
     if (a === "tcancel") { SX.askText("ยกเลิกการลงทะเบียน", `ยกเลิกแบบทดสอบของ ${d.name} ต้องลงทะเบียนใหม่ ถ้าอยู่ในกลุ่ม คนที่เหลือในกลุ่มจะได้รับแจ้ง`, null, () => act("cancelTest", { key: d.key }), { ok: "ยกเลิก", danger: true }); return true; }
-    if (a === "reset") { SX.askText("ล้างผลคัดสรร", `ล้างผลของ ${d.name} คนนี้จะไม่มีบ้าน และลงทะเบียนคัดสรรใหม่ได้`, null, () => act("reset", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     return true;
   }
   function input(e) {
-    if (e.target && e.target.id === "pd-find") { find = e.target.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("pd-find", cp); return true; }
     if (e.target && e.target.id === "pd-ofind") { oFind = e.target.value; const cp = e.target.selectionStart; SX.renderAll(); caretEnd("pd-ofind", cp); return true; }
     const slot = e.target && e.target.dataset && e.target.dataset.pdslot;
     if (slot && e.target.value) { pickGear(slot, e.target.value); return true; }
@@ -331,5 +314,25 @@ body.pd-dock .app .main{max-height:calc(86vh - 20px)}`;
     ok: () => P("outfit"), ready: () => !!X, myG: () => (X && X.myG) || "M", click, input,
     render(set, g) { oSet = set; oG = g; return `<div class="pdg">${fitTab(true)}</div>`; },
   };
-  SX.registerPage(ID, { render, click, input, data(d) { if (!X && d && (d.myG === "F" || d.myG === "M")) oG = d.myG; X = d; return true; } });
+  // v0.15.0 หน้าต่าง 🏰 บ้าน ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const H4 = [["Gryffindor", "กริฟฟินดอร์", "#8a2a20"], ["Slytherin", "สลิธีริน", "#2f5d43"], ["Ravenclaw", "เรเวนคลอ", "#2c4a72"], ["Hufflepuff", "ฮัฟเฟิลพัฟ", "#a07b22"]];
+  let wSel = "", wKey = "";
+  const who4 = {
+    title: "🏰 บ้าน",
+    render(w, d) {
+      const own = `${w.key}|${w.house}`; if (wKey !== own) { wKey = own; wSel = ""; }   // เปลี่ยนคน หรือย้ายเสร็จแล้ว = เริ่มเลือกใหม่
+      const th = (id) => (H4.find((h) => h[0] === id) || [])[1] || "", may = !!(d.perms && d.perms.reset), ok = may && (w.house || (w.online && !w.busy));
+      const sc = w.scores ? ` · คะแนน ${H4.map(([h, n]) => `${n} ${Number(w.scores[h]) || 0}`).join(" · ")}` : "";
+      const info = w.house ? `ตอนนี้อยู่ <b>${th(w.house)}</b>${w.at ? ` · ${when(w.at)}` : ""}${w.given ? " · แอดมินใส่บ้านให้" : sc}` : `<b>ยังไม่มีบ้าน</b>${w.note ? ` · ${esc(w.note)}` : ""}${w.online ? "" : " · ต้องออนไลน์ก่อนถึงใส่บ้านให้ได้"}`;
+      const card = ([id, n, c]) => `<button class="${id === w.house ? "now" : wSel === id ? "sel" : ""}" style="--h:${c}" data-wh="pick|${id}" ${!ok || id === w.house ? "disabled" : ""}><img src="/Portkey_Bag/ui/skin/crest-${id.toLowerCase()}.png" alt="">${n}<small>${id === w.house ? "บ้านปัจจุบัน" : wSel === id ? "เลือกอยู่" : ""}</small></button>`;
+      const text = wSel ? `<b>${w.house ? `${th(w.house)} ➡ ${th(wSel)}` : `ใส่บ้าน${th(wSel)}`}</b><small>ชุดนักเรียนเปลี่ยนตามบ้านใหม่</small>` : w.house ? `<b>กดตราเพื่อเลือกบ้านใหม่</b>` : `<b>ยังไม่ได้เลือกบ้าน</b><small>กดตราเพื่อเลือกบ้านให้ หรือรอให้ผู้เล่นคัดสรรเอง</small>`;
+      return `<div class="adm-wh-i">${info}</div><div class="adm-wh-cr">${H4.map(card).join("")}</div><div class="adm-wh-f"><span>${text}</span>${w.house && w.online && d.perms.outfit ? `<button data-wh="rewear">ใส่ชุดบ้านใหม่</button>` : ""}${w.house && may ? `<button class="dg" data-wh="reset" data-ask="กดอีกครั้งเพื่อล้างผล">ล้างผล ให้คัดสรรใหม่</button>` : ""}${may ? `<button class="g" data-wh="save" ${wSel ? "" : "disabled"}>${w.house ? "ย้ายบ้าน" : "ใส่บ้านให้"}</button>` : ""}</div>`;
+    },
+    act(k, v, w) {
+      if (k === "pick") { wSel = v[0]; return true; }
+      if (k === "save") { if (!wSel) return false; act(w.house ? "move" : "give", { key: w.key, house: wSel }); return undefined; }
+      act(k, { key: w.key }); return undefined;
+    },
+  };
+  SX.registerPage(ID, { who: who4, render, click, input, data(d) { if (!X && d && (d.myG === "F" || d.myG === "M")) oG = d.myG; X = d; return true; } });
 })();

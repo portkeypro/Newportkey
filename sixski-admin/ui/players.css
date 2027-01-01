@@ -1,4 +1,4 @@
-/* SIXSKI_Admin v1.34.0: แดชบอร์ด + หน้าผู้เล่น + หน้าต่างกระเป๋า / ให้ไอเท็ม */
+/* SIXSKI_Admin v1.35.0: แดชบอร์ด + หน้าผู้เล่น + หน้าต่างกระเป๋า / ให้ไอเท็ม */
 :root { --ap-bd: #cdbb97; --ap-bg: #faf7ef; --ap-tx: #4B3730; --ap-mu: #72665E; --ap-on: #4B3730; --ap-ont: #F2F0E7; --ap-line: rgba(209,170,108,.35); --ap-soft: rgba(209,170,108,.16); --ap-cell: #faf7ef; --ap-sel: #f0e2c4; --ap-selb: #b8863b; --ap-red: #a3322a; }
 :root[data-dark="1"] { --ap-bd: #3a3822; --ap-bg: #232216; --ap-tx: #F2F0E7; --ap-mu: #a89c86; --ap-on: #D1AA6C; --ap-ont: #2D2A11; --ap-cell: #1c1b11; --ap-sel: #3a3019; --ap-selb: #D1AA6C; --ap-red: #ff9a8d; }
 .adm-pl-top button, .adm-pl-in button, .adm-pl-fl button, .adm-pl-ft button, .adm-dash-go button { font: 600 12px/1 Pridi, serif; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
@@ -134,3 +134,44 @@
 .adm-pl-bg.four { grid-template-columns: repeat(4, 1fr); height: 356px; margin: 0; }
 .adm-pl-ok { min-height: 20px; margin-top: 11px; text-align: center; font-size: 13px; font-weight: 600; color: #2f6b3f; }
 [data-dark="1"] .adm-pl-ok { color: #8fd19e; }
+
+/* v1.35.0 หน้าต่างรายคนของระบบอื่น (data-wh) */
+.adm-pl-of { padding: 7px 4px 2px; font-size: 12px; }
+#sheet-box.adm-wh { flex: none; max-height: none; width: 620px; max-width: 94vw; box-sizing: border-box; color: var(--ap-tx); }
+#sheet-box.adm-wh.wide { width: 860px; }
+.adm-wh-b { max-height: 64vh; overflow-y: auto; margin-top: 8px; }
+.adm-wh-i { margin: 0 0 10px; font-size: 13px; color: var(--ap-mu); }
+.adm-wh-i b { color: var(--ap-tx); }
+.adm-wh-h { display: flex; align-items: center; gap: 7px; margin: 12px 0 6px; font-size: 13.5px; font-weight: 600; }
+.adm-wh-h > span { flex: 1; }
+.adm-wh-b button { font: 600 12.5px/1 Pridi, serif; padding: 8px 12px; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
+.adm-wh-b button:hover:not(:disabled) { border-color: var(--ap-selb); }
+.adm-wh-b button:disabled { opacity: .4; cursor: default; }
+.adm-wh-b button.on { background: var(--ap-on); border-color: var(--ap-on); color: var(--ap-ont); }
+.adm-wh-b button.g { background: #3a7d4b; border-color: #3a7d4b; color: #fff; }
+.adm-wh-b button.dg { background: #f3dad5; border-color: #dba9a0; color: #8a2a20; }
+[data-dark="1"] .adm-wh-b button.dg { background: #572a26; border-color: #87473f; color: #ffd9d0; }
+.adm-wh-b button.sure, [data-dark="1"] .adm-wh-b button.sure { background: #a3322a; border-color: #a3322a; color: #fff; }
+.adm-wh-b button.s { padding: 5px 9px; font-size: 11.5px; }
+.adm-wh-a { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.adm-wh-a .in { width: 110px; height: 30px; box-sizing: border-box; }
+.adm-wh-a select.in { width: auto; }
+.adm-wh-f { display: flex; align-items: center; gap: 7px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ap-line); }
+.adm-wh-f > span { flex: 1; font-size: 13px; }
+.adm-wh-f small { display: block; font-size: 12px; color: var(--ap-mu); }
+.adm-wh-cr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.adm-wh-b .adm-wh-cr button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px 9px; font-size: 14px; border-width: 2px; }
+.adm-wh-cr img { height: 92px; }
+.adm-wh-cr small { font-size: 11px; font-weight: 400; min-height: 12px; }
+.adm-wh-b .adm-wh-cr button.now { border-color: var(--h); }
+.adm-wh-b .adm-wh-cr button.sel { background: var(--h); border-color: var(--h); color: #F2F0E7; }
+.adm-wh-l { display: flex; align-items: center; gap: 9px; padding: 6px 4px; border-top: 1px solid var(--ap-line); font-size: 13px; }
+.adm-wh-l > span { flex: 1; min-width: 0; }
+.adm-wh-l small { display: block; font-size: 11.5px; color: var(--ap-mu); }
+.adm-wh-l img { width: 30px; height: 30px; object-fit: contain; }
+.adm-wh-l > i { width: 30px; text-align: center; font-style: normal; font-size: 18px; }
+.adm-wh-ok { color: #3a7d4b; font-weight: 600; }
+[data-dark="1"] .adm-wh-ok { color: #8fd19e; }
+.adm-wh-bar { height: 8px; border-radius: 4px; background: var(--ap-soft); overflow: hidden; }
+.adm-wh-bar > i { display: block; height: 100%; background: #D1AA6C; }
+.adm-wh-b .adm-wh-cr button.now:disabled { opacity: 1; background: color-mix(in srgb, var(--h) 14%, var(--ap-bg)); }

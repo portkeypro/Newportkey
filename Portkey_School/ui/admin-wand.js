@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School v1.10.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
+// Portkey_School v1.11.0: หน้า "ร้านไม้กายสิทธิ์" ในเมนู Home (sixski-admin)
 //   v1.4.0 จุดร้าน + NPC ย้ายไป ADMIN › 🏪 ร้านค้า (ระบบร้าน = ร้านไม้กายสิทธิ์) · เปิดแบบไม้เลือกเจ้าของเสมอ
 //   📍 ร้าน · 🪄 ทรงไม้ · ✋ ด้าม (ชื่อ รหัส ราคา) · ⚙️ กติกา (ราคาไม้ เงิน/ไอเท็ม) · ❓ คำถาม · 👥 ใครมีไม้ + 🎁 แจกสกิน · 🔎 รหัสในเกม
 // หน้านี้แค่แสดงผลและส่งปุ่มที่กด สิทธิ์ตรวจที่เซิร์ฟทุกครั้ง
@@ -10,14 +10,14 @@
   const { esc } = SX;
   const act = (t, d) => SX.act(ID, t, d);
   const $ = (id) => document.getElementById(id);
-  const center = () => !!(SX.sees && SX.sees("shop")), giver = () => !!(SX.sees && SX.sees("give"));   // v1.5.0 หน้ากลางของเมนู ADMIN
+  const center = () => !!(SX.sees && SX.sees("shop"));   // v1.5.0 หน้ากลางของเมนู ADMIN
   let X = null, tab = "shop", sel = null, q = "", qsel = null;
   const opt = (v, cur, label) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
   const cn = () => (X.rule.cur === "s" ? X.sName : X.gName);
   const listOf = () => (tab === "handles" ? X.handles : X.styles);
   const NEW = () => ({ key: "", name: "", price: 0, on: true, colors: [{ code: "", name: "", hex: "#6b4428" }] });
 
-  const tabs = () => `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"], ["give", "🎁 แจกสกินไม้", "skin"]]) : ""}<div class="tabs">${[["shop", "📍 ร้าน"], ["styles", "🪄 ทรงไม้"], ["handles", "✋ ด้าม"], ["rule", "⚙️ กติกา"], ["quiz", `❓ คำถาม (${X.quiz.questions.length})`], ["own", `👥 ใครมีไม้ (${X.owners.length})`], ["ids", "🔎 รหัสในเกม"]]
+  const tabs = () => `${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}<div class="tabs">${[["shop", "📍 ร้าน"], ["styles", "🪄 ทรงไม้"], ["handles", "✋ ด้าม"], ["rule", "⚙️ กติกา"], ["quiz", `❓ คำถาม (${X.quiz.questions.length})`], ["ids", "🔎 รหัสในเกม"]]
     .filter(([k]) => k !== "shop" || !center()).map(([k, l]) => `<button class="${tab === k ? "on" : ""}" data-wd="tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   function shopTab() {
     const list = X.shops.map((n) => `<span class="sch-tag">🪄 ${esc(n)}</span>`).join(" ");
@@ -82,20 +82,10 @@
       ${os.map((o, i) => `<div class="sch-row"><input class="in" id="wd-qt-${i}" value="${esc(o.t)}" placeholder="ตัวเลือก ${i + 1}${i < 2 ? "" : " (เว้นว่างได้)"}" style="flex:1"><select id="wd-qk-${i}">${opt("", o.k, "นิสัย…")}${tr(o.k)}</select></div>`).join("")}
       <div class="sch-row" style="justify-content:flex-end">${cur.id ? `<button class="btn d" data-wd="qdel" data-v="${esc(cur.id)}">ลบ</button>` : ""}<button class="btn p" data-wd="qsave" data-v="${esc(cur.id)}">💾 บันทึก</button></div></div></div>`;
   }
-  function ownTab() {
-    const rows = X.owners.map((o) => `<tr><td>${esc(o.name)}${SX.sub ? SX.sub(o.sub) : ""}</td><td>${esc(o.wand)}${o.got ? "" : ` <span class="sch-tag">ยังไม่ได้รับไม้</span>`}${o.look ? `<div class="sch-mu">${o.skin ? "สกิน " : ""}${esc(o.look)}</div>` : ""}</td><td><button class="btn sm d" data-wd="take" data-key="${esc(o.key)}" data-name="${esc(o.name)}">ล้างผล</button></td></tr>`).join("")
-      || `<tr><td colspan="3" class="sch-mu">ยังไม่มีใครมีไม้</td></tr>`;
-    const all = (l) => l.flatMap((x) => x.colors.map((c) => opt(c.code, "", `${x.name} ${c.name}`))).join("");
-    const give = giver() ? "" : `<div class="sch-card"><div class="sch-h">🎁 แจกสกินไม้</div><div class="sch-row">
-      <select id="wd-g-key">${X.online.map((p) => opt(p.key, "", p.sub ? `${p.name} · ${p.sub}` : p.name)).join("") || opt("", "", "ไม่มีผู้เล่นออนไลน์")}</select><select id="wd-g-style">${all(X.styles)}</select><select id="wd-g-handle">${all(X.handles)}</select>
-      <button class="btn p" data-wd="give">🎁 ให้สกิน</button></div><div class="sch-mu">สกินเข้ากระเป๋าผู้เล่นทันที ไม่คิดเงิน</div></div>`;
-    return `${give}<div class="sch-card"><table class="sch-t"><tr><th>นักเรียน</th><th>ไม้</th><th></th></tr>${rows}</table>
-      <div class="sch-mu">ล้างผล = ไม้หายจากกระเป๋า ผลที่ไม้เลือกถูกลบ และทำแบบทดสอบใหม่ได้ · สกินที่ซื้อไว้ยังอยู่ · ไม่คืนเงินอัตโนมัติ</div></div>`;
-  }
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
     if (tab === "shop" && center()) tab = "styles";
-    return `<div class="sch">${tabs()}${tab === "styles" || tab === "handles" ? partTab() : tab === "ids" ? idsTab() : tab === "rule" ? ruleTab() : tab === "quiz" ? quizTab() : tab === "own" ? ownTab() : shopTab()}</div>`;
+    return `<div class="sch">${tabs()}${tab === "styles" || tab === "handles" ? partTab() : tab === "ids" ? idsTab() : tab === "rule" ? ruleTab() : tab === "quiz" ? quizTab() : shopTab()}</div>`;
   }
   function click(e) {
     const el = e.target.closest("[data-wd]");
@@ -118,7 +108,6 @@
     if (a === "prices") { SX.askText("ใช้ราคาที่แนะนำ", "ราคาทรงและด้ามตั้งต้นทั้ง 22 แบบจะเปลี่ยนเป็นราคาที่แนะนำ (500-2,500) แล้วแก้ทีละแบบต่อได้", null, () => act("suggestPrices", {}), { ok: "ใช้ราคานี้" }); return true; }
     if (a === "tryRow") { act("tryRow", { row: $("wd-row").value.trim() }); return true; }
     if (a === "ask") { act("askIds", {}); return true; }
-    if (a === "give") { act("giveSkin", { key: $("wd-g-key").value, style: $("wd-g-style").value, handle: $("wd-g-handle").value }); return true; }
     if (a === "del") { const kind = tab; SX.askText("เอาออกจากร้าน", "คนที่ซื้อไปแล้วยังใช้ได้", null, () => { act("delPart", { kind, key: d.v }); sel = null; }, { ok: "เอาออก", danger: true }); return true; }
     if (a === "saveRule") {
       const pb = document.querySelector('input[name="wd-pay"]:checked');
@@ -126,7 +115,6 @@
         itemQty: Number($("wd-iqty").value), draw: Number($("wd-draw").value), lockCast: $("wd-lock").checked, needForEnroll: $("wd-ne").checked });
       return true;
     }
-    if (a === "take") { SX.askText("ล้างผล", `ล้างผลไม้ของ ${d.name}? ไม้หายจากกระเป๋าและทำแบบทดสอบใหม่ได้ (ไม่คืนเงิน)`, null, () => act("takeWand", { key: d.key }), { ok: "ล้างผล", danger: true }); return true; }
     if (a === "qsel") { qsel = d.v; SX.renderAll(); return true; }
     if (a === "qsave") {
       const opts = [];
@@ -148,5 +136,20 @@
     }
     return false;
   }
-  SX.registerPage(ID, { render, click, input, data(d) { X = d; return true; } });
+  // v1.11.0 หน้าต่าง 🪄 ไม้กายสิทธิ์ ในหน้าผู้เล่น (sixski-admin 1.35.0+ วาดกรอบและส่งปุ่มให้)
+  const who = {
+    title: "🪄 ไม้กายสิทธิ์",
+    render(w, d) {
+      const all = (l) => `<option value="">ไม่ให้</option>${l.flatMap((x) => x.colors.map((c) => opt(c.code, "", `${x.name} ${c.name}`))).join("")}`;
+      return `<div class="adm-wh-i">${w.wand ? `ไม้: <b>${esc(w.wand)}</b>${w.got ? "" : " · ยังไม่ได้รับไม้"}${w.look ? `<br>หน้าตา: ${w.skin ? "สกิน " : ""}${esc(w.look)}` : ""}` : "<b>ยังไม่มีไม้</b> · ยังไม่ได้ทำแบบทดสอบ"}</div>
+        ${w.wand ? `<div class="adm-wh-h"><span>ล้างผล: ไม้หายจากกระเป๋าและทำแบบทดสอบใหม่ได้ สกินที่มียังอยู่ ไม่คืนเงิน</span><button class="s dg" data-wh="take" data-ask="กดอีกครั้งเพื่อล้างผล">ล้างผล</button></div>` : ""}
+        <div class="adm-wh-h">🎁 ให้สกินไม้</div>${w.online ? `<div class="adm-wh-a"><label>ทรง <select id="wd-w-style" class="in">${all(d.styles)}</select></label><label>ด้าม <select id="wd-w-handle" class="in">${all(d.handles)}</select></label><button class="g" data-wh="give">ให้</button></div>` : `<div class="adm-wh-i">ต้องออนไลน์ก่อนถึงให้สกินได้</div>`}`;
+    },
+    act(k, v, w, d, val) {
+      if (k === "take") { act("takeWand", { key: w.key }); return undefined; }
+      const style = val("wd-w-style"), handle = val("wd-w-handle"); if (!style && !handle) { SX.toast("เลือกทรงหรือด้ามก่อน", false); return false; }
+      act("giveSkin", { key: w.key, style, handle }); return undefined;
+    },
+  };
+  SX.registerPage(ID, { who, render, click, input, data(d) { X = d; return true; } });
 })();
