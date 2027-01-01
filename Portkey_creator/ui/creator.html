@@ -256,8 +256,8 @@ function pickerHtml(sec) {
   const rec = recent().map((x) => `<i data-pkrec="${k}" data-hex="${x}" style="background:${x}" title="${x.toUpperCase()}"></i>`).join("");
   return `<div class="pick" data-pk="${k}"><div class="pkh"><span>หรือเลือกสีเอง</span><span class="pkv"><i style="background:${own ? sec.hex : "transparent"}"></i>${esc(shown)}</span></div><div class="pkb"><div class="sq" data-pksq="${k}" style="background:linear-gradient(to top,#000,rgba(0,0,0,0)),linear-gradient(to right,#fff,hsl(${Math.round(c.h)},100%,50%))"><span class="knob" style="left:${c.s * 100}%;top:${(1 - c.v) * 100}%;background:${hex}"></span></div><div class="pkr"><label>เฉดสี</label><div class="hue" data-pkhue="${k}"><span class="knob2" style="left:${c.h / 3.6}%"></span></div><label>รหัสสี</label><input class="hex" data-pkhex="${k}" maxlength="7" value="${hex}">${rec ? `<div class="recent"><label>สีที่เลือกล่าสุด</label><div>${rec}</div></div>` : ""}${sec.key === "browColour" ? `<button class="reset${sec.hex === "hair" ? " on" : ""}" data-pkhair="1">ใช้สีเดียวกับผม</button>` : ""}<button class="reset" data-pkreset="${k}" data-i="${sec.emptyFirst ? 0 : Math.max(0, sec.index)}">กลับไปใช้สีของเกม</button></div></div></div>`;
 }
-const NUM_CARDS = new Set(["hairStyle"]);   // v1.14.0 ทรงผม = ช่องตัวเลข (ไม่มีรูป) · แบบสำเร็จรูป = แถบจุด
-const useDots = (sec) => !sec.color && !IMG[sec.key] && !NUM_CARDS.has(sec.key);
+// v1.14.0 ทรงผม / แบบสำเร็จรูป = แถบจุดเหมือนหมวดคิ้ว (ไม่มีรูป)
+const useDots = (sec) => !sec.color && !IMG[sec.key];
 function dotsHtml(sec) {
   const k = esc(sec.key), last = sec.count - 1;
   // v1.14.0 แบบที่แอดมินเปิดให้เลือก (แบบสำเร็จรูป) = แสดงเฉพาะจุดนั้น · ลูกศรข้ามไปแบบถัดไปที่เปิด
