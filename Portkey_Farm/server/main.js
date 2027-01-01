@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.23.0";   // v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.24.0";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -1626,7 +1626,7 @@ function binHarvest(player, h) {
   }
   let img = ""; try { const it = (bag().items() || []).find((x) => x.id === j.out); img = (it && it.image) || ""; } catch { img = ""; }
   const gc = settings.harvest.got || {};
-  send(player, "pkfarm:got", { items: gc.on === false ? [] : [{ label, qty: j.n, img, note: "" }], bad: "", sec: gc.sec || 4, pos: gotPos(gc) });
+  send(player, "pkfarm:got", { items: [{ label, qty: j.n, img, note: "" }], bad: "", sec: gc.sec || 4, pos: gotPos(gc) });
   questEvent(player, "farm", { id: j.out, name: label, n: j.n });
   log("farmCompostTake", player, null, { bin: b.name, got: [{ itemId: j.out, qty: j.n }], owner: j.ownerName, stolen: j.owner !== me });
 }
@@ -1798,7 +1798,7 @@ function doHarvest(player, h) {
   const cards = gets.slice().sort((a, b) => (seedIds.has(a.itemId) ? 1 : 0) - (seedIds.has(b.itemId) ? 1 : 0))
     .map((g) => ({ label: bag().itemLabel(g.itemId), qty: g.qty, img: imgOf(g.itemId), note: seedIds.has(g.itemId) ? "เมล็ดคืน" : "" }));
   const gc = settings.harvest.got || {};
-  send(player, "pkfarm:got", { items: gc.on === false ? [] : cards, bad: cards.length ? "" : "รอบนี้ไม่ได้ผลผลิต", sec: gc.sec || 4, pos: gotPos(gc) });
+  send(player, "pkfarm:got", { items: cards, bad: cards.length ? "" : "รอบนี้ไม่ได้ผลผลิต", sec: gc.sec || 4, pos: gotPos(gc) });
   workFor(player, 60);
   log("farmHarvest", player, null, { plant: [...names].join(", "), n: r.inside.length, got: gets, point: r.pt.name });
   // v2.4.1 🩸 ชุดสถานะ (ตั้งแยกต่อพืช) เริ่มหลังเก็บเสร็จเท่านั้น
