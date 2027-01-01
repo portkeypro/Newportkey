@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.4.0";
+const VERSION = "0.5.0";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -271,6 +271,7 @@ function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n
 const garden = createGarden({ work: workFor, RES, VERSION, store, save, flush: flushNow, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy: (p) => demos.has(p.id), stow: stop, sizeOf: () => size, ANIM, lastErr: () => lastErr });
 const guard = (name, fn) => (p, raw) => { try { fn(p, raw); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.message}`); } };
 Events.onClient("pkgn:grab", guard("grab", garden.grab));
+Events.onClient("pkgn:miss", guard("miss", garden.miss));   // v0.5.0 กด F แต่เอื้อมไม่ถึงโนม
 Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
 Events.onClient("pkgn:pinop", guard("pin", garden.pinOp));
 Events.onClient("pkgn:map", guard("map", garden.mapped));

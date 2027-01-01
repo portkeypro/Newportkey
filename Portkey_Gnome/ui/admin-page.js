@@ -9,6 +9,7 @@
   const cur = () => (X && (X.list.find((g) => g.id === sel) || X.list[0])) || null;
   const pic = (x) => (x.image ? `<img src="${esc(/^(https?:|\/|data:|fw:)/.test(x.image) ? x.image : typeof window.PKBagImg === "function" ? window.PKBagImg(x.image) : `/Portkey_Bag/ui/${x.image}`)}" alt="" loading="lazy">` : `<span class="gi-ic">${esc(x.icon || "📦")}</span>`);
   const num = (g, k) => `<input class="in gnm-n" id="gnm-${k}" data-gnn="${k}" data-keep="no" inputmode="numeric" value="${g[k]}">`;
+  const rule = (k) => `<input class="in gnm-n" id="gnm-${k}" data-gnr="${k}" data-keep="no" inputmode="decimal" value="${(X.rules || {})[k]}">`;
   const line = (ic, a, b, right) => `<div class="rw"><span class="ic">${ic}</span><div class="t"><div class="a">${a}</div>${b ? `<div class="b">${b}</div>` : ""}</div><span class="gnm-r">${right}</span></div>`;
 
   function render() {
@@ -21,6 +22,8 @@
       ${line("⏱", "ตัวใหม่โผล่หลังโดนจับ", "", `${num(g, "respMin")}<i>ถึง</i>${num(g, "respMax")}<i>วินาที</i>`)}
       ${line("🎁", "โอกาสได้ของเมื่อขว้างพ้นเขต", "", `${num(g, "chance")}<i>%</i>`)}
       ${line("🧺", "ของที่สุ่มได้", !X.hasBag ? "⚠️ ไม่พบ Portkey_Bag" : g.items.length ? `สุ่ม 1 อย่าง จาก ${g.items.map((x) => esc(x.label)).join(", ")}` : "ยังไม่ได้เลือก ผู้เล่นจะไม่ได้ของ", `<button class="btn" data-gn="items">เลือกของ</button>`)}
+      ${line("✋", "ระยะที่เอื้อมจับได้", "ใช้กับทุกสวนและโนมที่บุกแปลงผัก", `${rule("grabM")}<i>เมตร</i>`)}
+      ${line("💢", "คว้าพลาดแล้วจับไม่ได้", "กดซ้ำระหว่างนี้เริ่มนับใหม่ ถ้ากำลังวิ่งจะล้ม · 0 = ปิด", `${rule("missSec")}<i>วินาที</i>`)}
       ${line("🔊", "เสียงร้องตอนโดนจับ", "กดแล้วได้ยินตัวอย่างทันที", X.cries.map(([k, t]) => `<button class="btn sm${g.cry === k ? " p" : ""}" data-gn="cry" data-k="${k}">${esc(t)}</button>`).join(""))}
       ${line("👜", "กด G เก็บเข้ากระเป๋า", "ตั้งราคารับซื้อโนมได้ในหน้าร้านค้า", SX.sw(g.bag, 'data-gn="sw" data-k="bag"'))}
       ${line("🕳", "กองดินที่ปากรู", "", SX.sw(g.mound, 'data-gn="sw" data-k="mound"'))}
@@ -64,6 +67,7 @@
     return true;
   }
   function change(e) {
+    const r = e.target.dataset && e.target.dataset.gnr; if (r) { act("rule", { k: r, v: e.target.value.trim().replace(",", ".") }); return true; }
     const k = e.target.dataset && e.target.dataset.gnn, g = cur(); if (!k || !g) return false;
     act("set", { id: g.id, k, v: e.target.value.trim() }); return true;
   }
