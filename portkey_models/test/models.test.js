@@ -62,7 +62,7 @@ test("โนม: โมเดลใช้วัสดุ MI_Gnome ในตั�
   const imp = at + u.readInt32LE(at + 40), exp = at + u.readInt32LE(at + 44), last = u.readBigUInt64LE(exp - 8), slot = -((exp - imp) / 8), data = at + u.readInt32LE(at + 52) + u.readInt32LE(at + 56);
   assert.strictEqual(last, hash, "โมเดลไม่ได้ชี้ไปที่ MI_Gnome"); assert.strictEqual(u.readInt32LE(data + 2070), slot, "ช่องวัสดุว่าง");
 });
-for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", "LaceFan", "MoonLantern", "Backpack", "BookSatchel", "SatchelStrap", "DoctorBag", "VelvetBag"]) test(`${N}: ทุกชิ้นตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่ม`, () => {
+for (const N of ["RoseBouquet", "DaisyBouquet", "LaceParasol", "BlackUmbrella", "LaceFan", "MoonLantern", "Backpack", "BookSatchel", "SatchelStrap", "DoctorBag", "VelvetBag", "ManRobeG", "ManRobeH", "ManRobeR", "ManRobeS"]) test(`${N}: ทุกชิ้นตรงกับสารบัญ และมีค่าที่ Hogwarts Legacy ต้องอ่านเพิ่ม`, () => {
   const t = fs.readFileSync(path.join(root, `paks/portkey${N.toLowerCase()}.utoc`)), u = fs.readFileSync(path.join(root, `paks/portkey${N.toLowerCase()}.ucas`)), names = t.toString("latin1");
   for (const f of [`SK_${N}`, `MI_${N}`, `T_${N}_D`, `T_${N}_N`, `SK_${N}_Skeleton`]) assert.ok(names.includes(`${f}.uasset`), f);
   const n = t.readUInt32LE(24), bs = t.readUInt32LE(44), at = 144 + 12 * n, bl = at + 10 * n, meta = t.length - 33 * n, got = [];
@@ -152,7 +152,7 @@ test("ชุดเอี๊ยม ผ้าคลุม เบเรต์: ม�
     const ga = pkgsOf(n).find((x) => x.names.includes("OutfitItems") && x.names.includes(c.ga)); assert.ok(ga, n);
     for (const h of ["GRYFFINDOR", "HUFFLEPUFF", "RAVENCLAW", "SLYTHERIN"]) assert.ok(ga.names.includes(`EGearHouseID::HOUSE_${h}`), `${n} ${h}`);
     if (n === "portkeycapelet_p") { const v = floats(ga, "UV scale"); assert.strictEqual(v.length, 5); assert.strictEqual(new Set(v.slice(1)).size, 4); assert.ok(v.every((x) => x >= 1 && x < 1.01)); }
-    if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && has("Socks") && !has("Shoes")); }
+    if (n === "portkeypinafore_p") { const has = (k) => { const j = ga.names.indexOf(k), b = Buffer.alloc(8); b.writeUInt32LE(j, 0); return j >= 0 && ga.b.indexOf(b, ga.b.readInt32LE(56)) >= 0; }; assert.ok(has("Upper") && !has("Socks") && !has("Shoes"), "ถุงเท้าเดิมต้องไม่มี ไม่งั้นขาจริงไม่ขึ้น"); }
   }
 });
 /** เซิร์ฟ + เครื่องผู้เล่นจำลองของ /vestcheck */
@@ -198,6 +198,38 @@ test("/setcheck: ชิ้นที่ไม่ได้ใส่ ตัวแ�
   for (const r of [/Dress: none -> wear Outfit 106/, /Cape: Back_006_Common OK/, /Beret: none/, /female characters only/, /NOT loaded: Cape ->/]) assert.match(w.text(), r);
   w = vest({ p: { gear: null }, noPos: true }); w.sv.chatCommand(w.p, "", "setcheck"); assert.match(w.text(), /Dress: could not read it[\s\S]*could not test on your PC/);
   w = vest({ silent: true }); w.sv["pkmodels:set"](w.p, { ok: [true] }); assert.strictEqual(w.chat.length, 0); w.sv.chatCommand(w.p, "", "setcheck"); const k = w.chat.length; w.sv["pkmodels:set"](w.p, "{bad"); w.sv["pkmodels:set"](w.p, { ok: [] }); assert.strictEqual(w.chat.length, k + 1);
+});
+/** เซิร์ฟจำลองของ /maleshow */
+function show(o = {}) {
+  const sv = {}, chat = [], made = [], gone = [];
+  const p = { id: 7, virtualWorld: o.world || 0, location: () => { if (o.noPos) throw new Error("x"); return { x: 1000, y: 2000, z: 590, yaw: o.yaw || 0, areaId: o.area }; } };
+  require("vm").runInNewContext(fs.readFileSync(path.join(root, "server/main.js"), "utf8"), { console: { log() {}, warn() {} }, Date, Math, Number, Exports: { register() {}, get: () => (o.noAdmin ? null : { can: (_, k) => k === "Portkey_Clothes.manage" && o.can !== false }) }, Chat: { sendToPlayer: (_, t, x) => chat.push([t, x.color === 0xe0b04fff]) },
+    WorldObject: { create: (k, m, q) => { const r = { k, m, q, par: {}, setVirtualWorld: (...v) => { r.vw = v; }, setMaterialParam: (_, a, b) => { r.par[a] = b; return !(o.refuse || "").includes(a) || !o.refuse; } }; if (made.length === o.failAt) { made.push(null); return undefined; } made.push(r); return r; }, destroy: (k) => gone.push(k) },
+    Events: { on: (n, f) => { const old = sv[n]; sv[n] = old ? (...x) => { old(...x); f(...x); } : f; }, onClient() {} } });
+  return { p, sv, chat, made, gone, text: () => chat.map((x) => x[0]).join("\n"), cmd: (m, a) => sv.chatCommand(p, m, "maleshow", a) };
+}
+test("/maleshow: หุ่น 4 บ้านเรียงตรงหน้า หันหาคนเรียก สีมาจากไฟล์ในชุด หมดเวลาเอง", () => {
+  for (const yaw of [0, 90, -135]) {
+    const w = show({ yaw }); w.cmd("/maleshow"); assert.strictEqual(w.made.length, 4); assert.ok(w.chat.every((x) => x[1]), w.text()); assert.ok(!/[^\x20-\x7e\n]/.test(w.text()));
+    const mx = w.made.reduce((a, r) => a + r.q.x, 0) / 4 - 1000, my = w.made.reduce((a, r) => a + r.q.y, 0) / 4 - 2000, f = yaw * Math.PI / 180;
+    assert.ok(Math.abs(mx - 280 * Math.cos(f)) < 1e-6 && Math.abs(my - 280 * Math.sin(f)) < 1e-6);
+    for (const r of w.made) { assert.strictEqual(r.q.z, 500); assert.ok(r.q.ttl === 300 && r.q.collision === false); const g = (r.q.yaw - 90) * Math.PI / 180; assert.ok(Math.cos(g) * Math.cos(f) + Math.sin(g) * Math.sin(f) < -0.999, "หุ่นไม่หันหาคนเรียก"); }
+    for (let i = 1; i < 4; i++) assert.ok(Math.hypot(w.made[i].q.x - w.made[i - 1].q.x, w.made[i].q.y - w.made[i - 1].q.y) > 100, "หุ่นชนกัน");
+  }
+  const w = show(); w.cmd("/maleshow"); const shared = fs.readdirSync(path.join(root, "paks")).filter((x) => x.endsWith(".ucas")).map((x) => fs.readFileSync(path.join(root, "paks", x)));
+  for (const r of w.made) for (const a of [r.m, ...Object.values(r.par)]) assert.ok(shared.some((u) => u.includes(a.split(".")[0])), a);
+  assert.strictEqual(new Set(w.made.map((r) => r.m)).size, 4); assert.ok(w.made.every((r) => Object.keys(r.par).length === 3 && !r.vw));
+});
+test("/maleshow: เรียกซ้ำ = เก็บชุดเก่าก่อน · off และออกเกม = เก็บครบ · ในอาคาร / โลกแยกเห็นด้วย", () => {
+  const w = show({ area: "Hogwarts", world: 3 }); w.cmd("/maleshow"); assert.deepStrictEqual([...w.made[0].vw], [3, "Hogwarts"]); w.cmd("/maleshow"); assert.strictEqual(w.gone.length, 4); assert.strictEqual(new Set(w.made.map((r) => r.k)).size, 8);
+  w.cmd("/maleshow off", ["off"]); assert.strictEqual(w.gone.length, 8); w.cmd("/maleshow off"); assert.strictEqual(w.gone.length, 8); assert.strictEqual(w.made.length, 8); assert.match(w.text(), /removed[\s\S]*nothing to remove/);
+  w.cmd("/maleshow"); w.sv.playerDisconnected(w.p); assert.strictEqual(w.gone.length, 12);
+});
+test("/maleshow: ไม่ใช่แอดมิน อ่านตำแหน่งไม่ได้ สร้างไม่ได้บางตัว สีไม่เข้า = บอกตรงจุด ไม่พัง", () => {
+  for (const o of [{ can: false }, { noAdmin: true }]) { const w = show(o); w.cmd("/maleshow"); assert.strictEqual(w.made.length, 0); assert.match(w.text(), /admins only/); }
+  let w = show({ noPos: true }); w.cmd("/maleshow"); assert.strictEqual(w.made.length, 0); assert.match(w.text(), /could not read/);
+  w = show({ failAt: 1 }); w.cmd("/maleshow"); assert.match(w.text(), /FAILED: Hufflepuff[\s\S]*3 mannequins/); w.cmd("/maleshow off"); assert.strictEqual(w.gone.length, 3);
+  w = show({ refuse: "Diffuse Map" }); w.cmd("/maleshow"); assert.match(w.text(), /FAILED: Gryffindor, Hufflepuff, Ravenclaw, Slytherin/); w.cmd("/maleshow off"); assert.strictEqual(w.gone.length, 4);
 });
 test("ประกาศ exports api ไว้ ไม่งั้นระบบอื่นอ่านเลขเวอร์ชันไม่ได้", () => { assert.deepStrictEqual(JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8")).mafiahub.exports, ["api"]); });
 test("ไฟล์ที่ package.json เรียกมีจริง · เลขเวอร์ชันตรงกัน", () => {

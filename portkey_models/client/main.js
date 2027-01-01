@@ -1,4 +1,4 @@
-// portkey_models v1.0.18 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
+// portkey_models v1.0.19 — /vestcheck: ลองเปิดโมเดลชุดกั๊กในเครื่องนี้ (เห็นคนเดียว 20 วินาที)
 const VEST = "/Game/RiggedObjects/Characters/Human/Clothing/Upper_F/Jacket_ArcaneVest01/SK_HUM_F_Upp_ArcaneVest01_Master.SK_HUM_F_Upp_ArcaneVest01_Master";
 let shown = [], timer = null;
 function clear() { if (timer) clearTimeout(timer); timer = null; for (const h of shown) { try { Blueprints.destroy(h); } catch { /* หายไปแล้ว */ } } shown = []; }
