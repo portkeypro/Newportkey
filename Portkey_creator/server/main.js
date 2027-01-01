@@ -7,6 +7,7 @@
 // - ตั้งค่าในเมนูแอดมิน sixski-admin (Home) > หน้าสร้างตัวละคร · สิทธิ์ "Portkey_creator.settings" / ".open"
 // - ไฟล์: data\Portkey_creator\settings.json · characters.json
 // - คำสั่งแชตในเกม: /checkcreator · /hairinfo · /แต่งตัวใหม่ <ID>
+// - v1.13.0 แปลงร่าง (แอดมิน): สลับเป็นตัวละครอีกเพศ แต่งได้ จำไว้ครั้งหน้า กลับร่างเดิมได้ · หน้าตาตัวละครจริงไม่ถูกเขียนทับ
 // - v1.12.0 แบบสำเร็จรูปที่ให้เลือก (ตั้งในเมนูแอดมิน เช่น 1-5, 31-34) · ปุ่ม "ปรับส่วนสูงหลังบันทึก" · แจ้งผลใส่หน้าตากลับในแชต
 // - v1.11.0 ปรับส่วนสูงระหว่างแต่ง: บอกผู้เล่น (pkcreator:rescaled) ให้ใส่ตัวที่แต่งไว้กลับ · ร่างที่บันทึกไม่ตรง = เตือน
 // - v1.9.0 ส่วนสูง 90–110% (player.setScale ทั้งตัว เท้าติดพื้น) เก็บแยกตามตัวละคร
@@ -17,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -39,6 +40,7 @@ function findResDir() {
 const DATA_DIR = process.env.PKCREATOR_DATA_DIR || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
 const SETTINGS_FILE = path.join(DATA_DIR, "settings.json");
 const CHARS_FILE = path.join(DATA_DIR, "characters.json");
+const FORMS_FILE = path.join(DATA_DIR, "forms.json");
 function readJson(file, fallback) {
   if (!fs.existsSync(file)) return fallback;
   try { return JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, "")); }
@@ -154,6 +156,10 @@ const saveSettings = () => writeJson(SETTINGS_FILE, settings);
 let chars = readJson(CHARS_FILE, {});
 if (!chars || typeof chars !== "object" || Array.isArray(chars)) chars = {};
 const saveChars = () => writeJson(CHARS_FILE, chars);
+// v1.13.0 แปลงร่าง: characterId -> { look (ร่างแปลง), height, real (หน้าตาจริงก่อนแปลง), realGender, on, t }
+let forms = readJson(FORMS_FILE, {});
+if (!forms || typeof forms !== "object" || Array.isArray(forms)) forms = {};
+const saveForms = () => writeJson(FORMS_FILE, forms);
 
 // ---------------------------------------------------------------------
 // Foundations (hmp-core)
@@ -400,10 +406,15 @@ function openFor(player, by, opts) {
   const cid = create ? null : learnChar(player);
   if (!cid && !create) { console.error(`[${RES}] cannot open creator for player ${player.id} (${nameOf(player)}): no active Foundations character`); return { error: "ผู้เล่นคนนี้ยังไม่ได้เลือกตัวละคร ให้ออกแล้วเข้าเกมใหม่" }; }
   // วาร์ปไปจุดสร้างตัวละคร: เฉพาะตัวละครใหม่ (สร้างใหม่ / เพิ่งเกิดครั้งแรก) · รีสกินตัวละครเดิม = แต่งตรงที่ยืน
+  const form = !create && !!(opts && opts.form), fr = cid ? forms[cid] : null;
+  if (!form && fr && fr.on) return { error: "ผู้เล่นคนนี้แปลงร่างอยู่ ให้กดกลับร่างเดิมก่อน (ไม่งั้นร่างแปลงจะทับหน้าตาจริง)" };
+  if (formBusy.has(player.id)) return { error: "กำลังเปลี่ยนร่างอยู่ รอสักครู่" };
   const warp = !!settings.spot && (create || !!(opts && opts.fresh));
   const here = posOf(player);
   const back = warp && !create ? here : null;
-  const sess = { height: heightOf(cid), oldHeight: heightOf(cid), cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
+  const nowH = form && fr && fr.on ? cleanHeight(fr.height) || 100 : heightOf(cid);   // ส่วนสูงของร่างที่ยืนอยู่ตอนนี้
+  const height = form && fr && fr.look ? cleanHeight(fr.height) || 100 : nowH;
+  const sess = { form, height, oldHeight: nowH, cid, create, warp, here: here ? { x: here.x, y: here.y, z: here.z } : null, back: back ? { x: back.x, y: back.y, z: back.z - FEET } : null, world: null, timer: null, by: by || null, saving: false };
   if (settings.isolate) {
     const cur = worldOf(player);
     if (cur === 0) { const w = WORLD_BASE + (Number(player.id) || 0); if (setWorld(player, w)) sess.world = w; }
@@ -415,11 +426,12 @@ function openFor(player, by, opts) {
   const info = charInfo.get(player.id) || {};
   send(player, "pkcreator:open", {
     spot: warp ? settings.spot : null, camera: CAMERAS[settings.camera], hour: settings.hour, selfTime: settings.selfTime, clearWeather: settings.clearWeather,
-    hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired,
+    hidden: settings.hidden, thai: settings.thai && !form, thaiRequired: settings.thaiRequired && !form,
+    form: form ? { gender: formGender(fr), look: fr && fr.look && !fr.on ? fr.look : null, on: !!(fr && fr.on) } : null,   // v1.13.0 แปลงร่าง
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
     profile: (cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
-    height: heightOf(cid), heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
-    presets: settings.presets ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
+    height, heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
+    presets: settings.presets && !form ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
   });
   console.log(`[${RES}] opened creator for player ${player.id} (${nameOf(player)}) ${create ? "to create a new character" : `character ${cid}`}${by ? ` by ${nameOf(by)}` : ""}`);
@@ -431,7 +443,7 @@ function finish(player, keep) {
   if (!sess) return;
   sessions.delete(player.id);
   clearTimeout(sess.timer);
-  if (keep && sess.cid) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now(), height: sess.height }; saveChars(); }
+  if (keep && sess.cid && !sess.form) { chars[sess.cid] = { ...(chars[sess.cid] || {}), t: Date.now(), height: sess.height }; saveChars(); }
   if (sess.create) pendingCreate.delete(player.id);
   if (!player.connected) return;
   // ไม่บันทึก = คืนส่วนสูงเดิม · ตัวละครใหม่ที่สร้างสำเร็จ ส่วนสูงเก็บใน createCharacter แล้ว
@@ -538,11 +550,13 @@ function onCharacterLoaded(payload) {
   charOf.set(player.id, String(c.id));
   charInfo.set(player.id, { createdAt: timeOf(c.createdAt || c.created_at || c.created), name: characterName(c) });
   spawned.delete(player.id);
+  if (forms[String(c.id)] && forms[String(c.id)].on) formLeft.add(player.id);   // ออกเกมทั้งที่แปลงร่างอยู่
 }
 function onSpawnComplete(payload) {
   const player = playerOf(payload);
   if (!player) return;
   spawned.add(player.id);
+  if (formLeft.delete(player.id)) setTimeout(() => formRejoin(player), 4000);
   { const cid = charOf.get(player.id); const h = heightOf(cid); if (cid && h !== 100) setHeight(player, h, "spawn"); }
   // เกิดในโลกแล้วยังค้างในมิติส่วนตัวของหน้าสร้างตัวละคร ทั้งที่ไม่ได้แต่งอยู่ = ย้ายกลับมิติ 0
   if (!sessions.has(player.id) && isOurWorld(worldOf(player))) { console.error(`[${RES}] player ${player.id} spawned inside creator world ${worldOf(player)}: moving back to world 0`); setWorld(player, 0); }
@@ -560,12 +574,14 @@ function onCharacterUnloading(payload) {
   const player = playerOf(payload);
   if (!player) return;
   if (sessions.has(player.id)) finish(player, false);
+  formProtect(charOf.get(player.id));
   spawned.delete(player.id);
 }
 function onDisconnect(player) {
   if (!player) return;
   const sess = sessions.get(player.id);
   if (sess) { clearTimeout(sess.timer); sessions.delete(player.id); }
+  formProtect(charOf.get(player.id)); formLeft.delete(player.id); formBusy.delete(player.id);
   charOf.delete(player.id); charInfo.delete(player.id); spawned.delete(player.id); sawCreator.delete(player.id); pendingLook.delete(player.id); lastClose.delete(player.id);
   ready.delete(player.id); loginDone.delete(player.id); pendingCreate.delete(player.id);
 }
@@ -580,6 +596,11 @@ function onSave(player, raw) {
   const sess = player && sessions.get(player.id);
   if (!sess) return;
   const d = parse(raw);
+  if (sess.form) {   // แปลงร่าง: เก็บแยก ไม่แตะชื่อ วันเกิด และหน้าตาจริง
+    pendingLook.set(player.id, { until: Date.now() + LOOK_WAIT_MS, cid: sess.cid, form: true, height: sess.height, gender: genderOf(d.gender) });
+    send(player, "pkcreator:commit", {});
+    return;
+  }
   const thai = cleanThai(d.thai);
   if (settings.thai && settings.thaiRequired && !thai) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อก่อนนะ", false);
   if (d.needPronoun && !pronounOf(d.pronoun)) return toast(player, "เลือกเพศตัวละครก่อนนะ", false);
@@ -650,6 +671,7 @@ function onAppearanceChanged(player, look, revision) {
   if (Date.now() > pend.until) { pendingLook.delete(player.id); console.error(`[${RES}] look of player ${player.id} arrived too late, not saved`); return; }
   if (!look || typeof look !== "object") return;
   pendingLook.delete(player.id);
+  if (pend.form) { formSaved(player, pend, look); return; }
   const warn = checkGender(player, pend.gender, look, `look of character ${pend.cid}`);
   const c = core();
   if (!c || !c.metadata || typeof c.metadata.setCharacter !== "function") {
@@ -679,6 +701,7 @@ function onCommitFailed(player, raw) {
 function onSkip(player) {
   if (!player || !sessions.has(player.id)) return;
   if (sessions.get(player.id).create) return toast(player, "ตัวละครใหม่ต้องกดบันทึกเพื่อสร้างตัวละคร", false);
+  if (sessions.get(player.id).form) return finish(player, false);   // แปลงร่าง: ข้าม = กลับเป็นร่างก่อนเปิดหน้า
   if (settings.thai && settings.thaiRequired) {
     const cid = sessions.get(player.id).cid;
     if (!(chars[cid] && chars[cid].thai)) return toast(player, "กรอกคำอ่านภาษาไทยของชื่อแล้วกดบันทึกนะ", false);
@@ -705,6 +728,113 @@ function onCancel(player) {
 }
 
 // ---------------------------------------------------------------------
+// v1.13.0 แปลงร่าง (แอดมิน ตัวเองเท่านั้น): สลับเป็นตัวละครอีกเพศ
+// - ครั้งแรก = เปิดหน้าแต่งตัวที่ร่างใหม่ · ครั้งต่อไป = แปลงเป็นร่างที่แต่งไว้เลย · กลับร่างเดิม = หน้าตาจริงที่จำไว้ก่อนแปลง
+// - ร่างแปลงเก็บใน forms.json ตามเลขตัวละคร ไม่เขียนลง "look" ของ Foundations · ออกเกมเข้าใหม่ = ร่างจริง
+// ---------------------------------------------------------------------
+const formBusy = new Set();   // player.id ที่รอเกมเปลี่ยนร่าง
+const formLeft = new Set();   // player.id ที่ออกเกมไปทั้งที่แปลงร่างอยู่
+const hasPresets = (l) => !!(l && typeof l === "object" && l.presets && Object.keys(l.presets).length);
+const keyOfLook = (l) => { const o = (l && l.presets) || {}; return JSON.stringify([genderOf(l && l.gender), Object.keys(o).sort().map((k) => [k, o[k]])]); };
+const sameLook = (a, b) => hasPresets(a) && hasPresets(b) && keyOfLook(a) === keyOfLook(b);
+const formGender = (fr) => (genderOf(fr && fr.real && fr.real.gender) === "male" ? "female" : "male");
+const lookNow = (p) => { try { const l = typeof p.getLook === "function" ? p.getLook() : null; return hasPresets(l) ? JSON.parse(JSON.stringify(l)) : null; } catch (e) { fail(`read look of player ${p.id} failed`, e); return null; } };
+function formTell(player, text, ok) { const a = sx(); try { if (a) { a.notify(player, text, ok); a.refreshPage(PAGE_ID); } } catch (e) { fail("notify admin failed", e); } say(player, `🪄 ${text}`); }
+// เพศในเกม (ใช้เลือกทรงชุด / ร้าน / หอนอน) ให้ตรงกับร่าง
+function setSex(player, g) { try { if (genderOf(g) && player.gender !== g) player.gender = g; } catch (e) { fail(`set gender of player ${player.id} failed`, e); } }
+/** ใส่หน้าตาทั้งตัว · คืน "" = สำเร็จ / ข้อความผิดพลาด */
+function putLook(player, look, height) {
+  return new Promise((done) => {
+    if (typeof player.setLook !== "function") return done("ArcaneMP รุ่นนี้ยังเปลี่ยนร่างไม่ได้");
+    const t = setTimeout(() => done("เกมไม่ตอบ"), 25000);
+    const end = (e) => { clearTimeout(t); done(e ? String(e.code || errText(e)) : ""); };
+    try { player.setLook({ ...look, scale: (cleanHeight(height) || 100) / 100, scaleMode: "full" }, end); } catch (e) { end(e); }
+  });
+}
+function formState(p) {
+  const cid = learnChar(p), fr = cid ? forms[cid] : null;
+  return { ok: !!cid && typeof p.setLook === "function", on: !!(fr && fr.on), has: !!(fr && fr.look), busy: formBusy.has(p.id), to: GENDER_TH[fr && fr.real ? formGender(fr) : genderOf((lookNow(p) || {}).gender) === "male" ? "female" : "male"] };
+}
+/** mode: on = แปลง (ยังไม่เคยแต่ง = เปิดหน้าแต่งตัว) · edit = แต่งร่างแปลง · off = กลับร่างเดิม */
+function formAct(player, mode) {
+  if (!canOpen(player)) return { error: "คุณไม่มีสิทธิ์แปลงร่าง" };
+  const cid = learnChar(player);
+  if (!cid) return { error: "ยังไม่ได้เลือกตัวละคร" };
+  if (formBusy.has(player.id)) return { error: "กำลังเปลี่ยนร่างอยู่ รอสักครู่" };
+  if (sessions.has(player.id)) return { error: "ปิดหน้าแต่งตัวก่อนนะ" };
+  const fr = forms[cid] || (forms[cid] = { on: false });
+  if (mode === "off") {
+    if (!fr.on) return { error: "ตอนนี้เป็นร่างเดิมอยู่แล้ว" };
+    formBack(player, cid);
+    return "กำลังกลับร่างเดิม…";
+  }
+  if (mode === "on" && fr.on) return { error: "แปลงร่างอยู่แล้ว" };
+  if (!fr.on) {
+    const real = lookNow(player);
+    if (!real) return { error: "เกมยังส่งหน้าตามาไม่ครบ ลองใหม่อีกครั้ง" };
+    Object.assign(fr, { real, realGender: genderOf(player.gender) });
+    if (fr.look && genderOf(fr.look.gender) === genderOf(real.gender)) { delete fr.look; delete fr.height; }   // ร่างจริงเปลี่ยนเพศไปแล้ว = แต่งร่างแปลงใหม่
+    saveForms();
+  }
+  if (mode === "edit" || !fr.look) return openFor(player, null, { form: true });
+  formBusy.add(player.id); fr.on = true; fr.t = Date.now(); saveForms();   // จดก่อนเปลี่ยน ออกเกมกลางคันจะได้รู้
+  putLook(player, fr.look, fr.height).then((bad) => {
+    formBusy.delete(player.id);
+    if (bad) { fr.on = false; saveForms(); console.error(`[${RES}] transform player ${player.id} failed: ${bad}`); if (player.connected) { formTell(player, `แปลงร่างไม่สำเร็จ (${bad})`, false); } return; }
+    if (!player.connected) return;
+    setSex(player, genderOf(fr.look.gender));
+    formTell(player, `แปลงร่างเป็น${GENDER_TH[genderOf(fr.look.gender)] || "ร่างใหม่"}แล้ว`, true);
+  }).catch((e) => { formBusy.delete(player.id); fail("transform failed", e); });
+  return "กำลังแปลงร่าง…";
+}
+async function formBack(player, cid, quiet) {
+  const fr = forms[cid];
+  if (!fr || !hasPresets(fr.real)) return false;
+  formBusy.add(player.id);
+  const bad = await putLook(player, fr.real, heightOf(cid));
+  formBusy.delete(player.id);
+  if (bad) { console.error(`[${RES}] put the real look back on player ${player.id} failed: ${bad}`); if (player.connected) formTell(player, `กลับร่างเดิมไม่สำเร็จ (${bad}) ลองกดอีกครั้ง หรือออกเกมแล้วเข้าใหม่`, false); return false; }
+  fr.on = false; fr.t = Date.now(); saveForms();
+  if (player.connected) { setSex(player, fr.realGender || genderOf(fr.real.gender)); if (!quiet) formTell(player, "กลับร่างเดิมแล้ว", true); }
+  await formProtect(cid);
+  return true;
+}
+// บันทึกจากหน้าแต่งตัว
+function formSaved(player, pend, look) {
+  const fr = forms[pend.cid] || (forms[pend.cid] = {});
+  const g = genderOf(look.gender);
+  Object.assign(fr, { look: withPronoun({ ...JSON.parse(JSON.stringify(look)) }, g === "male" ? "wizard" : "witch"), height: pend.height, on: true, t: Date.now() });
+  saveForms();
+  setSex(player, g);
+  const same = genderOf(fr.real && fr.real.gender) === g;
+  finish(player, true);
+  try { if (typeof player.getScale === "function" && Math.abs(player.getScale() * 100 - pend.height) > 0.5) setHeight(player, pend.height, "transformed"); } catch (e) { fail("read scale failed", e); }
+  formTell(player, same ? `บันทึกร่างแปลงแล้ว แต่ยังเป็นร่าง${GENDER_TH[g]}เหมือนเดิม เลือกแบบสำเร็จรูปของอีกเพศในแถบ I ได้` : `แปลงร่างเป็น${GENDER_TH[g] || "ร่างใหม่"}แล้ว และจำร่างนี้ไว้`, !same);
+  setTimeout(() => formProtect(pend.cid), 3000);
+}
+/** ระบบอื่นเผลอบันทึกร่างแปลงทับหน้าตาจริงใน Foundations = ใส่หน้าตาจริงคืน */
+async function formProtect(cid) {
+  const fr = cid && forms[cid], c = core();
+  if (!fr || !fr.look || !hasPresets(fr.real) || !c || !c.metadata || typeof c.metadata.getCharacter !== "function") return false;
+  try {
+    const cur = await c.metadata.getCharacter(Number(cid), "look");
+    if (!sameLook(cur, fr.look)) return false;
+    await c.metadata.setCharacter(Number(cid), "look", fr.real);
+    console.error(`[${RES}] character ${cid}: the transformed look was saved over the real one by another resource, put the real look back`);
+    return true;
+  } catch (e) { fail(`check saved look of character ${cid} failed`, e); return false; }
+}
+// เข้าเกมใหม่หลังออกไปทั้งที่แปลงร่าง: ปกติ Foundations ใส่หน้าตาจริงให้แล้ว · ยังเป็นร่างแปลง = ใส่คืนให้
+async function formRejoin(player) {
+  const cid = charOf.get(player.id), fr = cid && forms[cid];
+  if (!player.connected || !fr || !fr.on || formBusy.has(player.id)) return;
+  await formProtect(cid);
+  if (sameLook(lookNow(player), fr.look)) { await formBack(player, cid, true); return; }
+  fr.on = false; saveForms();
+  setSex(player, fr.realGender);
+}
+
+// ---------------------------------------------------------------------
 // เมนูแอดมิน sixski-admin
 // ---------------------------------------------------------------------
 const PAGE_ID = "pkcreator";
@@ -723,7 +853,7 @@ function pageState(p) {
   let players = [];
   try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname, sub: x.sub || "" })); } catch (e) { fail("playerList failed", e); }
   return {
-    version: VERSION, canSet: canSet(p), canOpen: canOpen(p),
+    version: VERSION, canSet: canSet(p), canOpen: canOpen(p), form: canOpen(p) ? formState(p) : null,
     rooms: HOUSES.map((h) => ({ house: h, spot: settings.commonRooms[h] || null })),
     points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null })), join: joinState,
     foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
@@ -743,6 +873,7 @@ function pageAct(p, type, data) {
     if (typeof r === "string") { try { a.log("pkcreator", p, target, { msg: "เปิดหน้าสร้างตัวละครให้" }); } catch { /* ไม่เป็นไร */ } }
     return r;
   }
+  if (type === "formOn" || type === "formEdit" || type === "formOff") return formAct(p, type === "formOn" ? "on" : type === "formEdit" ? "edit" : "off");   // v1.13.0 แปลงร่าง
   if (!canSet(p)) return { error: "คุณไม่มีสิทธิ์ตั้งค่าหน้าสร้างตัวละคร" };
   if (type === "toggle") {
     const k = String(d.key || "");
@@ -861,6 +992,15 @@ const api = {
   /** เปิดหน้าสร้างตัวละครให้ผู้เล่น: คืนข้อความ หรือ { error } */
   open: (player) => openFor(player, null),
   isOpen: (player) => !!(player && sessions.has(player.id)),
+  /** v1.13.0 แปลงร่างอยู่ไหม */
+  formActive(player) { const cid = player && learnChar(player); return !!(cid && forms[cid] && forms[cid].on); },
+  /** v1.13.0 ร้านตัดผม: แปลงร่างอยู่ = เก็บหน้าตาลงร่างแปลงแล้วคืน true (ห้ามบันทึกทับหน้าตาจริง) · ไม่ได้แปลง = false */
+  saveFormLook(player, look) {
+    const cid = player && learnChar(player), fr = cid && forms[cid];
+    if (!fr || !fr.on || !hasPresets(look)) return false;
+    fr.look = withPronoun(JSON.parse(JSON.stringify(look)), genderOf(look.gender) === "male" ? "wizard" : "witch"); saveForms();
+    return true;
+  },
 };
 
 // ---------------------------------------------------------------------
@@ -973,6 +1113,7 @@ Events.on("consoleCommand", (command, args) => {
 //   /creatorcam            ตอนหน้าแต่งตัวเปิด: บอกปุ่มล่าสุดที่ได้รับ / สถานะกล้อง / การหมุนตัว
 //   /hairinfo              ตอนหน้าแต่งตัวเปิด: ชื่อทรงผม / สีผม / หนวด / คิ้วที่เลือกอยู่ตามที่เกมเรียก + เลือกสีเองได้ไหม
 //   /มิติหลัก (/resetworld) ผู้เล่นค้างในมิติของหน้าสร้างตัวละคร = กลับมิติ 0 · แอดมิน: /มิติหลัก <ID> ย้ายคนอื่น (มิติไหนก็ได้)
+//   /แปลงร่าง (/transform)  แอดมิน: สลับเป็นตัวละครอีกเพศ · /แปลงร่าง แต่ง (edit) · /แปลงร่าง กลับ (off)
 //   /แต่งตัวใหม่ <ID>       แอดมิน (สิทธิ์ "เปิดหน้าสร้างตัวละครให้ผู้เล่น") เปิดหน้าสร้างตัวละครให้ผู้เล่น ID นั้น
 // ---------------------------------------------------------------------
 function say(p, text) {
@@ -995,6 +1136,7 @@ function checkLines(p) {
     `ส่วนสูง: ${heightOf(cid)}% ${typeof p.setScale === "function" ? "" : "· ❌ เกมยังไม่รับ (อัปเดต ArcaneMP)"}· ดูชื่อทรงผม / เลือกสีเองได้ไหม: เปิดหน้าแต่งตัวแล้วพิมพ์ /hairinfo`,
     `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];
+  if (canOpen(p)) { const f = cid ? forms[cid] : null; lines.push(`[แอดมิน] แปลงร่าง: ${f && f.on ? "แปลงอยู่ 🪄" : "ร่างจริง"} · ร่างแปลงที่จำไว้ ${f && f.look ? GENDER_TH[genderOf(f.look.gender)] || "มี" : "ยังไม่มี"} · เกมรับคำสั่ง ${yn(typeof p.setLook === "function")} · /แปลงร่าง · /แปลงร่าง แต่ง · /แปลงร่าง กลับ`); }
   if (canSet(p) || canOpen(p)) {
     lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
     const fo = foundationsSelectorOff(), so = spawnSelectorOff();
@@ -1009,6 +1151,11 @@ function checkLines(p) {
 Events.on("chatCommand", (player, message, command) => {
   const cmd = String(command || "").toLowerCase();
   if (cmd === "checkcreator") { for (const l of checkLines(player)) say(player, l); return; }
+  if (cmd === "แปลงร่าง" || cmd === "transform") {   // v1.13.0
+    const w = String(message || "").trim().toLowerCase().split(/\s+/).pop();
+    const r = formAct(player, w === "off" || w === "กลับ" ? "off" : w === "edit" || w === "แต่ง" ? "edit" : "on");
+    say(player, typeof r === "string" ? r : `แปลงร่างไม่ได้: ${r.error}`); return;
+  }
   if (cmd === "creatorcam") { send(player, "pkcreator:diag", {}); return; }
   if (cmd === "hairinfo") { send(player, "pkcreator:hairinfo", {}); return; }
   if (cmd === "มิติหลัก" || cmd === "resetworld") { resetWorldCmd(player, message, cmd); return; }
@@ -1056,4 +1203,4 @@ applyJoinSpawn();   // v1.4.0 จุดเข้าเซิร์ฟ   // resta
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot, forms: () => forms, formAct, formProtect, formRejoin };

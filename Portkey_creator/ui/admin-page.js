@@ -20,6 +20,10 @@
     const spot = s.spot ? `<b>${esc(s.spot.name || "จุดที่ตั้งไว้")}</b> <span class="mu">x ${s.spot.x} · y ${s.spot.y} · z ${s.spot.z} · หัน ${s.spot.yaw}°</span>` : `<span style="color:var(--tff9a8d, #ff9a8d)">ยังไม่ได้ตั้ง (ผู้เล่นจะแต่งตรงที่ยืนอยู่)</span>`;
     let h = "";
     h += `<div class="pkc-card"><div class="pkc-h">⚙️ ทั่วไป <span class="mu">v${esc(D.version)} · แต่งอยู่ตอนนี้ ${D.open} คน · แต่งแล้ว ${D.done} ตัวละคร</span></div>${tg("enabled", "เปิดหน้าของเราให้ตัวละครใหม่", "หลังสร้างตัวละครใน Foundations แล้วเกิดในโลกครั้งแรก")}${tg("letter", "จดหมายตอบรับเข้าโรงเรียนก่อนสร้างตัวละคร", "ขึ้นเฉพาะตัวละครใหม่ · ผู้เล่นกด ✕ หรือ Esc แล้วไปหน้าสร้างตัวละคร")}</div>`;
+    const fm = D.form;
+    if (fm) h += `<div class="pkc-card"><div class="pkc-h">🪄 แปลงร่าง (ตัวคุณเอง) <span class="mu">ตอนนี้: ${fm.busy ? "กำลังเปลี่ยน…" : fm.on ? "แปลงร่างอยู่" : "ร่างจริง"}</span></div>
+      <div class="pkc-row"><div class="l">สลับเป็นตัวละคร${esc(fm.to)}<small>${fm.ok ? "ครั้งแรกเปิดหน้าแต่งตัวให้ปรับหน้า ผม ผิว ส่วนสูง · ครั้งต่อไปแปลงเป็นร่างที่จำไว้เลย · ตัวจริงไม่ถูกแก้ · ออกเกมแล้วเข้าใหม่ = ร่างจริง" : "ตัวละครยังไม่โหลด หรือต้องอัปเดต ArcaneMP"}</small></div></div>
+      <div class="pkc-btns">${fm.on ? `<button class="btn p" data-pkc="formOff" ${fm.busy ? "disabled" : ""}>↩ กลับร่างเดิม</button>` : `<button class="btn p" data-pkc="formOn" ${fm.busy || !fm.ok ? "disabled" : ""}>🪄 แปลงร่าง</button>`}${fm.has ? `<button class="btn" data-pkc="formEdit" ${fm.busy || !fm.ok ? "disabled" : ""}>✏️ แต่งร่างแปลง</button>` : ""}</div></div>`;
     const f = D.foundations || {};
     const warn = (ok, text) => (ok ? "" : `<small style="color:var(--tff9a8d, #ff9a8d)">${esc(text)}</small>`);
     h += `<div class="pkc-card"><div class="pkc-h">🚪 ตอนเข้าเกม</div>
@@ -72,6 +76,7 @@
       if (b.dataset.pkcCam) { SX.act(ID, "camera", { camera: b.dataset.pkcCam }); return true; }
       const a = b.dataset.pkc;
       if (a === "spotHere") { SX.askText("ตั้งจุดสร้างตัวละคร", "ใช้ตำแหน่งและทิศที่คุณยืนหันอยู่ตอนนี้ (ตัวละครจะหันหน้าไปทางนี้)", "ชื่อจุด เช่น ห้องโถงใหญ่", (name) => SX.act(ID, "spotHere", { name }), { ok: "ตั้งจุด", max: 40, value: D.s.spot ? D.s.spot.name : "" }); return true; }
+      if (a === "formOn" || a === "formEdit" || a === "formOff") { SX.act(ID, a, {}); return true; }
       if (a === "spotGo") { SX.act(ID, "spotGo", {}); return true; }
       if (a === "presets") { const el = document.querySelector("[data-pkc-presets]"); SX.act(ID, "presets", { text: el ? el.value : "" }); return true; }
       if (a === "reset") { SX.askText("กลับเป็นค่าเริ่มต้น", "ตั้งค่าทั้งหมดกลับเป็นค่าเริ่มต้น (จุดสร้างตัวละคร จุดเกิด และแบบสำเร็จรูปที่ให้เลือกยังอยู่)", null, () => SX.act(ID, "reset", {}), { ok: "กลับค่าเริ่มต้น", danger: true }); return true; }
