@@ -332,7 +332,8 @@ test("v1.3.2 รูปการ์ดแผลเป็น / ลวดลาย:
   const imgFor = new Function(code + "; return imgFor;")();
   const got = Array.from({ length: 10 }, (_, i) => imgFor({ key: "marking2" }, i).match(/(\d+)\.png/)[1]);
   assert.deepStrictEqual(got, ["01", "02", "03", "04", "09", "05", "06", "07", "08", "10"]);
-  assert.strictEqual(imgFor({ key: "hairStyle" }, 4), "img/hairstyle/05.png");
+  assert.strictEqual(imgFor({ key: "hairStyle" }, 4), "", "v1.14.0 ทรงผมไม่มีรูปแล้ว");
+  assert.strictEqual(imgFor({ key: "preset" }, 4), "", "v1.14.0 แบบสำเร็จรูปไม่มีรูปแล้ว");
 });
 
 test("v1.9.0 ไม่มีแต่งหน้า (marking3) · เลือกสีเอง (สีผม คิ้ว หนวด) · ย้อนกลับ · ส่วนสูง · /hairinfo", async () => {

@@ -95,7 +95,7 @@ function sectionOrder(key) { return COLOR_RE.test(key) ? 1 : 0; }
 // v1.3.2 สีผิว: แบบ 1–24 ของเกม / แบบ 25 ขึ้นไป = มอด แยกเป็นหมวด "สีผิวมอด" (ในเกมยังเป็นหมวดเดียวกัน เลือกได้ทีละแบบ)
 const SKIN_BASE = 24;
 // ลำดับหมวดในแถบ (ที่ไม่อยู่ในรายการ เรียงตามกลุ่มเหมือนเดิม ต่อท้าย)
-const PLACE = ["faceShape", "skin", "skin:mod", "marking1", "glasses"];
+const PLACE = ["faceShape", "skin", "skin:mod", "marking1", "glasses", "hairStyle", "hairColour", "facialHair", "facialHairColor"];   // v1.14.0 ทรงผมอยู่บนหนวด
 const placeOf = (s) => { const i = PLACE.indexOf(s.part ? `${s.key}:${s.part}` : s.key); return i < 0 ? PLACE.length : i; };
 
 // ---------------------------------------------------------------------
