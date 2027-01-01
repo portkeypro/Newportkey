@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -1068,11 +1068,11 @@ function onHeight(player, raw) {
   if (!sess) return;
   const pct = cleanHeight(parse(raw).pct);
   if (pct === null || pct === sess.height) return;
-  if (settings.heightLater) { sess.height = pct; return; }   // ย่อขยายตัวหลังบันทึก (finish)
-  if (!setHeight(player, pct, "creator slider", "visual")) { toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false); return; }
-  sess.height = pct; sess.visual = true;
-  console.log(`[${RES}] height ${pct}% for player ${player.id} while customising (visual only)`);
-  send(player, "pkcreator:rescaled", { pct, visual: true });   // ให้หน้าแต่งตัวเช็กว่าร่างยังเป็นตัวที่แต่งไว้
+  // v1.19.0 ระหว่างแต่งจำแค่ตัวเลข (หน้าแต่งตัวโชว์รูปเงา) · setScale ทุกแบบทำให้เกมสร้างตัวใหม่จากหน้าตาในเซิร์ฟ
+  // ตัวละครใหม่ที่ยังไม่บันทึก = ตัวผู้ชายเริ่มต้น ตัวเลยกลายเป็นผู้ชาย · ใส่ส่วนสูงจริงหลังบันทึก (finish → savedHeight)
+  if (typeof player.setScale !== "function") { console.error(`[${RES}] player.setScale missing (update ArcaneMP): height ${pct}% can't be applied`); toast(player, "ปรับส่วนสูงไม่ได้ แจ้งแอดมินได้เลย", false); return; }
+  sess.height = pct;
+  console.log(`[${RES}] height ${pct}% for player ${player.id} picked (applied after save)`);
 }
 // ไม่บันทึก / ข้าม: คืนส่วนสูงก่อนเปิด (ตัวละครเดิม = ใส่หน้าตาที่บันทึกไว้พร้อมส่วนสูงเดิม)
 function undoHeight(player, sess, why) {
@@ -1162,7 +1162,8 @@ function checkLines(p) {
     lines.push(`[แอดมิน] เปิดอัตโนมัติ ${yn(settings.enabled)} · จุด: ${settings.spot ? `${settings.spot.name || "-"} (${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z})` : "ยังไม่ตั้ง"} · กล้อง ${settings.camera} · เวลา ${String(settings.hour).padStart(2, "0")}:00`);
     const fo = foundationsSelectorOff(), so = spawnSelectorOff();
     lines.push(`[แอดมิน] ข้ามหน้าเลือกตัวละคร ${yn(settings.login && fo)}${settings.login && !fo ? " (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json)" : ""} · ข้ามหน้าเลือกจุดเกิด ${yn(so)}${so ? "" : " (ต้องตั้ง showSelector: false ใน data\\hmp-spawn.json)"}`);
-    lines.push(`[แอดมิน] จดหมายตอบรับก่อนสร้างตัวละคร ${yn(settings.letter)} · แบบสำเร็จรูปที่ให้เลือก: ${settings.presets || "ทุกแบบ"} · ปรับส่วนสูงหลังบันทึก ${yn(settings.heightLater)}`);
+    lines.push(`[แอดมิน] จดหมายตอบรับก่อนสร้างตัวละคร ${yn(settings.letter)} · แบบสำเร็จรูปที่ให้เลือก: ${settings.presets || "ทุกแบบ"}`);
+    lines.push(`[แอดมิน] ส่วนสูง: ระหว่างแต่งดูจากรูปเงา · ตัวสูง / เตี้ยลงหลังกดบันทึก`);
     if (readFoundations("hmp-spawn.json").respawnAtSpawn === true) lines.push("[แอดมิน] ⚠️ ต้องตั้ง \"respawnAtSpawn\": false ใน data\\hmp-spawn.json ไม่งั้นจุดฟื้นตอนหมดสติถูกทับ");
     lines.push(`[แอดมิน] จุดเกิด: ${POINTS.map((k) => `${POINT_TH[k]} ${yn(!!settings.points[k])}`).join(" · ")} · เกมรับจุดเข้าเซิร์ฟ ${joinState.ok ? "✅" : `❌ ${joinState.why}`}`);
     lines.push(`[แอดมิน] แยกมิติ ${yn(settings.isolate)} · ปรับเวลาเอง ${yn(settings.selfTime)} · คำอ่านไทย ${yn(settings.thai)}${settings.thaiRequired ? " (บังคับ)" : ""} · ปิดหมวด: ${settings.hidden.join(", ") || "-"} · กำลังแต่ง ${sessions.size} คน`);
