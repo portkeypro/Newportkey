@@ -52,7 +52,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate((st) => { window.PAGE.data(st); document.getElementById("content").innerHTML = window.PAGE.render(); }, state);
   await page.waitForFunction(() => document.querySelector("#content .tabs"), null, { timeout: 5000 });
   const tabs = await page.$$eval("#content .tabs button", (x) => x.map((y) => y.textContent));
-  ok("tabs: ไอเท็ม ค้นหาคลัง ผู้เล่น ตั้งค่า (ร้านค้าย้ายไป Portkey_Shop)", ["📦 ไอเท็ม", "🔍 ค้นหาคลัง", "👥 ผู้เล่น", "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)) && !tabs.some((t) => /ร้าน/.test(t)), JSON.stringify(tabs));
+  ok("tabs: ไอเท็ม ค้นหาคลัง ตั้งค่า (ร้านค้าย้ายไป Portkey_Shop)", ["📦 ไอเท็ม", "🔍 ค้นหาคลัง",  "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)) && !tabs.some((t) => /ร้าน/.test(t)), JSON.stringify(tabs));
 
   await page.click('#content .tabs button:has-text("ไอเท็ม")');
   await page.click('#content button:has-text("จัดหมวดหมู่")');

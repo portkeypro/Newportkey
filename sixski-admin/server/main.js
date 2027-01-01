@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.35.0";
+const VERSION = "1.36.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -252,7 +252,7 @@ function portkey() { try { return Exports.get("Portkey_Admin", "api") || null; }
 const ACT_FILE = path.join(DATA_DIR, "activity.json"), ACT_SYS_FILE = path.join(DATA_DIR, "activity-system.json");
 const ACT_MAX = 2000, ACT_SYS_MAX = 500;
 const ACT_PUNISH = new Set(["kick", "ban", "unban", "warn"]); // ลงโทษเก็บรวมกับของแอดมินเสมอ แม้ระบบเป็นคนทำ
-const ACT_PLAY = new Set(["buy", "sell", "use", "drop", "give", "giveMoney", "clothesBarber", "clothesBuy", "clothesSet", "clothesWear", "farmGone", "farmHarvest", "farmPlant", "fishBaitBuy", "fishCatch", "fishSell",
+const ACT_PLAY = new Set(["giftOpen", "giftUse", "buy", "sell", "use", "drop", "give", "giveMoney", "clothesBarber", "clothesBuy", "clothesSet", "clothesWear", "farmGone", "farmHarvest", "farmPlant", "fishBaitBuy", "fishCatch", "fishSell",
   "potionBrew", "potionCancel", "potionCollect", "potionDrink", "potionForage", "potionKit", "treasureChest", "treasureDeliver", "treasureDrop", "treasureFail", "treasureOpen", "treasurePick", "treasureReward"]);
 const isPlayAct = (a) => { const d = a.d || {}; return ACT_PLAY.has(a.type) || (a.type === "money" && !a.target) || (a.type === "skills" && d.learn != null) || (a.type === "dungeon" && (d.levelUp != null || d.boss != null)) || (a.type === "clothesYear" && d.from != null) || (a.type === "clothesPoint" && d.seat != null); };
 const isSysAct = (a) => !ACT_PUNISH.has(a.type) && (a.by === "console" || a.s === 1 || isPlayAct(a));
@@ -577,10 +577,6 @@ const ACTIONS = {
     try { cats = typeof b.categories === "function" ? b.categories() : []; } catch (e) { console.error(`[${RES}] Portkey_Bag categories() failed: ${e && e.message}`); }
     const cur = (fn, dflt) => { try { return typeof b[fn] === "function" ? b[fn]() : dflt; } catch { return dflt; } };
     sendData(player, "give", { available: true, items, cats, currency: cur("currency", "ซิกเกิ้ล"), galleonName: cur("galleonName", "เกลเลียน") });
-  },
-  giveItem(player, d) {
-    const t = target(player, d, "give", true); if (!t) return;
-    bagAct(player, "item", { quiet: true, sid: sidOf(t), itemId: String(d.itemId || ""), qty: Math.trunc(Number(d.qty) || 0) });
   },
   giveMoney(player, d) {
     const t = target(player, d, "give", true); if (!t) return;
@@ -1221,6 +1217,10 @@ const ACT_TEXT = {
   voices: ["world", "🔊", (t, d) => `เสียงพูด${d.name} → ${d.on ? "เปิด" : "ปิด"}`],
   tags: ["world", "🏷", (t, d) => `ป้ายบนหัว → ${{ all: "ทุกคนเห็น", admins: "เฉพาะแอดมินเห็น", off: "ปิด" }[d.mode] || d.mode}`], preset: ["world", "⚙️", (t, d) => `ใช้ชุด ${d.name}${d.done ? ` (${d.done})` : ""}`],
   item: ["give", "🎁", (t, d) => `${d.qty < 0 ? "หัก" : "ให้"} ${d.label || d.itemId} x${Math.abs(d.qty)} ${d.qty < 0 ? "จาก" : "แก่"} ${t}${d.box ? " (กล่องแอดมิน)" : ""}`],
+  giftPack: ["give", "📦", (t, d) => `${d.del ? "ลบ" : d.edit ? "แก้" : "สร้าง"}แพ็กเกจ ${d.name}`],
+  giftSend: ["give", "🌍", (t, d) => (d.stop ? `หยุดแจก ${d.what}` : `แจก ${d.what} ${d.all ? "ให้ทุกคนที่เข้าเกม" : `ให้ ${d.n} คน`}`)],
+  giftCode: ["give", "🎟️", (t, d) => `${d.del ? "ลบ" : d.edit ? "แก้" : "สร้าง"}โค้ด ${d.code}${d.name ? ` (${d.name})` : ""}`],
+  giftOpen: ["give", "🎁", (t, d) => `เปิดกล่อง ${d.name}`], giftUse: ["give", "🎟️", (t, d) => `ใช้โค้ด ${d.code} ได้ ${d.name}`],
   boxBurn: ["give", "🔥", (t, d) => `ทำลายของทั้งกล่องแอดมิน ${d.n} ชิ้น`],
   money: ["give", "💰", (t, d) => (t ? `${d.amount < 0 ? "หักเงิน" : "ให้เงิน"} ${Math.abs(d.amount)} ${d.currency || ""} ${d.amount < 0 ? "จาก" : "แก่"} ${t}` : `เงินเปลี่ยน ${d.amount}`)],
   viewBag: ["player", "🎒", (t) => `ดูกระเป๋าของ ${t}`], give: ["give", "🤝", (t, d) => `ผู้เล่นให้ ${d.label || d.itemId} x${d.qty} แก่ ${t}`], giveMoney: ["give", "🤝", (t, d) => `ผู้เล่นให้เงิน ${d.amount} ${d.currency || ""} แก่ ${t}`],
@@ -1458,7 +1458,7 @@ const GROUPS = [
   ["mg5", "โลกในเกม", ["settings", "wandstow", "props", "npc", "effects", "mic", "fishlab"]],
   ["mg6", "ดูแลระบบ", ["ranks", "security"]],
 ];
-const PAGE_NAMES = { fit: "ชุดนักเรียน", dash: "แดชบอร์ด", players: "ผู้เล่น", give: "แจกของ", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย" };
+const PAGE_NAMES = { fit: "ชุดนักเรียน", dash: "แดชบอร์ด", players: "ผู้เล่น", warp: "สถานที่", announce: "ประกาศ", bans: "รายชื่อแบน", needscfg: "สถานะตัวละคร", settings: "ตั้งค่าเซิร์ฟ", props: "พร็อพ", ranks: "จัดการยศ", security: "ความปลอดภัย" };
 const BUILTIN = GROUPS.flatMap(([gid, name, pages]) => (gid ? [["#" + gid, name]] : []).concat(pages.filter((id) => PAGE_NAMES[id]).map((id) => [id, PAGE_NAMES[id]])));
 const pageItem = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
 const MENU_LAYOUT = 2;
@@ -1797,7 +1797,7 @@ function lvTableData() {
   try { return { available: true, ...D.statTable() }; } catch (e) { console.error(`[sixski-admin] statTable failed: ${e && e.message}`); return { available: false, reason: "error" }; }
 }
 
-const NEED = { mute: "Portkey_Mic.manage", sendTo: "warp", bagOpen: "menu", bagMove: "menu", bagGive: "Portkey_Bag.items", annTry: "announce", players: "menu", giveList: "menu", giveItem: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
+const NEED = { mute: "Portkey_Mic.manage", sendTo: "warp", bagOpen: "menu", bagMove: "menu", bagGive: "Portkey_Bag.items", annTry: "announce", players: "menu", giveList: "menu", giveMoney: "menu", heal: "heal", needs: "needs", goto: "goto", bring: "bring", revive: "revive", godmode: "godmode", invisible: "invisible", fly: "fly", kick: "kick", ban: "ban", banLeft: "ban", warn: "warn", announce: "announce", warp: "warp" };
 
 Events.onClient("sixski:act", (player, d) => {
   d = typeof d === "string" ? (() => { try { return JSON.parse(d); } catch { return {}; } })() : d || {};
@@ -2154,6 +2154,8 @@ const api = {
   ranks: () => [{ id: HEAD.id, name: HEAD.name, color: HEAD.color }].concat(rk.ranks.map((r) => ({ id: r.id, name: r.name, color: r.color }))),
   rankOf: (player) => { const r = rankOf(player); return r ? { id: r.id, name: r.name, color: r.color, level: levelOf(player) } : null; },
   isHead: (player) => isHead(player),
+  /** v1.36.0 เลขตัวละครที่เล่นอยู่ ("" = ยังเลือกตัวละครไม่เสร็จ) */
+  charId: (player) => (activeChar(player) || {}).id || "",
   findPlayer: (id) => findPlayer(id), // v1.9.0 หาผู้เล่นจาก ID เมนู
   playerList: () => playerList(),     // v1.9.0
   // v1.21.0 ชื่อผู้เล่นในหน้าแอดมิน (ให้แอดมินเห็นเท่านั้น): x = ตัวผู้เล่น / accountId / "accountId|ชื่อ" / "c<เลขตัวละคร>"

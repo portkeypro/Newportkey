@@ -6,12 +6,12 @@
 (() => {
   const SX = window.SX; if (!SX) return;
   const ID = "bag", BASE = "/Portkey_Bag/ui/";
-  const V = "2.34.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
+  const V = "2.35.0";   // v2.3.1 ใส่เลขเวอร์ชันท้ายไฟล์ กันหน้าเมนูในเกมใช้ไฟล์เก่าที่จำไว้
   const esc = SX.esc;
   const $ = (id) => document.getElementById(id);
   let X = null;                 // ข้อมูลจากเซิร์ฟ { ext, perms, me, players, buildKeys, menuKey }
   const exts = [];
-  let tab = "", selSid = 0, pending = false;
+  let tab = "", pending = false;
   const subSel = {};
   const P = (k) => !!(X && X.perms && X.perms[k]);
   const val = (id) => ($(id) ? $(id).value : "");
@@ -115,14 +115,6 @@
   }
 
   // ---------------- แท็บ ----------------
-  function playersPage() {
-    const list = (X && X.players) || [];
-    if (!selSid && X && X.me) selSid = X.me.sid;
-    const sel = list.find((p) => p.sid === selSid);
-    const rows = list.map((p) => `<tr data-pick="${p.sid}" class="${p.sid === selSid ? "sel" : ""}"><td>[${p.sid}]</td><td>${esc(p.name)}${p.self ? ` <span class="muted">(คุณ)</span>` : ""}${SX.sub ? SX.sub(p.sub) : ""}</td></tr>`).join("");
-    const panel = sel ? `<h3>[${sel.sid}] ${esc(sel.name)}${SX.sub ? SX.sub(sel.sub) : ""}</h3>${exts.map((x) => (x.playerPanel ? x.playerPanel({ ...sel, canManage: true }, { self: !!sel.self, can: (k) => P(k) }) : "")).join("")}` : `<span class="muted">เลือกผู้เล่นทางซ้าย</span>`;
-    return `<div class="split"><div class="box"><table>${rows || `<tr><td class="muted">ไม่มีผู้เล่นออนไลน์</td></tr>`}</table></div><div class="box">${panel}</div></div>`;
-  }
   function allTabs() {
     // v2.32.0 ส่วนขยายอื่นเพิ่มแท็บย่อยในแท็บของกระเป๋าได้: subs: { <แท็บ>: [{ id, label, show, render, before }] }
     const extTabs = exts.flatMap((x) => (x.tabs || []).map((t) => {
@@ -133,10 +125,8 @@
       return { ...t, subs, show: () => true };
     }));
     const extSettings = exts.flatMap((x) => (x.subs && x.subs.settings) || []);
-    const hasPanel = exts.some((x) => x.playerPanel);
     return [
       ...extTabs,
-      { id: "players", label: "👥 ผู้เล่น", show: () => hasPanel && !(SX.sees && SX.sees("give")) && (P("viewBag") || P("money") || P("items")), render: playersPage },
       { id: "settings", label: "⚙️ ตั้งค่า", subs: extSettings, show: () => true },
     ];
   }
@@ -196,7 +186,7 @@
 
   window.PKAdmin = {
     version: "2.2.0", keyLabel, miniPlay, miniEnd() { shrinkEnd(false); }, miniUpdate: shrinkUpdate,
-    get isMini() { return !!shrink; }, get S() { return SProxy; }, get tab() { return tab; }, get selSid() { return selSid; },
+    get isMini() { return !!shrink; }, get S() { return SProxy; }, get tab() { return tab; },
     sub(t) { return subSel[t || tab] || ""; }, setSub,
     act: (type, data) => SX.act(ID, String(type).replace(/^bag\./, ""), data || {}),
     P, esc, $, val, render, fmtTime, toast: SX.toast, confirm: confirmBox,
@@ -207,13 +197,12 @@
 
   // ---------------- ปุ่ม / พิมพ์ ----------------
   async function onClick(e) {
-    const b = e.target.closest("button, tr[data-pick]");
+    const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
     for (const x of exts) { if (x.onClick) { try { if (await x.onClick(e, b, d)) return; } catch (err) { console.error(err); } } }
     if (d.tab) { tab = d.tab; render(); return; }
     if (d.sub) { const [t, s] = d.sub.split(":"); setSub(t, s); return; }
-    if (d.pick) { selSid = Number(d.pick); for (const x of exts) { try { x.onPickPlayer && x.onPickPlayer(selSid); } catch { /* ไม่เป็นไร */ } } render(); }
   }
   const inPage = (e) => !!(e.target && e.target.closest && e.target.closest("#content") && SX.S.page === ID);
   SX.registerPage(ID, {

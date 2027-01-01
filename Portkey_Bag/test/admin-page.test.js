@@ -59,7 +59,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate((st) => { window.PAGE.data(st); document.getElementById("content").innerHTML = window.PAGE.render(); }, state);
   await page.waitForFunction(() => document.querySelector("#content .tabs"), null, { timeout: 5000 });
   const tabs = await page.$$eval("#content .tabs button", (x) => x.map((y) => y.textContent));
-  ok("tabs: ไอเท็ม ค้นหาคลัง ผู้เล่น ตั้งค่า (ร้านค้าย้ายไป Portkey_Shop)", ["📦 ไอเท็ม", "🔍 ค้นหาคลัง", "👥 ผู้เล่น", "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)) && !tabs.some((t) => /ร้าน/.test(t)), JSON.stringify(tabs));
+  ok("tabs: ไอเท็ม ค้นหาคลัง ตั้งค่า (ร้านค้าย้ายไป Portkey_Shop)", ["📦 ไอเท็ม", "🔍 ค้นหาคลัง",  "⚙️ ตั้งค่า"].every((t) => tabs.includes(t)) && !tabs.some((t) => /ร้าน/.test(t)), JSON.stringify(tabs));
 
   // ⚙️ ตั้งค่า: มีหน้าตากระเป๋า / สีกระเป๋า / เกลเลียน
   await page.click('#content .tabs button:has-text("ตั้งค่า")');
@@ -99,7 +99,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   ok("try: Esc stops early", (await page.evaluate(() => window.stopped)) === 1 && !(await page.$("#pkb-shrink")));
   // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่ (ฝั่งเซิร์ฟ)
   const v = state.srv;
-  ok("server: page registered after bag", v.pages.join() === "bag,newplayer,adminbox", v.pages.join());
+  ok("server: page registered after bag", v.pages.join() === "bag,newplayer,adminbox,give", v.pages.join());
   ok("server: save keeps valid rows once, rounds money", v.msg === "บันทึกของผู้เล่นใหม่แล้ว" && v.after.money === 1234 && JSON.stringify(v.after.items) === JSON.stringify([{ itemId: v.id, n: 3 }]), JSON.stringify(v.after.items));
   ok("server: bag settings save does not touch new-player values", v.kept.money === 1234 && v.kept.items.length === 1);
   ok("server: no permission = hidden and refused", v.show === false && !!v.deny.error);

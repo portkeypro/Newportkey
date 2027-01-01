@@ -100,34 +100,6 @@ td.out { color: var(--tf87171, #f87171); font-weight: 700; }
 .tagc { font-size: 11px; color: var(--muted); border: 1px solid var(--c3a2e1e, #3a2e1e); border-radius: 999px; padding: 0 8px; white-space: nowrap; }
 .star { font-size: 12px; }
 
-/* หน้าต่างกระเป๋าซ้อน (ดูอย่างเดียว) */
-.pkbv-back { position: fixed; inset: 0; background: rgba(6,4,2,.55); display: flex; align-items: center; justify-content: center; z-index: 45; }
-.pkbv { width: min(900px, 92vw); height: min(560px, 80vh); display: flex; flex-direction: column; background: linear-gradient(var(--panel), var(--bg)); border: 2px solid var(--cb8913f, #b8913f); border-radius: var(--radius); box-shadow: 0 24px 70px rgba(0,0,0,.75); }
-.pkbv-hd { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
-.pkbv-hd .nm { margin-right: auto; font-size: 16px; }
-.pkbv-hd .idchip { background: var(--c1e3a66, #1e3a66); border: 1px solid var(--c3b82f6, #3b82f6); color: var(--tdbeafe, #dbeafe); padding: 3px 10px; border-radius: 999px; font-weight: 700; }
-.pkbv-hd .ro { background: var(--c4a2a12, #4a2a12); border: 1px solid var(--cd97706, #d97706); color: var(--tfde68a, #fde68a); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
-.pkbv-hd .wt { display: flex; flex-direction: column; gap: 3px; min-width: 150px; }
-.pkbv-hd .wt-top { display: flex; justify-content: space-between; font-size: 12px; }
-.pkbv-hd .wbar { height: 7px; background: var(--c15110c, #15110c); border: 1px solid var(--c5a4626, #5a4626); border-radius: 6px; overflow: hidden; }
-.pkbv-hd .wbar i { display: block; height: 100%; }
-.pkbv-body { display: grid; grid-template-columns: 1fr 260px; flex: 1; min-height: 0; }
-.pkbv-left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
-.pkbv-cats { display: flex; gap: 6px; padding: 10px 12px 0; flex-wrap: wrap; }
-.pkbv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; padding: 10px 12px; align-content: start; overflow: auto; flex: 1; }
-.pkbv-slot { position: relative; aspect-ratio: 1; background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; }
-.pkbv-slot.sel, .pkbv-slot:hover { border-color: var(--gold); }
-.pkbv-slot .q { position: absolute; right: 6px; bottom: 3px; font-size: 12px; font-weight: 700; color: var(--tfff, #fff); text-shadow: 0 1px 2px var(--c000, #000); }
-.pkbv-slot .fav { position: absolute; left: 4px; top: 2px; font-size: 12px; }
-.pkbv-slot .hk { position: absolute; right: 4px; top: 3px; font-size: 10px; background: var(--c1e3a66, #1e3a66); border: 1px solid var(--c3b82f6, #3b82f6); color: var(--tdbeafe, #dbeafe); border-radius: 4px; padding: 0 4px; }
-.pkbv-det { padding: 12px; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
-.pkbv-det .big { height: 120px; border-radius: 10px; background: radial-gradient(circle, var(--c3a2c1c, #3a2c1c), var(--c15110c, #15110c)); display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); }
-.pkbv-det h2 { margin: 0; color: var(--gold); font-size: 17px; }
-.pkbv-det .desc { font-size: 13px; line-height: 1.5; }
-.pkbv-det .kv { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; font-size: 13px; }
-.pkbv-det .kv span:nth-child(odd) { color: var(--muted); }
-.pkbv-det .foot { margin-top: auto; font-size: 12px; }
-
 /* v1.7.5 ปรับการถือ */
 .hold-r { display: grid; grid-template-columns: 150px 1fr 80px 40px; align-items: center; gap: 8px; }
 .hold-r input[type=range] { width: 100%; accent-color: var(--cd9b46a, #d9b46a); }

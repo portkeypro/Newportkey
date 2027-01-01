@@ -39,6 +39,10 @@ const BY_TYPE = {
   item: (d, c) => ({ k: "admin.give", x: `${n(d.qty) < 0 ? "ยึดคืน" : "เสกของ"} ${d.label || c.item(d.itemId)} x${Math.abs(n(d.qty))} ${n(d.qty) < 0 ? "จาก" : "ให้"} ${c.t}`, s: d.after == null ? "" : `เดิมมี ${n(d.before)} ตอนนี้ ${n(d.after)}` }),
   money: (d, c) => (c.t ? { k: "admin.give", x: `${n(d.amount) < 0 ? "หักเงิน" : "ให้เงิน"} ${Math.abs(n(d.amount))} ${d.currency || ""} ${n(d.amount) < 0 ? "จาก" : "แก่"} ${c.t}`, s: d.after == null ? "" : `เดิมมี ${n(d.before)} ตอนนี้ ${n(d.after)}` }
     : { k: "item.cash", x: `${n(d.amount) < 0 ? "จ่ายเงิน" : "ได้เงิน"} ${Math.abs(n(d.amount))}`, s: join(d.reason in CASH ? CASH[d.reason] : d.reason, d.after == null ? "" : `เหลือ ${n(d.after)}`) }),
+  giftPack: (d) => ({ k: "admin.give", x: `${d.del ? "ลบ" : d.edit ? "แก้" : "สร้าง"}แพ็กเกจ ${d.name}`, s: d.what || "" }),
+  giftSend: (d) => ({ k: "admin.give", x: d.stop ? `หยุดแจก ${d.what}` : `แจก ${d.what} ${d.all ? "ให้ทุกคนที่เข้าเกม" : `ให้ ${n(d.n)} คน`}` }),
+  giftCode: (d) => ({ k: "admin.give", x: `${d.del ? "ลบ" : d.edit ? "แก้" : "สร้าง"}โค้ด ${d.code}`, s: d.del ? "" : join(d.name, n(d.limit) ? `จำกัด ${n(d.limit)} ครั้ง` : "ไม่จำกัดจำนวน") }),
+  giftOpen: (d) => ({ k: "item.use", x: `เปิดกล่อง ${d.name}`, s: d.what || "" }), giftUse: (d) => ({ k: "item.use", x: `ใช้โค้ด ${d.code}`, s: `ได้ ${d.name}` }),
   boxBurn: (d) => ({ k: "admin.give", x: `ทำลายของทั้งกล่องแอดมิน ${n(d.n)} ชิ้น`, s: d.what || "" }),
   viewBag: (d, c) => ({ k: "admin.bag", x: `ดูกระเป๋าของ ${c.t}` }),
   rank: (d, c) => ({ k: "admin.rank", x: `ตั้งยศ ${c.t} เป็น ${d.rank}` }), ranks: (d) => ({ k: "admin.rank", x: d.msg || "แก้ยศ" }),
