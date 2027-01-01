@@ -1,11 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.2.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.2.1 — ⛵ พาเด็กใหม่ไปโรงเรียน
 // ป้าย F ที่พี่พรีเฟ็คและท่าเรือ · เสียงพูด + คำบรรยาย (ดังเบาตามระยะจากพี่) · เลือกบ้าน 1-4 · ข้ามทางเดิน (K สองครั้ง)
 // บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ขึ้นฝั่ง: แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.2.0", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.2.1", URL = `fw://resources/${RES}/ui/hud.html`;
   const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };

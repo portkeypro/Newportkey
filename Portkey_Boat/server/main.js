@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.2.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
+// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.2.1 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
 // 1) สถานี: พี่พรีเฟ็คชูไม้กายสิทธิ์ (Lumos) ยืนรอ กด F เข้ากลุ่ม · ครบเวลาหรือครบที่นั่ง = ออกเดิน แล้วพี่คนใหม่มายืนแทน
 // 2) ระหว่างเดิน: พูดตามระยะทาง (server/plan.js) · ถามบ้าน กด 1-4 · กด K สองครั้ง = ข้ามไปท่าเรือ
 // 3) ท่าเรือ: ปกติว่าง · มีเด็กใหม่มาถึง เรือแล่นเข้ามารับ กด F ขึ้น · แล่นเองถึงโรงเรือ
@@ -11,7 +11,7 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.2.0", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.2.1", PAGE_ID = "boat";
 const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
@@ -66,12 +66,13 @@ function readJson(name) {
 const SEATS = [[95, 0], [30, 0], [-35, 0], [-100, 0]].map(([x, y]) => ({ x, y, z: 20, yaw: 0 }));
 const DEFAULTS = {
   on: true, train: true, night: true, waitSec: 15, walkSpeed: 150, boatSpeed: 450, stand: null, walk: [], dock: null, route: [], land: null, titleS: null, target: null, via: [],
-  boat: "castle", fwd: 0, seats: SEATS, pose: "bench", lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 }, wand: { glow: "b2", dir: 0, tip: 28, x: 0, y: 0, z: 0, scale: 0.06, gait: "r1", lift: 0, light: false, power: 1 },
+  boat: "castle", fwd: 0, seats: SEATS, pose: "bench", lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 }, wand: { glow: "b2", dir: 0, tip: 28, x: 0, y: 0, z: 0, scale: 0.06, gait: "r1", up: 0, rate: 1, light: false, power: 1 },
   voice: 50, trainAlways: false, trainFrom: 17, trainTo: 20, trainShift: 0, trainMute: true,
   lines: {}, looks: {}, title: "HOGWHAT LEGAZU", sub: "ยินดีต้อนรับ",
 };
 const cfg = (() => {
   const c = readJson("config"), d = JSON.parse(JSON.stringify(DEFAULTS)), o = { ...d, ...c };
+  delete o.wand.lift;                                   // 0.2.0 ตั้งความสูงผิดฐาน ค่าที่เคยชดเชยไว้ใช้ต่อไม่ได้
   delete o.hand;                                        // โคมในมือของ 0.1.0 เลิกใช้แล้ว
   for (const k of ["lantern", "wand"]) o[k] = { ...d[k], ...(c[k] || {}) };
   for (const k of ["walk", "route", "via"]) if (!Array.isArray(o[k])) o[k] = [];
@@ -177,11 +178,17 @@ const pose = (g) => tryDo("guide pose", () => g.char.playClip(STAND, { loop: tru
 const guidePos = (g) => { const c = g.carry; return c ? { x: c.x, y: c.y, z: c.z } : quiet(() => g.char.position); };
 
 // เดินชูไม้: ตัวละครที่เดินเองเล่นท่าค้างไม่ได้ จึงให้ยืนบนของชิ้นจิ๋วใต้เท้าที่เลื่อนไปตามทาง แล้วเล่นท่าเดินของพรีเฟ็ค
-const FEET = 90;
-function carryPose(g, clip_) { return tryDo("guide ride", () => g.char.attachTo(g.carry.obj, { offset: { x: 0, y: 0, z: 0 }, yaw: 0, pose: clip_ }) !== false, false); }
+// ตำแหน่งยึดของ Character คือกลางตัว (สูงจากพื้นราว 90 ซม.) ไม่ใช่เท้าแบบผู้เล่น
+const BODY_MID = 90;
+function carryPose(g, clip_) {
+  quiet(() => g.char.stopClip());                                  // ท่ายืนที่วนอยู่จะทับท่าเดิน (0.2.0: ตัวเลื่อนแต่ขาไม่ก้าว)
+  const ok = tryDo("guide ride", () => g.char.attachTo(g.carry.obj, { offset: { x: 0, y: 0, z: 0 }, yaw: 0, pose: clip_ }) !== false, false);
+  if (ok) tryDo("guide clip", () => g.char.playClip(clip_, { loop: true, rate: clip_ === STAND ? 1 : cfg.wand.rate }));
+  return ok;
+}
 function carryStart(g, pts, cum) {
   const gait = GAITS.find(([id]) => id === cfg.wand.gait) || GAITS[0]; if (!gait[2]) return false;
-  const a = pts[0], key = `${g.key}-step`, yaw = a.yaw || 0, z = a.z - FEET + cfg.wand.lift;
+  const a = pts[0], key = `${g.key}-step`, yaw = a.yaw || 0, z = a.z + cfg.wand.up;
   const obj = tryDo("guide step", () => inArea(WorldObject.create(key, GLOWS[6][2], { x: a.x, y: a.y, z, yaw, scale: 0.01, collision: false, streamRange: 30000 }), g.area), null); if (!obj) return false;
   g.carry = { obj, key, clip: gait[2], path: { pts, cum, total: cum[cum.length - 1] }, s: 0, v: 0, x: a.x, y: a.y, z: a.z, yaw };
   if (carryPose(g, gait[2])) return true;
@@ -192,7 +199,7 @@ function tickCarry(w, dt) {
   c.v = Math.min(cfg.walkSpeed, c.v + 300 * dt); c.s = Math.min(c.path.total, c.s + c.v * dt);
   const q = P.along(c.path, c.s), ahead = P.along(c.path, Math.min(c.path.total, c.s + 60));
   c.x = q.x; c.y = q.y; c.z = q.z; if (c.path.total - c.s > 5) c.yaw = P.turnTo(c.yaw, yawTo(q, ahead), 240 * dt);
-  tryDo("move guide", () => { c.obj.position = vec({ x: c.x, y: c.y, z: c.z - FEET + cfg.wand.lift }); c.obj.rotation = quat(c.yaw); });
+  tryDo("move guide", () => { c.obj.position = vec({ x: c.x, y: c.y, z: c.z + cfg.wand.up }); c.obj.rotation = quat(c.yaw); });
   if (c.s >= c.path.total) { w.over = true; carryPose(w.g, STAND); }
 }
 function killGuide(g) { if (!g) return; quiet(() => g.label && g.label.destroy()); quiet(() => Light.destroy(`${g.key}-light`)); quiet(() => Character.destroy(g.key)); if (g.carry) quiet(() => WorldObject.destroy(g.carry.key)); g.carry = null; }
@@ -547,7 +554,7 @@ function showSample() {
   sample = { b, dolls: [], until: now() + 600000 };
   cfg.seats.forEach((_, i) => tryDo("doll", () => {
     const key = `${b.key}-doll-${i}`, id = GUIDES[i % 2 ? "f" : "m"].find((x) => typeof Character.isAllowed !== "function" || Character.isAllowed(x)); if (!id) return;
-    const c = inArea(Character.create(key, id, { x: b.x, y: b.y, z: b.z + 50 }), b.area); sample.dolls.push(key); c.attachTo(b.obj, seatAt(i));
+    const c = inArea(Character.create(key, id, { x: b.x, y: b.y, z: b.z + 50 }), b.area); sample.dolls.push(key); const s = seatAt(i); c.attachTo(b.obj, { ...s, offset: { ...s.offset, z: s.offset.z + BODY_MID } });   // หุ่นยึดกลางตัว ผู้เล่นยึดที่เท้า
   }));
   return true;
 }
@@ -610,7 +617,7 @@ function pageState(p) {
 const here = (a) => { const q = posOf(a); return q ? { x: r1(q.x), y: r1(q.y), z: r1(q.z), yaw: r1(q.yaw), areaId: q.areaId } : null; };
 const NOPOS = "อ่านตำแหน่งของคุณไม่ได้";
 const NUMS = { waitSec: [3, 120], walkSpeed: [80, 475], boatSpeed: [100, 1500], voice: [10, 100], trainFrom: [0, 23], trainTo: [0, 23], trainShift: [-300, 300] };
-const AXES = { dock: ["x", "y", "z", "yaw"], lantern: ["x", "y", "z", "yaw", "scale", "power"], seat: ["x", "y", "z", "yaw"], wand: ["tip", "x", "y", "z", "scale", "lift", "power"] };
+const AXES = { dock: ["x", "y", "z", "yaw"], lantern: ["x", "y", "z", "yaw", "scale", "power"], seat: ["x", "y", "z", "yaw"], wand: ["tip", "x", "y", "z", "scale", "up", "rate", "power"] };
 const guides = () => [...(station ? [station.g] : []), ...[...walks].map((w) => w.g)];
 const listOf = (k) => (k === "walk" ? cfg.walk : k === "route" ? cfg.route : k === "via" ? cfg.via : null);
 /** ค่าเปลี่ยน: พี่ที่ยืนรอและเรือตัวอย่างขึ้นใหม่ตามค่าล่าสุด */
@@ -669,11 +676,12 @@ const ADMIN = {
     const what = String(d.what || ""), i = Math.round(num(d.i, 0, 3, 0)), o = what === "seat" ? cfg.seats[i] : ["dock", "lantern", "wand"].includes(what) ? cfg[what] : null, v = num(d.v, -500, 500, 0);
     if (!o || !AXES[what].includes(d.k) || !v) return err("ปรับไม่ได้");
     if (what === "dock" && (d.k === "x" || d.k === "y")) { const r = ((o.yaw + (d.k === "y" ? 90 : 0)) * Math.PI) / 180; o.x = r1(o.x + Math.cos(r) * v); o.y = r1(o.y + Math.sin(r) * v); }   // หน้า-หลัง / ซ้าย-ขวา ตามหัวเรือ
+    else if (d.k === "rate") o.rate = Math.round(num(o.rate + v, 0.3, 3, 1) * 100) / 100;
     else if (d.k === "scale" || d.k === "power") o[d.k] = Math.round(num(o[d.k] + v, what === "wand" && d.k === "scale" ? 0.01 : 0.05, 20, 1) * 100) / 100;
     else if (["yaw", "pitch", "roll"].includes(d.k)) o[d.k] = r1(P.wrap(o[d.k] + v));
     else o[d.k] = r1(num(o[d.k] + v, what === "dock" ? -1e7 : -1000, what === "dock" ? 1e7 : 1000, 0));
     save("config"); routeCache = null;
-    if (what === "wand") guides().forEach(dressHand); else if (sample) showSample();
+    if (what === "wand") { if (d.k === "rate") { for (const w of walks) if (w.g.carry && !w.paused && !w.over) carryPose(w.g, w.g.carry.clip); } else if (d.k !== "up") guides().forEach(dressHand); } else if (sample) showSample();
     return null;
   },
   fwd() { cfg.fwd = P.wrap(cfg.fwd + 90); changed("boat"); return "หมุนโมเดลเรือ 90° แล้ว"; },

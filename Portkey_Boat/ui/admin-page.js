@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat v0.2.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Boat v0.2.1: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บตามลำดับที่ต้องทำ: พี่พรีเฟ็ค → เรือ → ขึ้นฝั่ง → บทพูด → รถไฟ → ผู้เล่น
 // =====================================================================
 (() => {
@@ -8,7 +8,7 @@
   let X = null, tab = "guide", step = 10, seat = 0;
   const TABS = [["guide", "1 พี่พรีเฟ็ค"], ["boat", "2 เรือ"], ["land", "3 ขึ้นฝั่ง"], ["lines", "บทพูด"], ["train", "รถไฟ"], ["who", "ผู้เล่น"]];
   const LN = { follow: "ออกเดิน", prefect: "แนะนำตัว", train: "นั่งรถไฟมา", friends: "ทักเพื่อน", ask: "ถามบ้าน", gryffindor: "ตอบ กริฟฟินดอร์", hufflepuff: "ตอบ ฮัฟเฟิลพัฟ", ravenclaw: "ตอบ เรเวนคลอ", slytherin: "ตอบ สลิธีริน", ghosts: "ผีในปราสาท", castle: "ฮอกวอตส์ใหญ่", lake: "ในทะเลสาบ", ready: "ก่อนถึงท่าเรือ", boat: "ให้ขึ้นเรือ" };
-  const AX = { x: "หน้า / หลัง", y: "ขวา / ซ้าย", z: "สูง / ต่ำ", yaw: "หมุน", pitch: "ก้ม / เงย", roll: "เอียง", scale: "ขนาด", power: "ความสว่าง", tip: "ระยะถึงปลายไม้", lift: "ความสูงตอนเดินชูไม้" };
+  const AX = { x: "หน้า / หลัง", y: "ขวา / ซ้าย", z: "สูง / ต่ำ", yaw: "หมุน", pitch: "ก้ม / เงย", roll: "เอียง", scale: "ขนาด", power: "ความสว่าง", tip: "ระยะถึงปลายไม้", up: "ความสูงตอนเดินชูไม้", rate: "ก้าวเร็ว / ช้า" };
   const chip = (a, label, c = "", more = "") => `<span class="bo-chip ${c}" data-bo="${a}" ${more}>${label}</span>`;
   const chips = (...a) => `<div class="bo-chips">${a.join("")}</div>`;
   const sec = (t) => `<div class="sec h">${t}</div>`;
@@ -18,7 +18,7 @@
   const sw = (k, label, sub) => SX.row("", "", label, sub, SX.sw(X.cfg[k], `data-bo="toggle" data-k="${k}"`), false);
   /** แถวปรับค่า: ระยะใช้ก้าวที่เลือก · ขนาดและแสงทีละ 0.1 */
   function axes(what, o, keys, i, names = {}) {
-    return keys.map((k) => { const s = k === "scale" && what === "wand" ? 0.01 : k === "scale" || k === "power" ? 0.1 : step, m = (v, t) => `<button class="btn sm" data-bo="nudge" data-w="${what}" data-k="${k}" data-v="${v}" ${i == null ? "" : `data-i="${i}"`}>${t}</button>`;
+    return keys.map((k) => { const s = k === "scale" && what === "wand" ? 0.01 : k === "scale" || k === "power" || k === "rate" ? 0.1 : step, m = (v, t) => `<button class="btn sm" data-bo="nudge" data-w="${what}" data-k="${k}" data-v="${v}" ${i == null ? "" : `data-i="${i}"`}>${t}</button>`;
       return SX.row("", "", names[k] || AX[k], "", `<span class="bo-ax">${m(-s, "−")}<span class="v">${what === "dock" && k !== "yaw" ? "" : o[k]}</span>${m(s, "＋")}</span>`, false); }).join("");
   }
   const steps = () => chips(...[1, 5, 10, 50].map((n) => chip("step", `ทีละ ${n}`, n === step ? "on" : "", `data-n="${n}"`)));
@@ -39,9 +39,9 @@
         + chips(chip("testWalk", "▶ ลองเดิน", "y"), chip("stop", "⏹ หยุดทดสอบ"))
         + sec("ตั้งค่า") + R("waitSec", "รอรวมกลุ่ม", "นับจากคนแรกที่กด F", `${c.waitSec} วิ`) + R("walkSpeed", "ความเร็วเดิน", "เดินปกติ 150 · วิ่งเหยาะ 475", c.walkSpeed)
         + sec("หน้าตาและชุด") + ["m", "f"].map((g) => SX.row("", "", g === "m" ? "พี่ผู้ชาย" : "พี่ผู้หญิง", c.looks[g] ? "ใช้หน้าตาที่คัดลอกไว้" : "พรีเฟ็คของเกม", `<button class="btn sm" data-bo="look" data-g="${g}">ใช้ของฉันตอนนี้</button>${c.looks[g] ? `<button class="btn sm d" data-bo="lookOff" data-g="${g}">คืนเดิม</button>` : ""}`, false)).join("")
-        + sec("ท่าเดิน") + chips(...X.gaits.map(([id, n]) => chip("set", n, id === c.wand.gait ? "on" : "", `data-k="gait" data-v="${id}"`))) + `<div class="bo-tip">เลือกแล้วกด ▶ ลองเดิน ดูของจริง · เท้าดูลื่น = ปรับความเร็วเดิน หรือเปลี่ยนแบบ</div>`
+        + sec("ท่าเดิน") + chips(...X.gaits.map(([id, n]) => chip("set", n, id === c.wand.gait ? "on" : "", `data-k="gait" data-v="${id}"`))) + `<div class="bo-tip">เลือกแล้วกด ▶ ลองเดิน ดูของจริง · เท้าดูลื่น = ปรับก้าวเร็ว/ช้า หรือเปลี่ยนแบบ</div>` + (c.wand.gait === "walk" ? "" : axes("wand", c.wand, ["rate", "up"]))
         + sec("ดวงไฟปลายไม้ (Lumos)") + chips(...X.glows.map(([id, n]) => chip("set", n, id === c.wand.glow ? "on" : "", `data-k="glow" data-v="${id}"`)))
-        + `<div class="bo-tip">1) กดทิศจนดวงไฟอยู่แนวเดียวกับไม้ 2) ปรับระยะให้ถึงปลายไม้ 3) ปรับขนาด</div>` + chips(...[0, 1, 2, 3, 4, 5].map((i) => chip("dir", `ทิศ ${i + 1}`, i === c.wand.dir ? "on" : "", `data-n="${i}"`))) + steps() + axes("wand", c.wand, ["tip", "scale", "x", "y", "z", "lift"], null, { x: "ขยับละเอียด 1", y: "ขยับละเอียด 2", z: "ขยับละเอียด 3" })
+        + `<div class="bo-tip">1) กดทิศจนดวงไฟอยู่แนวเดียวกับไม้ 2) ปรับระยะให้ถึงปลายไม้ 3) ปรับขนาด</div>` + chips(...[0, 1, 2, 3, 4, 5].map((i) => chip("dir", `ทิศ ${i + 1}`, i === c.wand.dir ? "on" : "", `data-n="${i}"`))) + steps() + axes("wand", c.wand, ["tip", "scale", "x", "y", "z"], null, { x: "ขยับละเอียด 1", y: "ขยับละเอียด 2", z: "ขยับละเอียด 3" })
         + SX.row("", "", "แสงส่องรอบตัวพี่", "เปิดถ้ากลางคืนมืดไป", SX.sw(c.wand.light, 'data-bo="light"'), false) + (c.wand.light ? axes("wand", c.wand, ["power"]) : "");
     },
     boat() {
