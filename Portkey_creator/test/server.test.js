@@ -85,7 +85,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.15.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.16.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -446,12 +446,6 @@ test("เข้าเกม: มีตัวละคร = เข้าตัว
   fs.writeFileSync(path.join(FND, "hmp-spawn.json"), JSON.stringify({ showSelector: false }));
   assert.strictEqual(S.foundationsSelectorOff(), true);
   assert.strictEqual(S.spawnSelectorOff(), true);
-  // แอดมินตั้งห้องนั่งเล่น Ravenclaw
-  const admin = players.find((x) => x.id === 1);
-  admin.location = () => ({ areaId: "Overland", regionId: "HOG_RavenclawCommonRoom", position: admin.position });
-  pages.get("pkcreator").act(admin, "roomHere", { house: "ravenclaw" });
-  client.get("pkcreator:where")(admin, JSON.stringify({ x: 100, y: 200, z: 300, yaw: 10 }));
-  assert.deepStrictEqual(S.settings().commonRooms.ravenclaw, { x: 100, y: 200, z: 300, yaw: 10, name: "ravenclaw", areaId: "Overland" });
   const p = mkPlayer(21);
   accounts.set(21, { id: 501, chars: [{ id: 10, name: "Old", updatedAt: "2025-01-01" }, { id: 11, name: "Lyn Nora", updatedAt: "2026-01-01" }], last: 11 });
   metaCalls.length = 0;
@@ -727,45 +721,24 @@ test("v1.4.0 จุดเข้าเซิร์ฟ: ตั้งตรงท�
   assert.ok(notes.some((n) => n[2] === false && /Overland/.test(n[1])));
   // วาร์ปไปดู / ลบ
   assert.match(page.act(admin, "pointGo", { key: "join" }), /วาร์ป/);
-  assert.ok(page.act(admin, "pointGo", { key: "noHouse" }).error);
+  assert.ok(page.act(admin, "pointGo", { key: "newChar" }).error);
   page.act(admin, "pointClear", { key: "join" });
   assert.strictEqual(S.settings().points.join, undefined);
   assert.deepStrictEqual(World.spawn, before, "คืนจุดเดิมของเกม / hmp-spawn");
   assert.ok(page.act(admin, "pointHere", { key: "nope" }).error);
 });
-test("v1.14.0 หมดสติ: มีบ้าน = ห้องนั่งเล่น · ไม่มีบ้าน / ห้องยังไม่ตั้ง = จุดคนไม่มีบ้าน · ไม่มีจุด = แบบเดิมของเกม · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
+test("v1.16.0 ไม่ตั้งจุดฟื้นเองแล้ว (sixski-hud ทำที่เดียว) · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
   const admin = players.find((x) => x.id === 1);
   const page = pages.get("pkcreator");
   admin.location = () => ({ areaId: "Overland" });
-  page.act(admin, "pointHere", { key: "noHouse" });
-  client.get("pkcreator:where")(admin, JSON.stringify({ x: 10, y: 20, z: 30, yaw: 0 }));
+  for (const [t, d] of [["roomHere", { house: "ravenclaw" }], ["pointHere", { key: "noHouse" }], ["toggle", { key: "houseSpawn" }]]) assert.ok((page.act(admin, t, d) || {}).error, t);
+  const st = page.state(admin); assert.ok(!st.rooms && st.s.houseSpawn === undefined && st.points.length === 2);
   page.act(admin, "pointHere", { key: "newChar" });
   client.get("pkcreator:where")(admin, JSON.stringify({ x: 40, y: 50, z: 60, yaw: 90 }));
-  assert.strictEqual((await S.respawnSpot("11")).spot.x, 100, "ravenclaw มีห้องนั่งเล่น");
-  assert.strictEqual((await S.respawnSpot("902")).spot.x, 10, "gryffindor ยังไม่ตั้งห้อง = จุดคนไม่มีบ้าน");
-  assert.strictEqual((await S.respawnSpot("7777")).spot.x, 10, "ไม่มีบ้าน");
-  // ผู้เล่นมีบ้าน เกิดในโลก = ตั้งจุดฟื้น · หมดสติ = ตั้งใหม่ (เผื่อเพิ่งย้ายบ้าน)
-  const p = mkPlayer(61); const sp = []; p.setSpawn = (v) => { sp.push(v); return true; };
-  loaded(p, 11, "2020-01-01T00:00:00Z");
-  handlers.get("hmp:spawn:complete")({ player: p });
-  await wait(20);
-  assert.deepStrictEqual(sp.pop(), { position: { x: 100, y: 200, z: 395 }, yaw: 10 });
-  assert.strictEqual(p.teleports.length, 0, "เข้าเกมแล้วไม่วาร์ปไปไหน");
-  memberships.delete(11);
-  handlers.get("playerDied")(p);
-  await wait(20);
-  assert.deepStrictEqual(sp.pop(), { position: { x: 10, y: 20, z: 125 }, yaw: 0 }, "ออกจากบ้านแล้ว = จุดคนไม่มีบ้าน");
-  memberships.set(11, "ravenclaw");
-  handlers.get("playerDowned")({ player: p });
-  await wait(20);
-  assert.strictEqual(sp.pop().position.x, 100);
-  // ไม่มีจุดให้ใช้ = คืนให้เกม
-  page.act(admin, "pointClear", { key: "noHouse" });
-  const q = mkPlayer(62); const sq = []; q.setSpawn = (v) => { sq.push(v); return true; };
-  loaded(q, 7777, "2020-01-01T00:00:00Z");
-  handlers.get("hmp:spawn:complete")({ player: q });
-  await wait(20);
-  assert.deepStrictEqual(sq, [null]);
+  const p = mkPlayer(61); let sets = 0; p.setSpawn = () => { sets++; return true; };
+  loaded(p, 11, "2020-01-01T00:00:00Z"); handlers.get("hmp:spawn:complete")({ player: p });
+  for (const e of ["playerDied", "playerDowned"]) { const h = handlers.get(e); if (h) h(p); }
+  await wait(20); assert.strictEqual(sets, 0); assert.strictEqual(p.teleports.length, 0, "เข้าเกมแล้วไม่วาร์ปไปไหน");
   // ตัวละครใหม่ = จุดเกิดตัวละครใหม่ · เกิดไกล = วาร์ปไปให้ · ใกล้แล้ว = ไม่วาร์ป
   metaCalls.length = 0;
   assert.strictEqual(await S.prepareSpawn(8801, { fresh: true }), true);
@@ -789,8 +762,6 @@ test("v1.14.0 บั๊กตัวละครใหม่ไปโผล่ห
   admin.location = () => ({ areaId: "Overland" });
   page.act(admin, "pointHere", { key: "newChar" });
   client.get("pkcreator:where")(admin, JSON.stringify({ x: 7, y: 8, z: 9, yaw: 0 }));
-  page.act(admin, "pointHere", { key: "noHouse" });
-  client.get("pkcreator:where")(admin, JSON.stringify({ x: 1, y: 2, z: 3, yaw: 0 }));
   metaCalls.length = 0;
   await S.prepareSpawn(8810, { fresh: true });
   // Foundations โหลดตัวละคร (ไม่มีบ้าน) = เราไม่เขียนอะไรเพิ่ม
@@ -800,7 +771,6 @@ test("v1.14.0 บั๊กตัวละครใหม่ไปโผล่ห
   assert.strictEqual(w.length, 1);
   assert.strictEqual(w[0][2].x, 7);
   page.act(admin, "pointClear", { key: "newChar" });
-  page.act(admin, "pointClear", { key: "noHouse" });
 });
 
 test("v1.10.0 สร้างตัวละครใหม่ จดลง Log ของเว็บ (ผูกเลขตัวละคร) · แต่งตัวใหม่ไม่จด", () => {
@@ -909,6 +879,15 @@ test("v1.13.0 ออกเกมทั้งที่แปลงร่าง: �
     process.stdout.write("✓ ไฟล์ settings.json เสียตอนเปิด: ขึ้น error + เก็บ .bad\n");
   } catch (e) { failed++; process.stdout.write(`✗ ไฟล์เสียตอนเปิด\n  ${e.stack}\n`); }
   console.error = origError;
+  { // v1.16.0 ไฟล์เดิมที่ตั้งห้องนั่งเล่นไว้: สำรองครั้งเดียว แล้วล้างค่าที่ไม่ใช้ · จุดเกิดตัวละครใหม่ยังอยู่
+    const sf = path.join(DATA, "settings.json"), bk = path.join(DATA, "settings.before-1.16.0.json"), key = require.resolve("../server/main.js"), pt = { x: 1, y: 2, z: 3, yaw: 0, name: "a", areaId: "Overland" };
+    fs.writeFileSync(sf, JSON.stringify({ installedAt: 5, houseSpawn: true, commonRooms: { ravenclaw: pt }, points: { newChar: pt, noHouse: pt } }));
+    delete require.cache[key]; require(key);
+    const now = JSON.parse(fs.readFileSync(sf, "utf8")), was = JSON.parse(fs.readFileSync(bk, "utf8"));
+    assert.deepStrictEqual([Object.keys(now.points), now.commonRooms, now.houseSpawn, was.commonRooms.ravenclaw.x, was.points.noHouse.x], [["newChar"], undefined, undefined, 1, 1]);
+    fs.rmSync(bk); delete require.cache[key]; require(key); assert.ok(!fs.existsSync(bk), "ครั้งเดียว");
+    process.stdout.write("✓ v1.16.0 ย้ายไฟล์ตั้งค่าเดิม + สำรองพิกัด\n");
+  }
   fs.rmSync(DATA, { recursive: true, force: true });
   fs.rmSync(FND, { recursive: true, force: true });
   process.stdout.write(`\nserver: ${tests.length + 1 - failed}/${tests.length + 1} passed\n`);

@@ -7,7 +7,6 @@
   const esc = SX.esc;
   let D = null;
   const GROUP_TH = { preset: ["I", "แบบสำเร็จรูป"], face: ["II", "ใบหน้า + สีผิว"], cheek: ["II", "สีแก้ม"], glasses: ["II", "แว่นตา"], hairStyle: ["III", "ทรงผม + สีผม"], beard: ["III", "หนวด + สีหนวด"], freckles: ["IV", "กระ"], moles: ["IV", "ไฝ"], scars: ["IV", "แผลเป็น"], mark: ["IV", "ปาน / ลวดลาย"], eyes: ["V", "ตาและคิ้ว"], voice: ["VI", "เสียง"], other: ["VI", "หมวดอื่น ๆ ที่เกมมี"] };
-  const HOUSE_TH = { gryffindor: "🦁 Gryffindor", hufflepuff: "🦡 Hufflepuff", ravenclaw: "🦅 Ravenclaw", slytherin: "🐍 Slytherin" };
   const CAM_TH = { near: "ใกล้ (หน้า)", mid: "กลาง (ครึ่งตัว)", far: "ไกล (ทั้งตัว)" };
   const sw = (on, attrs, dis) => `<button class="sw${on ? " on" : ""}" ${attrs} ${dis ? "disabled" : ""}></button>`;
   const pad = (n) => String(n).padStart(2, "0");
@@ -24,10 +23,8 @@
     const warn = (ok, text) => (ok ? "" : `<small style="color:var(--tff9a8d, #ff9a8d)">${esc(text)}</small>`);
     h += `<div class="pkc-card"><div class="pkc-h">🚪 ตอนเข้าเกม</div>
       <div class="pkc-row"><div class="l">ข้ามหน้าเลือกตัวละครของ Foundations<small>มีตัวละคร = เข้าตัวล่าสุดเลย · ยังไม่มี = เปิดหน้าของเราให้สร้าง · พิมพ์ /characters เพื่อสลับตัว</small>${warn(!D.s.login || f.selectorOff, 'ยังไม่ทำงาน: ต้องตั้ง "autoOpenOnJoin": false ใน data\\hmp-characters.json แล้ว restart hmp-characters')}</div>${sw(D.s.login, 'data-pkc-toggle="login"', dis)}</div>
-      <div class="pkc-row"><div class="l">ข้ามหน้าเลือกจุดเกิด<small>ตั้งใน data\\hmp-spawn.json ("showSelector": false)</small>${warn(f.spawnSelectorOff, "ยังไม่ได้ตั้ง: ผู้เล่นจะยังเห็นหน้า Where will your story continue?")}</div><b style="font-size:12px">${f.spawnSelectorOff ? "✅" : "❌"}</b></div>
-      <div class="pkc-row"><div class="l">หมดสติแล้วฟื้นที่ห้องนั่งเล่นบ้านตัวเอง<small>เข้าเซิร์ฟ = เกิดตรงที่ออกเกมครั้งล่าสุด · ยังไม่มีบ้าน / ยังไม่ตั้งห้อง = ฟื้นที่จุดเกิดคนที่ยังไม่มีบ้าน (ไม่ได้ตั้ง = แบบเดิมของเกม) · ห้องต้องอยู่ใน Overland</small></div>${sw(D.s.houseSpawn, 'data-pkc-toggle="houseSpawn"', dis)}</div>
-      ${(D.rooms || []).map((r) => `<div class="pkc-row"><div class="l">${esc(HOUSE_TH[r.house] || r.house)}<small>${r.spot ? `x ${r.spot.x} · y ${r.spot.y} · z ${r.spot.z}${r.spot.areaId ? ` · ${esc(r.spot.areaId)}` : ""}` : "ยังไม่ได้ตั้ง"}</small></div><button class="btn sm p" data-pkc-room="${r.house}" ${dis ? "disabled" : ""}>📍 ตั้งตรงที่ยืน</button><button class="btn sm" data-pkc-roomgo="${r.house}" ${dis || !r.spot ? "disabled" : ""}>🏃</button></div>`).join("")}</div>`;
-    const PT = { join: ["จุดเข้าเซิร์ฟ", "ทุกคนโผล่ตรงนี้ตอนเข้าเซิร์ฟ แทนหอนอนของบ้าน · ต้องอยู่ใน Overland"], newChar: ["จุดเกิดตัวละครใหม่", "เช่น สถานีรถไฟ · กดบันทึกตัวละครใหม่แล้วไปเกิดที่นี่ครั้งแรก · ไม่ตั้ง = อยู่ที่จุดสร้างตัวละคร"], noHouse: ["จุดเกิดคนที่ยังไม่มีบ้าน", "ตัวละครที่ยังไม่ได้คัดบ้าน หมดสติแล้วฟื้นที่นี่ · ไม่ตั้ง = แบบเดิมของเกม"] };
+      <div class="pkc-row"><div class="l">ข้ามหน้าเลือกจุดเกิด<small>ตั้งใน data\\hmp-spawn.json ("showSelector": false)</small>${warn(f.spawnSelectorOff, "ยังไม่ได้ตั้ง: ผู้เล่นจะยังเห็นหน้า Where will your story continue?")}</div><b style="font-size:12px">${f.spawnSelectorOff ? "✅" : "❌"}</b></div></div>`;
+    const PT = { join: ["จุดเข้าเซิร์ฟ", "ทุกคนโผล่ตรงนี้ตอนเข้าเซิร์ฟ แทนหอนอนของบ้าน · ต้องอยู่ใน Overland"], newChar: ["จุดเกิดตัวละครใหม่", "เช่น สถานีรถไฟ · กดบันทึกตัวละครใหม่แล้วไปเกิดที่นี่ครั้งแรก · ไม่ตั้ง = อยู่ที่จุดสร้างตัวละคร"] };
     const J = D.join || {};
     h += `<div class="pkc-card"><div class="pkc-h">🧭 จุดเกิด <span class="mu">เกมรับจุดเข้าเซิร์ฟ ${J.ok ? "✅" : `❌ ${esc(J.why || "")}`}</span></div>
       ${(D.points || []).map((r) => { const t = PT[r.key] || [r.key, ""]; return `<div class="pkc-row"><div class="l">${esc(t[0])}<small>${r.spot ? `x ${r.spot.x} · y ${r.spot.y} · z ${r.spot.z} · หัน ${r.spot.yaw}°${r.spot.areaId ? ` · ${esc(r.spot.areaId)}` : ""}` : "ยังไม่ได้ตั้ง"} · ${esc(t[1])}</small></div><button class="btn sm p" data-pkc-pt="${r.key}" ${dis ? "disabled" : ""}>📍 ตั้งตรงที่ยืน</button><button class="btn sm" data-pkc-ptgo="${r.key}" ${dis || !r.spot ? "disabled" : ""}>🏃</button><button class="btn sm d" data-pkc-ptdel="${r.key}" ${dis || !r.spot ? "disabled" : ""}>✕</button></div>`; }).join("")}</div>`;
@@ -64,8 +61,6 @@
       const b = e.target.closest("button"); if (!b || !D) return false;
       if (b.dataset.pkcToggle) { SX.act(ID, "toggle", { key: b.dataset.pkcToggle }); return true; }
       if (b.dataset.pkcHide) { SX.act(ID, "hide", { group: b.dataset.pkcHide }); return true; }
-      if (b.dataset.pkcRoom) { SX.act(ID, "roomHere", { house: b.dataset.pkcRoom }); return true; }
-      if (b.dataset.pkcRoomgo) { SX.act(ID, "roomGo", { house: b.dataset.pkcRoomgo }); return true; }
       if (b.dataset.pkcPt) { SX.act(ID, "pointHere", { key: b.dataset.pkcPt }); return true; }
       if (b.dataset.pkcPtgo) { SX.act(ID, "pointGo", { key: b.dataset.pkcPtgo }); return true; }
       if (b.dataset.pkcPtdel) { const k = b.dataset.pkcPtdel; SX.askText("ลบจุดเกิด", "ลบจุดนี้? ผู้เล่นจะกลับไปเกิดแบบเดิม", null, () => SX.act(ID, "pointClear", { key: k }), { ok: "ลบ", danger: true }); return true; }

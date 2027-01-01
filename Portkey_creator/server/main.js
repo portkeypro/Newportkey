@@ -18,8 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.15.0";
-const HOUSE_TH = { gryffindor: "Gryffindor", hufflepuff: "Hufflepuff", ravenclaw: "Ravenclaw", slytherin: "Slytherin" };
+const VERSION = "1.16.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -76,17 +75,14 @@ const DEFAULTS = {
   thaiRequired: false,    // บังคับกรอกคำอ่าน
   installedAt: 0,         // เวลาที่ติดตั้งครั้งแรก (ตัวละครที่สร้างก่อนหน้านี้ไม่เด้ง)
   login: true,            // เข้าเกม: ข้ามหน้าเลือกตัวละครของ Foundations (เข้าตัวล่าสุด / ไม่มีตัวละคร = หน้าของเรา)
-  houseSpawn: true,       // v1.14.0 หมดสติ: ฟื้นที่ห้องนั่งเล่นของบ้านตัวเอง (เข้าเกม = ตรงที่ออกเกมครั้งล่าสุด)
   letter: true,
   presets: "",            // v1.12.0 แบบสำเร็จรูปที่ให้เลือก เช่น "1-5, 31-34" · ว่าง = ทุกแบบ
   heightLater: false,     // v1.12.0 true = ระหว่างแต่งเปลี่ยนแค่ตัวเลข ย่อขยายตัวหลังบันทึก           // v1.3.0 จดหมายตอบรับเข้าโรงเรียนขึ้นก่อนหน้าสร้างตัวละคร (ตัวละครใหม่เท่านั้น)
-  commonRooms: {},        // house -> { x, y, z (พื้น), yaw, name, areaId }
   points: {},             // v1.4.0 POINTS -> { x, y, z (พื้น), yaw, name, areaId }
 };
-// v1.4.0 จุดเกิด 3 จุด: join = จุดเข้าเซิร์ฟ (World.setSpawn) · newChar = หลังบันทึกตัวละครใหม่ · noHouse = ตัวละครที่ยังไม่มีบ้าน
-const POINTS = ["join", "newChar", "noHouse"];
-const POINT_TH = { join: "จุดเข้าเซิร์ฟ", newChar: "จุดเกิดตัวละครใหม่", noHouse: "จุดเกิดคนที่ยังไม่มีบ้าน" };
-const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
+// จุดเกิด 2 จุด: join = จุดเข้าเซิร์ฟ (World.setSpawn) · newChar = หลังบันทึกตัวละครใหม่
+const POINTS = ["join", "newChar"];
+const POINT_TH = { join: "จุดเข้าเซิร์ฟ", newChar: "จุดเกิดตัวละครใหม่" };
 function cleanSpot(s) {
   if (!s || typeof s !== "object") return null;
   const x = Number(s.x), y = Number(s.y), z = Number(s.z);
@@ -136,20 +132,22 @@ function cleanSettings(raw) {
     thaiRequired: !!s.thaiRequired,
     installedAt: Number(s.installedAt) || 0,
     login: s.login !== false,
-    houseSpawn: s.houseSpawn !== false,
     letter: s.letter !== false,
     presets: cleanPresets(s.presets) || "",
     heightLater: !!s.heightLater,
-    commonRooms: {},
     points: {},
   };
   for (const k of POINTS) { const sp = cleanSpot(s.points && s.points[k]); if (sp) out.points[k] = sp; }
-  for (const h of HOUSES) { const sp = cleanSpot(s.commonRooms && s.commonRooms[h]); if (sp) out.commonRooms[h] = sp; }
   if (!Number.isFinite(Number(raw && raw.hour))) out.hour = DEFAULTS.hour;
   if (!out.thai) out.thaiRequired = false;
   return out;
 }
-let settings = cleanSettings(readJson(SETTINGS_FILE, null));
+let settings;
+{ // v1.16.0 ลบจุดฟื้นห้องนั่งเล่นบ้าน / คนที่ยังไม่มีบ้าน (หมดสติ = จุดโรงพยาบาลของ sixski-hud ที่เดียว) · เก็บพิกัดเดิมไว้ในไฟล์สำรอง
+  const raw = readJson(SETTINGS_FILE, null), old = raw && (Object.keys(raw.commonRooms || {}).length || (raw.points && raw.points.noHouse));
+  settings = cleanSettings(raw);
+  if (old) { writeJson(path.join(DATA_DIR, "settings.before-1.16.0.json"), raw); writeJson(SETTINGS_FILE, settings); }
+}
 if (!settings.installedAt) { settings.installedAt = Date.now(); writeJson(SETTINGS_FILE, settings); }
 const saveSettings = () => writeJson(SETTINGS_FILE, settings);
 
@@ -303,12 +301,6 @@ async function writeLast(cid, spot) {
   await c.metadata.setCharacter(Number(cid), "hmp-spawn:last-location", at);
   return true;
 }
-async function houseOf(cid) {
-  const houses = imp("hmp-houses");
-  if (!houses || !houses.membership) { warnOnce("houses-missing", "hmp-houses not found: every character counts as having no house"); return ""; }
-  const m = await houses.membership.get(Number(cid));
-  return (m && String(m.house || "").toLowerCase()) || "";
-}
 // v1.14.0 เข้าเซิร์ฟ = เกิดตรงที่ออกเกมครั้งล่าสุด (ไม่เขียนทับ) · เฉพาะตัวละครใหม่ = จุดเกิดตัวละครใหม่ (สถานีรถไฟ)
 const freshArrive = new Map();   // เลขตัวละคร -> { spot, until } ตัวละครใหม่ที่ต้องไปโผล่ที่จุดเกิดตัวละครใหม่
 async function prepareSpawn(cid, opts) {
@@ -317,37 +309,6 @@ async function prepareSpawn(cid, opts) {
   if (!sp) { warnOnce("no-newchar", "new character spawn point is not set (admin menu > หน้าสร้างตัวละคร > จุดเกิด): new characters stay where they were created"); return false; }
   freshArrive.set(String(cid), { spot: sp, until: Date.now() + 120000 });
   return writeLast(cid, sp);
-}
-// v1.14.0 หมดสติ = ฟื้นที่ห้องนั่งเล่นบ้านตัวเอง · ไม่มีบ้าน / บ้านยังไม่ตั้งห้อง = จุดเกิดคนที่ยังไม่มีบ้าน · ไม่มีจุด = แบบเดิมของเกม
-async function respawnSpot(cid) {
-  if (!cid) return { spot: null, why: "ยังไม่โหลดตัวละคร" };
-  const house = await houseOf(cid);
-  if (house && settings.houseSpawn) {
-    const room = settings.commonRooms[house];
-    if (room) return { spot: room, why: `ห้องนั่งเล่น ${HOUSE_TH[house] || house}` };
-    warnOnce(`room-${house}`, `common room spot for ${house} is not set (admin menu > หน้าสร้างตัวละคร): ${house} players respawn at the no-house spawn point`);
-  }
-  if (settings.points.noHouse) return { spot: settings.points.noHouse, why: house ? `จุดเกิดคนที่ยังไม่มีบ้าน (ห้อง ${HOUSE_TH[house] || house} ยังไม่ตั้ง)` : "จุดเกิดคนที่ยังไม่มีบ้าน" };
-  return { spot: null, why: "แบบเดิมของเกม (ยังไม่ได้ตั้งจุด)" };
-}
-const respawnState = new Map();   // ผู้เล่น -> ข้อความสำหรับ /checkcreator
-async function applyRespawn(player, why) {
-  if (!player || !player.connected) return false;
-  if (typeof player.setSpawn !== "function") { warnOnce("no-player-setspawn", "player.setSpawn not found: respawn after being knocked out uses the game default (update ArcaneMP)"); respawnState.set(player.id, "❌ เกมยังไม่รับ (อัปเดต ArcaneMP)"); return false; }
-  const cid = charOf.get(player.id) || learnChar(player);
-  const r = await respawnSpot(cid);
-  if (!player.connected) return false;
-  try {
-    if (!r.spot) { player.setSpawn(null); respawnState.set(player.id, r.why); return true; }
-    if (!OVERLAND(r.spot.areaId)) {
-      console.error(`[${RES}] respawn spot for character ${cid} is in ${r.spot.areaId}, not Overland: game default used (${why})`);
-      player.setSpawn(null); respawnState.set(player.id, `❌ ${r.why} อยู่ในแมป ${r.spot.areaId} ต้องอยู่ใน Overland`); return false;
-    }
-    const ok = player.setSpawn({ position: { x: r.spot.x, y: r.spot.y, z: r.spot.z + FEET }, yaw: r.spot.yaw || 0 });
-    if (ok === false) { console.error(`[${RES}] game refused respawn spot for player ${player.id} (${why})`); respawnState.set(player.id, `❌ เกมไม่รับจุด ${r.why}`); return false; }
-    respawnState.set(player.id, `${r.why} ✅`);
-    return true;
-  } catch (e) { respawnState.set(player.id, "❌ ตั้งจุดไม่สำเร็จ"); fail(`set respawn spot for player ${player.id} failed`, e); return false; }
 }
 // ตัวละครใหม่เกิดในโลกแล้วแต่ไม่ถึงจุดเกิดตัวละครใหม่ (เกมพาไปที่อื่น) = วาร์ปไปให้
 function checkFreshArrive(player, cid) {
@@ -599,7 +560,6 @@ function onSpawnComplete(payload) {
   if (formLeft.delete(player.id)) setTimeout(() => formRejoin(player), 4000);
   { const cid = charOf.get(player.id); const h = heightOf(cid); if (cid && h !== 100) setHeight(player, h, "spawn"); }
   { const cid = charOf.get(player.id); if (cid) setTimeout(() => checkFreshArrive(player, cid), 1500); }
-  applyRespawn(player, "spawn").catch((e) => fail(`set respawn spot for player ${player.id} failed`, e));
   // เกิดในโลกแล้วยังค้างในมิติส่วนตัวของหน้าสร้างตัวละคร ทั้งที่ไม่ได้แต่งอยู่ = ย้ายกลับมิติ 0
   if (!sessions.has(player.id) && isOurWorld(worldOf(player))) { console.error(`[${RES}] player ${player.id} spawned inside creator world ${worldOf(player)}: moving back to world 0`); setWorld(player, 0); }
   if (!settings.enabled || sessions.has(player.id)) { sawCreator.delete(player.id); return; }
@@ -896,14 +856,13 @@ function pageState(p) {
   try { players = (a && typeof a.playerList === "function" ? a.playerList() : []).map((x) => ({ id: x.id, nickname: x.nickname, sub: x.sub || "" })); } catch (e) { fail("playerList failed", e); }
   return {
     version: VERSION, canSet: canSet(p), canOpen: canOpen(p), form: canOpen(p) ? formState(p) : null,
-    rooms: HOUSES.map((h) => ({ house: h, spot: settings.commonRooms[h] || null })),
     points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null })), join: joinState,
     foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
-    s: { login: settings.login, houseSpawn: settings.houseSpawn, letter: settings.letter, presets: settings.presets, heightLater: settings.heightLater, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
+    s: { login: settings.login, letter: settings.letter, presets: settings.presets, heightLater: settings.heightLater, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
     groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length, players,
   };
 }
-const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "houseSpawn", "letter", "heightLater"];
+const TOGGLES = ["enabled", "selfTime", "isolate", "clearWeather", "thai", "thaiRequired", "login", "letter", "heightLater"];
 function pageAct(p, type, data) {
   const d = data && typeof data === "object" ? data : {};
   if (type === "openFor") {
@@ -945,14 +904,6 @@ function pageAct(p, type, data) {
     if (!CAMERAS[d.camera]) return { error: "ไม่รู้จักมุมกล้องนี้" };
     settings.camera = d.camera; saveSettings(); return null;
   }
-  if (type === "roomHere" || type === "roomGo" || type === "roomClear") {
-    const h = String(d.house || "").toLowerCase();
-    if (!HOUSES.includes(h)) return { error: "ไม่รู้จักบ้านนี้" };
-    if (type === "roomHere") { pendingSpot.set(p.id, { room: h, name: h }); send(p, "pkcreator:where", {}); return null; }
-    if (type === "roomClear") { delete settings.commonRooms[h]; saveSettings(); return null; }
-    if (!settings.commonRooms[h]) return { error: "ยังไม่ได้ตั้งจุดห้องนั่งเล่นของบ้านนี้" };
-    return moveTo(p, settings.commonRooms[h]) ? "วาร์ปไปห้องนั่งเล่นแล้ว" : { error: "วาร์ปไม่ได้" };
-  }
   if (type === "pointHere" || type === "pointGo" || type === "pointClear") {
     const k = String(d.key || "");
     if (!POINTS.includes(k)) return { error: "ไม่รู้จักจุดนี้" };
@@ -989,10 +940,10 @@ function onWhere(player, raw) {
   if (!spot) { console.error(`[${RES}] admin ${player.id} sent an invalid position`); if (a) a.notify(player, "อ่านตำแหน่งไม่ได้ ลองใหม่อีกครั้ง", false); return; }
   if (want.point === "join" && !OVERLAND(spot.areaId)) { if (a) a.notify(player, `จุดเข้าเซิร์ฟต้องอยู่ในแมปปราสาทกับรอบๆ (Overland) ตอนนี้คุณอยู่ ${spot.areaId}`, false); return; }
   if (want.point) settings.points[want.point] = spot;
-  else if (want.room) settings.commonRooms[want.room] = spot; else settings.spot = spot;
+  else settings.spot = spot;
   saveSettings();
   if (want.point === "join") applyJoinSpawn();
-  const what = want.point ? POINT_TH[want.point] : want.room ? `ห้องนั่งเล่น ${want.room}` : "จุดสร้างตัวละคร";
+  const what = want.point ? POINT_TH[want.point] : "จุดสร้างตัวละคร";
   if (a) {
     try { a.notify(player, `ตั้ง${what}แล้ว (${spot.x}, ${spot.y}, ${spot.z})`); a.log("pkcreator", player, null, { msg: `ตั้ง${what}` }); a.refreshPage(PAGE_ID); } catch (e) { fail("notify admin failed", e); }
   }
@@ -1052,10 +1003,6 @@ Events.on("hmp:character:loaded", onCharacterLoaded);
 Events.on("hmp:session:ready", (session) => markReady(session && session.player, "session"));
 Events.on("worldReady", (player) => markReady(player, "world"));
 Events.on("loadingFinished", (player) => markReady(player, "loading"));
-// v1.14.0 หมดสติ / ตาย: ตั้งจุดฟื้นใหม่ก่อนเกมพาไปเกิด (เผื่อเพิ่งได้บ้าน)
-const onKnockedOut = (x) => { const p = x && x.id !== undefined && typeof x === "object" && !x.player ? x : playerOf(x); if (p) applyRespawn(p, "knocked out").catch((e) => fail("set respawn spot failed", e)); };
-Events.on("playerDied", onKnockedOut);
-Events.on("playerDowned", onKnockedOut);
 Events.on("hmp:spawn:complete", onSpawnComplete);
 Events.on("hmp:character:unloading", onCharacterUnloading);
 Events.on("playerDisconnect", onDisconnect);
@@ -1174,7 +1121,7 @@ function checkLines(p) {
     `ตัวละครของคุณ: ${cid ? `เลข ${cid}` : "ยังไม่โหลด"} · แต่งกับหน้านี้แล้ว ${yn(!!(rec && rec.t))} · คำอ่านไทย: ${(rec && rec.thai) || "-"}`,
     `วันเกิด: ${birthText(rec && rec.profile)} · สัญชาติ: ${(rec && rec.profile && rec.profile.nationality) || "-"} · ร่าง: ${bodyText(p)} · หอนอน: ${p.gender === "female" ? "แม่มด" : p.gender === "male" ? "พ่อมด" : "-"}`,
     `ส่วนสูง: ${heightOf(cid)}% ${typeof p.setScale === "function" ? "" : "· ❌ เกมยังไม่รับ (อัปเดต ArcaneMP)"}· ดูชื่อทรงผม / เลือกสีเองได้ไหม: เปิดหน้าแต่งตัวแล้วพิมพ์ /hairinfo`,
-    `หมดสติแล้วฟื้นที่: ${respawnState.get(p.id) || "ยังไม่ได้ตั้ง (ตั้งตอนเกิดในโลก)"} · เข้าเซิร์ฟ = ตรงที่ออกเกมครั้งล่าสุด`,
+    "เข้าเซิร์ฟ = ตรงที่ออกเกมครั้งล่าสุด · หมดสติแล้วฟื้นที่ไหน: พิมพ์ /checkhud",
     `ตอนนี้: ${sessions.has(p.id) ? "เปิดหน้าสร้างตัวละครอยู่" : "ไม่ได้เปิด"} · เกิดในโลกแล้ว ${yn(spawned.has(p.id))} · มิติ ${worldOf(p)} ${worldOf(p) === 0 ? "✅" : isOurWorld(worldOf(p)) ? "❌ ค้างในมิติหน้าสร้างตัวละคร พิมพ์ /มิติหลัก" : "(มิติของระบบอื่น)"}`,
   ];
   if (canOpen(p)) { const f = cid ? forms[cid] : null; lines.push(`[แอดมิน] แปลงร่าง: ${f && f.on ? "แปลงอยู่ 🪄" : "ร่างจริง"} · ร่างแปลงที่จำไว้ ${f && f.look ? GENDER_TH[genderOf(f.look.gender)] || "มี" : "ยังไม่มี"} · เกมรับคำสั่ง ${yn(typeof p.setLook === "function")} · /แปลงร่าง · /แปลงร่าง แต่ง · /แปลงร่าง กลับ`); }
@@ -1183,7 +1130,7 @@ function checkLines(p) {
     const fo = foundationsSelectorOff(), so = spawnSelectorOff();
     lines.push(`[แอดมิน] ข้ามหน้าเลือกตัวละคร ${yn(settings.login && fo)}${settings.login && !fo ? " (ต้องตั้ง autoOpenOnJoin: false ใน data\\hmp-characters.json)" : ""} · ข้ามหน้าเลือกจุดเกิด ${yn(so)}${so ? "" : " (ต้องตั้ง showSelector: false ใน data\\hmp-spawn.json)"}`);
     lines.push(`[แอดมิน] จดหมายตอบรับก่อนสร้างตัวละคร ${yn(settings.letter)} · แบบสำเร็จรูปที่ให้เลือก: ${settings.presets || "ทุกแบบ"} · ปรับส่วนสูงหลังบันทึก ${yn(settings.heightLater)}`);
-    { const ras = readFoundations("hmp-spawn.json").respawnAtSpawn === true; lines.push(`[แอดมิน] หมดสติฟื้นที่ห้องนั่งเล่น ${yn(settings.houseSpawn)}${ras ? " · ⚠️ ต้องตั้ง \"respawnAtSpawn\": false ใน data\\hmp-spawn.json ไม่งั้นจุดฟื้นถูกทับ" : ""} · ตั้งจุดแล้ว: ${HOUSES.map((h) => `${h} ${yn(!!settings.commonRooms[h])}`).join(" ")}`); }
+    if (readFoundations("hmp-spawn.json").respawnAtSpawn === true) lines.push("[แอดมิน] ⚠️ ต้องตั้ง \"respawnAtSpawn\": false ใน data\\hmp-spawn.json ไม่งั้นจุดฟื้นตอนหมดสติถูกทับ");
     lines.push(`[แอดมิน] จุดเกิด: ${POINTS.map((k) => `${POINT_TH[k]} ${yn(!!settings.points[k])}`).join(" · ")} · เกมรับจุดเข้าเซิร์ฟ ${joinState.ok ? "✅" : `❌ ${joinState.why}`}`);
     lines.push(`[แอดมิน] แยกมิติ ${yn(settings.isolate)} · ปรับเวลาเอง ${yn(settings.selfTime)} · คำอ่านไทย ${yn(settings.thai)}${settings.thaiRequired ? " (บังคับ)" : ""} · ปิดหมวด: ${settings.hidden.join(", ") || "-"} · กำลังแต่ง ${sessions.size} คน`);
   }
@@ -1244,4 +1191,4 @@ applyJoinSpawn();   // v1.4.0 จุดเข้าเซิร์ฟ   // resta
 console.log(`[${RES}] v${VERSION} ready · spot ${settings.spot ? `${settings.spot.x}, ${settings.spot.y}, ${settings.spot.z}` : "(not set)"} · data: ${DATA_DIR}`);
 
 // ให้เทสเรียกใช้ได้
-if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, respawnSpot, applyRespawn, checkFreshArrive, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot, forms: () => forms, formAct, formProtect, formRejoin };
+if (typeof module === "object" && module && process.env.PKCREATOR_TEST) module.exports = { foundationsSelectorOff, spawnSelectorOff, prepareSpawn, checkFreshArrive, pendingCreate, loginDone, settings: () => settings, chars: () => chars, sessions, charOf, sawCreator, isNewCharacter, openFor, finish, resetWorldCmd, isOurWorld, pageAct, pageState, cleanSettings, cleanSpot, cleanThai, cleanProfile, NATIONALITIES, cleanPresets, presetNums, hairLines, onHeight, cleanHeight, heightOf, api, learnChar, learnAll, spawned, applyJoinSpawn, joinState: () => joinState, onWhere, pendingSpot, forms: () => forms, formAct, formProtect, formRejoin };
