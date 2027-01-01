@@ -20,7 +20,7 @@ function world(o = {}) {
     PlayerManager: { getAll: () => players }, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { try { f(); } catch { /* */ } return 0; }, clearTimeout() {}, JSON, Date: Clock, Math,
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8") + "\n;if (" + !o.realRanks + ") { can = () => true; outranks = (a, b) => a !== b; } globalThis.__X = { ACTIONS, INFO_ACTIONS, MENU_ACTIONS, bans, menu, log, keepFrozen, expireBans, activity, actPage, playerList };", ctx, { filename: "main.js" });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8") + "\n;if (" + !o.realRanks + ") { can = () => true; outranks = (a, b) => a !== b; } globalThis.__X = { ACTIONS, INFO_ACTIONS, MENU_ACTIONS, bans, menu, log, keepFrozen, expireBans, activity, todoOf, sv, rk, playerList };", ctx, { filename: "main.js" });
   Object.assign(w, ctx.__X, {
     errors, players,
     fire: (n, ...a) => { for (const f of on[n] || []) f(...a); },
@@ -74,22 +74,34 @@ const H = 3600e3;
   ok("left list forgets after 24 h", data(a3, "mods").left.length === 0);
   ok("no errors (2)", !w.errors.length && !w2.errors.length, w.errors.concat(w2.errors).join("|"));
 }
-{ // กิจกรรม: แบ่งหน้า ค้นหา กรอง ไม่โดนของระบบดัน
+{ // v1.32.0 ลบหน้ากิจกรรม: ประวัติรายคนยังอยู่ ไม่โดนของระบบดัน
   const w = world({ files: { "ranks.json": { ranks: [], members: { acc10000000000: { rank: "head", name: "Admin" } }, topics: [], topicOf: {} } } }), admin = w.mk(1, "Admin"), t = w.mk(2, "Luna");
   w.ACTIONS.ban(admin, { targetId: 2, reason: "ทดสอบ", mins: 0 });
   for (let i = 0; i < 700; i++) w.log("item", null, t, { itemId: "a", label: "ขนมปัง", qty: 1 });
-  let r = w.actPage({});
-  ok("system entries do not push out the ban", r.rows.some((x) => /Luna/.test(x.text)) && r.total < 10, JSON.stringify(r).slice(0, 300));
-  ok("system entries shown when asked", w.actPage({ sys: true }).total > 400);
-  for (let i = 0; i < 2100; i++) { now += 1000; w.log("item", admin, t, { itemId: "b", label: i === 5 || i === 1500 ? "ไม้กวาด" : "ขนมปัง", qty: 1 }); }
-  r = w.actPage({});
-  ok("keeps 2000, sends 50", r.rows.length === 50 && r.total === 2000 && r.more, `${r.rows.length} ${r.total}`);
-  const seen = new Set(); let before = 0, pages = 0;
-  for (;;) { const q = w.actPage({ before }); q.rows.forEach((x) => seen.add(x.t)); pages++; if (!q.more || pages > 60) break; before = q.rows[q.rows.length - 1].t; }
-  ok("paging reaches every entry once", seen.size === 2000 && pages === 40, `${seen.size} ${pages}`);
-  r = w.actPage({ q: "ไม้กวาด" }); ok("search covers all, not just the first page", r.total === 1 && /ไม้กวาด/.test(r.rows[0].text), JSON.stringify(r));
-  ok("filter by group", w.actPage({ cat: "give" }).total === 2000 && w.actPage({ cat: "punish" }).total === 0);
-  ok("no raw codes in Thai list", !/item|undefined|\{/.test(w.actPage({}).rows.map((x) => x.text).join("")));
+  w.INFO_ACTIONS.hist[1](admin, { acc: t.accountId });
+  const h = data(admin, "hist"); ok("history per player still has the ban", h.rows.some((x) => x.type === "ban" && x.reason === "ทดสอบ"), JSON.stringify(h));
+  ok("old pages are gone", ["overview", "activity"].every((k) => !w.INFO_ACTIONS[k] && !w.MENU_ACTIONS[k]));
+}
+{ // v1.32.0 ต้องจัดการ ในหน้า คำสั่งตัวเอง · เฉพาะเรื่องที่คนนั้นมีสิทธิ์
+  const A = "sixski-admin.", ranks = { ranks: [{ id: "mod", name: "Mod", color: "#333333", perms: [A + "ban", A + "logs"] }, { id: "aid", name: "Aid", color: "#333333", perms: [A + "heal", A + "logs"] }],
+    members: { acc10000000000: { rank: "head", name: "Head" }, acc20000000000: { rank: "mod", name: "Mod" }, acc30000000000: { rank: "aid", name: "Aid" } }, topics: [], topicOf: {} };
+  const w = world({ realRanks: true, files: { "ranks.json": ranks } }), head = w.mk(1, "Head"), mod = w.mk(2, "Mod"), aid = w.mk(3, "Aid"), bad = w.mk(4, "Bad");
+  const todo = (p) => { w.MENU_ACTIONS.selfInfo[1](p, {}); return data(p, "selfInfo").todo.map((x) => x.kind); };
+  ok("nothing pending = empty", !todo(mod).length && !todo(aid).length, JSON.stringify([todo(mod), todo(aid)]));
+  ok("head sees perms no rank has", todo(head).includes("perms"));
+  w.ACTIONS.ban(head, { targetId: bad.id, reason: "x", mins: 0 }); w.sv.frozen = true;
+  ok("head: ban today + frozen time", ["bans", "frozen"].every((k) => todo(head).includes(k)), JSON.stringify(todo(head)));
+  ok("mod: only the ban", todo(mod).join() === "bans", JSON.stringify(todo(mod)));
+  ok("no permission = nothing", !todo(aid).length, JSON.stringify(todo(aid)));
+  ok("unused permission removed from ranks", w.rk.ranks.every((r) => !r.perms.includes(A + "logs")) && w.rk.ranks[0].perms.includes(A + "ban") && !fs.readFileSync(path.join(w.data, "ranks.json"), "utf8").includes(A + "logs"));
+}
+{ // v1.32.0 เมนูที่บันทึกไว้: เอา ภาพรวม / กิจกรรมแอดมิน ออก ของอื่นเหมือนเดิม
+  const pg = (id, name) => ({ id, kind: "page", page: id, name, ranks: [] });
+  const w = world({ files: { "menu.json": { layout: 2, items: [pg("self", "ของฉัน"), pg("overview", "สรุป"), pg("bag", "ไอเท็ม"), pg("activity", "กิจกรรมแอดมิน")], shortcuts: {} } } });
+  const ids = (l) => l.items.map((i) => i.page || i.id), sv = ids(JSON.parse(fs.readFileSync(path.join(w.data, "menu.json"), "utf8")));
+  ok("removed pages gone from menu and file", [ids(w.menu), sv].every((l) => !l.includes("overview") && !l.includes("activity")), JSON.stringify(sv));
+  ok("own names kept", w.menu.items.find((i) => i.page === "self").name === "ของฉัน" && w.menu.items.find((i) => i.page === "bag").name === "ไอเท็ม");
+  ok("second start changes nothing", JSON.stringify(ids(world({ root: w.root }).menu)) === JSON.stringify(sv));
 }
 { // เมนูเก่าจัดหมวดครั้งเดียว ของที่ตั้งเองอยู่ครบ
   const items = [{ id: "self", kind: "page", page: "self", name: "ของฉัน", ranks: [] }, { id: "g1", kind: "group", name: "กลุ่มเก่า" }, { id: "farm", kind: "page", page: "farm", name: "ฟาร์มจ้า", ranks: ["mod"] },

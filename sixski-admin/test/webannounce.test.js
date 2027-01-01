@@ -23,7 +23,7 @@ function world(o = {}) {
     PlayerManager: { getAll: () => players }, setInterval: () => 0, clearInterval() {}, setTimeout: (f) => { try { f(); } catch { /* */ } return 0; }, clearTimeout() {}, JSON, Date, Math, Chat: { sendToAll: (t, o) => { w.line = [t, o.author]; } },
   };
   vm.createContext(ctx);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8") + "\n;outranks = (a, b) => a !== b; globalThis.__X = { ACTIONS, INFO_ACTIONS, playerList, nameOf, subOf, applyAllTags, actPage, sv, rk };", ctx, { filename: "main.js" });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8") + "\n;outranks = (a, b) => a !== b; globalThis.__X = { ACTIONS, INFO_ACTIONS, playerList, nameOf, subOf, applyAllTags, actView, activity, sv, rk };", ctx, { filename: "main.js" });
   Object.assign(w, ctx.__X, {
     players, labels, errors, chars,
     fire: (n, ...a) => { for (const f of on[n] || []) f(...a); },
