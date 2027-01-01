@@ -307,7 +307,8 @@ const binModelOk = (m) => m === BIN_NONE || (isGamePath(m) && m !== BIN_OLD);
 // v3.10.0 ป้ายถัง: ความสูงป้าย/ปุ่ม (ซม. จากฐานถัง) · ขนาดตอนยืนใกล้/ไกล · ระยะที่ป้ายขึ้น · ตั้งให้ทับป้ายของเกมพอดี
 const BIN_LABEL = { zCm: 120, promptZ: 100, near: 0.85, far: 1, rangeM: 10 };
 const RECIPE_MAX = 20, ING_MAX = 4;
-const AQUA_DEFAULT = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2, who: "owner" };   // v3.15.0 who = ใครรดน้ำได้ (owner = คนปลูก · all = ทุกคน)   // v3.11.0 คาถา Aguamenti
+const AQUA_BASES = ["Confringo", "Incendio", "Diffindo", "Glacius", "Levioso", "Depulso", "Flipendo", "Expelliarmus", "Stupefy"];
+const AQUA_DEFAULT = { on: true, giveAll: true, fx: "", rangeM: 15, cd: 2, who: "owner", base: "Confringo", plain: false };   // v3.15.0 who = ใครรดน้ำได้ (owner = คนปลูก · all = ทุกคน)   // v3.11.0 คาถา Aguamenti
 const COMPOST_DEFAULT = { text: "หมักปุ๋ย", model: BIN_MODEL, perPlayer: 1, recipes: [], label: BIN_LABEL };
 const itemIdOk = (v) => /^[A-Za-z0-9_\-:.]{1,60}$/.test(String(v || ""));
 function cleanRecipe(r) {
@@ -468,7 +469,8 @@ function cleanSettings(p, prev) {
   }
   {   // v3.11.0 คาถา Aguamenti (รดน้ำ): on = สร้างคาถา · giveAll = ให้ทุกคน (ผ่าน Portkey_Skills) · fx = น้ำที่ยิงออกไป ("" = หาเอง) · rangeM = ยิงได้ไกล
     const q = { ...AQUA_DEFAULT, ...(s.aqua || {}), ...(p.aqua || {}) };
-    s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd), who: q.who === "all" ? "all" : "owner" };
+    s.aqua = { on: q.on !== false, giveAll: q.giveAll !== false, fx: isFxPath(q.fx) ? String(q.fx).slice(0, 200) : "", rangeM: int(q.rangeM, 3, 40, AQUA_DEFAULT.rangeM), cd: num(q.cd, 0, 60, AQUA_DEFAULT.cd), who: q.who === "all" ? "all" : "owner",
+      base: AQUA_BASES.includes(q.base) ? q.base : "Confringo", plain: !!q.plain };   // v3.25.0 /aquacheck: คาถาต้นแบบ · plain = สร้างแบบเรียบ (ไม่ใส่ท่อน/ค่าอื่น)
   }
   {   // v3.13.0 🧪 เอฟเฟกต์ใส่ปุ๋ยของเกม ตอนปลูกพร้อมปุ๋ย (ใช้ขนาด/ตำแหน่งของ "ฝนของเกม" ในบัวของกระถางนั้น)
     const g = { ...GFERT_DEFAULT, ...(s.gfert || {}), ...(p.gfert || {}) };
@@ -742,22 +744,35 @@ function waterPot(player, potId, now) {
 }
 const AQUA_ID = "Aguamenti";
 let aquaFxDone = null;
+// v3.25.0 /aquacheck: จำผลสร้างคาถาครั้งล่าสุด (เดิมบอกแค่ใน console)
+const aquaDef = { at: 0, ok: null, errs: [], used: "" };
 const aquaFx = () => settings.aqua.fx || autoWaterFx();
 const fxAsset = (path) => String(path || "").replace(/\.[^/.]*$/, "");   // คาถาใช้พาธแบบ /Game/Dir/Asset (ไม่มี .Asset ท้าย)
 /** สร้าง/อัปเดตคาถา Aguamenti ในแถบคาถาของทุกคน (ใช้ Confringo เป็นฐาน แต่ไม่มีดาเมจ ไม่มีไฟ) */
 function defineAqua(force) {
   if (!settings.aqua.on || typeof Spells === "undefined" || typeof Spells.define !== "function") return false;
-  const fx = aquaFx();
-  if (!force && aquaFxDone === fx) return true;
-  aquaFxDone = fx;
-  const def = (water, icon) => Spells.define({ id: AQUA_ID, base: "Confringo", name: "Aguamenti", category: "utility", incantation: "none", ...(icon ? { icon: `${RES}/ui/img/spell_aguamenti.png` } : {}),
+  const fx = aquaFx(), key = `${fx}|${settings.aqua.base}|${settings.aqua.plain}`;
+  if (!force && aquaFxDone === key) return true;
+  aquaFxDone = key;
+  const base = settings.aqua.base || "Confringo";
+  const def = (water, icon) => Spells.define(settings.aqua.plain ? { id: AQUA_ID, base, name: "Aguamenti" } : { id: AQUA_ID, base, name: "Aguamenti", category: "utility", incantation: "none", ...(icon ? { icon: `${RES}/ui/img/spell_aguamenti.png` } : {}),
     description: "เสกน้ำพุ่งจากปลายไม้กายสิทธิ์ · ร่ายใส่ต้นไม้ที่ขึ้น 💧 เพื่อรดน้ำ",
     stats: { damage: 0, objectDamage: 0, impulse: 0, cooldown: settings.aqua.cd, range: settings.aqua.rangeM * 100 },
     parts: { onHit: "none", projectile: water ? fxAsset(water).slice(0, 160) : "none", muzzle: water ? fxAsset(water).slice(0, 160) : "none" } });
-  // เกมไม่รับเอฟเฟกต์ / ไอคอน = ลองแบบไม่มี (คาถายังใช้รดน้ำได้ · สายน้ำขึ้นที่ต้นตอนโดน)
-  for (const [water, icon] of fx ? [[fx, true], ["", true], ["", false]] : [["", true], ["", false]]) {
-    try { def(water, icon); try { if (typeof Pvp !== "undefined" && Pvp.setSpellDamage) Pvp.setSpellDamage(AQUA_ID, 0); } catch { /* ไม่เป็นไร */ } return true; }
-    catch (e) { console.error(`[${RES}] Aguamenti define failed (fx ${water ? "on" : "off"}, icon ${icon ? "on" : "off"}): ${e && e.message}`); }
+  aquaDef.at = Date.now(); aquaDef.errs = []; aquaDef.ok = false; aquaDef.used = "";
+  // เกมไม่รับเอฟเฟกต์ / ไอคอน = ลองแบบไม่มี (คาถายังใช้รดน้ำได้ · สายน้ำขึ้นที่ต้นตอนโดน) · สุดท้ายลองแบบเรียบ
+  const tries = settings.aqua.plain ? [["", false]] : fx ? [[fx, true], ["", true], ["", false]] : [["", true], ["", false]];
+  for (const [water, icon] of tries) {
+    try {
+      def(water, icon);
+      try { if (typeof Pvp !== "undefined" && Pvp.setSpellDamage) Pvp.setSpellDamage(AQUA_ID, 0); } catch { /* ไม่เป็นไร */ }
+      aquaDef.ok = true; aquaDef.used = settings.aqua.plain ? `${base} แบบเรียบ` : `${base} · น้ำ ${water ? "มี" : "ไม่มี"} · ไอคอน ${icon ? "มี" : "ไม่มี"}`;
+      return true;
+    } catch (e) {
+      const m = String((e && e.message) || e).slice(0, 200);
+      aquaDef.errs.push(`${water ? "มีน้ำ" : "ไม่มีน้ำ"}/${icon ? "มีไอคอน" : "ไม่มีไอคอน"}: ${m}`);
+      console.error(`[${RES}] Aguamenti define failed (fx ${water ? "on" : "off"}, icon ${icon ? "on" : "off"}): ${m}`);
+    }
   }
   return false;
 }
@@ -769,6 +784,15 @@ function giveAqua(player) {
   try { if (sk.has(player, "spell", "aguamenti")) return ""; const e = sk.grant(player, "spell", "aguamenti"); return e || ""; } catch (e) { return String((e && e.message) || e); }
 }
 /** ร่ายคาถาใส่ต้น: ใช้จุดที่เกมบอกว่าเล็งโดน ถ้าไม่มี ใช้แนวที่เล็ง (ตั้งแต่ปลายไม้ ไปตามทิศกล้อง) */
+// v3.25.0 ร่ายแล้วไม่โดนต้นไหน = บอกเหตุผล (เดิมเงียบ) · เว้น 4 วินาทีต่อคน ไม่ให้ขึ้นรัว
+const aquaMissAt = new Map();
+function aquaMiss(player, now) {
+  const k = acctKey(player) || String(player && player.id); if ((aquaMissAt.get(k) || 0) > now - 4000) return; aquaMissAt.set(k, now);
+  const me = acctKey(player), all = settings.aqua.who === "all";
+  const dry = plantsData.list.filter((p) => p.point && thirsty(p, now));
+  const mine = dry.filter((p) => all || p.owner === me);
+  toast(player, !dry.length ? "💧 ยังไม่มีต้นที่ต้องรดน้ำตอนนี้" : !mine.length ? "💧 ต้นที่ต้องรดน้ำตอนนี้เป็นของคนอื่น รดได้เฉพาะต้นของตัวเอง" : `💧 ไม่โดนต้นที่ต้องรดน้ำ เล็งที่ต้นที่ขึ้น 💧 ในระยะ ${settings.aqua.rangeM} ม.`, false);
+}
 function aquaTarget(player, cast, now) {
   const me = acctKey(player), range = settings.aqua.rangeM * 100;
   const all = settings.aqua.who === "all", cand = plantsData.list.filter((p) => (all || p.owner === me) && p.point && thirsty(p, now));
@@ -791,7 +815,7 @@ if (typeof Events !== "undefined" && Events.on) Events.on("playerSpellCast", (pl
   if (String(spell || "").toLowerCase() !== AQUA_ID.toLowerCase()) return;
   try {
     const now = Date.now(), p = aquaTarget(player, cast, now);
-    if (!p) return;
+    if (!p) return aquaMiss(player, now);
     const r = waterPot(player, p.point.id, now);
     const pt0 = p.point ? pointById(p.point.id) : null, cs0 = pt0 ? canOf(pt0) : null, b0 = pt0 ? basePose(pt0) : null;
     const rained = typeof r === "number" && cs0 && cs0.style === "rain" && b0 && playRain({ x: b0.x, y: b0.y, z: b0.z, yaw: b0.yaw || 0, areaId: b0.areaId, potFrame: true }, cs0.rain, null, {});   // v3.13.0 🧪
@@ -1813,7 +1837,7 @@ function doHarvest(player, h) {
 //   /binprobe call ชื่อ       สั่งคำสั่งของถัง  /binprobe off           เอาถังทดลองออก
 Events.on("chatCommand", (player, message, command, args) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() !== "binprobe") return;
-  const say = (t, ok) => { try { admin().say(player, `🧪 ${t}`, ok); } catch { /* ไม่เป็นไร */ } };
+  const say = (t, ok) => { try { farmSay(player, `🧪 ${t}`, ok); } catch { /* ไม่เป็นไร */ } };
   if (!anyPerm(player, "farmPoints", "farmSettings")) return say("คำสั่งนี้สำหรับแอดมินฟาร์ม", false);
   const a = Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1);
   let op = String(a[0] || "").toLowerCase(), rest = a.slice(1);
@@ -1833,7 +1857,7 @@ Events.on("chatCommand", (player, message, command, args) => {
 onClient("pkfarm:probeRes", (player, raw) => {
   let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
   if (!d || !Array.isArray(d.lines) || !anyPerm(player, "farmPoints", "farmSettings")) return;
-  for (const ln of d.lines.slice(0, 14)) { try { admin().say(player, `🧪 ${String(ln).slice(0, 240)}`, d.ok !== false); } catch { /* ไม่เป็นไร */ } }
+  for (const ln of d.lines.slice(0, 14)) { try { farmSay(player, `🧪 ${String(ln).slice(0, 240)}`, d.ok !== false); } catch { /* ไม่เป็นไร */ } }
   console.log(`[${RES}] binprobe ${player.nickname || player.id}: ${d.lines.join(" | ")}`);
 });
 // v3.12.0 /herbprobe: ลองกระถางและหม้อของเกมเอง (ระบบ Herbology / Brewing ของ ArcaneMP) · ไม่ยุ่งกับฟาร์มจริง
@@ -1858,7 +1882,7 @@ function hpCauldronText(c) {
 }
 Events.on("chatCommand", (player, message, command, args) => {
   if (String(command || "").replace(/^\//, "").toLowerCase() !== "herbprobe") return;
-  const say = (t, ok = true) => { try { admin().say(player, `🌿 ${String(t).slice(0, 240)}`, ok); } catch { /* ไม่เป็นไร */ } };
+  const say = (t, ok = true) => { try { farmSay(player, `🌿 ${String(t).slice(0, 240)}`, ok); } catch { /* ไม่เป็นไร */ } };
   if (!anyPerm(player, "farmPoints", "farmSettings")) return say("คำสั่งนี้สำหรับแอดมินฟาร์ม", false);
   const a = Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1);
   const op = String(a[0] || "").toLowerCase(), rest = a.slice(1);
@@ -1937,7 +1961,7 @@ Events.on("chatCommand", (player, message, command, args) => {
 onClient("pkfarm:herbIdsRes", (player, raw) => {
   let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } }
   if (!d || !Array.isArray(d.lines) || !anyPerm(player, "farmPoints", "farmSettings")) return;
-  for (const ln of d.lines.slice(0, 16)) { try { admin().say(player, `🌿 ${String(ln).slice(0, 240)}`, true); } catch { /* ไม่เป็นไร */ } }
+  for (const ln of d.lines.slice(0, 16)) { try { farmSay(player, `🌿 ${String(ln).slice(0, 240)}`, true); } catch { /* ไม่เป็นไร */ } }
   console.log(`[${RES}] herbprobe ids ${player.nickname || player.id}: ${d.lines.join(" | ")}`);
 });
 // v2.6.10 /farmcheck: เช็กว่าทำไมป้าย/ปุ่ม F ไม่ขึ้น (พิมพ์ในแชต ผลขึ้นในแชตและ console)
@@ -1952,7 +1976,7 @@ Events.on("chatCommand", (player, message, command) => {
       const tp = best.q.tpl ? tplById(best.q.tpl) : null, c = canOf(best.q), o = c.off || {};
       const su = []; for (const z of SIZES) for (const sl of ((best.q.slots || (tp && tp.slots) || {})[z] || [])) su.push(Number(sl.u) || 0);
       const line = `บัว: จุด "${best.q.name || best.q.id}" ห่าง ${Math.round(bd)} ซม. · แม่แบบ ${tp ? `"${tp.name}"` : "-"} · ใช้${tp && tp.can ? "บัวเฉพาะแม่แบบ" : "ค่ารวม"} · สูง ${o.u} หน้า ${o.f} ข้าง ${o.r} · จุดหมุนสูงกว่าเท้า ${Math.round(best.bq.z - (at.z - FEET))} ซม. · ช่องปลูกสูง ${su.length ? `${Math.min(...su)}–${Math.max(...su)}` : "-"} ซม.`;
-      admin().say(player, `🫖 ${line}`, true);
+      farmSay(player, `🫖 ${line}`, true);
       console.log(`[${RES}] farmcheck can ${player.nickname || player.id}: ${line} | ${JSON.stringify({ pt: { x: best.bq.x, y: best.bq.y, z: best.bq.z, yaw: best.bq.yaw }, at, can: c.off, tplCan: !!(tp && tp.can) })}`);
     }
   } catch (e) { console.warn(`[${RES}] farmcheck can: ${e.message}`); }
@@ -1966,16 +1990,60 @@ Events.on("chatCommand", (player, message, command) => {
       const wt = typesData.list.filter((t) => waterOf(t)).map((t) => `${t.name} ทุก ${t.water.every} นาที`), now = Date.now(), dry = plantsData.list.filter((p) => thirsty(p, now));
       let sp = "ไม่มีระบบคาถา (ArcaneMP รุ่นเก่า)"; try { if (typeof Spells !== "undefined" && Spells.get) sp = Spells.get(AQUA_ID) ? "สร้างแล้ว" : "ยังไม่ได้สร้าง"; } catch { /* ไม่เป็นไร */ }
       let has = "?"; try { const sk = skillsApi(); has = sk ? (sk.has(player, "spell", "aguamenti") ? "มีแล้ว" : "ยังไม่มี") : "ไม่มี Portkey_Skills"; } catch { /* ไม่เป็นไร */ }
-      admin().say(player, `💧 ต้องรดน้ำ: ${wt.join(" · ") || "-"} · ต้นที่ถึงรอบตอนนี้ ${dry.length} · คาถา Aguamenti ${settings.aqua.on ? sp : "ปิดอยู่"} · ของคุณ: ${has} · น้ำ: ${aquaFx() ? shortPath(aquaFx()) : "ไม่เจอ (ยิงแบบล่องหน)"}`, true);
+      farmSay(player, `💧 ต้องรดน้ำ: ${wt.join(" · ") || "-"} · ต้นที่ถึงรอบตอนนี้ ${dry.length} · คาถา Aguamenti ${settings.aqua.on ? sp : "ปิดอยู่"} · ของคุณ: ${has} · น้ำ: ${aquaFx() ? shortPath(aquaFx()) : "ไม่เจอ (ยิงแบบล่องหน)"} · ร่ายไม่ออก พิมพ์ /aquacheck`, true);
     }
-    admin().say(player, `🪣 ถังหมักปุ๋ย ${(binData.list || []).length} ถัง · สูตร ${(cp.recipes || []).filter(recipeReady).length} · ${near} · ของคุณ: ${mine.join(" · ") || "-"}`, true);
+    farmSay(player, `🪣 ถังหมักปุ๋ย ${(binData.list || []).length} ถัง · สูตร ${(cp.recipes || []).filter(recipeReady).length} · ${near} · ของคุณ: ${mine.join(" · ") || "-"}`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck bin: ${e.message}`); }
   try {   // v3.15.0 🐾 โนม · ✍️ ลากเส้นรูน · 💧 ใครรดน้ำ
     const gs = settings.gnome;
-    admin().say(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"} · 🔇 ปิดเสียง: ${(settings.soundMute || []).length} ชื่อ`, true);
+    farmSay(player, `🐾 โนมกินพืชกลางคืน: ${gs.on ? "เปิด" : "ปิด"} · Portkey_Gnome ${gnomeApi() ? "พร้อม" : "ไม่มี หรือรุ่นเก่ากว่า 0.4.0"} · ตอนนี้${isNight() ? "กลางคืน" : "กลางวัน"} · มีโนมอยู่ ${raidsByPot.size} กระถาง · ใครไล่ได้: ${gs.who === "all" ? "ทุกคน" : "เจ้าของ"} · ✍️ ลากเส้นก่อนปลูก: ${settings.rune.on ? "เปิด" : "ปิด"} · 💧 ใครรดน้ำได้: ${settings.aqua.who === "all" ? "ทุกคน" : "คนปลูก"} · 🔇 ปิดเสียง: ${(settings.soundMute || []).length} ชื่อ`, true);
   } catch (e) { console.warn(`[${RES}] farmcheck gnome: ${e.message}`); }
   send(player, "pkfarm:state", clientState());
   setTimeout(() => send(player, "pkfarm:diag", {}), 500);
+});
+// v3.25.0 /aquacheck: หาว่าทำไมร่าย Aguamenti ไม่ออก (ผลขึ้นในแชท)
+// /aquacheck · /aquacheck give (ให้คาถาตัวเองใหม่) · /aquacheck cast (ลองร่ายจากช่องคาถา) · /aquacheck base <ชื่อ> · /aquacheck plain on|off
+function aquaCheck(player, args) {
+  const a = (args || []).map((x) => String(x || "").trim()).filter(Boolean), op = (a[0] || "").toLowerCase();
+  const admin0 = can(player, "farmPoints");
+  if (op && op !== "cast" && !admin0) return farmSay(player, "💧 คำสั่งนี้ใช้ได้เฉพาะแอดมินฟาร์ม (ดูผลเฉยๆ พิมพ์ /aquacheck)", false);
+  if (op === "base") {
+    const b = AQUA_BASES.find((x) => x.toLowerCase() === String(a[1] || "").toLowerCase());
+    if (!b) return farmSay(player, `💧 ต้นแบบที่ใช้ได้: ${AQUA_BASES.join(", ")} (ตอนนี้ ${settings.aqua.base})`, false);
+    settings.aqua.base = b; save("settings");
+    const ok = defineAqua(true);
+    farmSay(player, ok ? `💧 สร้างคาถาใหม่จาก ${b} แล้ว · ออกเกมเข้าใหม่ แล้วลองร่ายอีกครั้ง` : `💧 สร้างจาก ${b} ไม่ผ่าน: ${aquaDef.errs.slice(-1)[0] || "-"}`, ok);
+    return;
+  }
+  if (op === "plain") {
+    settings.aqua.plain = /^(on|1|yes|เปิด)$/i.test(a[1] || ""); save("settings");
+    const ok = defineAqua(true);
+    farmSay(player, `💧 สร้างแบบเรียบ ${settings.aqua.plain ? "เปิด" : "ปิด"} · ${ok ? "สร้างผ่าน ออกเกมเข้าใหม่แล้วลองร่าย" : `ไม่ผ่าน: ${aquaDef.errs.slice(-1)[0] || "-"}`}`, ok);
+    return;
+  }
+  if (op === "give") {
+    const sk = skillsApi(); if (!sk) return farmSay(player, "💧 ไม่มี Portkey_Skills ให้คาถาไม่ได้", false);
+    let e = ""; try { if (sk.revoke) sk.revoke(player, "spell", "aguamenti"); e = sk.grant(player, "spell", "aguamenti") || ""; } catch (x) { e = String((x && x.message) || x); }
+    return farmSay(player, e ? `💧 ให้คาถาไม่ได้: ${e}` : "💧 ให้คาถา Aguamenti ตัวเองใหม่แล้ว (ถอนแล้วให้ใหม่) · ลองร่ายอีกครั้ง", !e);
+  }
+  // ผลฝั่งเซิร์ฟ
+  let info = null, sp = "ไม่มีระบบคาถา (ArcaneMP รุ่นเก่า)";
+  try { if (typeof Spells !== "undefined" && Spells.get) { info = Spells.get(AQUA_ID); sp = info ? "สร้างแล้ว" : "ยังไม่ได้สร้าง"; } } catch (e) { sp = `อ่านไม่ได้: ${e && e.message}`; }
+  farmSay(player, `💧 [1] ระบบคาถา Aguamenti: ${settings.aqua.on ? "เปิด" : "ปิด (เปิดในหน้าตั้งค่า)"} · ในเกม: ${sp}${info && info.lock ? ` · ชื่อล็อก ${info.lock}` : ""}${info && info.base ? ` · ต้นแบบ ${info.base}` : ""}`, !!info);
+  farmSay(player, `💧 [2] สร้างครั้งล่าสุด: ${aquaDef.ok === null ? "ยังไม่เคยสร้าง" : aquaDef.ok ? `ผ่าน (${aquaDef.used})` : "ไม่ผ่านทุกแบบ"}${aquaDef.errs.length ? ` · เกมตอบ: ${aquaDef.errs.join(" | ")}` : ""}`, aquaDef.ok !== false);
+  let has = "?", blocked = "";
+  try { const sk = skillsApi(); has = sk ? (sk.has(player, "spell", "aguamenti") ? "มีแล้ว" : "ยังไม่มี") : "ไม่มี Portkey_Skills"; if (sk && sk.castBlocked) blocked = sk.castBlocked(player) || ""; } catch { /* ไม่เป็นไร */ }
+  farmSay(player, `💧 [3] ตัวละครนี้: ${has}${blocked ? ` · ตอนนี้ถูกห้ามร่ายเวท: ${blocked}` : ""} · ให้คาถาทุกคนอัตโนมัติ: ${settings.aqua.giveAll ? "เปิด" : "ปิด"}`, has === "มีแล้ว" && !blocked);
+  farmSay(player, "💧 [4] กำลังถามฝั่งเกม...", true);
+  send(player, "pkfarm:aquaProbe", { id: AQUA_ID, lock: (info && info.lock) || `Spell_${AQUA_ID}`, cast: op === "cast" });
+}
+onClient("pkfarm:aquaProbeRes", (player, raw) => {
+  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+  d = d || {};
+  const t = (v, n = 160) => String(v === undefined || v === null ? "-" : v).slice(0, n);
+  farmSay(player, `💧 [4] ฝั่งเกม · ช่องคาถาชุดนี้: ${t(d.slots)} · Aguamenti อยู่ช่อง ${d.slot >= 0 ? d.slot + 1 : "ไม่เจอ"} · ล็อกในเกม: ${d.unlocked === true ? "ปลดแล้ว" : d.unlocked === false ? "ยังล็อกอยู่" : "อ่านไม่ได้"}`, d.unlocked !== false && d.slot >= 0);
+  if (d.cast) farmSay(player, `💧 [5] ลองร่าย: ช่อง ${t(d.castRes)} · ตามชื่อ ${t(d.recRes)} · ร่ายออกจริง: ${t(d.fired)} · ถูกห้าม: ${t(d.blocked)}`, !!d.fired && d.fired !== "-");
+  else farmSay(player, "💧 ลองร่ายให้ดูผล: /aquacheck cast · แอดมินลองแก้: /aquacheck give · /aquacheck base Incendio · /aquacheck plain on", true);
 });
 onClient("pkfarm:diagRes", (player, raw) => {
   let c = raw; if (typeof c === "string") { try { c = JSON.parse(c); } catch { c = {}; } }
@@ -1985,7 +2053,7 @@ onClient("pkfarm:diagRes", (player, raw) => {
   const srv = `ฟาร์ม v${VERSION} · ชนิดพืช ${typesData.list.length} · แม่แบบ ${tplData.list.length} · จุดปลูก ${pointsData.list.length} (หาพร็อพไม่เจอ ${noBase}) · ต้น ${plantsData.list.length} · พร็อพในระบบ ${propsN < 0 ? "ไม่พร้อม" : propsN}${brokenStores.length ? ` · ⚠️ ไฟล์อ่านไม่ได้ (ไม่บันทึก): ${brokenStores.join(", ")}` : ""}`;
   const why = !c.st ? "ยังไม่ได้รับข้อมูลฟาร์ม" : !c.view || !c.viewReady ? "หน้าป้ายยังไม่โหลด" : c.otherUi ? "มีหน้าต่างอื่นค้างว่าเปิดอยู่" : c.adminUi ? "เมนูแอดมินค้างว่าเปิดอยู่" : c.picker ? "หน้าต่างปลูกค้าง" : !c.pots ? "ไม่มีกระถางในข้อมูล" : c.nearPot > c.reach + 100 ? `อยู่ห่างกระถาง ${c.nearPot} ซม. (ต้องใกล้กว่า ${c.reach + 100})` : "ปกติ";
   const cli = `เครื่องคุณ: ข้อมูล ${c.st ? "✓" : "✗"} · หน้าป้าย ${c.viewReady ? "✓" : "✗"} · หน้าต่างอื่น ${c.otherUi ? "ค้าง" : "-"} · แอดมิน ${c.adminUi ? "ค้าง" : "-"} · กระถาง ${c.pots} · ต้น ${c.plants} · ใกล้สุด ${c.nearPot} ซม. · F ${c.goal || "-"}`;
-  try { admin().say(player, `🌱 farmcheck · ${srv}`, true); admin().say(player, `🌱 ${cli}`, true); admin().say(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }
+  try { farmSay(player, `🌱 farmcheck · ${srv}`, true); farmSay(player, `🌱 ${cli}`, true); farmSay(player, `🌱 สรุป: ${why}`, why === "ปกติ"); } catch { /* ไม่เป็นไร */ }
   console.log(`[${RES}] farmcheck ${player.nickname || player.id}: ${srv} | ${JSON.stringify(c)}`);
 });
 onClient("pkfarm:hello", (player) => { send(player, "pkfarm:state", clientState()); deliverStolen(player); setTimeout(() => { const e = giveAqua(player); if (e && e !== "ไม่มี Portkey_Skills") console.warn(`[${RES}] give Aguamenti: ${e}`); }, 4000); });
@@ -2011,7 +2079,11 @@ function potKeys() { return (potData.list || []).map((x) => x.key); }
 function potPts() { return (potData.list || []).filter((x) => Number.isFinite(x.x)).map((x) => ({ x: x.x, y: x.y, z: x.z })); }
 function potDist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); }
 const PT_NEAR_CM = 100;   // ใกล้กว่านี้ (ซม.) ถือว่าเป็นโต๊ะเดิม
-function farmSay(player, text, ok = true) { try { admin() && admin().say(player, text, ok); } catch { /* ไม่เป็นไร */ } }
+// v3.25.0 ผลของคำสั่งเช็ก/คำสั่งแอดมินฟาร์ม ขึ้นในช่องแชท (อ่านย้อนได้ ไม่หายไปกับแจ้งเตือน) · ไม่มีแชท = แจ้งเตือนกลางแทน
+function farmSay(player, text, ok = true) {
+  try { if (typeof Chat !== "undefined" && Chat && typeof Chat.sendToPlayer === "function") { Chat.sendToPlayer(player, String(text), { author: "🌱 ฟาร์ม", color: ok === false ? 0xe08a7aff : 0xd9b46aff }); return; } } catch { /* ใช้แจ้งเตือนแทน */ }
+  try { admin() && admin().say(player, text, ok); } catch { /* ไม่เป็นไร */ }
+}
 function seedTest(player) {
   if (!can(player, "farmPoints")) return farmSay(player, "🌱 เสกเมล็ดทดสอบได้เฉพาะแอดมินฟาร์ม", false);
   if (!bagOk()) return farmSay(player, "🌱 กระเป๋ายังไม่พร้อม", false);
@@ -2051,6 +2123,7 @@ Events.on("chatCommand", (player, message, command) => {
   if (c === "gnomeraid") return gnomeRaidCmd(player);   // v3.15.0 🐾
   if (c === "soundfind" || c === "soundtest" || c === "soundmute") return soundCmd(player, c, String(message || "").trim().split(/\s+/).slice(1));   // v3.16.0 🔇
   if (c === "pottable") return potSet(player, String(message || "").trim().split(/\s+/).pop());
+  if (c === "aquacheck") return aquaCheck(player, String(message || "").trim().split(/\s+/).slice(1));   // v3.25.0 💧
 });
 // v2.8.2 รับเฉพาะโต๊ะปลูก: ชื่อหรือโมเดลต้องเป็นโต๊ะปลูก (มีคำว่า Potting หรือเป็นโมเดลในรายการปลูก)
 function isPotLike(key, name) {

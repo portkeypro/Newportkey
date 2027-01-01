@@ -6,16 +6,19 @@ const POINT = { id: "pt1", name: "กระถางหลังปราสา�
 const call = (w, p, ev, d) => w.farm.client[ev](p, d);
 const page = (w) => w.pages.find((x) => x.id === "farm");
 function setup(o = {}) {
-  const defined = [], grants = [];
-  const skills = { has: (p, k, key) => grants.some((g) => g[0] === p.id && g[1] === key), grant: (p, k, key) => { grants.push([p.id, key]); return ""; } };
-  const w = world({ farmData: { "types.json": { list: [{ ...TYPE, ...(o.type || {}) }] }, "points.json": { list: [POINT] } }, skills,
-    farmCtx: { Spells: { define: (d) => { defined.push(d); return { ...d, lock: "Spell_" + d.id }; } }, Pvp: { setSpellDamage() {} } } });
+  const defined = [], grants = [], chat = [];
+  const skills = { has: (p, k, key) => grants.some((g) => g[0] === p.id && g[1] === key), grant: (p, k, key) => { grants.push([p.id, key]); return ""; },
+    revoke: (p, k, key) => { for (let i = grants.length - 1; i >= 0; i--) if (grants[i][0] === p.id && grants[i][1] === key) grants.splice(i, 1); return ""; } };
+  const w = world({ farmData: { "types.json": { list: [{ ...TYPE, ...(o.type || {}) }] }, "points.json": { list: [POINT] } }, skills, ...(o.perms ? { perms: o.perms } : {}),
+    farmCtx: { Spells: { define: (d) => { if (o.defineFail && o.defineFail(d)) throw new Error("unknown part"); defined.push(d); return { ...d, lock: "Spell_" + d.id }; },
+      get: (id) => { const d = defined.filter((x) => x.id === id).pop(); return d ? { ...d, lock: "Spell_" + d.id } : null; } }, Pvp: { setSpellDamage() {} },
+      ...(o.chat === false ? {} : { Chat: { sendToPlayer: (pl, text, op) => chat.push([pl.id, text, op]) } }) } });
   const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ด" }); B.ensureItem("crop_test", { label: "ผล" });
   page(w).act(w.mkP(99, "Admin"), "settingsSave", { ferts: [] });
   w.farm.run("gameMinutes = () => 1200");   // กลางคืน
   const p = w.mkP(1, "Harry"); B.give(p, "seed_test", 5);
   call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
-  return { w, B, p, defined, grants };
+  return { w, B, p, defined, grants, chat };
 }
 const plants = (w) => w.farm.run("plantsData.list");
 const tick = (w) => w.farm.run("tick()");
@@ -104,6 +107,78 @@ t("หน้าพืช: บันทึกตั้งค่ารดน้ำ
   eq(q.rangeM, 40); eq(q.cd, 3); eq(q.giveAll, false);
   yes(defined.length > n, "สร้างคาถาใหม่ตามค่าที่เปลี่ยน");
   eq(defined[defined.length - 1].parts.projectile, "/Game/VFX/NS_Water");
+});
+t("v3.25.0 คำสั่งเช็กขึ้นในแชท (ไม่ใช่แจ้งเตือนกลาง) · ไม่มีแชท = แจ้งเตือนแทน", () => {
+  const { w, p, chat } = setup();
+  const n0 = w.notes.length;
+  w.farm.fire("chatCommand", p, "/farmcheck", "farmcheck", []);
+  yes(chat.some((c) => c[0] === 1 && /💧 ต้องรดน้ำ/.test(c[1]) && /\/aquacheck/.test(c[1])), JSON.stringify(chat.map((c) => c[1])));
+  eq(w.notes.slice(n0).filter((x) => /💧 ต้องรดน้ำ/.test(x[1])).length, 0);
+  const s2 = setup({ chat: false });
+  s2.w.farm.fire("chatCommand", s2.p, "/farmcheck", "farmcheck", []);
+  yes(s2.w.notes.some((x) => /💧 ต้องรดน้ำ/.test(x[1])), "ไม่มีแชท ใช้แจ้งเตือน");
+});
+t("v3.25.0 /aquacheck: บอกผลสร้างคาถา · ตัวละครมีไหม · ถามฝั่งเกม · ผลจากเกมขึ้นแชท", () => {
+  const { w, p, chat } = setup();
+  call(w, p, "pkfarm:hello", {}); w.runTimers(5000);
+  w.farm.fire("chatCommand", p, "/aquacheck", "aquacheck", []);
+  const txt = chat.map((c) => c[1]).join("\n");
+  yes(/\[1\].*สร้างแล้ว.*Spell_Aguamenti/.test(txt), txt);
+  yes(/\[2\].*ผ่าน \(Confringo/.test(txt), txt);
+  yes(/\[3\].*มีแล้ว/.test(txt), txt);
+  const pr = last(p, "pkfarm:aquaProbe"); eq(pr.lock, "Spell_Aguamenti"); eq(pr.cast, false);
+  call(w, p, "pkfarm:aquaProbeRes", JSON.stringify({ slots: "Aguamenti, ว่าง", slot: 0, unlocked: false }));
+  yes(/\[4\].*อยู่ช่อง 1.*ยังล็อกอยู่/.test(chat[chat.length - 2][1]), chat[chat.length - 2][1]);
+  w.farm.fire("chatCommand", p, "/aquacheck cast", "aquacheck", ["cast"]);
+  eq(last(p, "pkfarm:aquaProbe").cast, true);
+  call(w, p, "pkfarm:aquaProbeRes", { slot: 0, unlocked: true, cast: true, castRes: "ไม่รับ (locked)", recRes: "รับ", fired: "ไม่มี", blocked: "Aguamenti" });
+  yes(/\[5\].*ไม่รับ \(locked\).*ถูกห้าม: Aguamenti/.test(chat[chat.length - 1][1]), chat[chat.length - 1][1]);
+});
+t("v3.25.0 /aquacheck: สร้างไม่ผ่าน = บอกข้อความที่เกมตอบ · base เปลี่ยนต้นแบบ · plain สร้างแบบเรียบ · give ให้ใหม่", () => {
+  let fail = true;
+  const { w, p, chat, defined, grants } = setup({ defineFail: (d) => fail && d.base === "Confringo" });
+  w.farm.fire("chatCommand", p, "/aquacheck", "aquacheck", []);
+  let txt = chat.map((c) => c[1]).join("\n");
+  yes(/\[1\].*ยังไม่ได้สร้าง/.test(txt), txt);
+  yes(/\[2\].*ไม่ผ่านทุกแบบ.*unknown part/.test(txt), txt);
+  const a = w.mkP(99, "Admin");
+  w.farm.fire("chatCommand", a, "/aquacheck base incendio", "aquacheck", ["base", "incendio"]);
+  eq(w.farm.run("settings.aqua.base"), "Incendio");
+  eq(defined[defined.length - 1].base, "Incendio");
+  yes(/สร้างคาถาใหม่จาก Incendio แล้ว/.test(chat[chat.length - 1][1]), chat[chat.length - 1][1]);
+  eq(w.readData("settings.json").aqua.base, "Incendio");
+  w.farm.fire("chatCommand", a, "/aquacheck base Bombarda", "aquacheck", ["base", "Bombarda"]);
+  yes(/ต้นแบบที่ใช้ได้/.test(chat[chat.length - 1][1]), "ชื่อแปลก = ไม่เปลี่ยน"); eq(w.farm.run("settings.aqua.base"), "Incendio");
+  w.farm.fire("chatCommand", a, "/aquacheck plain on", "aquacheck", ["plain", "on"]);
+  const d = defined[defined.length - 1]; eq(d.name, "Aguamenti"); yes(!d.stats && !d.parts, JSON.stringify(d));
+  grants.push([99, "aguamenti"]);
+  w.farm.fire("chatCommand", a, "/aquacheck give", "aquacheck", ["give"]);
+  eq(grants.filter((g) => g[0] === 99).length, 1);
+  yes(/ให้คาถา Aguamenti ตัวเองใหม่แล้ว/.test(chat[chat.length - 1][1]), chat[chat.length - 1][1]);
+});
+t("v3.25.0 /aquacheck: ผู้เล่นทั่วไปดูผลได้ แต่แก้ไม่ได้", () => {
+  const { w: w2, chat } = setup({ perms: (p) => p.id !== 5 });
+  const r = w2.mkP(5, "Neville");
+  w2.farm.fire("chatCommand", r, "/aquacheck base Incendio", "aquacheck", ["base", "Incendio"]);
+  eq(w2.farm.run("settings.aqua.base"), "Confringo");
+  yes(/เฉพาะแอดมินฟาร์ม/.test(chat[chat.length - 1][1]), chat[chat.length - 1][1]);
+  w2.farm.fire("chatCommand", r, "/aquacheck", "aquacheck", []);
+  yes(chat.some((c) => c[0] === 5 && /\[1\]/.test(c[1])), "ดูผลได้");
+});
+t("v3.25.0 ร่ายแล้วไม่โดนต้น = บอกเหตุผล (ไม่มีต้นถึงรอบ · ต้นคนอื่น · เล็งไม่โดน) · ไม่ขึ้นรัว", () => {
+  const { w, p } = setup();
+  w.farm.fire("playerSpellCast", p, "Aguamenti", { aimYaw: 0, wand: { x: -800, y: 0, z: 100 }, target: null });
+  yes(/ยังไม่มีต้นที่ต้องรดน้ำ/.test(last(p, "pkfarm:toast").msg), last(p, "pkfarm:toast").msg);
+  const n = p.out.length;
+  w.farm.fire("playerSpellCast", p, "Aguamenti", { aimYaw: 0, wand: { x: -800, y: 0, z: 100 }, target: null });
+  eq(p.out.length, n);
+  w.farm.run("plantsData.list.forEach((x) => { x.wDue = Date.now() - 60000; })");
+  const r = w.mkP(2, "Ron");
+  w.farm.fire("playerSpellCast", r, "Aguamenti", { aimYaw: 0, wand: { x: -800, y: 0, z: 100 }, target: null });
+  yes(/เป็นของคนอื่น/.test(last(r, "pkfarm:toast").msg), last(r, "pkfarm:toast").msg);
+  w.farm.run("aquaMissAt.clear()");
+  w.farm.fire("playerSpellCast", p, "Aguamenti", { aimYaw: 0, wand: { x: -800, y: 3000, z: 100 }, target: null });
+  yes(/ไม่โดนต้นที่ต้องรดน้ำ/.test(last(p, "pkfarm:toast").msg), last(p, "pkfarm:toast").msg);
 });
 t("ราคาแนะนำใหม่: มัลโลว์สวีท 40 · รากชริเวลฟิก 60 · ผลชริเวลฟิก 150", () => {
   const { w } = setup();
