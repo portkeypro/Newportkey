@@ -4,7 +4,7 @@
   --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
   --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
 }
-:root[data-look="1"] :is(.main, .sheet, .modal, .picker, .pkbv) {
+:root[data-look="1"] :is(.main, .sheet, .modal, .picker, .pkbv, .bagpk-box) {
   --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
   --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
   --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;

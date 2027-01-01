@@ -19,7 +19,14 @@ function serverState() {
     PlayerManager: { getAll: () => [p] }, Character: { create: () => ({}), destroy() {} } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext(`startUp();`, ctx);
-  return pages[0].state(p);
+  const np = pages.find((x) => x.id === "newplayer"), run = (c) => vm.runInContext(c, ctx);
+  const srv = { pages: pages.map((x) => x.id), before: np.state(p), id: run("Object.keys(catalog)[1]") };
+  srv.msg = np.act(p, "save", { money: 1234.7, items: [{ itemId: srv.id, n: 3 }, { itemId: srv.id, n: 9 }, { itemId: "no_such", n: 1 }] });
+  srv.after = np.state(p);
+  run(`settingsSave = extActions.settingsSave`.replace("settingsSave =", "var settingsSave =")); ctx.actor = p; run(`settingsSave(actor, { maxWeight: 60, startMoney: 5, starter: { items: [] }, keys: {} })`);
+  srv.kept = np.state(p);
+  host.can = () => false; srv.show = np.show(p); srv.deny = np.act(p, "save", { money: 1 }); host.can = () => true;
+  const st = pages.find((x) => x.id === "bag").state(p); st.srv = JSON.parse(JSON.stringify(srv)); return st;
 }
 
 const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/Portkey_Bag/ui/sixski-bridge.css"></head><body style="background:#345">
@@ -28,7 +35,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   window.acts = [];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   window.SX = { esc, S: { page: "bag" }, toast: (m) => (window.toasts = (window.toasts || []).concat(m)), act: (id, t, d) => window.acts.push([t, d]),
-    registerPage: (id, def) => { window.PAGE = def; } };
+    registerPage: (id, def) => { if (id === "bag") window.PAGE = def; else window.NP = def; } };
   // ปุ่ม Esc / Home ของเมนู ADMIN = ปิดเมนู (แบบ sixski-admin ui/app.js)
   window.addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Home") window.closed = (window.closed || 0) + 1; });
   for (const ev of ["click", "input", "change", "keydown"]) document.getElementById("content").addEventListener(ev, (e) => window.PAGE && window.PAGE[ev] && window.PAGE[ev](e));
@@ -90,17 +97,30 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"><link rel="style
   await page.evaluate(() => window.PKAdmin.miniPlay({ label: "x", seconds: 30, onStop() { window.stopped++; } }));
   await page.keyboard.press("Escape");
   ok("try: Esc stops early", (await page.evaluate(() => window.stopped)) === 1 && !(await page.$("#pkb-shrink")));
-  // v2.21.0 ผู้เล่นใหม่ได้รับ: เพิ่ม 2 แถว ตั้งจำนวน เอาออก 1 แล้วบันทึก
+  // v2.33.0 หน้า ไอเท็มผู้เล่นใหม่ (ฝั่งเซิร์ฟ)
+  const v = state.srv;
+  ok("server: page registered after bag", v.pages.join() === "bag,newplayer", v.pages.join());
+  ok("server: save keeps valid rows once, rounds money", v.msg === "บันทึกของผู้เล่นใหม่แล้ว" && v.after.money === 1234 && JSON.stringify(v.after.items) === JSON.stringify([{ itemId: v.id, n: 3 }]), JSON.stringify(v.after.items));
+  ok("server: bag settings save does not touch new-player values", v.kept.money === 1234 && v.kept.items.length === 1);
+  ok("server: no permission = hidden and refused", v.show === false && !!v.deny.error);
+  // ตั้งค่ากระเป๋าไม่มีกล่องนี้แล้ว
   await page.click('#content .tabs button:has-text("ตั้งค่า")');
-  ok("starter box shown, money inside", await page.evaluate(() => { const b = [...document.querySelectorAll("#pkb-page .box")].find((x) => /ผู้เล่นใหม่ได้รับ/.test(x.textContent)); return !!b && !!b.querySelector('input[type="number"]'); }));
-  await page.click("[data-bag-stadd]"); await page.click("[data-bag-stadd]");
-  const stItem = await page.$eval('[data-bag-st="1:itemId"]', (e) => e.value);
-  await page.fill('[data-bag-st="1:n"]', "5"); await page.dispatchEvent('[data-bag-st="1:n"]', "change");
-  await page.click('[data-bag-stdel="0"]');
-  ok("starter: row removed, count kept", (await page.$$("[data-bag-stdel]")).length === 1 && (await page.$eval('[data-bag-st="0:n"]', (e) => e.value)) === "5");
-  await page.evaluate(() => { window.acts.length = 0; }); await page.click('[data-bag-a="settingsSave"]');
-  const stSent = await page.evaluate(() => JSON.stringify(window.acts));
-  ok("starter: save sends item + count", stSent.includes(JSON.stringify({ itemId: stItem, n: 5 })), stSent.slice(0, 400));
+  ok("bag settings: starter box gone", !/ผู้เล่นใหม่/.test(await page.textContent("#pkb-page")) && !(await page.$("#bag-set-startMoney")));
+  // หน้าต่างเลือกของ: ค้นหา / หมวด / Esc / เลือกแล้วยิง change
+  await page.evaluate(() => { const d = document.createElement("div"); d.id = "pk-t"; d.innerHTML = window.PKItemPick.field("gone_id", 'id="pk-v"'); document.body.append(d); window.chg = 0; d.addEventListener("change", () => window.chg++); });
+  ok("picker: deleted item is marked", /ไม่มีแล้ว/.test(await page.textContent("#pk-t")));
+  await page.click("#pk-t button");
+  const all = (await page.$$("[data-bagpk-id]")).length, label = await page.$eval("[data-bagpk-id] b", (e) => e.textContent), first = await page.$eval("[data-bagpk-id]", (e) => e.dataset.bagpkId);
+  await page.fill(".bagpk-q", label); ok("picker: search by name", all > 1 && (await page.$$eval("[data-bagpk-id] b", (x) => x.map((y) => y.textContent))).every((t) => t.includes(label)));
+  await page.fill(".bagpk-q", first.toUpperCase()); ok("picker: search by id", (await page.$$eval("[data-bagpk-id]", (x) => x.map((y) => y.dataset.bagpkId))).includes(first));
+  await page.fill(".bagpk-q", "zzzz"); ok("picker: nothing found text", /ไม่เจอ/.test(await page.textContent(".bagpk-grid"))); await page.fill(".bagpk-q", "");
+  const chip = await page.$$eval("[data-bagpk-cat]", (x) => x.map((y) => [y.dataset.bagpkCat, Number(y.querySelector("small").textContent)]));
+  await page.click(`[data-bagpk-cat="${chip[1][0]}"]`); ok("picker: category button filters", (await page.$$("[data-bagpk-id]")).length === chip[1][1] && chip[0][1] === all, JSON.stringify(chip));
+  await page.click('[data-bagpk-cat=""]');
+  const closed0 = await page.evaluate(() => window.closed || 0); await page.keyboard.press("Escape");
+  ok("picker: Esc closes only the picker", !(await page.$("#bagpk")) && (await page.evaluate(() => window.closed || 0)) === closed0);
+  await page.click("#pk-t button"); await page.click(`[data-bagpk-id="${first}"]`);
+  ok("picker: value set, change fired, button updated", (await page.$eval("#pk-v", (e) => e.value)) === first && (await page.evaluate(() => window.chg)) === 1 && (await page.textContent("#pk-t")).includes(label));
   ok("no page errors", errs.length === 0, errs.join(" | "));
   console.log(`${pass}/${pass + fail} passed`); await b.close(); if (fail) process.exit(1);
 })();
