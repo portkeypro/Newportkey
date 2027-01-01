@@ -208,8 +208,7 @@ function open(cfg) {
     clearTimeout(sess.keepTimer);
     if (!sess.kept) keepNow();
     sess.heightPct = pct;
-    sess.rescaleAt = Date.now();
-    Events.emitServer("pkcreator:height", { pct });
+    sendHeight();
     push();
   });
   Web.on(id, "ck:hour", (raw) => { if (!sess || sess.view !== id || !sess.cfg.selfTime) return; const h = Math.trunc(Number(parse(raw).hour)); if (h >= 0 && h <= 23) { sess.hour = h; applyTime(); } });
@@ -443,7 +442,7 @@ function undo() {
   const r = applyLook(e.look, "undo");
   if (sess.kept) sess.kept.look = { ...e.look };
   if (r.bad) fail(`undo: game did not take ${r.bad} of ${r.tried} categories`);
-  if (e.height !== sess.heightPct && sess.cfg.heightOk !== false) { sess.heightPct = e.height; sess.rescaleAt = Date.now(); Events.emitServer("pkcreator:height", { pct: e.height }); }
+  if (e.height !== sess.heightPct && sess.cfg.heightOk !== false) { sess.heightPct = e.height; keepNow(); sendHeight(); }
   keepSoon();
   setTimeout(push, 150);
 }
@@ -480,6 +479,15 @@ function lookFromKept(k) {
     else full.presets[key] = v;
   }
   return full;
+}
+// v1.17.0 ส่งส่วนสูงพร้อมหน้าตาที่แต่งอยู่ทั้งตัว: เซิร์ฟใส่ทั้งสองอย่างในครั้งเดียว ร่างไม่กลับเป็นตัวเริ่มต้น (ผู้ชาย)
+// ช่วงหลังย่อขยายตัวไม่อ่านหน้าตาจากจอ (อาจเป็นตัวที่เกมสร้างใหม่) ใช้ตัวที่จำไว้แทน
+function sendHeight() {
+  if (!sess) return;
+  if (!(sess.rescaleAt && Date.now() - sess.rescaleAt < RESCALE_QUIET_MS)) keepNow();
+  const look = sess.kept && sess.kept.full ? lookFromKept(sess.kept) : null;
+  sess.rescaleAt = Date.now();
+  Events.emitServer("pkcreator:height", look ? { pct: sess.heightPct, look } : { pct: sess.heightPct });
 }
 function genderNow() {
   try { const l = Creator.exportLook(); return l && (l.gender === "male" || l.gender === "female") ? l.gender : ""; } catch { return ""; }
