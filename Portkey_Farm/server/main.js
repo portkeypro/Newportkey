@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.17.0";   // v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.18.0";   // v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -1024,14 +1024,15 @@ function playRain(pos, rain, from, opts) {
   return uid;
 }
 /** กระถางฟาร์มที่ใกล้ที่สุด (จุดหมุนของกระถาง) ภายใน maxCm · ไม่มี = null */
-function nearPotBase(at, maxCm) {
-  let best = null, bd = maxCm;
+function nearPotBase(at, maxCm, withPt) {
+  let best = null, bd = maxCm, bp = null;
   for (const q of pointsData.list) {
     const bq = basePose(q); if (!bq) continue;
     if ((bq.areaId || "Overland") !== (at.areaId || "Overland")) continue;
-    const d = Math.hypot(bq.x - at.x, bq.y - at.y); if (d < bd) { bd = d; best = bq; }
+    const d = Math.hypot(bq.x - at.x, bq.y - at.y); if (d < bd) { bd = d; best = bq; bp = q; }
   }
-  return best ? { x: best.x, y: best.y, z: best.z, yaw: best.yaw || 0, areaId: best.areaId, potFrame: true } : null;
+  const out = best ? { x: best.x, y: best.y, z: best.z, yaw: best.yaw || 0, areaId: best.areaId, potFrame: true } : null;
+  return withPt ? { base: out, pt: bp } : out;   // v3.18.0 withPt = คืนจุดปลูกด้วย (ใช้แบบรดน้ำของแม่แบบนั้น)
 }
 /** ท่าตัวละครตามแบบรดน้ำของบัวนี้ */
 const styleClip = (cs) => (cs && cs.style === "rain" ? { clip: (cs.rain && cs.rain.clip) || "", sec: (cs.rain && cs.rain.clipSec) || 3 } : { clip: (cs && cs.clip) || "", sec: (cs && cs.clipSec) || 3 });
@@ -1616,10 +1617,13 @@ function fxPlay(player, refs, opts, sec) {
 const refsHasAnim = (refs) => (refs.combo ? comboHas(refs.combo, "anim") : !!refs.anim);
 function comboSt(id) { if (!id || !effOk()) return ""; try { return typeof effects().comboStatus === "function" ? effects().comboStatus(id) || "" : ""; } catch { return ""; } }
 // v2.7.0 ชุดตอนปลูก: เฉพาะพืช ("" ตามบัว/ค่ากลาง · "-" ไม่ใช้) แล้วค่อยของบัว
+// v3.18.0 ท่าตอนปลูกตั้งที่บัว/ฝนของแม่แบบที่เดียว: ไม่ใช้ชุดตอนปลูกเฉพาะพืชแล้ว (ค่าเดิมเก็บไว้ ไม่ลบ)
+// แบบฝน = ใช้ท่าของฝนอย่างเดียว ตัดท่าในชุดของบัวออก (ชุดรวมที่มีท่าก็ไม่ใช้)
 function plantSetsOf(t, cs) {
-  t = fxT(t);
-  const d = (cs && cs.sets) || {}, own = (t && t.plantSets) || {};
-  return Object.fromEntries(CAN_SET_KINDS.map((k) => { const v = own[k] || ""; return [k, v === "-" ? "" : v || d[k] || ""]; }));
+  const d = (cs && cs.sets) || {}, rain = !!(cs && cs.style === "rain");
+  const out = Object.fromEntries(CAN_SET_KINDS.map((k) => [k, d[k] && d[k] !== "-" ? d[k] : ""]));
+  if (rain) { out.anim = ""; if (out.combo && comboHas(out.combo, "anim")) out.combo = ""; }
+  return out;
 }
 /**
  * v2.7.0 เล่นชุดตอนปลูก: ท่า · เสียง · ของในมือ · ของโผล่ เริ่มเลย · ✨ ตอนปลูกเสร็จ เมื่อครบ endMs
@@ -2087,6 +2091,7 @@ function cleanTpl(p, prev) {
   if (p.can === null) delete t.can;   // v2.6.9 บัวเฉพาะแม่แบบ (ไม่มี = ใช้ค่ารวม)
   else if (p.can && typeof p.can === "object") t.can = cleanSettings({ can: p.can }, settings).can;
   for (const [k, v] of Object.entries({ name: "แม่แบบ", model: "", scale: 1, slots: defaultSlots(), adj: {} })) if (t[k] === undefined) t[k] = clone(v);
+  if (!t.can && p.can !== null && settings.canTplV) t.can = clone(settings.can);   // v3.18.0 แม่แบบใหม่ได้แบบรดน้ำเริ่มต้นเป็นของตัวเอง
   return t;
 }
 const tplById = (id) => tplData.list.find((x) => x.id === id) || null;
@@ -2286,7 +2291,9 @@ const extActions = {
   previewCan(actor, p) {
     if (!anyPerm(actor, "farmSettings")) return err("คุณไม่มีสิทธิ์");
     const at = posOf(actor); if (!at) return err("อ่านตำแหน่งไม่ได้");
-    const c = cleanSettings({ can: p.can || {} }, settings).can;
+    // v3.18.0 p.nearTpl = ใช้แบบรดน้ำของแม่แบบกระถางที่ใกล้ที่สุด (ปุ่มลองเอฟเฟกต์ปุ๋ยในแท็บ 🧪 ปุ๋ย)
+    const np = p.nearTpl ? nearPotBase(at, 1500, true) : null;
+    const c = np && np.pt ? { ...canOf(np.pt), style: "rain" } : cleanSettings({ can: p.can || {} }, settings).can;
     const spot = frontOf(at, 200), sets = c.sets || {}, total = canTotal(c, 1);
     if (!c.model && c.noWater && !CAN_SET_KINDS.some((k) => sets[k])) return err("ไม่ใช้ทั้งบัวและสายน้ำ = ปลูกทันที ไม่มีอะไรให้ดู");
     if (c.style === "rain") {   // v3.13.0 🧪 ลองฝนของเกมที่กระถางฟาร์มใกล้ตัว (ไม่มีก็ตรงหน้า)
@@ -2670,7 +2677,7 @@ const extActions = {
       if (p.pointId && !ptAt) return err("ไม่พบจุดปลูก");
       const ptBase = ptAt ? basePose(ptAt) : null;
       if (ptAt && !ptBase) return err("หากระถางของจุดนี้ไม่เจอ");
-      if (ptAt && !ptAt.tpl) return err("จุดนี้ไม่ได้ใช้แม่แบบ · ปรับได้ที่ 🫖 บัวรดน้ำ (ค่ารวม)");
+      if (ptAt && !ptAt.tpl) return err("จุดนี้ไม่ได้มาจากแม่แบบ · ใช้แม่แบบกับจุดนี้ก่อน (📋 แม่แบบ › 🔁 ใช้กับจุดปลูกอื่น) แล้วค่อยปรับบัว");
       if (ptAt && !tplById(ptAt.tpl)) return err("ไม่พบแม่แบบของจุดนี้");
       if (ptAt) p.tplId = ptAt.tpl;
       let tp = p.tplId ? tplById(String(p.tplId)) : null;
@@ -3742,6 +3749,13 @@ function migrate() {
   for (const p of plantsData.list) { const k = ownerToChar(p.owner, p.ownerName); if (k !== p.owner) { p.owner = k; n++; } }
   // แหล่งน้ำไม่ใช้แล้ว (ไฟล์ areas.json ยังอยู่ ไม่ลบ)
   save("types"); save("plants");
+  // v3.18.0 แบบรดน้ำเหลือที่เดียวในหน้าแม่แบบ: แม่แบบที่ยังใช้ค่ารวม ได้สำเนาค่ารวมไปเป็นของตัวเองครั้งเดียว (ค่าเดิมไม่หาย)
+  if (!settings.canTplV) {
+    let c = 0;
+    for (const t of tplData.list) if (!t.can) { t.can = clone(settings.can); c++; }
+    settings.canTplV = 1; save("settings");
+    if (c) { save("templates"); n++; }
+  }
   return n;
 }
 

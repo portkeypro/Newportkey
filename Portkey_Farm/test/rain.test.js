@@ -120,7 +120,7 @@ t("v3.14.0 ตั้งฝนเฉพาะแม่แบบ: ต้องย�
   page(w).act(admin, "buildStart", { kind: "rain", tplId: "tp1" });
   call(w, admin, "pkfarm:gizSet", { pose: { f: 30, r: 0, u: -10 } }); w.runTimers(400);
   call(w, admin, "pkfarm:gizOp", { op: "cancel" });
-  yes(!w.farm.run("tplById('tp1').can"), "ยกเลิก = ไม่สร้างค่า");
+  eq(w.farm.run("tplById('tp1').can.style"), "can", "ยกเลิก = ไม่เปลี่ยน (v3.18.0 แม่แบบได้สำเนาค่ารวมตั้งแต่เปิดเซิร์ฟ)");
   page(w).act(admin, "buildStart", { kind: "rain", tplId: "tp1" });
   call(w, admin, "pkfarm:gizSet", { pose: { f: 30, r: 0, u: -10 } }); w.runTimers(400);
   call(w, admin, "pkfarm:gizOp", { op: "done" });

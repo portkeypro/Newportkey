@@ -117,6 +117,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
   // ช่องเลือกแบบวาดเอง (ไม่ใช้ dropdown พื้นขาวของเกม)
   await page.click(".pkf-tabs button:nth-child(4)");
   await page.waitForTimeout(80);
+  await page.click("[data-fp-settab='fert']"); await page.waitForTimeout(60);   // v3.18.0 ช่องเลือกไอเทมปุ๋ยย้ายมาแท็บปุ๋ย
   const sel = await page.$("#pkf-page select");
   if (sel) {
     await sel.dispatchEvent("mousedown");
@@ -125,25 +126,28 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     const st3 = { dd: !!(await page.$(".pkf-dd")), closed: await page.evaluate(() => window.menuClosed) };
     ok("Esc ปิดรายการ ไม่ปิดเมนู", !st3.dd && !st3.closed, JSON.stringify(st3));
   } else ok("หน้าตั้งค่าฟาร์มมีช่องเลือก", false);
-  // v3.13.0 แท็บบัว: เลือกแบบฝนของเกม → ช่องขนาด/ขยับโผล่ · ปุ่มลองส่ง previewCan แบบฝน
-  if (await page.$("[data-fp-settab='can']")) {
-    await page.click("[data-fp-settab='can']"); await page.waitForTimeout(60);
-    ok("แท็บบัว: มีกล่องแบบรดน้ำ (ทดลอง)", /แบบรดน้ำ/.test(await page.textContent("#pkf-page")));
-    await page.click("[data-fp-rst='style:rain']"); await page.waitForTimeout(40);
-    ok("เลือกฝนของเกม = ช่องขนาดกับขยับขึ้น", (await page.$$("[data-fp-rst^='size:']")).length === 3 && (await page.$$("[data-fp-rn]")).length >= 6);
-    await page.evaluate(() => { window.acts = []; });
-    await page.click("[data-fp-tryrain]"); await page.waitForTimeout(40);
-    const ar = await page.evaluate(() => window.acts.find((x) => x[1] === "previewCan"));
-    ok("กดลองฝน = previewCan แบบฝน", !!ar && ar[2].can.style === "rain", JSON.stringify(ar));
-    ok("v3.13.1 กดลองฝน = ย่อจอ (แผงนับถอยหลัง)", !!(await page.$("#pkf-shrink")) || (await page.evaluate(() => window.acts.some((a) => a[1] === "__mini"))));
-    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
-    await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(40);   // แก้ค้างไว้ = ถามก่อน · ยกเลิก = ทิ้งที่แก้
+  if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
+  await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(60);
+  if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
+  // v3.18.0 แท็บใหม่: มานา · ปุ๋ย · ดูแลพืช · ไม่มีแท็บบัว/ถังหมักแยกแล้ว
+  {
+    const tabs = await page.$$eval("[data-fp-settab]", (els) => els.map((e) => e.dataset.fpSettab));
+    ok("v3.18.0 แท็บตั้งค่า = มานา ปุ๋ย ดูแลพืช เก็บเกี่ยว ป้าย ทั่วไป", JSON.stringify(tabs) === JSON.stringify(["mana", "fert", "care", "hv", "lbl", "gen"]), JSON.stringify(tabs));
+    const manaTxt = await page.textContent("#pkf-page");
+    ok("v3.18.0 แท็บมานาไม่มีตารางปุ๋ยแล้ว", /มานาที่ใช้ปลูก/.test(manaTxt) && !(await page.$("[data-fp-fadd]")));
+  }
+  // v3.8.0 ถังหมักปุ๋ย · v3.18.0 อยู่ในแท็บ 🧪 ปุ๋ย รวมกับปุ๋ยที่ใช้ปลูก + เอฟเฟกต์ปุ๋ย
+  if (await page.$("[data-fp-settab='fert']")) {
+    await page.click("[data-fp-settab='fert']"); await page.waitForTimeout(60);
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
-  } else ok("มีแท็บบัว", false);
-  // v3.8.0 แท็บ 🪣 ถังหมักปุ๋ย: วางถัง (สั่งเซิร์ฟทันที) + เพิ่มสูตร (อยู่ในร่างตั้งค่า)
-  if (await page.$("[data-fp-settab='bin']")) {
-    await page.click("[data-fp-settab='bin']"); await page.waitForTimeout(60);
-    ok("แท็บถังหมักปุ๋ย: เห็นถังในแมพ + สูตร", /ถังในแมพ/.test(await page.textContent("#pkf-page")) && /สูตรทำปุ๋ย/.test(await page.textContent("#pkf-page")));
+    const ft = await page.textContent("#pkf-page");
+    ok("v3.18.0 แท็บปุ๋ย: ปุ๋ยที่ใช้ปลูก + เอฟเฟกต์ปุ๋ย + ถังในแมพ + สูตร + ตำแหน่งป้ายบนถัง", /ปุ๋ยที่ใช้ตอนปลูก/.test(ft) && /เอฟเฟกต์ใส่ปุ๋ยของเกม/.test(ft) && /ถังในแมพ/.test(ft) && /สูตรทำปุ๋ย/.test(ft) && /ตำแหน่งป้ายบนถัง/.test(ft) && !!(await page.$("[data-fp-fadd]")));
+    ok("v3.18.0 แท็บปุ๋ยไม่มีคาถา/โนม/รูน", !/Aguamenti/.test(ft) && !/โนมมากินพืช/.test(ft) && !/ลากเส้นรูน/.test(ft));
+    await page.evaluate(() => { window.acts = []; });
+    await page.click("[data-fp-tryfert]"); await page.waitForTimeout(40);
+    const tf = await page.evaluate(() => window.acts.find((x) => x[1] === "previewCan"));
+    ok("v3.18.0 ลองเอฟเฟกต์ปุ๋ย = previewCan ใช้แม่แบบกระถางที่ใกล้ที่สุด", !!tf && tf[2].nearTpl === true && tf[2].fert === true && tf[2].gfert.on === true, JSON.stringify(tf));
+    await page.keyboard.press("Escape"); await page.waitForTimeout(40);
     await page.evaluate(() => { window.acts = []; });
     await page.click("[data-fp-binadd]"); await page.waitForTimeout(40);
     ok("กดวางถัง = สั่ง binPlace", (await page.evaluate(() => window.acts)).some((x) => x[1] === "binPlace"));
@@ -155,20 +159,24 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     ok("เพิ่มสูตร = แถวใหม่ + ช่องของที่ต้องใส่ + ปุ่มบันทึกขึ้น", (await page.$$("[data-fp-cprdel]")).length === 1 && (await page.$$("[data-fp-cpi]")).length >= 2 && !(await page.$eval(".msave", (e) => e.classList.contains("clean"))));
     await page.click("[data-fp-cpiadd='0']"); await page.waitForTimeout(40);
     ok("เพิ่มของในสูตร", (await page.$$("[data-fp-cpidel]")).length === 2);
-    // v3.15.0 ✍️ ลากเส้นรูน · 🐾 โนม · 💧 ใครรดน้ำ (อยู่ในแท็บเดียวกัน)
+    await page.click("[data-fp-cpnone='1']"); await page.waitForTimeout(40);   // v3.17.0 📍 ถังแบบจุด
+    ok("v3.17.0 เลือก 📍 จุดอย่างเดียว = ช่องพาธโมเดลกลางหายไป + มีคำอธิบาย", !(await page.$("[data-fp-cps='model']")) && /จุดอย่างเดียว/.test(await page.textContent("#pkf-page")));
+    // v3.15.0 ✍️ ลากเส้นรูน · 🐾 โนม · 💧 ใครรดน้ำ · v3.18.0 อยู่ในแท็บ 🌙 ดูแลพืช (ร่างตั้งค่าเดียวกัน ไม่ถามบันทึก)
+    await page.evaluate(() => { window.acts = []; }); await page.click("[data-fp-setsave]"); await page.waitForTimeout(60);
+    { const sv0 = (await page.evaluate(() => window.acts)).find((x) => x[1] === "settingsSave");
+      ok("v3.17.0 กดบันทึก = ส่งโมเดลกลาง none", !!sv0 && sv0[2].compost && sv0[2].compost.model === "none", JSON.stringify(sv0 && sv0[2].compost)); }
+    await page.click("[data-fp-settab='care']"); await page.waitForTimeout(60);
+    if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
     const txt15 = await page.textContent("#pkf-page");
     ok("v3.15.0 เห็นกล่องลากเส้นรูน + โนม + ใครรดน้ำได้", /ลากเส้นรูนก่อนปลูก/.test(txt15) && /โนมมากินพืชกลางคืน/.test(txt15) && /ใครรดน้ำได้/.test(txt15));
     if (process.env.SHOT) { const el = await page.$("[data-fp-aqw]"); await el.scrollIntoViewIfNeeded(); await page.screenshot({ path: process.env.SHOT + "/admin-night.png" }); }
     await page.click("[data-fp-aqw='all']"); await page.click("[data-fp-rut='on:0']"); await page.click("[data-fp-rupat='zig']"); await page.click("[data-fp-rutol='100']"); await page.click("[data-fp-gnt='who:all']");
     await page.fill("[data-fp-gn='chance']", "40"); await page.dispatchEvent("[data-fp-gn='chance']", "input"); await page.dispatchEvent("[data-fp-gn='chance']", "change"); await page.waitForTimeout(40);
-    await page.click("[data-fp-cpnone='1']"); await page.waitForTimeout(40);   // v3.17.0 📍 ถังแบบจุด
-    ok("v3.17.0 เลือก 📍 จุดอย่างเดียว = ช่องพาธโมเดลกลางหายไป + มีคำอธิบาย", !(await page.$("[data-fp-cps='model']")) && /จุดอย่างเดียว = ไม่สร้างโมเดลถัง/.test(await page.textContent("#pkf-page")));
     await page.evaluate(() => { window.acts = []; }); await page.click("[data-fp-setsave]"); await page.waitForTimeout(60);
     const allActs = await page.evaluate(() => window.acts); const sv = allActs.find((x) => x[1] === "settingsSave");
     const d15 = sv && sv[2];
-    ok("v3.17.0 กดบันทึก = ส่งโมเดลกลาง none", !!d15 && d15.compost && d15.compost.model === "none", JSON.stringify(d15 && d15.compost));
     ok("v3.15.0 กดบันทึก = ส่งค่าลากเส้น/โนม/ใครรดน้ำไปด้วย", !!d15 && d15.aqua.who === "all" && d15.rune.on === false && !d15.rune.pats.includes("zig") && d15.rune.tol === 100 && d15.gnome.who === "all" && d15.gnome.chance === 40, JSON.stringify(d15 && { a: d15.aqua, r: d15.rune, g: d15.gnome }));
-  } else ok("มีแท็บถังหมักปุ๋ย", false);
+  } else ok("มีแท็บปุ๋ย", false);
   // คำสั่งไปหน้ากระเป๋า (สแกนรูป) ส่งเข้าหน้า bag
   await page.evaluate(() => { window.acts = []; window.PKAdmin.act("bag.imagesRescan", {}); window.PKAdmin.act("farm.settingsSave", { a: 1 }); });
   const a3 = await page.evaluate(() => window.acts);
