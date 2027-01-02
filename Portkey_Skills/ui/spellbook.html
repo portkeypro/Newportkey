@@ -178,7 +178,11 @@
     ["sc", "sc2"].forEach((id, i) => { if ($(id)) $(id).scrollTop = tops[i]; });
   }
   // ---------- เปิดปก + พลิกหน้า ----------
-  const snd = (f, v) => { try { const a = new Audio(f); a.volume = v; a.play().catch(() => {}); } catch { /* ไม่มีเสียง */ } };
+  // v1.25.0 📍 เสียงที่แอดมินเลือก (มากับข้อมูลสมุด): ไฟล์จากคลัง = เล่นแทน · wwise: = ให้เกมเล่น
+  const SLOT = { "paw-belt.mp3": "paw", "page-flip.mp3": "flip" };
+  const snd = (f, v) => { const k = SLOT[f], u = k && typeof R0 !== "undefined" && R0 && R0.snds ? R0.snds[k] : "";
+    if (u && /^wwise:/.test(u)) return emit("bk:gsnd", { ev: u, k, sec: 3 });
+    try { const a = new Audio(u || f); a.volume = v; a.play().catch(() => {}); } catch { /* ไม่มีเสียง */ } };
   const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   let busy = false, closed = true, folding = false;   // เปิดมาเป็นสมุดปิด · คลิกปกถึงเปิด
   function run(ms, step, done) {

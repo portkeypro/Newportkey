@@ -41,7 +41,10 @@ body { font: 700 16px/1.5 Portkey, Leelawadee UI, serif; color: #fff;
   const L = document.getElementById("letter"), sfx = document.getElementById("sfx");
   document.getElementById("sky").innerHTML = Array.from({ length: 90 }, () =>
     `<i class="star" style="left:${Math.random() * 100}%;top:${Math.random() * 100}%;animation-delay:${(Math.random() * 3).toFixed(2)}s"></i>`).join("");
-  function flip() { try { sfx.currentTime = 0; const r = sfx.play(); if (r && r.catch) r.catch(() => {}); } catch { /* เล่นเสียงไม่ได้ก็ไม่เป็นไร */ } }
+  // v1.25.0 📍 เสียงที่แอดมินเลือก (ส่งมาทางที่อยู่หน้า ?flip=) · ไฟล์จากคลัง = เล่นแทน · wwise: = ให้เกมเล่น
+  const FU = (() => { try { return new URLSearchParams(location.search).get("flip") || ""; } catch { return ""; } })();
+  function flip() { if (/^wwise:/.test(FU)) return send("lt:gsnd", { ev: FU, k: "flip", sec: 3 }); if (FU && /^\/[A-Za-z0-9_\/.\-]+\.(mp3|ogg|wav)$/.test(FU)) { sfx.src = FU; }
+    try { sfx.currentTime = 0; const r = sfx.play(); if (r && r.catch) r.catch(() => {}); } catch { /* เล่นเสียงไม่ได้ก็ไม่เป็นไร */ } }
   let shown = false, closing = false;
   function show() { if (shown) return; shown = true; L.className = "in"; flip(); }
   function close() {

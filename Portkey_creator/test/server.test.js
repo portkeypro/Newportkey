@@ -19,9 +19,10 @@ console.log = () => {};
 const handlers = new Map(), client = new Map(), exportsMap = new Map();
 const emitted = [];
 global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit(n, d) { emitted.push([n, d]); } };
+const fxFake = { regs: [], soundSlots(res, list) { this.regs.push([res, list]); return { flip: "wwise:ui_page_Play" }; } };
 global.Exports = {
   register: (n, v) => exportsMap.set(n, v),
-  get: (res, n) => (n !== "api" ? null : res === "sixski-admin" ? sixski : res === "Portkey_Bag" ? bagFake : res === "sixski-warp" ? warpFake : null),
+  get: (res, n) => (n !== "api" ? null : res === "sixski-admin" ? sixski : res === "Portkey_Bag" ? bagFake : res === "sixski-warp" ? warpFake : res === "Portkey_Effects" ? fxFake : null),
 };
 let warpFake = null;
 // กระเป๋าจำลอง
@@ -93,7 +94,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.24.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.25.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -795,6 +796,13 @@ test("v1.4.0 จุดเข้าเซิร์ฟ: ตั้งตรงท�
   assert.strictEqual(S.settings().points.join, undefined);
   assert.deepStrictEqual(World.spawn, before, "คืนจุดเดิมของเกม / hmp-spawn");
   assert.ok(page.act(admin, "pointHere", { key: "nope" }).error);
+});
+test("v1.25.0 📍 จุดเล่นเสียง 1 จุด ลงทะเบียนกับ Portkey_Effects · ส่งไปกับ pkcreator:open", async () => {
+  await wait(1700);
+  const r = fxFake.regs.at(-1); assert.ok(r, "registered"); assert.strictEqual(r[0], "Portkey_creator"); assert.strictEqual(r[1].map((x) => x.k).join(), "flip");
+  assert.match(r[1][0].def, /^\/Portkey_creator\/ui\/letter\/page-flip\.mp3$/);
+  const p = mkPlayer(77); loaded(p, 177, null); client.get("pkcreator:sawCreator")(p); spawn(p); await wait(2700);
+  const o = last(p, "pkcreator:open"); assert.ok(o, "opened"); assert.deepStrictEqual((typeof o[1] === "string" ? JSON.parse(o[1]) : o[1]).snds, { flip: "wwise:ui_page_Play" });
 });
 test("v1.24.0 ชื่อสถานที่ของจุด: อยู่ในเขต · ใกล้ · ไกล = พิกัด · แมปอื่น · ไม่มี sixski-warp", () => {
   const admin = players.find((x) => x.id === 1), page = pages.get("pkcreator"), at = (x, areaId = "Overland") => { admin.location = () => ({ areaId }); page.act(admin, "pointHere", { key: "newChar" }); client.get("pkcreator:where")(admin, JSON.stringify({ x, y: 0, z: 0, yaw: 0 })); return page.state(admin).points[1].place; };

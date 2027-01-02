@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -671,7 +671,12 @@ function talentText(t) {
   if (t.key === "wiggenweld_2") return `ยาเพิ่มเลือดแรงขึ้น ${config.healPct2}% (แทนขั้น I)`;
   return t.th;
 }
-function sendBook(p) { const s = bookState(p); if (s) send(p, "pkskills:book", s); else notify(p, "ยังโหลดตัวละครไม่เสร็จ ลองใหม่อีกครั้ง", false); }
+// v1.25.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงสมุดคาถาได้ · ส่งไปกับข้อมูลสมุด
+const SND_SLOTS = [{ k: "paw", name: "เปิดสมุดคาถา (หัวเข็มขัดอุ้งเท้า)", def: `/${RES}/ui/paw-belt.mp3` }, { k: "flip", name: "พลิกหน้าสมุดคาถา", def: `/${RES}/ui/page-flip.mp3` }];
+let sndMap = {};
+function sndSlots() { let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return; try { sndMap = e.soundSlots(RES, SND_SLOTS) || {}; } catch { /* ไว้รอบหน้า */ } }
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
+function sendBook(p) { const s = bookState(p); if (s) send(p, "pkskills:book", { ...s, snds: sndMap }); else notify(p, "ยังโหลดตัวละครไม่เสร็จ ลองใหม่อีกครั้ง", false); }
 Events.onClient("pkskills:bookGet", (p) => { sendBook(p); });
 // คลังรูปของกระเป๋า (เฉพาะคนที่เปลี่ยนรูปได้) ส่งเป็นชุด กันข้อความยาวเกิน
 function libImages() { const B = bag(); try { return B && typeof B.images === "function" ? (B.images() || []).filter((x) => x && typeof x.path === "string").map((x) => ({ path: x.path, name: String(x.name || "") })) : []; } catch { return []; } }
@@ -1225,6 +1230,7 @@ Events.on("resourceStart", (name) => {
 });
 setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name !== RES) return;
   saveAllNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }

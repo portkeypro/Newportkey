@@ -252,6 +252,14 @@ test("v1.3.0 ตัวละครใหม่ (letter): จดหมายข�
   assert.strictEqual([...views.values()].filter((v) => /creator\.html$/.test(v.url)).length, 1);
   handlers.get("pkcreator:close")("{}");
 });
+test("v1.25.0 📍 เสียงที่แอดมินเลือกส่งให้หน้าจดหมายทางที่อยู่หน้า · หน้าขอให้เกมเล่นเสียงของเกม", () => {
+  active = false;
+  handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], create: true, letter: true, snds: { flip: "wwise:ui_page_Play" } }));
+  const [, lv] = [...views.entries()].pop();
+  assert.match(lv.url, /ui\/letter\.html\?flip=wwise%3Aui_page_Play$/);
+  assert.ok(lv.on.has("lt:gsnd")); lv.on.get("lt:gsnd")(JSON.stringify({ ev: "wwise:ui_page_Play", k: "flip", sec: 3 }));
+  lv.on.get("lt:close")("{}"); handlers.get("pkcreator:close")("{}");
+});
 test("v1.3.0 ไม่มี letter (แอดมินสั่งแต่งตัวใหม่): เปิดหน้าสร้างตัวละครเลย", () => {
   handlers.get("pkcreator:open")(JSON.stringify({ hour: 12, hidden: [], name: "Harry" }));
   const [, v] = [...views.entries()].pop();
