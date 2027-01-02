@@ -1,12 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.2.2 — ⛵ พาเด็กใหม่ไปโรงเรียน
-// ป้าย F ที่พี่พรีเฟ็คและท่าเรือ · เสียงพูด + คำบรรยาย (ดังเบาตามระยะจากพี่) · เลือกบ้าน 1-4 · ข้ามทางเดิน (K สองครั้ง)
-// บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ขึ้นฝั่ง: แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.3.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// รายการแนะนำ 2 หน้า (ฟังปุ่มที่ต้องลองกด) ใต้ช่องแชท · แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
+// ป้าย F ที่ท่าเรือ · บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ทำครบ: ข้อความไล่ขึ้น
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.2.2", URL = `fw://resources/${RES}/ui/hud.html`;
-  const HOUSES = ["gryffindor", "hufflepuff", "ravenclaw", "slytherin"];
+  const RES = "Portkey_Boat", VERSION = "0.3.0", URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
   const safe = (what, fn, d) => { try { return fn(); } catch (e) { warn(what, e); return d; } };
@@ -40,7 +39,7 @@ try {
   on("pkboat:spots", (d) => { spots = d; });
   function spotTick() {
     const me = myPos(); near = null;
-    if (me && !busy()) for (const k of ["guide", "boat"]) { const s = spots[k]; if (!s) continue; const d = s.r >= 99 ? 0 : d3(me, s); if (d <= s.r * 100 && (!near || d < near.d)) near = { what: k, x: s.r >= 99 ? me.x : s.x, y: s.r >= 99 ? me.y : s.y, z: s.r >= 99 ? me.z : s.z, d, text: s.text }; }
+    if (me && !busy()) for (const k of ["boat"]) { const s = spots[k]; if (!s) continue; const d = s.r >= 99 ? 0 : d3(me, s); if (d <= s.r * 100 && (!near || d < near.d)) near = { what: k, x: s.r >= 99 ? me.x : s.x, y: s.r >= 99 ? me.y : s.y, z: s.r >= 99 ? me.z : s.z, d, text: s.text }; }
     if (hub()) {
       if (shownKey) { shownKey = ""; ui("bo:prompt", { on: false }); }
       if (near) quiet(() => Events.emit("portkey:fShow", JSON.stringify({ res: RES, id: `${RES}.${near.what}`, x: near.x, y: near.y, z: near.z, d: near.d, name: near.text, text: "{ชื่อ}", zCm: 60 })));
@@ -51,33 +50,51 @@ try {
   }
   let pressAt = 0;
   function press(what) { if (!near || near.what !== what || Date.now() - pressAt < 500) return; pressAt = Date.now(); toServer("pkboat:press", { what }); }
-  Events.on("portkey:fPress", (id) => { for (const k of ["guide", "boat"]) if (id === `${RES}.${k}`) press(k); });
+  Events.on("portkey:fPress", (id) => { for (const k of ["boat"]) if (id === `${RES}.${k}`) press(k); });
   safe("bind f", () => Key.bind("f", "down", () => { if (!hub() && near) press(near.what); }));
 
-  // ---------------- ระหว่างเดิน ----------------
-  let walking = false, npc = null, gain = 1, skipAt = 0, bound = [];
+  // ---------------- รายการแนะนำ ----------------
+  let list = null, held = {}, bound = [], skipAt = 0, showT = null;
+  const unbind = () => { for (const [k, fn] of bound) quiet(() => Key.unbind(k, "down", fn)); bound = []; };
   const bind = (k, fn) => { if (safe(`bind ${k}`, () => { Key.bind(k, "down", fn); return true; }, false)) bound.push([k, fn]); };
-  const unbind = (keys) => { bound = bound.filter(([k, fn]) => { if (!keys.includes(k)) return true; quiet(() => Key.unbind(k, "down", fn)); return false; }); };
-  const setGain = (d) => { if (Number.isFinite(d.gain)) gain = Math.max(0, Math.min(1, d.gain)); };   // ความดังที่แอดมินตั้ง
-  const volume = () => { const me = myPos(); if (!npc || !me) return gain; const m = d3(me, npc) / 100; return Math.round(Math.max(0.12, Math.min(1, 1 - (m - 4) / 26)) * gain * 100) / 100; };   // ใกล้ 4 ม. = เต็ม · 30 ม. ขึ้นไป = เบาสุด
-  function skip() { if (busy() || !walking) return; if (Date.now() - skipAt < 4000) { skipAt = 0; toServer("pkboat:skip"); return; } skipAt = Date.now(); ui("bo:skip", { on: true, sure: true }); setTimeout(() => { if (walking && skipAt && Date.now() - skipAt >= 4000) { skipAt = 0; ui("bo:skip", { on: true }); } }, 4100); }
-  on("pkboat:walk", (d) => {
-    if (d.on && !walking) { walking = true; bind("k", skip); ui("bo:skip", { on: true }); }
-    if (!d.on) { walking = false; skipAt = 0; unbind(["k"]); ui("bo:skip", { on: false }); if (!d.keep) { npc = null; endAsk(); ui("bo:quiet"); } }
+  const todo = (id) => !!(list && list.on && list.page === 1 && list.items.some((x) => x.id === id && !x.ok));
+  function tap(x, k) {
+    if (!todo(x.id)) return; const need = x.key.toLowerCase().split(" "), h = (held[x.id] = held[x.id] || {}); h[k] = true;
+    if (need.every((n) => h[n])) toServer("pkboat:key", { id: x.id });
+  }
+  function skip() {
+    if (!list || !list.on || list.page !== 1) return;
+    if (Date.now() - skipAt < 4000) { skipAt = 0; toServer("pkboat:skipList"); return; }
+    skipAt = Date.now(); ui("bo:skip", { sure: true }); setTimeout(() => { if (skipAt && Date.now() - skipAt >= 4000) { skipAt = 0; ui("bo:skip", {}); } }, 4100);
+  }
+  function wire() {
+    unbind(); if (!list || !list.on || list.page !== 1) return;
+    for (const x of list.items) if (!x.ok) for (const k of String(x.key || "").toLowerCase().split(" ").filter(Boolean)) bind(k, () => tap(x, k));
+    bind("backspace", skip);
+  }
+  on("pkboat:list", (d) => {
+    clearTimeout(showT); showT = null;
+    if (d.preview) { ui("bo:list", { ...d, fresh: true }); showT = setTimeout(() => { showT = null; ui("bo:list", list && list.on ? { ...list, fresh: true } : { on: false }); }, 20000); return; }
+    list = d; wire(); ui("bo:list", d); spread(!!d.on);
   });
-  let volSent = -1;
-  on("pkboat:npc", (d) => { npc = d; setGain(d); const v = volume(); if (v !== volSent) { volSent = v; ui("bo:vol", { v }); } });
-  on("pkboat:say", (d) => { if (d.at) npc = d.at; setGain(d); volSent = -1; ui("bo:say", { file: d.file, text: d.text, ms: d.ms, name: d.name, v: volume() }); });
+  // เปิดช่องแชท = ข้อพิมพ์ข้อความ (แชทย้ายไปปุ่มอื่นได้)
+  Events.on("portkey:chatOpen", (v) => { if ((v === true || v === "true") && todo("chat")) toServer("pkboat:key", { id: "chat" }); });
+  // บัตรนักเรียนของตัวเองขึ้นจอ (ข้อความเดียวกับที่ Portkey_studenid ได้รับ)
+  on("pksid:show", (d) => { if (d.mode === "own" && !d.preview && list && list.on) toServer("pkboat:card"); });
+  // ทำครบ: รอปิดหน้าต่างอื่นก่อน (ซื้อไม้เสร็จยังอยู่ในหน้าร้าน)
+  let finale = null;
+  on("pkboat:finale", (d) => { if (!d.preview) { list = null; unbind(); } finale = d; });
+  function finaleTick() { if (!finale || busy()) return; const d = finale; finale = null; clearTimeout(showT); ui("bo:finale", d); spread(false); }
 
-  // ---------------- เลือกบ้าน (1-4 · ระหว่างนี้ปุ่มเลขไม่ร่ายคาถา) ----------------
-  let asking = false, askTimer = null;
-  const cast = (ok) => quiet(() => LocalPlayer.setCastingEnabled(ok));
-  function endAsk() { if (!asking) return; asking = false; clearTimeout(askTimer); unbind(["1", "2", "3", "4"]); setTimeout(() => { if (!asking) cast(true); }, 300); ui("bo:ask", { on: false }); }
-  on("pkboat:ask", (d) => {
-    if (asking) return; asking = true; cast(false); ui("bo:ask", { on: true, ms: d.ms });
-    HOUSES.forEach((house, i) => bind(String(i + 1), () => { if (!asking || busy()) return; toServer("pkboat:house", { house }); ui("bo:picked", { house }); endAsk(); }));
-    askTimer = setTimeout(endAsk, Number(d.ms) || 15000);
-  });
+  // ตำแหน่ง: ใต้ช่องแชท (พิกัดบนจอสูง 1080) · มีปาร์ตี้ = หลบไปขวาของรายชื่อ
+  const ME = "Portkey_Boat", CHAT_H = 276, OWL = 162;
+  let chat = { x: 20, y: 42 }, owl = false, party = false, wide = false;
+  const put = () => ui("bo:place", { x: party ? Math.max(238, chat.x) : chat.x, y: Math.min(chat.y + (owl ? OWL : 0) + CHAT_H + 12, 560) });
+  /** ป้ายแจ้งเตือนกลางก็อยู่ใต้แชท: ระหว่างมีรายการ บอกให้ขึ้นทางขวาของรายการแทน (ไม่ทับกัน) */
+  function spread(v, again) { if (v === wide && !again) return; wide = v; quiet(() => Events.emit("portkey:chatPos", JSON.stringify({ x: v ? (party ? 238 : chat.x) + 480 : chat.x, y: chat.y, by: ME }))); }
+  on("portkey:chatPos", (d) => { if (d.by === ME || !Number.isFinite(Number(d.x)) || !Number.isFinite(Number(d.y))) return; chat = { x: Number(d.x), y: Number(d.y) }; put(); if (wide) setTimeout(() => { if (wide) spread(true, true); }, 50); });
+  Events.on("portkey:owl", (v) => { owl = v === true || v === "true"; put(); });
+  on("pkparty:state", (d) => { const v = !!(d.party && !(d.cfg && d.cfg.barOn === false)); if (v === party) return; party = v; put(); if (wide) spread(true, true); });
 
   // ---------------- บนเรือ ----------------
   let riding = false, dark = false;
@@ -85,37 +102,44 @@ try {
   on("pkboat:title", (d) => ui("bo:title", d));
   on("pkboat:ride", (d) => {
     riding = !!d.on; ui("bo:water", { on: riding });
-    if (riding) { npc = null; if (d.night && !dark) { dark = true; safe("night", () => World.setLocalOverride({ hour: 22, minute: 0, weather: "Clear" })); } }
+    if (riding) { if (d.night && !dark) { dark = true; safe("night", () => World.setLocalOverride({ hour: 22, minute: 0, weather: "Clear" })); } }
     else if (dark) { dark = false; safe("day", () => World.clearLocalOverride()); }
   });
 
   // ---------------- แสงทองนำทาง ----------------
-  const GOAL = "pkboat-goal", NEAR_CM = 500, LIMIT_MS = 600000;
+  const GOAL = "pkboat-goal", NEAR_CM = 500, LEG_CM = 900, BACK_CM = 2000;
   let trail = null;
-  function endTrail() { if (!trail) return; trail = null; quiet(() => Blips.stopGuide()); quiet(() => Blips.clearRoute()); quiet(() => Blips.remove(GOAL)); ui("bo:hint", { on: false }); }
-  const mark = (q, sign) => Blips.setMarker(GOAL, q.x, q.y, q.z, undefined, "ลงทะเบียนคัดสรรบ้าน", !!sign, !!sign);
-  function light() { trail.askAt = Date.now(); trail.seen = false; if (safe("guide", () => Blips.startGuide({ duration: 30 }), false) !== true) trail.fail++; }
-  function toSign() {
-    trail.mode = "sign"; trail.i = 0; quiet(() => Blips.stopGuide()); quiet(() => Blips.clearRoute());
-    safe("sign", () => mark(trail.pts[0], true)); ui("bo:hint", { on: true, text: "ตามป้ายไปลงทะเบียนคัดสรรบ้าน" }); toServer("pkboat:trail", { mode: "sign" });
+  const hint = () => ui("bo:hint", trail && !trail.rest ? { on: true, text: trail.mode === "sign" ? `ตามป้ายไป${trail.label}` : trail.hint } : { on: false });
+  function dim() { quiet(() => Blips.stopGuide()); quiet(() => Blips.clearRoute()); quiet(() => Blips.remove(GOAL)); }
+  function endTrail() { if (!trail) return; trail = null; dim(); hint(); }
+  const mark = (q, sign) => Blips.setMarker(GOAL, q.x, q.y, q.z, undefined, trail.label, !!sign, !!sign);
+  function light() { trail.askAt = Date.now(); trail.seen = false; safe("guide", () => Blips.startGuide({ duration: 30 }), false); }
+  function toSign() { trail.mode = "sign"; dim(); safe("sign", () => mark(trail.pts[trail.i], true)); hint(); toServer("pkboat:trail", { mode: "sign", id: trail.id }); }
+  /** เริ่มนำไปจุดที่ trail.i */
+  function leg() {
+    trail.rest = false; trail.fail = 0;
+    if (trail.mode === "sign") { safe("sign", () => mark(trail.pts[trail.i], true)); return hint(); }
+    if (safe("route", () => { mark(trail.pts[trail.i], false); return Blips.setRoute(GOAL, trail.label); }, false) !== true || typeof Blips.startGuide !== "function") return toSign();
+    light(); return hint();
   }
   on("pkboat:guide", (d) => {
-    endTrail(); const goal = { x: d.x, y: d.y, z: d.z };
-    trail = { goal, pts: [...(d.via || []), goal], i: 0, mode: "gold", at: Date.now(), askAt: 0, seen: false, fail: 0, told: false };
-    setTimeout(() => {   // รอวาร์ปขึ้นฝั่งเสร็จก่อน
-      if (!trail || trail.goal !== goal) return;
-      if (safe("route", () => { mark(goal, false); return Blips.setRoute(GOAL, "ลงทะเบียนคัดสรรบ้าน"); }, false) !== true || typeof Blips.startGuide !== "function") return toSign();
-      light(); ui("bo:hint", { on: true, text: "ตามแสงสีทองไปลงทะเบียนคัดสรรบ้าน" });
+    endTrail(); if (d.off) return; const goal = { x: d.x, y: d.y, z: d.z };
+    const t = trail = { id: d.id, goal, label: String(d.label || ""), hint: String(d.hint || ""), pts: [...(d.via || []), goal], i: 0, mode: "gold", until: d.ttl ? Date.now() + d.ttl : 0, askAt: 0, seen: false, fail: 0, told: false, rest: false };
+    setTimeout(() => {   // รอวาร์ปขึ้นฝั่งเสร็จก่อน · เริ่มจากจุดระหว่างทางที่ใกล้ตัวที่สุด (เข้าเกมใหม่กลางทาง)
+      if (trail !== t) return; const me = myPos(); if (me) t.pts.forEach((q, i) => { if (d3(me, q) < d3(me, t.pts[t.i])) t.i = i; }); leg();
     }, 2500);
   });
   function trailTick() {
-    const me = myPos(); if (!trail || !me) return;
-    if (d3(me, trail.goal) < NEAR_CM || Date.now() - trail.at > LIMIT_MS) return endTrail();
-    if (trail.mode === "sign") { if (trail.i < trail.pts.length - 1 && d3(me, trail.pts[trail.i]) < NEAR_CM) { trail.i++; safe("sign", () => mark(trail.pts[trail.i], true)); } return; }
-    if (!trail.askAt) return;
-    if (quiet(() => Blips.isGuideActive(), false)) { trail.seen = true; trail.fail = 0; if (!trail.told) { trail.told = true; toServer("pkboat:trail", { mode: "gold" }); } return; }
+    const me = myPos(); if (!trail || !me || (!trail.askAt && trail.mode === "gold")) return;
+    if (trail.until && Date.now() > trail.until) return endTrail();
+    const far = d3(me, trail.goal);
+    if (trail.rest) { if (far > BACK_CM) { trail.i = trail.pts.length - 1; leg(); } return; }                        // เดินออกไปไกล = นำกลับมาใหม่
+    if (far < NEAR_CM) { if (trail.until) return endTrail(); trail.rest = true; dim(); return hint(); }
+    if (trail.i < trail.pts.length - 1 && d3(me, trail.pts[trail.i]) < LEG_CM) { trail.i++; return leg(); }
+    if (trail.mode === "sign") return;
+    if (quiet(() => Blips.isGuideActive(), false)) { trail.seen = true; trail.fail = 0; if (!trail.told) { trail.told = true; toServer("pkboat:trail", { mode: "gold", id: trail.id }); } return; }
     if (trail.seen) return light();                                          // ครบ 30 วิ แสงดับ = เรียกใหม่
-    if (Date.now() - trail.askAt > 12000) { trail.fail++; if (trail.fail >= 2) return toSign(); light(); }   // เกมหาทางไม่เจอ
+    if (Date.now() - trail.askAt > 12000) { if (++trail.fail >= 2) return toSign(); light(); }   // เกมหาทางไม่เจอ
   }
 
   // ---------------- บันทึกเส้นทาง (แอดมิน) ----------------
@@ -125,9 +149,9 @@ try {
   on("pkboat:notify", (d) => notify(String(d.text || ""), d.ok !== false));
   on("pkboat:check", () => toServer("pkboat:checked", { v: VERSION, hud: hud !== null && ready, audio: audioOk, guide: typeof Blips !== "undefined" && typeof Blips.startGuide === "function" }));
   setInterval(() => { safe("spots", spotTick); }, 150);
-  setInterval(() => { safe("trail", trailTick); }, 1000);
-  Events.on("resourceStop", (n) => { if (n !== RES) return; endAsk(); cast(true); endTrail(); unbind(["k"]); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
+  setInterval(() => { safe("trail", trailTick); safe("finale", finaleTick); }, 1000);
+  Events.on("resourceStop", (n) => { if (n !== RES) return; endTrail(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
   safe("font", () => Fonts.register(RES, { regular: "ui/fonts/Sarabun-SemiBold.ttf" }));
-  open(); toServer("pkboat:hello");
+  open(); put(); quiet(() => Events.emit("portkey:chatPosWho", "1")); toServer("pkboat:hello");
 } catch (e) { console.error(`[Portkey_Boat] client: ${e && e.stack ? e.stack : e}`); }
 })();
