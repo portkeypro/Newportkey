@@ -101,6 +101,15 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   await page.click('[data-fx-pick="4"]'); await page.waitForFunction(() => document.querySelectorAll("#fx-pres [data-fx-pk]").length > 0, null, { timeout: 8000 });
   await page.fill("#fx-pq", "cauldron"); const nm = await page.textContent("#fx-pres [data-fx-pk] b"); await page.click("#fx-pres [data-fx-pk]");
   ok("object picker searches game models", /cauldron/i.test(nm) && /cauldron/i.test(await page.textContent('[data-fx-pick="4"]')), nm);
+  // v3.8.0 🧩 Blueprint จาก FModel · ปุ่มหมวด · 🚫 ซ่อน
+  await page.click('[data-fx-pick="4"]'); await page.click('[data-fx-psrc="bp"]'); await page.waitForFunction(() => document.querySelectorAll("#fx-pres [data-fx-pk]").length > 0, null, { timeout: 8000 });
+  await page.click('[data-fx-pcat^="🧩"]'); await page.waitForTimeout(150);
+  const bx = await page.$$eval("#fx-pres small", (x) => x.map((e) => e.textContent));
+  ok("v3.8.0 BP list has the FModel extras as their own folder button, filter works", bx.length > 50 && bx.every((t) => /BP จาก FModel/.test(t)), bx.slice(0, 2));
+  const first = await page.getAttribute("#fx-pres [data-fx-phide]", "data-fx-phide"); await page.click(`[data-fx-phide="${first}"]`); await page.waitForTimeout(250);
+  ok("v3.8.0 🚫 hides a Blueprint: saved on server, gone from the list, can bring back", S.run("JSON.stringify(data.bpHide)") === JSON.stringify([first]) && !(await page.$(`[data-fx-pk="${first}"]`)) && !!(await page.$("[data-fx-punhide]")));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "bp-picker.png") });
+  await page.click("[data-fx-pickx]");
   await page.click('[data-fx-aadd="4:fx"]'); await page.selectOption('[data-fx-a="4:0:path"]', "/Game/FX/Glow.Glow"); await page.selectOption('[data-fx-a="4:0:pos"]', "top");
   await page.click("[data-fx-save]"); await page.waitForTimeout(200);
   const sv = S.run('JSON.stringify(data.sets.find((s) => s.id === "demo"))'), J = JSON.parse(sv);

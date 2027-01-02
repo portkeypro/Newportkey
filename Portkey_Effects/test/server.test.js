@@ -208,6 +208,11 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
       && /ไม่มีเสียง/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "zz.mp3" }).error) && /ไม่มีจุด/.test(G.act("slotSet", { res: "Nope", k: "near", v: "pop.mp3" }).error)
       && /เดิม/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "" })) && JSON.stringify(A.soundSlots("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ" }])) === "{}");
   }
+  {   // v3.8.0 🚫 ซ่อน Blueprint
+    const BP = "/Game/Levels/WorldEvents/BP_X.BP_X_C";
+    ok("v3.8.0 bpHide: hide once, shown in state, bad path refused, unhide all", /ซ่อน BP_X/.test(G.act("bpHide", { p: BP })) && (G.act("bpHide", { p: BP }), G.R("data.bpHide.length") === 1)
+      && J(G.pages[0].state(G.p).ext).bpHide[0] === BP && /ไม่ถูกต้อง/.test(G.act("bpHide", { p: "../x" }).error) && /คืน Blueprint ที่ซ่อนไว้ 1/.test(G.act("bpHide", { all: true })) && G.R("data.bpHide.length") === 0);
+  }
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
@@ -248,7 +253,7 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("delete only uploaded files", /ลบได้เฉพาะ/.test(U.act("sndDel", { file: "pop.mp3" }).error) && fs.existsSync(path.join(dir, "pop.mp3")) && /ลบไฟล์/.test(U.act("sndDel", { file: "My-Sound-2.mp3" })) && !fs.existsSync(path.join(dir, "My-Sound-2.mp3")));
   ok("uploaded file plays like any library file", (U.sent.length = 0, U.R("api").playSound(U.p, "My-Sound.mp3")) === true);
   const S3 = boot({ can: () => false });
-  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "slotSet", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
+  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "slotSet", "bpHide", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
 }
 
 // ---- /fxcheck ----

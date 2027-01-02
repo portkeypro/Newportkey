@@ -175,19 +175,33 @@
         if (Array.isArray(raw)) { for (const x of raw) if (x && x.p) out.push({ p: x.p, n: x.n || niceName(shortName(x.p)), d: c.th }); continue; }
         for (const [di, f] of raw.items) { const dir = raw.dirs[di]; out.push({ p: `/Game/${dir}/${f}.${f}${c.bp ? "_C" : ""}`, n: niceName(f), d: `${c.th} · ${dir.split("/").slice(1, 3).join(" / ")}` }); }
       }
+      // v3.8.0 🧩 Blueprint เพิ่มจากรายชื่อไฟล์เกม (FModel) ที่ Portkey_Props ยังไม่มี
+      if (src === "bp" && (window.PKFxBpExtra || (await loadScript("/Portkey_Effects/ui/bp-extra.js")))) {
+        const X = window.PKFxBpExtra || { dirs: [], items: [] };
+        for (const [di, f] of X.items) { const dir = X.dirs[di]; out.push({ p: `/Game/${dir}/${f}.${f}_C`, n: niceName(f), d: `${BPX} · ${dir.split("/").slice(0, 2).join(" / ")}` }); }
+      }
       const seen = new Set();
       models[src] = out.filter((x) => (seen.has(x.p) ? false : seen.add(x.p)));
       return models[src];
     })();
     return mLoading[src];
   }
-  const pickHits = (list) => { const qq = norm(pick.q).trim().split(/\s+/).filter(Boolean); return (list || []).filter((e) => qq.every((w) => norm(e.n).includes(w) || norm(e.p).includes(w))); };
+  // v3.8.0 กลุ่ม (ปุ่มหมวด) · 🚫 ซ่อน Blueprint ที่ใช้ไม่ได้
+  const BPX = "🧩 BP จาก FModel", grpOf = (e) => String(e.d || "").split(" · ").slice(0, e.d && e.d.startsWith("⚠️") ? 2 : 1).join(" · ");
+  const bpHid = () => new Set(X().bpHide || []);
+  const pickHits = (list) => { const qq = norm(pick.q).trim().split(/\s+/).filter(Boolean), hid = pick.src === "bp" ? bpHid() : null;
+    return (list || []).filter((e) => (!hid || !hid.has(e.p)) && (!pick.cat || grpOf(e) === pick.cat) && qq.every((w) => norm(e.n).includes(w) || norm(e.p).includes(w))); };
+  function pickCats(list) {
+    if (!list || !list.length) return "";
+    const n = new Map(), hid = pick.src === "bp" ? bpHid() : new Set(); for (const e of list) if (!hid.has(e.p)) { const g = grpOf(e); n.set(g, (n.get(g) || 0) + 1); }
+    return `<div class="fxs-line fxp-cats"><button class="btn ${!pick.cat ? "p" : "alt"} mini" data-fx-pcat="">ทั้งหมด</button>${[...n].map(([g, c]) => `<button class="btn ${pick.cat === g ? "p" : "alt"} mini" data-fx-pcat="${esc(g)}">${esc(g.replace(/^⚠️ BP ทดลอง · /, ""))} ${c}</button>`).join("")}${hid.size ? `<button class="btn alt mini" data-fx-punhide="1">คืนที่ซ่อนไว้ ${hid.size}</button>` : ""}</div>`;
+  }
   function pickerBox() {
     const list = models[pick.src];
     if (!list) loadModels(pick.src).then(render);
     return `<div class="fxs-pick"><div class="fxs-line"><button class="btn ${pick.src === "sm" ? "p" : "alt"} mini" data-fx-psrc="sm">โมเดล</button><button class="btn ${pick.src === "bp" ? "p" : "alt"} mini" data-fx-psrc="bp">Blueprint (ทดลอง)</button>
         <input id="fx-pq" placeholder="ค้นชื่อ เช่น watering can, cauldron" value="${esc(pick.q)}" autocomplete="off"><button class="btn alt mini" data-fx-pickx="1">ปิด</button></div>
-      <div id="fx-pres">${pickResults(list, (draft.parts[pick.i] || {}).model)}</div>
+      ${pickCats(list)}<div id="fx-pres">${pickResults(list, (draft.parts[pick.i] || {}).model)}</div>
       <div class="fxs-line"><input id="fx-ppath" placeholder="หรือวางที่อยู่ไฟล์เอง: /Game/.../SM_Name.SM_Name" value="${esc(pick.path || "")}"><button class="btn alt mini" data-fx-ppath="1">ใช้ที่อยู่นี้</button></div></div>`;
   }
   function pickResults(list, cur) {
@@ -195,7 +209,7 @@
     if (!list.length) return `<div class="muted">โหลดรายชื่อของไม่ได้ (ต้องมี Portkey_Props) · วางที่อยู่ไฟล์เองด้านล่างได้</div>`;
     const hit = pickHits(list);
     return `<div class="muted">พบ ${hit.length}${hit.length > PICK_MAX ? ` · แสดง ${PICK_MAX} อันแรก` : ""}</div>
-      <div class="fxl-list">${hit.slice(0, PICK_MAX).map((e) => `<button type="button" class="fxl-row ${e.p === cur ? "on" : ""}" data-fx-pk="${esc(e.p)}"><div class="fxl-name"><b>${esc(e.n)}</b><small>${esc(e.d || "")} · ${esc(shortName(e.p))}</small></div></button>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
+      <div class="fxl-list">${hit.slice(0, PICK_MAX).map((e) => `<div class="fxp-r"><button type="button" class="fxl-row ${e.p === cur ? "on" : ""}" data-fx-pk="${esc(e.p)}"><div class="fxl-name"><b>${esc(e.n)}</b><small>${esc(e.d || "")} · ${esc(shortName(e.p))}</small></div></button>${pick.src === "bp" ? `<button type="button" class="btn alt mini" data-fx-phide="${esc(e.p)}" title="ซ่อนออกจากรายชื่อ (ใช้ไม่ได้)">🚫</button>` : ""}</div>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
   }
 
   // ---------------- หน้าชุด ----------------
@@ -271,7 +285,10 @@
     if (d.fxHear !== undefined) { const x = part(d.fxHear); if (x && x.file) hear(x.file, x.vol, x.from); return true; }
     if (d.fxPick !== undefined) { const i = Number(d.fxPick), x = part(i); pick = !x || (pick && pick.i === i) ? null : { i, src: /\/BP_[^/]*$|_C$/.test(x.model || "") ? "bp" : "sm", q: "", path: x.model || "" }; render(); return true; }
     if (d.fxPickx) { pick = null; render(); return true; }
-    if (d.fxPsrc && pick) { pick.src = d.fxPsrc; render(); return true; }
+    if (d.fxPsrc && pick) { pick.src = d.fxPsrc; pick.cat = ""; render(); return true; }
+    if (d.fxPcat !== undefined && pick) { pick.cat = d.fxPcat; render(); return true; }   // v3.8.0
+    if (d.fxPhide && pick) { const S = X(); S.bpHide = [...(S.bpHide || []), d.fxPhide]; FX.act("bpHide", { p: d.fxPhide }); render(); return true; }
+    if (d.fxPunhide && pick) { if (await A.a.confirm(`คืน Blueprint ที่ซ่อนไว้ทั้งหมด ${(X().bpHide || []).length} ชิ้น?`)) { X().bpHide = []; FX.act("bpHide", { all: true }); render(); } return true; }
     if ((d.fxPk || d.fxPpath) && pick) {
       const v = d.fxPk || String(pick.path || "").trim();
       if (!/^\/Game\/[A-Za-z0-9_\/.\-]+$/.test(v)) { A.a.toast("ที่อยู่ต้องขึ้นต้นด้วย /Game/", false); return true; }

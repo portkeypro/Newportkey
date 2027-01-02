@@ -4,7 +4,7 @@
 // =====================================================================
 (() => {
   const SX = window.SX; if (!SX || window.PKFx) return;
-  const ID = "effects", V = "3.7.0";
+  const ID = "effects", V = "3.8.0";
   const ev = [];   // ตัวรับเหตุการณ์จากเซิร์ฟ
   const fx = window.PKFx = {
     X: null,

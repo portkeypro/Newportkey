@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.7.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.8.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.7.0";
+const VERSION = "3.8.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -747,7 +747,7 @@ function extState(player) {
   return {
     version: VERSION, sets: data.sets, woOn: woOk(), used: usageOf(),
     anims: libList("anims"), props: libList("props").map((x) => ({ ...x, pose: savedPose(x.path) })), fx: fxCatalog(), fxOn: fxOk(), sounds: soundList(), slots: [...slotDefs].map(([res, list]) => ({ res, list: list.map((x) => ({ ...x, v: ((data.slots || {})[res] || {})[x.k] || "" })) })), gameTotal: gameList().length, audioOn: !!audioApi(),
-    items: bag() ? bag().items() : [], bagOn: !!bag(),
+    items: bag() ? bag().items() : [], bagOn: !!bag(), bpHide: Array.isArray(data.bpHide) ? data.bpHide : [],
   };
 }
 const frontSpot = (player) => { const me = posOf(player); return me ? { ...me, x: me.x + Math.cos((me.yaw * Math.PI) / 180) * 90, y: me.y + Math.sin((me.yaw * Math.PI) / 180) * 90 } : null; };
@@ -867,6 +867,16 @@ const extActions = {
     if (!data.gsHide.some((x) => x.toLowerCase() === ev.toLowerCase())) { if (data.gsHide.length >= 7000) return err("ซ่อนได้สูงสุด 7000 เสียง"); data.gsHide.push(ev); }
     save(); log("fxLib", actor, null, { soundHide: ev });
     return `ซ่อน ${ev} ออกจากรายชื่อแล้ว`;
+  },
+  // v3.8.0 🚫 ซ่อน Blueprint ที่ใช้ไม่ได้ออกจากตัวเลือกของโผล่
+  bpHide(actor, p) {
+    const e = need(actor); if (e) return e;
+    data.bpHide = Array.isArray(data.bpHide) ? data.bpHide : [];
+    if (p.all) { const n = data.bpHide.length; data.bpHide = []; save(); log("fxLib", actor, null, { bpUnhideAll: n }); return `คืน Blueprint ที่ซ่อนไว้ ${n} ชิ้นแล้ว`; }
+    const v = String(p.p || ""); if (!/^\/Game\/[A-Za-z0-9_\/.\-]{1,300}_C$/.test(v)) return err("ที่อยู่ Blueprint ไม่ถูกต้อง");
+    if (!data.bpHide.includes(v)) { if (data.bpHide.length >= 7000) return err("ซ่อนได้สูงสุด 7000 ชิ้น"); data.bpHide.push(v); }
+    save(); log("fxLib", actor, null, { bpHide: v });
+    return `ซ่อน ${v.split("/").pop().split(".")[0]} ออกจากรายชื่อแล้ว`;
   },
   gsndAdd(actor, p) {
     const e = need(actor); if (e) return e;
