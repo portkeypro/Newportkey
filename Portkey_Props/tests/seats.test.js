@@ -263,3 +263,22 @@ test("v1.9.0 /seatcheck: ถามเครื่องผู้เล่น แ
   assert.match(chat[0], /ที่นั่งทั้งหมด 4 · ว่างใกล้ตัว 2 .*พร้อม/);
   sv.handlers.onClient["pkprops:seatcheck"](p, null);
 });
+
+test("v1.24.0 แบบที่บันทึกไว้: บันทึกจากที่นั่ง วางทีละที่ วางเป็นแถว แก้แล้วเปลี่ยนตาม ย้อนกลับ ลบ", () => {
+  const sv = loadServer({ host: true, seats: [{ ...SEAT, lift: 4, noMeal: false }], perm: (p) => p.id !== 9 }), pos = { x: 100, y: 200, z: 95 }, a = fakePlayer(1, pos, 90), list = () => readJson(dataFile(sv, "seats")).list, S = () => sv.state(a).seats;
+  assert.match(sv.act(a, "seatTplNew", { name: "x" }).error, /ไปนั่ง/); sit(sv, a); assert.match(sv.act(a, "seatTplNew", { name: " " }).error, /ชื่อ/);
+  assert.match(sv.act(a, "seatTplNew", { name: "โต๊ะยาวบ้าน" }), /บันทึกแบบ/); let t = S().tpls[0]; assert.deepEqual([t.pose, t.lift, t.gap, t.meal, t.n], ["table_eat", 4, 60, true, 0]);
+  sv.handlers.onClient["pkprops:stand"](a); Object.assign(pos, { x: 1000, y: 0 }); assert.match(sv.act(a, "seatTplPut", { id: t.id }), /วาง/);
+  const live = () => S().tpls[0].n; assert.equal(live(), 1); assert.match(S().undo, /1 ที่/); sv.act(a, "seatUndo"); assert.equal(live(), 0);
+  // แถว: 0 ถึง 310 ซม. ห่าง 60 = 6 ที่ หันตามหัวแถว
+  assert.match(sv.act(a, "seatTplRow", { op: "tail" }).error, /ใหม่/); sv.act(a, "seatTplRow", { op: "start", id: t.id }); assert.equal(S().row.head, false); assert.match(sv.act(a, "seatTplRow", { op: "tail" }).error, /หัวแถว/);
+  sv.act(a, "seatTplRow", { op: "head" }); assert.match(sv.act(a, "seatTplRow", { op: "tail" }).error, /ใกล้/); pos.y = 99999; assert.match(sv.act(a, "seatTplRow", { op: "tail" }).error, /ยาวเกินไป/); pos.y = 310; assert.equal(S().row.n, 6);
+  assert.match(sv.act(a, "seatTplRow", { op: "tail" }), /6 ที่/); assert.equal(S().row, null); assert.equal(live(), 6);
+  sv.handlers.on.resourceStop.forEach((f) => f("Portkey_Props")); let L = list().filter((s) => s.tpl === t.id); assert.deepEqual(L.map((s) => [s.x, s.y, s.z, s.yaw]), [0, 60, 120, 180, 240, 300].map((y) => [1000, y, 4, 90]));
+  // แก้แบบ: ความสูงขยับตาม ท่าและอาหารเปลี่ยน ที่นั่งต้นทางไม่โดน
+  assert.match(sv.act(a, "seatTplSet", { id: t.id, lift: 10, pose: "table_drink", meal: false, gap: 90 }), /6 ที่เปลี่ยนตาม/);
+  sv.handlers.on.resourceStop.forEach((f) => f("Portkey_Props")); L = list(); assert.ok(L.filter((s) => s.tpl).every((s) => s.z === 10 && s.lift === 10 && s.pose === "table_drink" && s.noMeal)); assert.deepEqual([L[0].pose, L[0].z, !!L[0].noMeal], ["table_eat", 0, false]);
+  sv.act(a, "seatTplSet", { id: t.id, pose: "bench_idle", lift: "x", gap: 1 }); t = S().tpls[0]; assert.deepEqual([t.group, t.meal, t.lift, t.gap], ["bench", false, 0, 30]); assert.ok(sv.act(a, "seatTplSet", { id: t.id, pose: "nope" }).error);
+  const u = fakePlayer(9); for (const k of ["seatTplNew", "seatTplSet", "seatTplDel", "seatTplPut", "seatTplRow"]) assert.match(sv.act(u, k, { id: t.id, op: "start" }).error, /สิทธิ์/, k);
+  sv.act(a, "seatTplRow", { op: "start", id: t.id }); assert.match(sv.act(a, "seatTplDel", { id: t.id }), /ลบแบบ/); assert.deepEqual([S().tpls.length, S().row, S().total], [0, null, 7]);
+});

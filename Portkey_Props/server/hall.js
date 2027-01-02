@@ -1,6 +1,6 @@
 // =====================================================================
 // Portkey_Props (ฝั่งเซิร์ฟ) — 🎉 อีเวนต์ในห้องโถงใหญ่ + ขอบเขตห้อง (v1.12.0)
-// - อีเวนต์: ผู้เล่นทำตามเงื่อนไข (นั่งโต๊ะอาหาร / อยู่ในห้อง / เต้นในห้อง) ครบเวลา → ได้รางวัลทุกชิ้นที่ตั้งไว้ คนละ 1 ครั้งต่องาน
+// - อีเวนต์: ผู้เล่นทำตามเงื่อนไข (นั่งโต๊ะอาหาร / อยู่ในห้อง / เต้นในห้อง) ครบเวลา → ได้รางวัลที่ตั้งไว้ (ครบทุกอย่าง หรือสุ่มตามจำนวน) คนละ 1 ครั้งต่องาน
 // - จัดได้ทีละงาน · เริ่มเอง หรือตามวันเวลา (เวลาไทย)
 // - การเข้าร่วมผูกกับตัวละคร (accountKey) ออกแล้วเข้าใหม่ / restart กลางงาน นับต่อ
 // - ขอบเขตห้อง: แอดมินเดินไปปักมุมห้องทีละมุม · resource อื่นถามได้ด้วย api.inHall(player)
@@ -25,6 +25,7 @@ function cleanEvent(e) {
     id: String(e.id), name: String(e.name || "อีเวนต์").trim().slice(0, 40) || "อีเวนต์", icon: String(e.icon || "🎉").slice(0, 8),
     need: NEEDS[e.need] ? e.need : "table",
     items: [...new Set((Array.isArray(e.items) ? e.items : []).map(String))].slice(0, MAX_ITEMS),
+    pick: e.pick === "random" ? "random" : "all", count: clampInt(e.count, 1, MAX_ITEMS, 1),   // v1.24.0 ได้ครบทุกอย่าง / สุ่ม count ชิ้น
     min: clampInt(e.min, 1, 240, 5), long: clampInt(e.long, 1, 480, 20),
     // days ว่าง = ทุกวัน
     when: { on: !!w.on, days: days.length === 7 ? [] : days, time: /^([01]\d|2[0-3]):[0-5]\d$/.test(w.time) ? w.time : "20:00" },
@@ -119,7 +120,13 @@ module.exports = function createHall(o) {
     try { const e = emote(), x = e && e.playing(player); return !!x && x.cat === "dance"; } catch { return false; }
   }
   const itemsOf = (e) => { const b = bag(); return b ? e.items.filter((id) => b.item(id)) : []; };
-  const goal = (e) => `${NEEDS[e.need]}ครบ ${e.min} นาที${itemsOf(e).length ? " รับรางวัล" : ""}`;
+  /** v1.24.0 รางวัลของคนนี้: สุ่มครั้งเดียวแล้วจำไว้ (กระเป๋าเต็ม / ออกแล้วเข้าใหม่ ได้ชิ้นเดิม) โอกาสเท่ากัน ไม่ซ้ำ */
+  function prizeOf(e, r, items) {
+    if (e.pick !== "random") return items;
+    if (!Array.isArray(r.pick)) { const l = [...items]; for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } r.pick = l.slice(0, e.count); }
+    return r.pick.filter((id) => items.includes(id));
+  }
+  const goal = (e) => `${NEEDS[e.need]}ครบ ${e.min} นาที${itemsOf(e).length ? (e.pick === "random" ? " รับรางวัลสุ่ม" : " รับรางวัล") : ""}`;
   /** เริ่มไม่ได้เพราะอะไร ("" = เริ่มได้) */
   function why(e) {
     if ((e.need !== "table" || e.npc === "hall") && !data.zone) return "ยังไม่ได้ปักขอบเขตห้อง";
@@ -237,10 +244,10 @@ module.exports = function createHall(o) {
       r.sec += dt;
       if (r.sec < e.min * 60) continue;
       // กระเป๋าใส่ไม่พอ: ชิ้นที่ให้แล้วไม่ให้ซ้ำ ที่เหลือลองใหม่จนจบงาน
-      const b = bag(), got = r.got || (r.got = []), fresh = [];
-      for (const id of items) if (!got.includes(id)) { let g = null; try { g = b.give(player, id, 1); } catch (x) { console.warn(`[${RES}] event give ${id}: ${x.message}`); } if (g && g.ok) { got.push(id); fresh.push(b.itemLabel(id)); } }
+      const b = bag(), got = r.got || (r.got = []), fresh = [], prize = prizeOf(e, r, items);
+      for (const id of prize) if (!got.includes(id)) { let g = null; try { g = b.give(player, id, 1); } catch (x) { console.warn(`[${RES}] event give ${id}: ${x.message}`); } if (g && g.ok) { got.push(id); fresh.push(b.itemLabel(id)); } }
       if (fresh.length) toast(player, `ได้รับ ${fresh.join(", ")} จาก${e.name}`);
-      if (items.every((id) => got.includes(id))) { r.done = true; if (!items.length) toast(player, `ร่วม${e.name}ครบแล้ว`); }
+      if (prize.every((id) => got.includes(id))) { r.done = true; if (!items.length) toast(player, `ร่วม${e.name}ครบแล้ว`); }
       else if (now - t.full > 60000) { t.full = now; toast(player, "กระเป๋าใส่ไม่ได้ ทำที่ว่างก่อนงานจบเพื่อรับรางวัลที่เหลือ", false); }
     }
     if (now - run.seen >= 15000) { run.seen = now; saveAll(); refresh(); }
@@ -272,8 +279,8 @@ module.exports = function createHall(o) {
     }),
     hallSet: guard((actor, p) => {
       const e = byId(p.id); if (!e) return err("ไม่พบอีเวนต์");
-      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner", "tables", "npc", "sweep", "hush"]) if (p[k] !== undefined) x[k] = p[k];
-      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined || x.tables !== undefined || x.npc !== undefined || x.sweep !== undefined || x.hush !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
+      const x = {}; for (const k of ["name", "icon", "need", "min", "long", "ribbon", "banner", "tables", "npc", "sweep", "hush", "pick", "count"]) if (p[k] !== undefined) x[k] = p[k];
+      if (running(e) && (x.need !== undefined || x.min !== undefined || x.long !== undefined || x.banner !== undefined || x.tables !== undefined || x.npc !== undefined || x.sweep !== undefined || x.hush !== undefined || x.pick !== undefined || x.count !== undefined)) return err("งานกำลังจัดอยู่ จบงานก่อนแล้วค่อยแก้");
       if (p.when && typeof p.when === "object") { x.when = { ...e.when, ...p.when }; x.last = ""; }   // แก้เวลาใหม่ = วันนี้เริ่มได้อีก
       Object.assign(e, cleanEvent({ ...e, ...x })); saveAll(); log("props", actor, null, { hallSet: e.name, ...x });
       return null;

@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.12.0";
+const VERSION = "1.13.1";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -736,7 +736,7 @@ const VIRTUAL = {
 };
 function registerBag() {
   const B = bag(); if (!B) { bagSeen = null; return false; }
-  if (bagSeen === B) return true;
+  if (bagSeen) return true;
   try {
     if (typeof B.ensureCategory === "function") B.ensureCategory(CATEGORY);
     // แอดมินแก้ชื่อ / รูปในเมนูกระเป๋าได้: สร้างครั้งแรกเท่านั้น
@@ -921,7 +921,7 @@ const refreshOne = (p) => { try { const h = host(); if (h && typeof h.refreshPag
 const refreshPage = () => { try { const h = host(); if (h && typeof h.refreshPage === "function") h.refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
 function registerHost() {
   const h = host(); if (!h || typeof h.registerPage !== "function") { hostSeen = null; return false; }
-  if (hostSeen === h) return true;
+  if (hostSeen) return true;   // v1.13.1 ลงทะเบียนครั้งเดียวต่อการเปิด sixski-admin (Exports.get ให้ตัวใหม่ทุกครั้ง เทียบตัวเดิมไม่ได้)
   try {
     h.registerPerms(RES, [["treasureAdmin", "หน้า 🗺️ ล่าสมบัติ: จุดซ่อน รางวัล กับดัก เขตปลอดภัย"]], "ล่าสมบัติ");
     h.registerPage({ id: PAGE_ID, name: "🗺️ ล่าสมบัติ", resource: RES, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`,

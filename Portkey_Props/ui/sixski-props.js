@@ -22,6 +22,7 @@
   let seatGroup = "", seatSel = "", seatOrder = [], pullTok = "";   // v1.10.0 กลุ่มที่เปิดดูอยู่ · ที่นั่งที่เลือก ("*" = ทั้งกลุ่ม) · ลำดับเลขที่นั่ง (ไม่สลับระหว่างเปิดหน้า)
   let mealMore = false, mealAll = false, mealWait = false, mealCat = null, mealQ = "";   // หน้าอาหาร: กางตั้งค่าเพิ่มเติม · เปิดหน้าต่างเลือกของ
   let evId = "", evMore = false, evNew = "", pickFor = null, tbOpen = "";   // v1.12.0 อีเวนต์ที่เปิดแก้อยู่ · กางตั้งค่าเพิ่มเติม · เพิ่งสร้าง รอเซิร์ฟ · หน้าต่างเลือกของเปิดให้ใคร ("meal" / "event")
+  let seatView = "";            // v1.24.0 หน้าห้องโถง: "" = ที่นั่งทั้งหมด · "tpl" = แบบที่บันทึกไว้
   let seatProp = "";            // v1.4.0 หน้าจุดนั่ง: ดูเฉพาะของพร็อพนี้ ("" = ทุกจุดใกล้ตัว)
   let src = "curated";          // curated | fav | recent | hidden | <หมวด>
   let type = -1;                // ชนิด (-1 = ทั้งหมด)
@@ -208,10 +209,43 @@
   // ---------------- 💺 จุดนั่ง (v1.4.0) ----------------
   const poseTh = (id) => { const p = ((X.seats && X.seats.poses) || []).find((x) => x.id === id); return p ? p.th : id; };
   const groupTh = (g) => { const x = ((X.seats && X.seats.groups) || []).find((y) => y[0] === g); return x ? x[1] : g; };
+  // v1.24.0 แบบที่บันทึกไว้ (วางซ้ำทีละที่ / เป็นแถว)
+  const seatViews = () => `<div class="pp-chips pp-sv">${chip(!seatView, 'data-pp="sview" data-v=""', "ที่นั่งทั้งหมด")}${chip(seatView === "tpl", 'data-pp="sview" data-v="tpl"', "แบบที่บันทึกไว้")}<span class="grow"></span>${seatView === "tpl" ? `<button class="btn sm" data-pp="tpnew">+ บันทึกจากที่นั่งที่ฉันนั่ง</button>` : `<button class="btn sm" data-pp="spull">ดึงที่นั่งในห้องนี้</button>`}</div>`;
+  function tplPage(S2) {
+    const L = S2.tpls || [], r = S2.row;
+    const row = r ? `<div class="pp-tip">วางเป็นแถว <b>${esc(r.name)}</b> · ${r.head ? `ปักหัวแถวแล้ว เดินไปท้ายแถว แล้วกดปักท้ายแถว` : "ไปยืนหัวแถว หันหน้าไปทางที่จะนั่ง แล้วกดปักหัวแถว"}</div><div class="pp-chips"><span class="pp-chip on" data-pp="tprow" data-v="${r.head ? "tail" : "head"}">${r.head ? "ปักท้ายแถวตรงนี้ แล้ววาง" : "ปักหัวแถวตรงนี้"}</span>${r.head ? `<span class="pp-chip" data-pp="tprow" data-v="head">ปักหัวแถวใหม่</span>` : ""}<span class="pp-chip" data-pp="tprow" data-v="cancel">ยกเลิก</span></div>` : "";
+    return `${seatViews()}${undoBar(S2)}${row}${L.map((t) => `<div class="rw pp-row pp-tp"><div class="t"><div class="a">${esc(t.name)}</div><div class="b">${esc(poseTh(t.pose))} · สูง ${t.lift > 0 ? "+" : ""}${Math.round(t.lift)} ซม. · ห่าง ${t.gap} ซม.</div><div class="b">${t.group === "table" ? (t.meal ? "ได้อาหาร · " : "ไม่ได้อาหาร · ") : ""}ใช้อยู่ ${t.n} ที่</div></div>
+        <button class="btn sm" data-pp="tpput" data-id="${esc(t.id)}">วางทีละที่</button><button class="btn sm" data-pp="tprow" data-v="start" data-id="${esc(t.id)}">วางเป็นแถว</button><button class="btn sm" data-pp="tpedit" data-id="${esc(t.id)}">แก้</button><button class="btn sm d" data-pp="tpdel" data-id="${esc(t.id)}">ลบ</button></div>`).join("") || `<div class="empty">ยังไม่มีแบบที่บันทึกไว้ · ไปนั่งที่นั่งที่ชอบ แล้วกดบันทึก</div>`}`;
+  }
+  // แก้แบบ: d = ค่าที่กำลังแก้ (ยังไม่ส่งจนกดบันทึก)
+  function tplSheet(d) {
+    const g = ((X.seats.poses || []).find((p) => p.id === d.pose) || {}).group, n = (X.seats.tpls.find((t) => t.id === d.id) || {}).n || 0;
+    const line = (l, h) => `<div class="rw pp-row"><div class="t"><div class="a">${l}</div></div>${h}</div>`, cm = (id, v) => `<span class="pp-num"><input id="${id}" class="in" inputmode="decimal" value="${esc(v)}"><i>ซม.</i></span>`;
+    SX.openSheet(`<h4>แก้แบบที่นั่ง</h4><p>${n ? `ที่นั่ง ${n} ที่ที่ใช้แบบนี้จะเปลี่ยนตาม` : "ยังไม่มีที่นั่งที่ใช้แบบนี้"} · ระยะห่างใช้กับแถวที่วางใหม่</p>
+      ${line("ชื่อ", `<input id="tp-name" class="in" maxlength="30" value="${esc(d.name)}">`)}${line("ท่า", `<button class="btn sm" data-pick="pose">${esc(poseTh(d.pose))} ›</button>`)}${line("ความสูงจากพื้น", cm("tp-lift", d.lift))}${line("ห่างกัน", cm("tp-gap", d.gap))}
+      ${g === "table" ? line("นั่งแล้ว", `<div class="pp-chips">${[["1", "ได้อาหาร"], ["0", "ไม่ได้อาหาร"]].map(([k, l]) => `<span class="pp-chip${(d.meal ? "1" : "0") === k ? " on" : ""}" data-pick="m:${k}">${l}</span>`).join("")}</div>`) : ""}
+      <div class="ba"><button class="btn" data-cancel>ยกเลิก</button><button class="btn p" data-ok>บันทึก</button></div>`, (v) => {
+      d = { ...d, name: $("tp-name").value, lift: $("tp-lift").value, gap: $("tp-gap").value };
+      if (v === "pose") { tplPose(d, g); return false; }
+      if (v) { tplSheet({ ...d, meal: v === "m:1" }); return false; }
+      const lift = Number(d.lift), gap = Number(d.gap);
+      if (!d.name.trim() || !Number.isFinite(lift) || Math.abs(lift) > 200 || !Number.isFinite(gap) || gap < 30 || gap > 500) { SX.toast(!d.name.trim() ? "ใส่ชื่อแบบก่อน" : "ความสูงใส่ได้ -200 ถึง 200 · ระยะห่าง 30 ถึง 500", false); return false; }
+      act("seatTplSet", { id: d.id, name: d.name.trim(), pose: d.pose, lift, gap, meal: !!d.meal }); return true;
+    });
+  }
+  function tplPose(d, g) {
+    const S2 = X.seats;
+    SX.openSheet(`<h4>เลือกท่า</h4><div class="pp-chips">${S2.groups.map(([k, l]) => `<span class="pp-chip${k === g ? " on" : ""}" data-pick="g:${k}">${esc(l)}</span>`).join("")}</div>
+      ${S2.poses.filter((p) => p.group === g).map((p) => `<div class="op" data-pick="p:${p.id}"><div>${esc(p.th)}</div>${p.id === d.pose ? '<span class="ck">✓</span>' : ""}</div>`).join("")}<div class="ba"><button class="btn" data-pick="back">‹ กลับ</button></div>`, (v) => {
+      if (v && v.startsWith("g:")) tplPose(d, v.slice(2)); else tplSheet(v && v.startsWith("p:") ? { ...d, pose: v.slice(2) } : d);
+      return false;
+    });
+  }
   function seatsTab() {
     const S2 = X.seats, H = isHall();
     if (!S2) return `<div class="empty">ต้องมีสิทธิ์ จัดการจุดนั่ง</div>`;
     if (!seatProp && S2.open) return seatGroupPage(S2);
+    if (H && seatView === "tpl") return tplPage(S2);
     const rows = S2.list.map((s) => `<div class="rw pp-row">
         <span class="ic">${s.propId ? "🪑" : "📍"}</span>
         <div class="t"><div class="a">${esc(poseTh(s.pose))} <span class="pp-bp blue">${esc(groupTh(s.group))}</span>${s.auto ? ` <span class="pp-bp">อัตโนมัติ</span>` : ""}${s.rite ? ` <span class="pp-bp" style="background:var(--c3c3489, #3c3489);color:var(--tcecbf6, #cecbf6)">🎩 จุดพิธี: ${esc(s.rite)}</span>` : ""}</div>
@@ -227,7 +261,7 @@
     const head = seatProp
       ? `<div class="pp-tip">จุดนั่งของ <b>${esc(S2.prop || "?")}</b> · ไปยืนตรงที่จะนั่ง หันหน้าไปทางที่จะนั่งหัน แล้วกด ＋ · กด ⇆ ปรับ เพื่อลากในเกม</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="sadd" data-prop="${esc(seatProp)}">＋ จุดนั่งตรงที่ฉันยืน</span>${S2.propAuto ? `<span class="pp-chip" data-pp="sauto" data-prop="${esc(seatProp)}">🪄 จุดนั่งอัตโนมัติ</span>` : ""}<span class="pp-chip" data-pp="sall">‹ ทุกจุดใกล้ตัว</span></div>`
-      : H ? `<div class="pp-chips"><span class="pp-chip on" data-pp="spull">🏛 ดึงที่นั่งในห้องนี้</span></div>`
+      : H ? seatViews()
       : `<div class="pp-tip">ผู้เล่นเข้าใกล้จุดนั่งกด<b>คลิกขวา</b>ค้างเล็งที่นั่ง ปล่อย = นั่ง · <kbd>←</kbd><kbd>→</kbd> เปลี่ยนท่า · <kbd>E</kbd> / เดิน = ลุก</div>
          <div class="pp-chips"><span class="pp-chip on" data-pp="spull">🏛 ดึงที่นั่งในห้องนี้</span><span class="pp-chip" data-pp="sadd" data-prop="">＋ ตรงที่ฉันยืน</span><span class="pp-chip" data-pp="sautoall">🪄 ให้เก้าอี้ที่วางไว้</span></div>`;
     // v1.6.11 📋 ที่คัดลอก (ใช้ร่วมกันทุกแอดมิน บันทึกไว้ในเซิร์ฟ)
@@ -412,7 +446,9 @@
       <div class="pp-chips">${NEED.map(([k, l]) => chip(e.need === k, `data-pp="evneed" data-v="${k}"`, l)).join("")}</div>${zone}
       <div class="sec h">รางวัล</div>
       <div class="pp-mg">${e.items.map((x) => `<button class="gi on" data-pp="evpick" title="${esc(x.label)}">${itemPic(x)}<span>${esc(x.label)}</span></button>`).join("")}<button class="gi add" data-pp="evpick"><span class="gi-ic">＋</span><span>เลือกของ</span></button></div>
-      ${evStep(e, "min", "⏱", e.items.length ? "ได้รางวัลเมื่อร่วมครบ" : "ร่วมงานครบเมื่อ", e.min > e.long ? "⚠️ นานกว่าเวลาจัดงาน จะไม่มีใครได้" : e.items.length > 1 ? "ได้ครบทุกชิ้น คนละ 1 ครั้งต่องาน" : "คนละ 1 ครั้งต่องาน")}
+      ${e.items.length < 2 ? "" : `<div class="rw pp-row"><div class="t"><div class="a">ผู้เล่นได้</div></div><div class="pp-chips">${[["all", "ครบทุกอย่าง"], ["random", "สุ่ม"]].map(([k, l]) => chip((e.pick || "all") === k, `data-pp="evget" data-v="${k}"`, l)).join("")}</div></div>
+      ${e.pick === "random" ? `<div class="rw pp-row"><div class="t"><div class="a">สุ่มกี่ชิ้น</div><div class="b">โอกาสเท่ากันทุกอย่าง ไม่ได้ของซ้ำ</div></div><span class="pp-num"><button class="btn sm" data-pp="evcount" data-v="-1">−</button><b>${Math.min(e.count, e.items.length)}</b><button class="btn sm" data-pp="evcount" data-v="1">＋</button></span></div>` : ""}`}
+      ${evStep(e, "min", "⏱", e.items.length ? "ได้รางวัลเมื่อร่วมครบ" : "ร่วมงานครบเมื่อ", e.min > e.long ? "⚠️ นานกว่าเวลาจัดงาน จะไม่มีใครได้" : "คนละ 1 ครั้งต่องาน")}
       <div class="sec h">ห้องระหว่างงาน</div>
       ${e.need === "table" ? "" : SX.row("", `<span class="ic">🪑</span>`, "เก็บโต๊ะ", X.hall.tables && !X.hall.tables.found ? "⚠️ ไปค้นหาโต๊ะในแท็บโต๊ะก่อน" : "จบงานแล้วคืนให้เอง", SX.sw(e.tables, 'data-pp="evtables"'), false)}
       <div class="rw pp-row"><span class="ic">👻</span><div class="t"><div class="a">ซ่อน NPC ของเกม</div><div class="b">${H.npc === false ? "⚠️ ต้องใช้ Portkey_NPC 1.7.0" : e.npc === "hall" ? "คนที่อยู่ในห้องโถงไม่เห็น NPC" : e.npc === "map" ? "ทุกคนไม่เห็น NPC ทั้งแมป" : "NPC อยู่ตามปกติ"}</div></div><div class="pp-chips">${[["", "ไม่ซ่อน"], ["hall", "ในห้องโถง"], ["map", "ทั้งแมป"]].map(([k, l]) => chip((e.npc || "") === k, `data-pp="evnpc" data-v="${k}"`, l)).join("")}</div></div>
@@ -445,6 +481,8 @@
       if (d.v === "all") { evSet({ when: { days: [] } }); return true; }
       const n = Number(d.v), l = e.when.days; evSet({ when: { days: l.includes(n) ? l.filter((x) => x !== n) : l.concat(n) } }); return true;
     }
+    if (a === "evget") { evSet({ pick: d.v }); return true; }
+    if (a === "evcount") { const n = Math.max(1, Math.min(e.items.length, Math.min(e.count, e.items.length) + Number(d.v))); if (n !== e.count) evSet({ count: n }); return true; }
     if (a === "evrib") { evSet({ ribbon: !e.ribbon }); return true; }
     if (a === "evtables") { evSet({ tables: !e.tables }); return true; }
     if (a === "evhush") { evSet({ hush: e.hush === false }); return true; }
@@ -750,6 +788,12 @@
     if (a === "scopy") { act("seatCopy", { id: d.id }); return true; }
     if (a === "spaste") { act("seatPaste", {}); return true; }
     if (a === "scopyclr") { act("seatCopyClear", {}); return true; }
+    if (a === "sview") { seatView = d.v; SX.get(pageId()); SX.renderAll(); return true; }
+    if (a === "tpnew") { if (!X.seats.mine) { SX.toast("ไปนั่งที่นั่งที่อยากบันทึกก่อน แล้วกดอีกครั้ง", false); return true; } SX.askText("บันทึกแบบที่นั่ง", "", "ชื่อแบบ เช่น โต๊ะยาวบ้าน", (v) => { if (!v) return false; act("seatTplNew", { name: v }); }, { max: 30, ok: "บันทึก" }); return true; }
+    if (a === "tpput") { act("seatTplPut", { id: d.id }); return true; }
+    if (a === "tprow") { act("seatTplRow", { op: d.v, id: d.id || "" }); return true; }
+    if (a === "tpedit") { const t = X.seats.tpls.find((x) => x.id === d.id); if (t) tplSheet({ ...t }); return true; }
+    if (a === "tpdel") { const t = X.seats.tpls.find((x) => x.id === d.id); if (t) SX.askText("ลบแบบที่นั่ง", `ลบแบบ ${t.name}? ที่นั่งที่วางไปแล้ว ${t.n} ที่ยังอยู่`, null, () => act("seatTplDel", { id: d.id }), { ok: "ลบ", danger: true }); return true; }
     if (a === "spull") { act("seatScan", {}); SX.toast("กำลังอ่านเก้าอี้รอบตัว…"); return true; }
     if (a === "sgrp") { seatGroup = d.id; seatSel = ""; seatOrder = []; SX.get(pageId()); return true; }
     if (a === "sback") { seatGroup = ""; SX.get(pageId()); return true; }

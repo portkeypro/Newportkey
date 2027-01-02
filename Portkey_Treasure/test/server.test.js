@@ -58,6 +58,7 @@ function makeWorld(cfg = {}, opts = {}) {
   vm.createContext(ctx); vm.runInContext(SRC, ctx, { filename: "server/main.js" });
   const W = {
     dir, bag, apis, errors, logs, players, objects, lights, npcs, clock, game, rand, perms, stock, api: exportsReg.api,
+    link: () => intervals.forEach((f) => { if (/linkUp|registerHost/.test(String(f))) f(); }),
     fire: (ev, ...a) => (handlers[ev] || []).forEach((f) => f(...a)),
     wait(sec) { const end = clock.t + sec * 1000; while (clock.t < end) { clock.t += 250; for (const x of timeouts.filter((y) => y.at <= clock.t)) { timeouts.splice(timeouts.indexOf(x), 1); x.fn(); } intervals[0](); } },
     player(id, acc, name, x = 0) {
@@ -299,7 +300,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: "game" } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.12\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.13\.1/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -329,6 +330,11 @@ test("กด F: เจอมิมิคเหมือนเดิม · โห
 });
 
 
+tests.push(["v1.13.1 หน้าแอดมินและไอเท็มลงทะเบียนครั้งเดียว แม้ Exports.get ให้ตัวใหม่ทุกครั้ง · sixski-admin เปิดใหม่ = ลงใหม่", () => {
+  let n = 0; const w = makeWorld(), real = w.apis["sixski-admin"]; real.registerPage = () => { n++; };
+  Object.defineProperty(w.apis, "sixski-admin", { get: () => (w.off ? null : { ...real }) }); w.fire("resourceStart", "sixski-admin"); w.wait(1); assert.strictEqual(n, 1);
+  for (let i = 0; i < 5; i++) w.link(); assert.strictEqual(n, 1); w.off = true; w.link(); w.off = false; w.link(); assert.strictEqual(n, 2); w.fire("resourceStart", "sixski-admin"); w.wait(1); assert.strictEqual(n, 3); 
+}]);
 let bad = 0;
 console.log("Portkey_Treasure server");
 for (const [name, fn] of tests) { try { fn(); console.log(`  ✓ ${name}`); } catch (e) { bad++; console.log(`  ✗ ${name}\n    ${String(e.stack).split("\n").slice(0, 14).join("\n    ")}`); } }
