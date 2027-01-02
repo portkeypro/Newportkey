@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.22.0";
+const VERSION = "1.22.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -98,6 +98,7 @@ const can = (p, perm) => { try { return !!(host() && host().can(p, `${RES}.${per
 const log = (type, a, t, d) => { try { host() && host().log(type, a, t, d); } catch { /* ไม่เป็นไร */ } };
 function send(p, ev, data) { try { p.emit(ev, JSON.stringify(data)); } catch { /* ออกไปแล้ว */ } }
 const notify = (p, msg, ok = true) => send(p, "pets:notify", { msg, ok });
+const reply = (p, msg) => tryCall("chat", () => p.sendChat(`[pets] ${msg}`));  // v1.22.1 คำตอบของคำสั่ง: ขึ้นในแชทให้ก๊อบได้
 // v1.14.0 ภารกิจ (Portkey_Book) แบบ "เลี้ยงสัตว์" / "เก็บไอเทมได้เอง"
 function questEvent(p, type, data) { try { const b = Exports.get("Portkey_Book", "api"); if (b && typeof b.event === "function") b.event(p, type, data); } catch { /* ไม่มีสมุดภารกิจ */ } }
 const refreshAdmin = () => { try { host() && host().refreshPage(PAGE_ID); } catch { /* ไม่เป็นไร */ } };
@@ -413,23 +414,22 @@ Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petcheck") return;
   const L = checkLines().concat(dropLine(player), oldLine(player), compLine(player), atkLine(player), petLines(player));
   for (const l of L) tryCall("chat", () => player.sendChat(`[pets] ${l}`));
-  notify(player, L[1]);
 });
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "pet") return;
   const parts = String(message || "").replace(/^\/?\s*pet\b/i, "").trim().split(/\s+/).filter(Boolean);
   const sub = (parts.shift() || "").toLowerCase();
-  if (!can(player, "petsWild")) return notify(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  if (!can(player, "petsWild")) return reply(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้");
   if (sub === "spawn") {
     let count = 1; if (parts.length && /^\d+$/.test(parts[parts.length - 1])) count = int(parts.pop(), 1, 10, 1);
-    const s = findSpecies(parts); if (!s) return notify(player, `ไม่รู้จักชนิด · พิมพ์ /pet list`, false);
-    const at = posOf(player); if (!at) return notify(player, "อ่านตำแหน่งไม่ได้", false);
-    const r = spawnWild(player, at, s, count); return notify(player, r.error || r.msg, !r.error);
+    const s = findSpecies(parts); if (!s) return reply(player, `ไม่รู้จักชนิด · พิมพ์ /pet list`);
+    const at = posOf(player); if (!at) return reply(player, "อ่านตำแหน่งไม่ได้");
+    const r = spawnWild(player, at, s, count); return reply(player, r.error || r.msg);
   }
-  if (sub === "clear") { const at = posOf(player); const n = at ? clearWild(at, 5000) : 0; log("pets", player, null, { clearWild: n }); return notify(player, `ลบสัตว์ป่าใกล้ตัว ${n} ตัว`); }
-  if (sub === "clearall") { const n = clearWild(null); log("pets", player, null, { clearWildAll: n }); return notify(player, `ลบสัตว์ป่าทั้งเซิร์ฟ ${n} ตัว`); }
-  if (sub === "list" || !sub) { tryCall("chat", () => player.sendChat(`[pets] /pet spawn <species> [count] | baby = offspring | ${speciesHelp()}`)); return notify(player, `ชนิด: ${speciesList().map((s) => s.th).join(" · ")} · ตัวลูกพิมพ์ baby ต่อท้าย`); }
-  notify(player, "คำสั่ง: /pet spawn <ชนิด> [จำนวน] · /pet clear · /pet clearall · /pet list", false);
+  if (sub === "clear") { const at = posOf(player); const n = at ? clearWild(at, 5000) : 0; log("pets", player, null, { clearWild: n }); return reply(player, `ลบสัตว์ป่าใกล้ตัว ${n} ตัว`); }
+  if (sub === "clearall") { const n = clearWild(null); log("pets", player, null, { clearWildAll: n }); return reply(player, `ลบสัตว์ป่าทั้งเซิร์ฟ ${n} ตัว`); }
+  if (sub === "list" || !sub) { tryCall("chat", () => player.sendChat(`[pets] /pet spawn <species> [count] | baby = offspring | ${speciesHelp()}`)); return reply(player, `ชนิด: ${speciesList().map((s) => s.th).join(" · ")} · ตัวลูกพิมพ์ baby ต่อท้าย`); }
+  reply(player, "คำสั่ง: /pet spawn <ชนิด> [จำนวน] · /pet clear · /pet clearall · /pet list");
 });
 Events.on("consoleCommand", (command, args) => {
   const cmd = String(command || "").toLowerCase(); args = (args || []).map(String);
@@ -1074,7 +1074,7 @@ Events.on("chatCommand", (player, message, command) => {
 // v1.12.0 /petsound <ชื่อเสียง> ลองฟังเสียงของเกม (แอดมินฟาร์ม) · ใช้หาชื่อเสียงไปใส่ที่หน้าแอดมิน 🔊 เสียงตอนฟักไข่
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petsound") return;
-  if (!can(player, "petsFarm")) return notify(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  if (!can(player, "petsFarm")) return reply(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้");
   const ev = String(message || "").replace(/^\/?\s*petsound\b/i, "").trim().split(/\s+/)[0] || "";
   if (!/^[A-Za-z0-9_]{1,80}$/.test(ev)) return tryCall("chat", () => player.sendChat("[pets] /petsound <ชื่อเสียงของเกม> เช่น /petsound ui_loot_pickup"));
   const e = gameSound(player, ev);
@@ -1084,9 +1084,9 @@ Events.on("chatCommand", (player, message, command) => {
 // v1.13.0 /petgait walk|jog|sprint เปลี่ยนท่าเดินตามของชนิดสัตว์ที่เดินตามเราอยู่ (แอดมินฟาร์ม) · บันทึกเป็นค่าของชนิดนั้นเลย
 Events.on("chatCommand", (player, message, command) => {
   if (String(command || "").toLowerCase() !== "petgait") return;
-  if (!can(player, "petsFarm")) return notify(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+  if (!can(player, "petsFarm")) return reply(player, "ไม่มีสิทธิ์ใช้คำสั่งนี้");
   const g = String(message || "").replace(/^\/?\s*petgait\b/i, "").trim().split(/\s+/)[0].toLowerCase();
-  const c = compOf(player); if (!c) return notify(player, "ยังไม่มีสัตว์คู่ใจ", false);
+  const c = compOf(player); if (!c) return reply(player, "ยังไม่มีสัตว์คู่ใจ");
   const s = spInfo(c.sp) || { th: c.sp };
   if (!GAITS.includes(g)) return tryCall("chat", () => player.sendChat(`[pets] /petgait walk | jog | sprint · ${s.th} ตอนนี้ ${gaitOf(c.sp)} (${GAIT_TH[gaitOf(c.sp)]})`));
   farm.comp.gait = { ...farm.comp.gait, [c.sp]: g }; save("farm"); compMode(player, c); refreshAdmin();

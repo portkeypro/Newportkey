@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.23.0";
+const VERSION = "1.23.1";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -910,13 +910,13 @@ Events.on("chatCommand", (player, message, command) => {
   if (cmd === "skillbar") {
     const r = ensureRec(player); if (!r) return chat(player, "[skills] ยังโหลดตัวละครไม่เสร็จ ลองใหม่อีกครั้ง");
     r.bar = r.bar === false; save("skills"); apply(player);
-    return notify(player, r.bar ? "🪄 ใช้แถบคาถาแบบใหม่ (มีตัวเลขคูลดาวน์)" : "🪄 กลับไปใช้แถบคาถาเดิมของเกม");
+    return chat(player, r.bar ? "🪄 ใช้แถบคาถาแบบใหม่ (มีตัวเลขคูลดาวน์)" : "🪄 กลับไปใช้แถบคาถาเดิมของเกม");
   }
   if (cmd === "skillstudent") {
-    if (!staffRank(player)) return notify(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน", false);
+    if (!staffRank(player)) return chat(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน");
     const on = !asStudent.has(player.accountId); if (on) asStudent.add(player.accountId); else asStudent.delete(player.accountId);
     apply(player);
-    return notify(player, on ? "🎓 ดูแบบนักเรียนแล้ว พิมพ์ /skillstudent อีกครั้งเพื่อกลับ" : "👑 กลับเป็นโหมดแอดมินแล้ว");
+    return chat(player, on ? "🎓 ดูแบบนักเรียนแล้ว พิมพ์ /skillstudent อีกครั้งเพื่อกลับ" : "👑 กลับเป็นโหมดแอดมินแล้ว");
   }
   if (cmd === "skillids") { apply(player); chat(player, "[skills] กำลังขอข้อมูลจากเกม รอ 3 วินาที…"); setTimeout(() => { if (all().includes(player)) for (const l of idsLines(player)) chat(player, l); }, 3000); return; }
   if (cmd === "skilltest") {
@@ -926,7 +926,7 @@ Events.on("chatCommand", (player, message, command) => {
   }
   // v1.18.0 คำสั่งทดสอบคาบฝึก (แอดมินเท่านั้น · ไม่ให้คาถา ตรา หรือแต้มจริง)
   if (["lessoncheck", "lessontest", "classtest"].includes(cmd)) {
-    if (!staffRank(player)) return notify(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน", false);
+    if (!staffRank(player)) return chat(player, "คำสั่งนี้ใช้ได้เฉพาะแอดมิน");
     if (cmd === "lessoncheck") {
       lessonCheck(player); chat(player, "[lesson] กำลังถามเกม รอ 6 วินาที…");
       setTimeout(() => { if (all().includes(player)) for (const l of lessonLines(player)) chat(player, l); }, 6000);
