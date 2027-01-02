@@ -1,4 +1,4 @@
-/* Portkey_Bag v2.36.0: หน้า แจกของ (เมนู ADMIN) */
+/* Portkey_Bag v2.37.0: หน้า แจกของ (เมนู ADMIN) */
 .baggv-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; }
 .baggv-bar .in { width: 260px; height: 30px; box-sizing: border-box; padding: 2px 9px; font-size: 12.5px; }
 .baggv-b { display: inline-flex; align-items: center; gap: 5px; height: 30px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cdbb97; border-radius: 4px; background: #faf7ef; color: #4B3730; font: 600 12.5px/1 Portkey, Leelawadee UI, serif; white-space: nowrap; cursor: pointer; }

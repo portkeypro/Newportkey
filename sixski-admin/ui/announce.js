@@ -16,16 +16,16 @@
     (window.NoteCore ? Promise.resolve() : add("core.js")).then(() => (window.NoteRibbon ? null : add("ribbon.js"))).then(() => done(window.NoteCore && window.NoteRibbon ? "ok" : "fail"), () => done("fail"));
   }
 
-  // ---------------- รูปแบบตัวอักษร: ST = ทีละตัว {w: "l"|"b", i: 1, c: สี} ----------------
-  // ตัวละช่วงสำหรับส่ง/วาด: [[จำนวน, น้ำหนัก, เอียง, สี]]
+  // ---------------- รูปแบบตัวอักษร: ST = ทีละตัว {w: "l"|"b", i: 1, c: สี, z: ขนาด 1|2} ----------------
+  // ตัวละช่วงสำหรับส่ง/วาด: [[จำนวน, น้ำหนัก, เอียง, สี, ขนาด]]
   function runs(from = 0) {
     const out = [];
-    for (let i = from; i < T.length; i++) { const s = ST[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || ""], l = out[out.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3]) l[0]++; else out.push(r); }
+    for (let i = from; i < T.length; i++) { const s = ST[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || "", ...(s.z ? [s.z] : [])], l = out[out.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3] && l[4] === r[4]) l[0]++; else out.push(r); }
     return out;
   }
   function paint() {
     X.replaceChildren(); let at = 0;
-    for (const r of runs()) { const e = el("i", "", T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3] }; e.style.cssText = `font-style:${r[2] ? "italic" : "normal"};font-weight:${NoteCore.WEIGHT[r[1]]};color:${NoteCore.INK[r[3]]}`; X.append(e); at += r[0]; }
+    for (const r of runs()) { const e = el("i", "", T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3], z: r[4] }; e.style.cssText = NoteCore.runCss(r); X.append(e); at += r[0]; }
     if (T.endsWith("\n")) X.append(el("br"));   // บรรทัดว่างท้ายสุดต้องมีที่ให้เคอร์เซอร์ลง
   }
   // อ่านกลับจากช่องพิมพ์ ตัวที่พิมพ์เพิ่มได้รูปแบบเดียวกับคำที่พิมพ์ต่อ
@@ -80,9 +80,10 @@
     const group = (n) => { const e = el("div", "gr"); e.append(el("small", "", n)); R.bar.append(e); return e; };
     // mousedown กันไว้ไม่ให้คำที่คลุมหลุด
     const bt = (p, x, on, f, label) => { const b = el("button", on ? "on" : "", x); b.type = "button"; b.disabled = !T; b.setAttribute("aria-pressed", on); if (label) { b.title = label; b.setAttribute("aria-label", label); } b.onmousedown = (e) => e.preventDefault(); b.onclick = f; p.append(b); return b; };
+    const z = group("ขนาด"); NoteCore.BIG_TH.forEach((x, k) => bt(z, x, every("z", k || ""), () => apply("z", k)));
     const w = group("ความหนา"); for (const [k, x] of [["l", "ตัวบาง"], ["", "ปกติ"], ["b", "ตัวหนา"]]) bt(w, x, every("w", k), () => apply("w", k)).style.fontWeight = NoteCore.WEIGHT[k];
     const i = group("เอียง"), it = every("i", 1); bt(i, "ตัวเอียง", it, () => apply("i", it ? 0 : 1)).style.fontStyle = "italic";
-    const c = group("สี"); for (const k of Object.keys(NoteCore.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), NoteCore.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", NoteCore.INK[k]); b.append(d); }
+    const c = group("สี"); c.classList.add("ln"); for (const k of Object.keys(NoteCore.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), NoteCore.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", NoteCore.INK[k]); b.append(d); }
   }
   const lead = () => T.length - T.trimStart().length;
   function draw() {
@@ -91,7 +92,7 @@
     if (ps.length) NoteRibbon.page(R.ban, ps[pageNo].text, st, ps[pageNo].from, BASE); else R.ban.style.display = "none";
     R.pg.replaceChildren();
     if (ps.length > 1) { const b = (x, d, l) => { const e = el("button", "btn", x); e.type = "button"; e.disabled = pageNo + d < 0 || pageNo + d >= ps.length; e.setAttribute("aria-label", l); e.onclick = () => { pageNo += d; draw(); }; return e; }; R.pg.append(`ข้อความยาว จะขึ้นต่อกัน ${ps.length} แผ่น`, b("‹", -1, "แผ่นก่อน"), `${pageNo + 1} / ${ps.length}`, b("›", 1, "แผ่นถัดไป")); }
-    R.ct.textContent = `${T.length} / ${MAX}`; R.tr.disabled = R.go.disabled = !t; R.rs.disabled = !ST.some((s) => s && (s.w || s.i || s.c)); bar();
+    R.ct.textContent = `${T.length} / ${MAX}`; R.tr.disabled = R.go.disabled = !t; R.rs.disabled = !ST.some((s) => s && (s.w || s.i || s.c || s.z)); bar();
   }
   function send(type) { const text = T.trim(); if (text) emit(type, { text, st: runs(lead()) }); }
   function mount() { const at = $("ann-root"); if (!at) return; if (!root) build(); at.replaceWith(root); draw(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (root.isConnected) draw(); }); }
