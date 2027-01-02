@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat v0.3.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Boat v0.3.1: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บตามลำดับที่ต้องทำ: สถานี → เรือ → ขึ้นฝั่ง → รายการแนะนำ → รถไฟ → ผู้เล่น
 // =====================================================================
 (() => {
@@ -45,10 +45,11 @@
         + chips(chip("dock", "📍 วางเรือตรงหน้าฉัน", "g"), chip("sample", X.sample ? "เก็บเรือตัวอย่าง" : "👁 แสดงเรือตัวอย่าง", X.sample ? "on" : ""), chip("goto", "วาร์ปไปท่าเรือ", "", 'data-to="dock"'))
         + SX.row("", "", "จุดยืนรอเรือบนท่า", far(X.d.pier), `<button class="btn sm" data-bo="pier">ตั้งตรงที่ยืน</button>`, false) + `<div class="bo-tip">วางเรือแล้ว ตรงที่คุณยืนตอนวาง = จุดยืนรอเรือ และปลายทางของแสงทอง</div>`
         + R("boat", "แบบเรือ", "", nameIn(X.boats, c.boat)) + steps() + axes("dock", {}, ["x", "y", "z", "yaw"]) + chips(chip("fwd", `หัวเรือหันผิดด้าน หมุนโมเดล 90° (${c.fwd}°)`))
+        + sec("เลื่อนตัวเรืออย่างเดียว") + `<div class="bo-tip">ใช้เมื่อคนนั่งไม่ตรงม้านั่ง หรือเรือเยื้องจากจุดจอด · คนและโคมอยู่ที่เดิม</div>` + axes("hull", c.hull, ["x", "y", "z"])
         + sec("เส้นทางเรือ") + recBar("route", "กดเริ่มบันทึกที่ท่าเรือ ปิดเมนู ขี่ไม้กวาดไปโรงเรือตามทางที่อยากให้เรือแล่น แล้วเปิดเมนูกดจบ · บินสูงได้ ใช้แค่ตำแหน่ง · จุดที่กดจบ = ที่จอดในโรงเรือ") + points("route", X.route)
         + (X.ride ? SX.row("", "", `ยาว ${X.ride.m} ม. · แล่นราว ${X.ride.sec} วิ`, "", "", false) : "") + R("boatSpeed", "ความเร็วเรือ", "ซม. ต่อวินาที", c.boatSpeed) + chips(chip("testRide", "▶ ลองนั่งเรือ", "y"), chip("stop", "⏹ หยุดทดสอบ"))
         + sec(`ที่นั่ง ${c.seats.length} ที่`) + chips(...[1, 2, 3, 4].map((n) => chip("seats", `${n} ที่`, n === c.seats.length ? "on" : "", `data-n="${n}"`))) + R("pose", "ท่านั่ง", "", nameIn(X.poses, c.pose))
-        + chips(...c.seats.map((_, i) => chip("seat", `ปรับที่ ${i + 1}`, i === seat ? "on" : "", `data-n="${i}"`))) + axes("seat", c.seats[seat], ["x", "y", "z", "yaw"], seat)
+        + chips(...c.seats.map((_, i) => chip("seat", `ปรับที่ ${i + 1}`, i === seat ? "on" : "", `data-n="${i}"`)), chip("seat", "ทุกที่พร้อมกัน", seat < 0 ? "on" : "", 'data-n="-1"')) + (seat < 0 ? axes("seatAll", { x: "", y: "", z: "" }, ["x", "y", "z"]) : axes("seat", c.seats[seat], ["x", "y", "z", "yaw"], seat))
         + sec("โคมหัวเรือ") + SX.row("", "", "แขวนโคมไฟดาวจันทร์", "", SX.sw(c.lantern.on, 'data-bo="lanternOn"'), false) + axes("lantern", c.lantern, ["x", "y", "z", "yaw", "scale", "power"]);
     },
     land() {
