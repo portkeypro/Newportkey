@@ -97,7 +97,7 @@ test("ลงทะเบียนหมวด + ไอเทม 5 ชิ้น +
   const opts = ef.fields[0].options();
   assert.strictEqual(opts.length, 23, "4 สัตว์ + 19 ไม้กวาด");
   assert.ok(opts.some(([v]) => v === "GraphornMount"));
-  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.5\.1 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
+  assert.ok(w.logs.some((l) => /Portkey_Mounts\] v1\.6\.0 ready · 5 mount items · 0 no-ride zones · Bag OK/.test(l)), w.logs.join("\n"));
 });
 
 test("ใช้ไอเทม: ให้ฮิปโปกริฟฟ์ในคลังเกมก่อน แล้วสั่ง client ขี่", async () => {
