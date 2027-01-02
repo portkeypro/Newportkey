@@ -143,6 +143,9 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   ok("rename a file sound", S.run('data.fileNames["pop.mp3"]') === "ป๊อปป๊อป");
   await page.fill("#fxl-gev", "diffindo_projectile"); await page.fill("#fxl-gth", "ลูกคาถา"); await page.click("[data-fxl-gadd]"); await page.waitForTimeout(150);
   ok("🎮 add a game sound by typing its name at the top", S.run('JSON.stringify(data.gsnd.find((g) => g.ev === "diffindo_projectile"))') === JSON.stringify({ ev: "diffindo_projectile", name: "ลูกคาถา" }));
+  await page.fill("#fxl-gev", "zz_nope"); await page.click("[data-fxl-gtry]"); await page.waitForTimeout(200);
+  ok("v3.5.0 unknown typed name: bar turns red with the reason, not stuck", !!(await page.$("#fx-player.bad")) && /ไม่รู้จักชื่อนี้/.test(await page.textContent("#fx-player")), await page.textContent("#fx-player"));
+  await page.click("[data-fxp-close]");
   if (OUT) await page.screenshot({ path: path.join(OUT, "lib-sounds.png") });
   await page.click('[data-fxl-mode="game"]'); await page.waitForSelector("#fxg-res [data-fxg-hear]");
   ok("🎮 tab lists game sounds with folder buttons", (await page.$$("#fxg-res [data-fxg-hear]")).length === 200 && (await page.$$("[data-fxg-top]")).length > 20);
@@ -150,7 +153,7 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   ok("search game sounds, ones in the library marked", (await page.$$("#fxg-res [data-fxg-hear]")).length > 5 && /ในคลัง/.test(await page.textContent("#fxg-res")) && (await page.evaluate(() => document.activeElement.id)) === "fxg-q");
   if (OUT) await page.screenshot({ path: path.join(OUT, "game-sounds.png") });
   await page.click('[data-fxg-hear="diffindo_pulse"]'); await page.waitForSelector("#fx-player.bad");
-  ok("v3.4.0 bar says when the game won't play it", /เกมไม่เล่นเสียงนี้/.test(await page.textContent("#fx-player")) && !!(await page.$("[data-fxp-hide]")));
+  ok("v3.4.0 bar says when the game won't play it", /เกมไม่ยอมเล่นเสียงนี้/.test(await page.textContent("#fx-player")) && !!(await page.$("[data-fxp-hide]")));
   if (OUT) await page.screenshot({ path: path.join(OUT, "play-bar-bad.png") });
   await page.click("[data-fxp-hide]"); await page.waitForTimeout(200);
   ok("🚫 hides it from the game list", S.run('JSON.stringify(data.gsHide)') === '["diffindo_pulse"]' && !(await page.$('[data-fxg-hear="diffindo_pulse"]')) && /ซ่อนไว้ 1/.test(await page.textContent("#fxg-res")));

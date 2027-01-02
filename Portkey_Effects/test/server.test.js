@@ -169,7 +169,7 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
 {
   const G = boot(), pe = () => G.pageEvents || [];
   const st0 = J(G.pages[0].state(G.p).ext), gs = st0.sounds.filter((x) => x.game);
-  ok("game list loaded from gamedata (no _Stop names)", st0.gameTotal > 6000 && !G.R("gameList()").some((x) => /_stop$/i.test(x.ev)), st0.gameTotal);
+  ok("game list loaded from gamedata (no _Stop names)", st0.gameTotal > 5400 && st0.gameTotal < 5600 && !G.R("gameList()").some((x) => /_stop$/i.test(x.ev)), st0.gameTotal);
   ok("7 game sounds in library with Thai names", gs.length === 7 && gs.some((x) => x.file === "wwise:diffindo_cast" && /ร่าย Diffindo/.test(x.name)) && gs.some((x) => x.file === "wwise:Nurturing_Herbology_Grow_Play" && x.folder === "Nurturing/Nurturing_Herbology/Herbology"), gs);
   ok("file sounds still there", st0.sounds.some((x) => x.file === "wand-perfect.mp3" && !x.game));
   ok("api.sounds() = files only (farm/fishing/fishlab play in a web page) · {game:true} = all", G.R("api").sounds().every((x) => !/^wwise:/.test(x.file)) && G.R("api").sounds({ game: true }).filter((x) => x.game).length === 7);
@@ -189,6 +189,10 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   const ns = G.stopped.length; ok("v3.4.0 ⏹ stops what I'm hearing", G.act("gsndStop", {}) === null && G.stopped.length === ns + 1);
   ok("v3.4.0 🚫 hide: gone from search, counted, kept", /ซ่อน/.test(G.act("gsndHide", { ev: "diffindo_cast" })) && (G.act("gsndFind", { q: "diffindo cast" }), !G.ev[1].rows.some((r) => r.e === "diffindo_cast") && G.ev[1].hidden === 1) && G.R("data.gsHide.length") === 1);
   ok("hide twice = once · unknown refused · unhide all", (G.act("gsndHide", { ev: "DIFFINDO_CAST" }), G.R("data.gsHide.length") === 1) && /ไม่มีเสียง/.test(G.act("gsndHide", { ev: "zz_unknown" }).error) && /คืน/.test(G.act("gsndHide", { all: true })) && G.R("data.gsHide.length") === 0);
+  G.evs.length = 0; G.act("gsndHear", { ev: "zz_unknown" });
+  ok("v3.5.0 refused sound: the play bar is told why (not stuck)", G.evs.some(([n, d]) => n === "fx.gplay" && d.ev === "zz_unknown" && d.ok === false && /ไม่รู้จัก/.test(d.why)), G.evs);
+  { const gl = G.R("gameList()"), bad = gl.filter((x) => /^Ambience/i.test(x.folder) || /\/Ambiences?(\/|$)/i.test(x.folder) || /^Amb(3D|2D)?_/i.test(x.ev)), miss = G.R("GAME_STARTERS.filter(([e]) => !gameRow(e)).map(([e]) => e)");
+    ok("v3.5.0 ambience sounds left out of the list, starters kept", !bad.length && gl.length > 5400 && !miss.length, [bad.slice(0, 3), gl.length, miss]); }
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
