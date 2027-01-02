@@ -748,7 +748,7 @@ test("hospital from a dungeon uses map travel to Overland", () => {
   assert.ok(p.has("travelToMap", "/Game/Levels/Overland/Overland"), JSON.stringify(p.calls));
 });
 
-test("v3.18.0 per-spell mana by short name: old full-name values keep working and move to the short name", () => {
+test("v3.19.0 per-spell mana by short name: old full-name values keep working and move to the short name", () => {
   const w = makeWorld(tmp()), p = w.addPlayer(makePlayer(1, "acc1", "Hermione")), D = (n) => `/Game/X/DA_${n}SpellRecord.DA_${n}SpellRecord`;
   w.api().setConfig({ mana: { defaultCost: 5, costs: { [D("Accio")]: 7, [D("Levioso")]: 2 } } });
   assert.deepStrictEqual({ ...w.api().spellCosts().costs }, { accio: 7, levioso: 2 }); assert.strictEqual(w.api().spellCosts().central, 5);
@@ -758,7 +758,7 @@ test("v3.18.0 per-spell mana by short name: old full-name values keep working an
   assert.deepStrictEqual([cost("Accio"), cost("Expulso"), cost("Levioso")], [9, 12, 5]);
   assert.ok(w.api().setSpellCosts({ "": 3, crucio: -1, imperius: "x" }).ok); assert.deepStrictEqual(Object.keys(w.api().getConfig().mana.costs), ["accio", "expulso"]);
 });
-test("v3.18.0 admin menu: layout drawn by the admin goes to everyone only after DONE, and only from that button", () => {
+test("v3.19.0 admin menu: layout drawn by the admin goes to everyone only after DONE, and only from that button", () => {
   let allow = true;
   const w = makeWorld(tmp(), { apis: { "sixski-admin": { can: (x, k) => allow && k === "needsCfg" && x.accountId === "a1" } } });
   const a = w.addPlayer(makePlayer(1, "a1", "Admin")), o = w.addPlayer(makePlayer(2, "a2", "Ron"));
@@ -770,7 +770,7 @@ test("v3.18.0 admin menu: layout drawn by the admin goes to everyone only after 
   w.client("sxhud:editDone", o, {}); w.api().editForAll(a); allow = false; lay(0.6); w.client("sxhud:editDone", a, {});
   assert.strictEqual(w.api().getConfig().defLayout.looks.cloth.pos.hp.x, 0.4, "rank lost meanwhile = refused");
 });
-test("v3.18.0 admin menu: wake-up point = where the admin stands; coordinates from the page are ignored", () => {
+test("v3.19.0 admin menu: wake-up point = where the admin stands; coordinates from the page are ignored", () => {
   const w = makeWorld(tmp()), a = w.addPlayer(makePlayer(1, "a1", "Admin"));
   a.location = () => ({ x: 10, y: 20, z: 30, yaw: 90, areaId: "Overland" });
   assert.ok(w.api().setConfig({ starve: { hospitalFrom: "me" } }, a).ok); assert.deepStrictEqual({ ...w.api().getConfig().starve.hospital }, { x: 10, y: 20, z: 30, yaw: 90 });
@@ -1240,6 +1240,18 @@ test("v3.2.0 notifications: unknown text listed once, rate limited, saved overri
   pg.act(p, "toggle", { fx: true, id: "mic", on: false }); assert.strictEqual(q.last("sxhud:notes").fx.mic, false);
   apis["sixski-admin"].can = () => false; assert.ok(pg.act(p, "save", { id: "steal", v: {} }).error);
   w.stop(); const w2 = makeWorld(dir, { apis }), r = w2.addPlayer(makePlayer(1, "acc1", "Ron")); w2.client("sxhud:hello", r); assert.strictEqual(r.last("sxhud:notes").over.steal.st, 0);
+});
+
+test("v3.19.0 📍 sound points: registers 2 with Portkey_Effects, picked sounds ride in the conf, resent on change", () => {
+  const regs = [], fx = { M: { hurt: "wwise:emote_react_pain_grunt_short" }, soundSlots: (res, list) => { regs.push([res, list]); return fx.M; } };
+  const w = makeWorld(tmp(), { apis: { Portkey_Effects: fx } }), p = w.addPlayer(makePlayer(3, "acc", "Luna"));
+  w.client("sxhud:hello", p); w.flush();
+  assert.strictEqual(regs[0][0], "sixski-hud"); assert.strictEqual(regs[0][1].map((x) => x.k).join(), "hurt,heart");
+  assert.ok(regs[0][1].every((x) => /^\/sixski-hud\/ui\/sounds\/[\w-]+\.mp3$/.test(x.def) && x.name));
+  assert.strictEqual(JSON.stringify(p.last("sxhud:conf").snds), JSON.stringify(fx.M));
+  fx.M = { heart: "/Portkey_Effects/ui/sounds/pop.mp3" }; w.tick();
+  assert.strictEqual(JSON.stringify(p.last("sxhud:conf").snds), JSON.stringify(fx.M), "resent when the admin picks another");
+  w.stop();
 });
 
 for (const [name, fn] of tests) {

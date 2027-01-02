@@ -8,7 +8,7 @@
 const fs = require("fs"), path = require("path");
 const createGarden = require("./garden.js");
 const RES = "Portkey_Gnome";
-const VERSION = "0.7.0";
+const VERSION = "0.7.1";
 const DIR = "/Game/Portkey/Gnome";
 const asset = (n) => `${DIR}/${n}.${n}`;
 const MESH = asset("SK_Gnome");
@@ -334,7 +334,7 @@ Events.on("chatCommand", (p, message, command, args) => {
 for (const ev of ["playerDisconnect", "playerDisconnected"]) Events.on(ev, (p) => { if (p) { stop(p); garden.leave(p.id); } });
 
 let hostSeen = null;
-function link() { const h = host(); if (!h) { hostSeen = null; return; } if (hostSeen === h) return; try { h.registerPerms(RES, [["gnomeAdmin", "ลองโมเดลโนม /gnome"], ["gnomeGarden", "จัดสวนโนม"]], "โนม"); garden.register(h); hostSeen = h; } catch (e) { console.error(`[${RES}] registerPerms failed: ${e && e.message}`); } }
+function link() { const h = host(); if (!h) { hostSeen = null; return; } if (hostSeen) return; try { h.registerPerms(RES, [["gnomeAdmin", "ลองโมเดลโนม /gnome"], ["gnomeGarden", "จัดสวนโนม"]], "โนม"); garden.register(h); hostSeen = h; } catch (e) { console.error(`[${RES}] registerPerms failed: ${e && e.message}`); } }
 const createEconomy = (() => {
   try { return require("./economy.js"); } catch { /* ลองทางเต็ม */ }
   try { return require(path.join(findResDir(), "server", "economy.js")); }
@@ -345,8 +345,10 @@ const econ = createEconomy({ res: RES, name: "gnome", dir: DATA_DIR, on: (n, f) 
 Exports.register("api", { version: VERSION, economy: () => econ.view(), raid: (o) => garden.raid(o), raidEnd: (id) => garden.raidEnd(id) });   // v0.4.0 raid = Portkey_Farm ให้โนมโผล่กินพืชกลางคืน
 
 let bagSeen = null;
-function linkBag() { const b = bag(); if (b && b !== bagSeen) { try { garden.ensureItem(b); } catch (e) { console.error(`[${RES}] item failed: ${e && e.message}`); } } bagSeen = b; }
+function linkBag() { const b = bag(); if (b && !bagSeen) { try { garden.ensureItem(b); } catch (e) { console.error(`[${RES}] item failed: ${e && e.message}`); } } bagSeen = b; }
 const linkTimer = setInterval(() => { link(); linkBag(); }, 5000);
+// v0.7.1 ลงทะเบียนครั้งเดียวต่อการเปิดเมนูแอดมิน / กระเป๋า (เดิมทำซ้ำทุก 5 วินาที เพราะ Exports.get ให้ตัวใหม่ทุกครั้ง)
+Events.on("resourceStart", (name) => { if (name === "sixski-admin") hostSeen = null; else if (name === "Portkey_Bag") bagSeen = null; });
 Events.on("resourceStop", (name) => { if (name !== RES) return; econ.stop(); clearInterval(sndTimer); clearTimeout(sndFirst); clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
 link(); linkBag(); econ.start();
 console.log(`[${RES}] v${VERSION} ready`);

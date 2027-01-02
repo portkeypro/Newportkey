@@ -188,6 +188,11 @@ p{margin:0;font-size:18px;color:var(--soft)}
 (() => {
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  // v0.17.0 📍 เสียงที่แอดมินเลือก: ไฟล์จากคลัง = เล่นแทน · wwise: = ให้เกมเล่น · ไม่เลือก = เสียงเดิม
+  let SM = {}; on("d:snds", (d) => { SM = d || {}; });
+  const sfx = (id, k) => { const u = SM[k]; try {
+    if (u && /^wwise:/.test(u)) { send("d:gsnd", { ev: u, k, sec: 5 }); return; }
+    const a = u ? new Audio(u) : $(id); if (!u) a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ } };
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; };
   const LETTERS = ["ก", "ข", "ค", "ง"];
@@ -200,7 +205,7 @@ p{margin:0;font-size:18px;color:var(--soft)}
     q.classList.add(first ? "fx-open" : "fx-next");
   }
   // v0.3.40 เสียงพลิกกระดาษตอนเปลี่ยนหน้า (ไปหน้าอื่น หรือไปข้อถัดไป) · ตอนเพิ่งเปิดหน้าต่างไม่มีเสียง
-  function flip() { try { const a = $("q-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ } }
+  function flip() { sfx("q-sfx", "flip"); }
   function show(id) {
     if (current && (current !== id || id === "quiz")) flip(); current = id; for (const p of document.querySelectorAll(".panel")) p.classList.toggle("on", p.id === id); }
 

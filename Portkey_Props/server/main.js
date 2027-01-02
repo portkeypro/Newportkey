@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Props";
-const VERSION = "1.23.0";
+const VERSION = "1.24.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1074,7 +1074,7 @@ Events.onClient("pkprops:sitpose", (player, d) => {
   const s = seatById(v.seatId); const p = POSE.get(String(d.pose || ""));
   if (s && p && p.group === s.group && v.pose !== p.id) { v.pose = p.id; seatHold(player, p.id); }
 });
-Events.on("playerDisconnect", (player) => { pulls.delete(player.id); sitting.delete(player.id); seatHolding.delete(player.id); schedulePushSeats(); });
+Events.on("playerDisconnect", (player) => { pulls.delete(player.id); tplRows.delete(player.id); sitting.delete(player.id); seatHolding.delete(player.id); schedulePushSeats(); });
 // ข้อมูลหน้า 💺 จุดนั่ง
 function seatsState(player, opts) {
   const at = posOf(player);
@@ -1098,7 +1098,7 @@ function seatsState(player, opts) {
     poses: POSES.map(([id, group, th]) => ({ id, group, th })), groups: SEAT_GROUPS, mine: (sitting.get(player.id) || {}).seatId || "",
     // like[ที่นั่ง] = มีแบบเดียวกันกี่ที่ (เฉพาะกลุ่มที่เปิดดู)
     like: open ? pullCounts(list) : null, undo: seatsData.undo ? String(seatsData.undo.text || "") : "",
-    copy: seatCopyOf(), pull: pullState(player) };
+    copy: seatCopyOf(), pull: pullState(player), tpls: tplState(), row: tplRowState(player) };
 }
 // v1.10.0 🏛 ดึงที่นั่งของแมพ: เครื่องแอดมินอ่านเก้าอี้ของเกมรอบตัว (LevelObjects.seats) ส่งมาให้เซิร์ฟเลือกเอาเฉพาะที่ยังไม่มี
 function pullCounts(list) {
@@ -1140,7 +1140,35 @@ function pullFix(s) {
 }
 const pulledLike = (s) => seatsData.list.filter((x) => x.pull && x.pull.t === s.pull.t && x.areaId === s.areaId);
 /** จำไว้ย้อนกลับ (ครั้งล่าสุดครั้งเดียว บันทึกลงไฟล์) */
-function seatUndo(text, gone, moved, fix) { seatsData.undo = { text, gone, moved, fix: fix || null }; }
+function seatUndo(text, gone, moved, fix, added) { seatsData.undo = { text, gone, moved, fix: fix || null, ...(added ? { added } : {}) }; }
+
+// v1.24.0 แบบที่นั่งที่บันทึกไว้ (seats.json › tpls): ท่า ความสูง ระยะห่าง ได้อาหารไหม · ที่นั่งที่วางจากแบบจำ tpl ไว้ แก้แบบ = แก้ทุกที่ที่ใช้
+// ระยะห่างใช้ตอนวางแถวใหม่เท่านั้น ไม่ขยับแถวที่วางแล้ว
+const TPL_MAX = 30, ROW_MAX = 100;
+if (!Array.isArray(seatsData.tpls)) seatsData.tpls = [];
+seatsData.tpls = seatsData.tpls.filter((t) => t && t.id && POSE.has(t.pose)).map((t) => tplClean(t));
+const tplRows = new Map();   // player.id -> { id, a } กำลังวางเป็นแถว · a = หัวแถว
+function tplClean(t) {
+  const group = POSE.get(t.pose).group;
+  return { id: String(t.id), name: String(t.name || "").trim().slice(0, 30) || POSE.get(t.pose).th, pose: t.pose, group, lift: round(num(t.lift, -200, 200, 0), 1), gap: Math.round(num(t.gap, 30, 500, 60)), meal: group === "table" && t.meal !== false };
+}
+const tplById = (id) => seatsData.tpls.find((t) => t.id === String(id || "")) || null;
+function tplState() {
+  const n = new Map(); for (const s of seatsData.list) if (s.tpl) n.set(s.tpl, (n.get(s.tpl) || 0) + 1);
+  return seatsData.tpls.map((t) => ({ ...t, n: n.get(t.id) || 0 }));
+}
+function rowPlan(t, a, b) { const m = Math.hypot(b.x - a.x, b.y - a.y); return { m, n: Math.floor(m / t.gap + 0.05) + 1 }; }
+function tplRowState(player) {
+  const r = tplRows.get(player.id), t = r && tplById(r.id); if (!t) return null;
+  const at = r.a && posOf(player), ok = at && at.areaId === r.a.areaId, p = ok ? rowPlan(t, r.a, at) : null;
+  return { id: t.id, name: t.name, head: !!r.a, n: p ? p.n : 0 };
+}
+/** วาง 1 ที่จากแบบ (o = ตำแหน่งระดับพื้น) */
+function tplPut(t, o, by) {
+  const s = newSeat({ ...o, z: o.z + t.lift, pose: t.pose, group: t.group, by });
+  s.lift = t.lift; s.tpl = t.id; if (t.group === "table" && !t.meal) s.noMeal = true; else delete s.noMeal;
+  return s;
+}
 
 // v1.6.11 📋 คัดลอกจุดนั่ง: ที่คัดลอกกลางของเซิร์ฟ (บันทึกใน settings.json ไม่ผูกกับผู้เล่น) · เก็บค่า ไม่อ้างจุดเดิม
 function seatCopyOf() {
@@ -1261,6 +1289,69 @@ const seatActions = {
     save("seats"); log("props", actor, null, { seatPaste: s.id, pose: s.pose });
     return `วางจุดนั่งแล้ว (${POSE.get(s.pose).th}) · กด 🧪 ลองนั่ง เพื่อดู`;
   },
+  // v1.24.0 แบบที่บันทึกไว้: บันทึกจากที่นั่งที่ฉันนั่งอยู่
+  seatTplNew(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const v = sitting.get(actor.id), s = v && seatById(v.seatId); if (!s) return err("ไปนั่งที่นั่งที่อยากบันทึกก่อน แล้วกดอีกครั้ง");
+    if (!String(p.name || "").trim()) return err("ใส่ชื่อแบบก่อน");
+    if (seatsData.tpls.length >= TPL_MAX) return err(`บันทึกได้ไม่เกิน ${TPL_MAX} แบบ`);
+    const t = tplClean({ id: "t" + newId(), name: p.name, pose: POSE.has(v.pose) ? v.pose : s.pose, lift: seatLift(s), gap: 60, meal: !s.noMeal });
+    seatsData.tpls.push(t); save("seats"); log("props", actor, null, { seatTplNew: t.name });
+    return `บันทึกแบบ ${t.name} แล้ว`;
+  },
+  seatTplSet(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const t = tplById(p.id); if (!t) return err("ไม่พบแบบนี้");
+    const was = { ...t }, x = {}; for (const k of ["name", "lift", "gap", "meal"]) if (p[k] !== undefined) x[k] = p[k];
+    if (p.pose !== undefined) { if (!POSE.has(p.pose)) return err("ไม่รู้จักท่านี้"); x.pose = p.pose; }
+    Object.assign(t, tplClean({ ...t, ...x }));
+    const mine = seatsData.list.filter((s) => s.tpl === t.id && !s.propId), dz = t.lift - was.lift;
+    for (const s of mine) {
+      if (dz) { s.z = round(s.z + dz, 1); s.lift = round(num(num(s.lift, -500, 500, 0) + dz, -500, 500, 0), 1); }
+      if (t.pose !== was.pose) { s.pose = t.pose; s.group = t.group; }
+      if (t.meal !== was.meal || t.group !== was.group) { if (t.group === "table" && !t.meal) s.noMeal = true; else delete s.noMeal; }
+    }
+    const ids = new Set(mine.map((s) => s.id));
+    if (t.pose !== was.pose) for (const [pid, v] of sitting) if (ids.has(v.seatId)) { v.pose = t.pose; const pl = onlineById(pid); if (pl) send(pl, "pkprops:sitok", { ...seatPayload(seatById(v.seatId)), pose: t.pose, again: true }); }
+    save("seats"); log("props", actor, null, { seatTplSet: t.name, n: mine.length });
+    return `แก้แบบ ${t.name} แล้ว${mine.length ? ` · ที่นั่งที่ใช้แบบนี้ ${mine.length} ที่เปลี่ยนตาม` : ""}`;
+  },
+  // ลบแบบ: ที่นั่งที่วางไปแล้วยังอยู่
+  seatTplDel(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const t = tplById(p.id); if (!t) return err("ไม่พบแบบนี้");
+    seatsData.tpls = seatsData.tpls.filter((x) => x !== t); for (const s of seatsData.list) if (s.tpl === t.id) delete s.tpl;
+    for (const [pid, r] of tplRows) if (r.id === t.id) tplRows.delete(pid);
+    save("seats"); log("props", actor, null, { seatTplDel: t.name });
+    return `ลบแบบ ${t.name} แล้ว`;
+  },
+  seatTplPut(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    const t = tplById(p.id); if (!t) return err("ไม่พบแบบนี้");
+    if (seatsData.list.length >= 3000) return err("จุดนั่งเต็มแล้ว (3,000)");
+    const o = seatFromMe(actor, ""); if (!o) return err("อ่านตำแหน่งไม่ได้");
+    const s = tplPut(t, o, sessionOf(actor).name);
+    seatUndo(`วาง ${t.name} 1 ที่`, [], [], null, [s.id]); save("seats"); log("props", actor, null, { seatTplPut: t.name });
+    return `วาง ${t.name} แล้ว`;
+  },
+  // วางเป็นแถว: op = start (เลือกแบบ) / head (ปักหัวแถว) / tail (ปักท้ายแถว = วางจริง) / cancel
+  seatTplRow(actor, p) {
+    const e = need(actor, "propsSeats"); if (e) return e;
+    if (p.op === "cancel") { tplRows.delete(actor.id); return null; }
+    if (p.op === "start") { if (!tplById(p.id)) return err("ไม่พบแบบนี้"); tplRows.set(actor.id, { id: String(p.id), a: null }); return null; }
+    const r = tplRows.get(actor.id), t = r && tplById(r.id); if (!t) return err("กดวางเป็นแถวใหม่อีกครั้ง");
+    const o = seatFromMe(actor, ""); if (!o) return err("อ่านตำแหน่งไม่ได้");
+    if (p.op === "head") { r.a = o; return "ปักหัวแถวแล้ว เดินไปท้ายแถว"; }
+    if (p.op !== "tail" || !r.a) return err("ปักหัวแถวก่อน");
+    if (o.areaId !== r.a.areaId || Math.abs(o.z - r.a.z) > 300) return err("หัวแถวกับท้ายแถวอยู่คนละที่กัน");
+    const { m, n } = rowPlan(t, r.a, o); if (n < 2) return err("ท้ายแถวใกล้หัวแถวเกินไป");
+    if (n > ROW_MAX) return err(`แถวยาวเกินไป วางได้ครั้งละไม่เกิน ${ROW_MAX} ที่`);
+    if (seatsData.list.length + n > 3000) return err(`จุดนั่งจะเกิน 3,000 (มีอยู่ ${seatsData.list.length})`);
+    const by = sessionOf(actor).name, ids = [];
+    for (let i = 0; i < n; i++) { const k = (i * t.gap) / m; ids.push(tplPut(t, { x: r.a.x + (o.x - r.a.x) * k, y: r.a.y + (o.y - r.a.y) * k, z: r.a.z + (o.z - r.a.z) * k, yaw: r.a.yaw, areaId: r.a.areaId }, by).id); }
+    tplRows.delete(actor.id); seatUndo(`วาง ${t.name} ${n} ที่`, [], [], null, ids); save("seats"); log("props", actor, null, { seatTplRow: t.name, n });
+    return `วาง ${t.name} ${n} ที่แล้ว`;
+  },
   seatCopyClear(actor) {
     const e = need(actor, "propsSeats"); if (e) return e;
     delete settings.seatCopy; save("settings");
@@ -1325,6 +1416,7 @@ const seatActions = {
     const e = need(actor, "propsSeats"); if (e) return e;
     const u = seatsData.undo; if (!u) return err("ไม่มีอะไรให้ย้อนกลับ");
     if (seatsData.list.length + u.gone.length > 3000) return err("จุดนั่งจะเกิน 3,000");
+    if (Array.isArray(u.added)) { const ids = new Set(u.added); seatsData.list = seatsData.list.filter((s) => !ids.has(s.id) || riteSeatOf(s.id)); }
     for (const s of u.gone) if (!seatById(s.id)) seatsData.list.push(s);
     for (const [id, x, y, z, yaw, fixed, pose, group, lift] of u.moved) { const s = seatById(id); if (!s) continue; Object.assign(s, { x, y, z, yaw, pose, group, lift }); if (fixed) s.fixed = true; else delete s.fixed; }
     if (u.fix) { if (u.fix[1]) seatsData.fixes[u.fix[0]] = u.fix[1]; else delete seatsData.fixes[u.fix[0]]; }

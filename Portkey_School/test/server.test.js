@@ -84,7 +84,8 @@ const blocked = (p) => { for (const fn of castGates.values()) { const r = fn(p);
 const shopList = [];
 const shopApi = { shops: () => shopList.map((x) => ({ ...x })), inRange: (p, id) => { const sh = shopList.find((x) => x.id === id); return !!sh && Math.hypot(p.position.x - sh.x, p.position.y - sh.y) <= 400; } };
 const registered = {};
-global.Exports = { register: (n, v) => { registered[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, Portkey_studenid: sidApi, Portkey_Book: bookApi, Portkey_Skills: skillsApi, Portkey_Shop: shopApi })[res] || null };
+const fxApi = { M: { appear: "wwise:ui_reward_Play" }, regs: [], soundSlots(res, list) { this.regs.push([res, list]); return this.M; } };
+global.Exports = { register: (n, v) => { registered[n] = v; }, get: (res) => ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, Portkey_studenid: sidApi, Portkey_Book: bookApi, Portkey_Skills: skillsApi, Portkey_Shop: shopApi, Portkey_Effects: fxApi })[res] || null };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -607,6 +608,13 @@ test("แอดมินล้างผล: ไม้หาย ร่ายเ�
 const openShop = (p) => { useShop(p); return last(p, "pkschool:open"); };
 const answerAll = (p) => { fromClient("pkschool:quizStart", p, {}); const q = last(p, "pkschool:quiz"); fromClient("pkschool:quizDone", p, { answers: q.questions.map(() => 0) }); return q; };
 
+test("v1.13.0 📍 จุดเล่นเสียง 1 จุด ลงทะเบียนกับ Portkey_Effects · ส่งไปกับหน้าไม้เลือกเจ้าของ", () => {
+  flush();
+  const r = fxApi.regs.at(-1); assert.ok(r, "registered"); assert.strictEqual(r[0], "Portkey_School"); assert.strictEqual(r[1].map((x) => x.k).join(), "appear");
+  assert.match(r[1][0].def, /^\/Portkey_School\/ui\/snd\/appear\.mp3$/);
+  wand("saveRule", { mode: "random", payBy: "money", cur: "g", price: 7 }); const v = openShop(alice);
+  assert.strictEqual(v.mode, "quiz", JSON.stringify(v).slice(0, 200)); assert.deepStrictEqual(v.snds, { appear: "wwise:ui_reward_Play" });
+});
 test("ไม้เลือกเจ้าของ: เปิดร้านเห็นหน้าแนะนำ ราคา และจำนวนข้อ (ค่าตั้งต้น 7 เกลเลียน 5 ข้อจาก 20)", () => {
   wand("saveRule", { mode: "random", payBy: "money", cur: "g", price: 7 });
   assert.strictEqual(S.cfg.wandQuiz.questions.length, 20);

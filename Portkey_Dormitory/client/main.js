@@ -17,6 +17,11 @@ const REG_MIN_VH = 14, REG_MAX_VH = 90; // ขนาดเล็กสุด/ใ
 const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
 
 // ---------------- แผงกลางจอ ----------------
+// v0.17.0 📍 เสียงที่แอดมินเลือก (จากคลังเสียงของ Portkey_Effects)
+let snds = null;
+const gsnd = (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } };
+Events.on("dorm:snds", (raw) => { snds = parse(raw) || {}; if (hudId !== null && hudReady) Web.emit(hudId, "h:snds", snds); if (panelId !== null && panelReady) Web.emit(panelId, "d:snds", snds); });
+try { Events.emitServer("dorm:sndask", {}); } catch { /* ไม่เป็นไร */ }
 let panelId = null, panelReady = false, panelPending = null, panelScreen = "";
 function panelShow(screen, data) {
   const msg = { screen, data: data || {} };
@@ -25,7 +30,8 @@ function panelShow(screen, data) {
     panelReady = false;
     try { panelId = Web.createView(PANEL_UI, { focus: true, zIndex: 135 }); }
     catch (e) { console.warn(`[${RES}] panel failed`, e); panelId = null; return; }
-    Web.on(panelId, "d:ready", () => { panelReady = true; if (panelPending) { Web.emit(panelId, "d:show", panelPending); panelPending = null; } });
+    Web.on(panelId, "d:gsnd", gsnd);
+    Web.on(panelId, "d:ready", () => { panelReady = true; if (snds) Web.emit(panelId, "d:snds", snds); if (panelPending) { Web.emit(panelId, "d:show", panelPending); panelPending = null; } });
     Web.on(panelId, "d:start", () => Events.emitServer("dorm:start", {}));
     Web.on(panelId, "d:answer", (raw) => Events.emitServer("dorm:answer", parse(raw)));
     Web.on(panelId, "d:go", () => { panelClose(); Events.emitServer("dorm:ready", {}); });
@@ -55,7 +61,8 @@ function hud(event, data) {
     try { hudId = Web.createView(HUD_UI, { focus: false, zIndex: 125 }); }
     catch (e) { console.warn(`[${RES}] hud failed`, e); hudId = null; return; }
     Web.on(hudId, "h:noaudio", () => Events.emitServer("dorm:noAudio", {}));
-    Web.on(hudId, "h:ready", () => { hudReady = true; for (const [ev, d] of hudQueue.splice(0)) Web.emit(hudId, ev, d); });
+    Web.on(hudId, "h:gsnd", gsnd);
+    Web.on(hudId, "h:ready", () => { hudReady = true; if (snds) Web.emit(hudId, "h:snds", snds); for (const [ev, d] of hudQueue.splice(0)) Web.emit(hudId, ev, d); });
   }
   if (hudReady) Web.emit(hudId, event, data || {}); else hudQueue.push([event, data || {}]);
 }

@@ -126,6 +126,24 @@ const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "application/ja
   t = await text(); ok("สร้างเสร็จเปิดหน้าแก้เลย · ชื่อไม่กลายเป็น HTML", /ผู้เล่นต้องทำอะไร/.test(t) && t.includes("<b>งานใหม่</b>"), t);
   await data(null, "props"); ok("ข้อมูลหน้าพร็อพไม่ทับหน้านี้", /ผู้เล่นต้องทำอะไร/.test(await text()));
 
+  // v1.24.0 รางวัลสุ่ม + แบบที่นั่งที่บันทึกไว้
+  await data(hall({ list: [ev("eva", { pick: "all", count: 1 })] })); await page.click("[data-pp='evback']").catch(() => {}); await page.click("[data-pp='evopen']"); t = await text(); ok("ผู้เล่นได้: เริ่มที่ครบทุกอย่าง", /ผู้เล่นได้/.test(t) && !/สุ่มกี่ชิ้น/.test(t));
+  await page.click("[data-pp='evget'][data-v='random']"); s = await last(); ok("เลือกสุ่ม", /hallSet/.test(s) && /"pick":"random"/.test(s), s);
+  await data(hall({ list: [ev("eva", { pick: "random", count: 1 })] })); await shot("random"); await page.click("[data-pp='evcount'][data-v='1']"); s = await last(); ok("สุ่ม 2 ชิ้น", /"count":2/.test(s), s);
+  await data(hall({ list: [ev("eva", { pick: "random", count: 9 })] })); k = await count(); await page.click("[data-pp='evcount'][data-v='1']"); ok("สุ่มเกินจำนวนของไม่ได้", (await count()) === k || !/"count":(3|10)/.test(await last()), await last());
+  const T = (id, name, o) => ({ id, name, pose: "eat", group: "table", lift: 4, gap: 60, meal: true, n: 184, ...o });
+  const seats = (o) => ({ list: [], clusters: [], open: null, total: 0, prop: "", poses: [{ id: "eat", group: "table", th: "นั่งกินข้าว" }, { id: "up", group: "table", th: "นั่งตัวตรง" }, { id: "sit", group: "bench", th: "นั่งไขว่ห้าง" }], groups: [["table", "🍽 โต๊ะอาหาร"], ["bench", "🪑 ม้านั่ง"]], mine: "", like: null, undo: "", copy: null, pull: null, row: null, tpls: [T("t1", "โต๊ะยาว<b>บ้าน"), T("t2", "โต๊ะอาจารย์", { pose: "up", lift: 8, gap: 90, n: 12 }), T("t3", "ม้านั่งดูงาน", { pose: "sit", group: "bench", lift: 0, gap: 70, meal: false, n: 20 })], ...o });
+  const sd = (o) => fire("ui:data", { kind: "ext", data: { id: "hall", data: { ...state(hall()), seats: seats(o) } } });
+  await sd(); await page.click("[data-pp='tab'][data-v='seats']"); ok("ที่นั่งทั้งหมดก่อน", !/โต๊ะอาจารย์/.test(await text())); await page.click("[data-pp='sview'][data-v='tpl']"); await sd(); t = await text(); await shot("tpl");
+  ok("แบบที่บันทึกไว้ · ชื่อไม่กลายเป็น HTML", t.includes("โต๊ะยาว<b>บ้าน") && /นั่งกินข้าว · สูง \+4 ซม. · ห่าง 60 ซม./.test(t) && /ได้อาหาร · ใช้อยู่ 184 ที่/.test(t), t);
+  k = await count(); await page.click("[data-pp='tpnew']"); ok("ยังไม่ได้นั่ง = บอกให้ไปนั่ง", (await count()) === k && /ไปนั่ง/.test(await page.innerText("#toast")));
+  await sd({ mine: "s1" }); await page.click("[data-pp='tpnew']"); await page.fill("#ask-in", "ใหม่"); await page.click("#sheet [data-ok]"); s = await last(); ok("บันทึกแบบ", /seatTplNew/.test(s) && /ใหม่/.test(s), s);
+  await page.click("[data-pp='tpput'][data-id='t2']"); s = await last(); ok("วางทีละที่", /seatTplPut/.test(s) && /"t2"/.test(s), s); await page.click("[data-pp='tprow'][data-id='t2']"); s = await last(); ok("วางเป็นแถว", /seatTplRow/.test(s) && /"op":"start"/.test(s), s);
+  await sd({ row: { id: "t2", name: "โต๊ะอาจารย์", head: false, n: 0 } }); await page.click("[data-pp='tprow'][data-v='head']"); await sd({ row: { id: "t2", name: "โต๊ะอาจารย์", head: true, n: 3 } }); await shot("row"); await page.click("[data-pp='tprow'][data-v='tail']"); s = await last(); ok("ปักท้ายแถว", /"op":"tail"/.test(s), s); await sd();
+  await page.click("[data-pp='tpedit'][data-id='t1']"); await page.fill("#tp-lift", "9"); await page.click("#sheet [data-pick='m:0']"); await page.click("#sheet [data-pick='pose']"); await page.click("#sheet [data-pick='p:up']"); await shot("edit"); ok("เลือกท่าแล้วค่าที่พิมพ์ยังอยู่", (await page.inputValue("#tp-lift")) === "9"); await page.fill("#tp-gap", "5"); k = await count(); await page.click("#sheet [data-ok]"); ok("ระยะห่างผิด = ไม่ส่ง", (await count()) === k);
+  await page.fill("#tp-gap", "75"); await page.click("#sheet [data-ok]"); s = await last(); ok("แก้แบบ", /seatTplSet/.test(s) && /"lift":9,"gap":75,"meal":false/.test(s) && /"pose":"up"/.test(s), s);
+  await page.click("[data-pp='tpdel'][data-id='t1']"); ok("ลบ บอกว่าที่นั่งยังอยู่", /184 ที่ยังอยู่/.test(await page.innerText("#sheet-box"))); await page.click("#sheet [data-ok]"); ok("ลบแบบ", /seatTplDel/.test(await last()));
+
   // แผงบอกปุ่มตอนปักมุม
   const p2 = await b.newPage({ viewport: { width: 340, height: 330 }, deviceScaleFactor: 2 });
   await p2.goto("file://" + path.join(REPO, "Portkey_Props/ui/hall.html"));

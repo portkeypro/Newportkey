@@ -20,7 +20,7 @@ const { makePack } = require("./pack.js");
 const { makeParty, NOT_PARTY } = require("./party.js");
 
 const RES = "Portkey_Book";
-const VERSION = "3.2.0";
+const VERSION = "3.3.0";
 const SND0 = { table: "CIN_ZZD_01_01_DADAIntro_PT02_2_SFX_Play", win: "UI_DuelTechnique_MarkTaskSuccess", lose: "UI_DuelTechnique_MarkTaskFailure", hop: "WE_living_book_start_burst", pick: "Tomb_Protector_Sword_Blocks", sec: 4 };   // v1.5.0 เสียงดวลเวท · hop / pick = เสียงสุ่มคู่ (v1.7.0)
 const sndName = (v, d) => (typeof v === "string" && /^[A-Za-z0-9_]{0,80}$/.test(v.trim()) ? v.trim() : d);
 const HOST = "sixski-admin";
@@ -914,7 +914,7 @@ function bookView(player) {
     name: rec.name || nameOf(player), house: h, houseTh: h ? HOUSE_TH[h] : "", year: yearText(y), wand: wandOf(player), pts: rec.pts, credits: creditsOf(rec),
     dil: { me: dilOf(rec, mon), rank: rank.findIndex((x) => x.key === key) + 1, month: monthText(mon), how: dilHow() },
     pins, maxPins: MAX_PINS, party: h ? party.view(player, key) : null,
-    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, group, notes: rec.notes, limit: settings.limit, look: settings.look,
+    password: pw ? String(pw).slice(0, 40) : "", first: rec.first, sorted: sortedAt, registered: hasSrc("subjectsOf"), subjects: subs, solo, team, group, notes: rec.notes, limit: settings.limit, look: settings.look, snds: sndMap,
   };
 }
 const openBooks = new Set();   // player.id ที่เปิดสมุดอยู่
@@ -1734,6 +1734,11 @@ function onChat(player, message, command) {
 Events.on("chatCommand", onChat);
 
 // ---------------------------------------------------------------------
+// v3.3.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงพลิกหน้าได้ · ส่งไปกับข้อมูลหนังสือ
+const SND_SLOTS = [{ k: "flip", name: "พลิกหน้าหนังสือ", def: `/${RES}/ui/page-flip.mp3` }];
+let sndMap = {};
+function sndSlots() { const e = getApi("Portkey_Effects"); if (!e || typeof e.soundSlots !== "function") return; try { sndMap = e.soundSlots(RES, SND_SLOTS) || {}; } catch { /* ไว้รอบหน้า */ } }
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
 // API ให้ resource อื่น: Exports.get("Portkey_Book", "api")
 // ---------------------------------------------------------------------
 // v1.8.0 แก้รายชื่ออาจารย์ประจำวิชา: บอก resource อื่น (Portkey_studenid ทำบัตรอาจารย์) ผ่าน Events "pkbook:teachers"
@@ -1817,6 +1822,7 @@ Events.on("resourceStart", (name) => {
 });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name === HOST) { adminOk = false; if (started && !retryTimer) startRetry(); return; }
   if (name === "Portkey_School") { delete sources.school; return; }
   if (name === "Portkey_Bag") { bagOk = false; if (started && !retryTimer) startRetry(); return; }

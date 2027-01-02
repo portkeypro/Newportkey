@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_School (ฝั่งผู้เล่น)  v1.12.0
+// Portkey_School (ฝั่งผู้เล่น)  v1.13.0
 // - ป้าย "กด F" ตอนยืนใกล้จุดลงทะเบียนเรียน / ร้านไม้กายสิทธิ์ (ui/prompt.html)
 // - กด F = ขอเปิดหน้ากระดาษ (ui/panel.html) เซิร์ฟตรวจระยะอีกครั้ง
 // - หน้ากระดาษ: ลงทะเบียนทีละวิชา / เลื่อนชั้น · Esc หรือปุ่มปิด = ปิด
@@ -95,6 +95,7 @@ function openPanel(data) {
   Events.emit("portkey:uiOpen", true);
   Web.on(id, "sc:ready", () => { if (!panel || panel.id !== id) return; panel.ready = true; try { Web.emit(id, "sc:dark", { on: dark }); } catch { /* ไม่เป็นไร */ } push(); });
   Web.on(id, "sc:close", () => closePanel(true));
+  Web.on(id, "sc:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } });   // v1.13.0 📍
   Web.on(id, "sc:act", (raw) => {
     const d = parse(raw); if (!d) return;
     if (d.op === "enroll") Events.emitServer("pkschool:enroll", { subject: String(d.subject || "").slice(0, 60) });

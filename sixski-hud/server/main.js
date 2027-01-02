@@ -288,7 +288,7 @@ function stateOf(p) {
 // v3.0.0 /hudsway: คนที่เครื่องไม่แรงปิดความพลิ้วเฉพาะตัวเองได้ (จำกับตัวละคร)
 function confView(p) {
   const s = config.starve;
-  return { version: VERSION, hud: { ...config.hud, sway: config.hud.sway && !rec(p).swayOff }, hurt: { banner: s.banner, on: s.snd, set: s.sndSet, sec: s.sndSec, vol: s.sndVol, red: s.sndRed } };
+  return { version: VERSION, hud: { ...config.hud, sway: config.hud.sway && !rec(p).swayOff }, hurt: { banner: s.banner, on: s.snd, set: s.sndSet, sec: s.sndSec, vol: s.sndVol, red: s.sndRed }, snds: sndMap };
 }
 
 const lastSent = new Map(); // player.id → json (ส่งเฉพาะตอนค่าเปลี่ยน)
@@ -667,6 +667,16 @@ const tickTimer = setInterval(tick, TICK_MS);
 // ---------------------------------------------------------------------
 // จากฝั่งผู้เล่น
 // ---------------------------------------------------------------------
+// v3.19.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเจ็บ / หัวใจเต้นได้
+const SND_SLOTS = [{ k: "hurt", name: "เสียงเจ็บตอนอาหาร/น้ำหมด (แทนทุกชุด ยกเว้นหัวใจเต้น)", def: `/${RES}/ui/sounds/male-1.mp3` }, { k: "heart", name: "หัวใจเต้น (ชุด heart)", def: `/${RES}/ui/sounds/heart.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  const e = api("Portkey_Effects", "soundSlots"); if (!e) return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of all()) pushConf(p);
+}
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
 Events.onClient("sxhud:hello", (p) => {
   pushConf(p); pushLayout(p); notes.push(p); pushDark(p); pushState(p, true);
   // v2.3.0 ยังล้มอยู่ตอนเข้าเกม: ให้นอนต่อ (ตัวละครต้องโหลดเสร็จก่อน)
@@ -955,7 +965,7 @@ Events.on("playerDisconnected", (p) => { layoutForAll.delete(p && p.id); const a
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => { notes.register(); fprompt.registerPage(); fontPage.register(); }, 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; fprompt.unregisterRes(name); return; }
-  clearInterval(tickTimer);
+  clearInterval(tickTimer); clearInterval(sndTimer); clearTimeout(sndFirst);
   saveAllNow(); notes.saveNow(); notes.unregister(); fprompt.saveNow(); fprompt.unregisterPage(); fontPage.unregister();
 });
 for (const p of all()) { pushConf(p); pushLayout(p); notes.push(p); pushDark(p); pushState(p, true); }

@@ -53,6 +53,7 @@ function openView() {
     Web.on(id, "v:layout", (raw) => { toServer("sxhud:layout", parse(raw) || {}); }); // v3.0.0 จัดวางแยกตามแบบ UI: เซิร์ฟรวมให้แล้วส่งกลับมา
     Web.on(id, "v:perf", (raw) => { const d = parse(raw) || {}; perf = `${Number(d.ms) || 0} ms per frame, ${Number(d.fps) || 0} fps`; });
     Web.on(id, "v:sound", (raw) => { const d = parse(raw) || {}; sound = `${d.file} ${d.ok ? "OK" : `FAIL ${d.err || ""}`}`.trim(); if (!d.ok) err("hurt sound", sound); });
+    Web.on(id, "v:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch (e) { err("gsnd", e); } });   // v3.19.0 📍
     Web.on(id, "v:editDone", () => { setEdit(false); toServer("sxhud:editDone", {}); });
     Web.on(id, "v:error", (raw) => err("hud page", raw));
   } catch (e) { err("Web.on", e); }

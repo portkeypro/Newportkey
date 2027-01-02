@@ -18,7 +18,7 @@ function loadServer(opts = {}) {
     require, console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push(a.join(" ")), error: (...a) => logs.push(a.join(" ")) },
     __dirname: path.join(__dirname, "..", "server"),
     process, Buffer,
-    setTimeout: () => 0, clearTimeout: () => {}, setInterval: () => 0, clearInterval: () => {},
+    setTimeout: (f, ms) => { if (opts.timers) opts.timers.push(f); return 0; }, clearTimeout: () => {}, setInterval: (f) => { if (opts.timers) opts.timers.push(f); return 0; }, clearInterval: () => {},
     Date, Math, JSON, Number, String, Map, Set, Array, Object, RegExp, Error, Promise,
     Events: {
       on: (name, fn) => { (handlers.on[name] ||= []).push(fn); },
@@ -26,7 +26,7 @@ function loadServer(opts = {}) {
       emit: () => {}, emitServer: () => {},
     },
     Exports: {
-      get: (res, name) => (res === "sixski-admin" && name === "api" ? sixski : null),
+      get: (res, name) => (res === "sixski-admin" && name === "api" ? sixski : res === "Portkey_Effects" ? opts.fx || null : null),
       register: () => {},
     },
     Chat: { sendToPlayer: (p, text) => chats.push({ p, text }) },
@@ -116,4 +116,14 @@ test("/checkdormi รายงานสถานะตามชื่อตั�
   const lines = sv.chats.map((c) => c.text).join("\n");
   assert.ok(lines.includes("เวลาในเกม 18:00"), "ควรแสดงเวลา");
   assert.ok(lines.includes("สถานะคุณ: register"), "ควรแสดงสถานะ register");
+});
+
+test("v0.17.0 📍 จุดเล่นเสียง 3 จุด ลงทะเบียนกับ Portkey_Effects · ผู้เล่นขอเสียงที่เลือกได้", () => {
+  const regs = [], timers = [], M = { ribbon: "wwise:ui_reward_Play", flip: "/Portkey_Effects/ui/sounds/pop.mp3" };
+  const sv = loadServer({ timers, fx: { soundSlots: (res, list) => { regs.push([res, list]); return M; } } });
+  for (const f of timers.splice(0)) { try { f(); } catch { /* ตัวจับเวลาอื่นของระบบ */ } }
+  assert.equal(regs[0][0], "Portkey_Dormitory"); assert.equal(regs[0][1].map((x) => x.k).join(), "ribbon,announce,flip");
+  assert.ok(regs[0][1].every((x) => /^\/Portkey_Dormitory\/ui\/sfx\/[\w-]+\.mp3$/.test(x.def) && x.name));
+  const p = fakePlayer(1, "luna"); sv.handlers.onClient["dorm:sndask"](p);
+  assert.equal(p.sent.at(-1).event, "dorm:snds"); assert.equal(p.sent.at(-1).data, JSON.stringify(M));
 });

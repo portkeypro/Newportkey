@@ -54,6 +54,11 @@ body{color:#f3ecd9;font:17px/1.6 Portkey, Leelawadee UI, serif}
 (() => {
   const on = (n, fn) => window.addEventListener(n, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { /* ข้อความ */ } } fn(d || {}); });
   const send = (n, p) => { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); };
+  // v0.17.0 📍 เสียงที่แอดมินเลือก: ไฟล์จากคลัง = เล่นแทน · wwise: = ให้เกมเล่น · ไม่เลือก = เสียงเดิม
+  let SM = {}; on("h:snds", (d) => { SM = d || {}; });
+  const sfx = (id, k) => { const u = SM[k]; try {
+    if (u && /^wwise:/.test(u)) { send("h:gsnd", { ev: u, k, sec: 5 }); return; }
+    const a = u ? new Audio(u) : $(id); if (!u) a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ } };
   const $ = (id) => document.getElementById(id);
   const COLORS = { Gryffindor: "#e0574c", Slytherin: "#4fae78", Ravenclaw: "#6f96e6", Hufflepuff: "#e3b93c" };
   let hide = null;
@@ -124,7 +129,7 @@ body{color:#f3ecd9;font:17px/1.6 Portkey, Leelawadee UI, serif}
     $("s-house").style.color = INK[d.house] || "#5a3a1e";
     $("s-name").textContent = d.name || "";
     sFit(); sSet(0, 0); sc.classList.add("on");
-    try { const a = $("s-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ }
+    sfx("s-sfx", "announce");
     sTween(1500, (x) => sSet(easeOut(x), 0), () => sTween(700, (x) => sSet(1, x)));
     // v0.3.38 ค้างแค่ 2.5 วินาทีหลังตัวหนังสือขึ้นครบ แล้วม้วนเก็บเร็วขึ้น (จะได้เห็นตอนเปลี่ยนชุด) · รวมราว 5 วินาที
     sHide = setTimeout(() => sTween(300, (x) => sSet(1, 1 - x), () => sTween(600, (x) => sSet(1 - easeIn(x), 0), () => sc.classList.remove("on"))), 2200 + 2500);
@@ -161,7 +166,7 @@ body{color:#f3ecd9;font:17px/1.6 Portkey, Leelawadee UI, serif}
     $("r-name").textContent = d.name || "";
     const h = $("r-house"); h.textContent = d.houseTh || d.house || ""; h.style.color = INK[d.house] || "#5a3a1e";
     rFit(); rSet(-160, 0, 1, 0, 0); rb.classList.add("on");
-    try { const a = $("r-sfx"); a.currentTime = 0; const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch { /* ไม่มีเสียงก็ได้ */ }   // v0.3.40 เสียงตอนริบบิ้นเลื่อนลง
+    sfx("r-sfx", "ribbon");   // v0.3.40 เสียงตอนริบบิ้นเลื่อนลง
     const inner = rt.firstElementChild; inner.style.transform = "";
     const fit = 324 / Math.max(1, inner.offsetWidth); if (fit < 1) inner.style.transform = `scale(${fit})`;   // ชื่อยาวก็ไม่ล้นแถบ
     const hold = Math.max(1, Number(d.holdSec) || 4) * 1000;

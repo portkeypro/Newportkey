@@ -441,3 +441,16 @@ test("/findblock: สิทธิ์ซ่อนของเดิม · ปิ�
   const file = path.join(v.data, "settings.json"), cf = JSON.parse(fs.readFileSync(file, "utf8")); cf.levelEdit = false; fs.writeFileSync(file, JSON.stringify(cf)); const x = pots([L + "A"], { root: v.root, now: v.now }); x.cmd(); assert.match(x.admin.chat.at(-1), /ปิดอยู่ เปิดในหน้าตั้งค่า/); assert.equal(x.walks, 0);
   const r = pots([L + "A"]); let n = 0; const hide = r.level.hide; r.level.hide = (k) => (++n > 1 ? false : hide(k)); assert.match(r.seek(S), /แต่ซ่อนไม่ได้/); assert.equal(r.hid.size, 0);
 });
+
+test("v1.24.0 รางวัลสุ่ม: ได้ตามจำนวน ไม่ซ้ำ · กระเป๋าเต็มได้ชิ้นเดิมทีหลัง · งานเดิมได้ครบ · แก้ระหว่างงานไม่ได้", () => {
+  const w = world(), A = w.admin; w.mk("evaaaa", { min: 1, long: 20 }); for (const item of ["pie", "candy", "wand"]) w.act(A, "hallItem", { id: "evaaaa", item, on: true });
+  assert.equal(w.st().list[0].pick, "all"); w.act(A, "hallSet", { id: "evaaaa", pick: "x", count: 99 }); assert.deepEqual([w.st().list[0].pick, w.st().list[0].count], ["all", 20]);
+  w.act(A, "hallSet", { id: "evaaaa", pick: "random", count: 1 }); const got = { pie: 0, candy: 0, wand: 0 }, L = [];
+  for (let i = 1; i <= 60; i++) { const p = w.join(i, "c" + i); L.push(p); }
+  w.act(A, "hallSet", { id: "evaaaa", need: "room" }); w.zone(); w.act(A, "hallStart", { id: "evaaaa" }); assert.ok(w.ribbons.some((r) => /รับรางวัลสุ่ม/.test(r[2])));
+  assert.match(w.act(A, "hallSet", { id: "evaaaa", pick: "all" }).error, /กำลังจัด/); w.run(90);
+  for (const p of L) { assert.equal(p.bag.length, 1); got[p.bag[0]]++; } assert.ok(Object.values(got).every((n) => n > 5), JSON.stringify(got)); w.act(A, "hallEnd");
+  for (const p of L) w.leave(p); w.act(A, "hallSet", { id: "evaaaa", count: 2 }); const q = w.join(200, "q"); ["pie", "candy", "wand"].forEach((x) => w.full.add(x));
+  w.act(A, "hallStart", { id: "evaaaa" }); w.run(90); assert.deepEqual(q.bag, []); w.full.clear(); w.run(10); assert.equal(new Set(q.bag).size, 2); w.run(60); assert.equal(q.bag.length, 2);
+  w.act(A, "hallEnd"); w.act(A, "hallSet", { id: "evaaaa", count: 20 }); w.act(A, "hallStart", { id: "evaaaa" }); w.run(90); assert.equal(q.bag.length, 5, "มากกว่าของที่มี = ได้ครบ ไม่ซ้ำ");
+});

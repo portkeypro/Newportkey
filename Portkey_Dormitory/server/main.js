@@ -16,7 +16,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Dormitory";
-const VERSION = "0.16.0";
+const VERSION = "0.17.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -2002,6 +2002,17 @@ Events.onClient("dorm:fitEnd", (p) => { previewHouse(p, null); tryRestore(p); })
 Events.onClient("dorm:fitNote", (p, raw) => { if (can(p, "outfit")) say(p, String(parse(raw).text || "").slice(0, 160)); });
 Events.onClient("dorm:answer", (p, raw) => answer(p, parse(raw)));
 Events.onClient("dorm:ready", (p) => ready(p));
+// v0.17.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเดิมได้ (เสียงหมวกคัดสรรใช้ระบบอัปโหลดของตัวเองเหมือนเดิม)
+const SND_SLOTS = [{ k: "ribbon", name: "ริบบิ้นบ้านโผล่", def: `/${RES}/ui/sfx/ribbon.mp3` }, { k: "announce", name: "ประกาศบ้าน", def: `/${RES}/ui/sfx/house-announce.mp3` }, { k: "flip", name: "พลิกหน้าคำถามคัดสรร", def: `/${RES}/ui/sfx/page-flip.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of online) send(p, "dorm:snds", sndMap);
+}
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
+Events.onClient("dorm:sndask", (p) => send(p, "dorm:snds", sndMap));
 Events.onClient("dorm:leave", (p) => { if (!leaveQueue(p, false)) say(p, "คุณไม่ได้อยู่ในคิว หรือหมวกกำลังพิจารณาอยู่ ออกตอนนี้ไม่ได้"); });   // v0.3.32
 // v0.5.0 นั่งเก้าอี้หมวกแล้ว / เดินไปเก้าอี้จบ
 Events.onClient("dorm:seated", (p, raw) => rite.seated(p, parse(raw)));
@@ -2178,7 +2189,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name !== RES) return;
-  clearCeremony();
+  clearCeremony(); clearInterval(sndTimer); clearTimeout(sndFirst);
   for (const p of [...tuning.keys()]) tuneEnd(p, false);
   chair3d.hide(); hat3d.hide();
   if (confTimer) { clearInterval(confTimer); confTimer = null; }

@@ -172,6 +172,13 @@ test("/pet ยังต้องมีสิทธิ์เหมือนเด
   assert.deepStrictEqual(p.chat, ["[pets] ไม่มีสิทธิ์ใช้คำสั่งนี้"]);
 });
 
+test("v1.23.0 📍 จุดเล่นเสียง 2 จุด ลงทะเบียนกับ Portkey_Effects · ส่งไปกับข้อมูลสมุด", () => {
+  const w = makeWorld(), p = w.player(1), regs = [], M = { page: "wwise:ui_page_Play", paw: "/Portkey_Effects/ui/sounds/pop.mp3" };
+  w.apis.Portkey_Effects = { soundSlots: (res, list) => { regs.push([res, list]); return M; } }; w.runTimeouts();
+  assert.strictEqual(regs[0][0], "sixski-pets"); assert.strictEqual(regs[0][1].map((x) => x.k).join(), "paw,page");
+  assert.ok(regs[0][1].every((x) => /^\/sixski-pets\/ui\/book\/[\w-]+\.mp3$/.test(x.def) && x.name));
+  w.bagApi.give(p, "pet_egg", 1); w.bagApi.menus.sixskipets.run(p, "pet_egg", "book"); assert.deepStrictEqual(p.events.filter(([e]) => e === "pets:book").pop()[1].snds, M);
+});
 test("v1.22.1 คำตอบของ /pet /petsound /petgait /petcheck ขึ้นในแชท ไม่มีแจ้งเตือน", () => {
   const w = makeWorld(), p = w.player(1), run = (t) => { p.chat = []; p.events.length = 0; w.fire("chatCommand", p, t, t.slice(1).split(" ")[0]); assert.ok(p.chat.length && p.chat.every((l) => l.startsWith("[pets] ")), t); assert.ok(!p.events.some(([e]) => e === "pets:notify"), t); return p.chat.join("\n"); };
   for (const t of ["/petcheck", "/pet list", "/pet", "/pet spawn nothing", "/pet clear", "/pet what", "/petsound", "/petgait walk"]) run(t);
