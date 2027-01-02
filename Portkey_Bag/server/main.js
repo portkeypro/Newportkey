@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.38.1";
+const VERSION = "2.39.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -2111,7 +2111,10 @@ const KIT_TXT = { ok: "ได้", nokit: "ไม่ได้ (เซิร์�
 // /holdcheck: เครื่องนี้ปรับของในมือได้ไหม และจำทิศมือไว้หรือยัง
 Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").replace(/^\//, "").toLowerCase();
-  if (c === "code") { const [t, good] = gifts.redeem(player, Array.isArray(args) && args.length ? args[0] : String(message || "").trim().split(/\s+/)[1]); chat(player, t, good); }   // v2.35.0
+  if (c === "code") {   // v2.35.0 · v2.39.0 พิมพ์ /code เฉยๆ = เปิดหน้าต่างกรอกโค้ด
+    const word = String((Array.isArray(args) && args.length ? args[0] : String(message || "").trim().split(/\s+/)[1]) || "").trim();
+    if (word) { const [t, good] = gifts.redeem(player, word); chat(player, t, good); } else send(player, "pkbag:ui", { view: "code", data: {} });
+  }
   if (c === "holdcheck") send(player, "pkbag:holdcheck", {});
   if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) reply(player, t, good); }
   if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) reply(player, t, good);
@@ -2151,6 +2154,10 @@ onClient("pkbag:store", (player, p) => {
 onClient("pkbag:subClose", (player) => { if (subOpen.delete(player.id)) refreshBag(player); });
 
 // ใช้คำสั่งคลิกขวา { itemId, cmd: "i:use" } (ไม่ส่ง cmd = คำสั่งแรก)
+onClient("pkbag:code", (player, d) => {   // v2.39.0 ปุ่ม "รับของ" ในหน้าต่างกรอกโค้ด
+  const [text, ok, name] = gifts.redeem(player, String((d && d.code) || "").slice(0, 40));
+  send(player, "pkbag:codeDone", { ok, text: ok ? `ได้รับ ${name} แล้ว` : text });
+});
 onClient("pkbag:holdStop", (player) => { holdStop(player); });   // v2.10.0 กด X เลิกถือ
 onClient("pkbag:use", (player, p) => { if (p && typeof p.itemId === "string") runCmd(player, p.itemId, typeof p.cmd === "string" ? p.cmd : ""); });
 onClient("pkbag:useHot", (player, p) => {

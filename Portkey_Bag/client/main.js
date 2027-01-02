@@ -227,8 +227,11 @@ Events.on("pkbag:popup", (raw) => { const d = parse(raw) || {}; if (d.text) noti
 // ---------------------------------------------------------------------
 // หน้าต่างกระเป๋า
 // ---------------------------------------------------------------------
-const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot", "nearby", "giveMoney", "move", "store", "subClose"] };   // v2.28.0 store / subClose = กระเป๋าแยก
+const UI_EVENTS = { bag: ["use", "drop", "give", "fav", "hot", "nearby", "giveMoney", "move", "store", "subClose"], code: ["code"] };   // v2.28.0 store / subClose = กระเป๋าแยก
 
+let dark = false;   // v2.39.0 โหมดมืดใช้กับหน้าต่างกรอกโค้ดเท่านั้น (กระเป๋าไม่มีโหมดมืด)
+Events.on("portkey:dark", (raw) => { dark = raw === true || raw === "true"; });
+try { Events.emit("portkey:darkWho", "1"); } catch { /* ไม่เป็นไร */ }
 let bagPos = null;   // ตำแหน่งกระเป๋าที่ลากไว้ (null = กลางจอ)
 function setUiOpen(open) { Events.emit("portkey:uiOpen", open); }
 function closeView(tellServer = true) {
@@ -248,9 +251,10 @@ function openView(name, data) {
   }
   view = { name, id, data };
   setUiOpen(true);
+  if (name === "code") setTimeout(() => { if (view && view.id === id) { try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ } } }, 80);   // ช่องแชทที่เพิ่งปิดอาจเอาโฟกัสไป
   Web.on(id, "pk:ready", () => {
     if (!view || view.id !== id) return;
-    Web.emit(id, "pk:boot", { closeKey: name === "bag" && me ? me.keys.bag : "", openAnim: !me || me.openAnim !== false, pos: name === "bag" ? bagPos : null });
+    Web.emit(id, "pk:boot", { closeKey: name === "bag" && me ? me.keys.bag : "", openAnim: !me || me.openAnim !== false, pos: name === "bag" ? bagPos : null, dark: name === "code" && dark });
     Web.emit(id, "pk:data", view.data);
   });
   Web.on(id, "pk:close", () => closeView(true));
@@ -261,6 +265,7 @@ function openView(name, data) {
   }
 }
 Events.on("pkbag:ui", (raw) => { const d = parse(raw); if (d && d.view) { stopAnim(); openView(d.view, d.data); } });
+Events.on("pkbag:codeDone", (raw) => { const d = parse(raw); if (d && view && view.name === "code") Web.emit(view.id, "pk:codeDone", d); });
 Events.on("pkbag:close", () => closeView(false));
 Events.on("pkbag:msg", (raw) => {
   const d = parse(raw); if (!d) return;

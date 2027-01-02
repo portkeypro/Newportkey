@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.23.2";
+const VERSION = "1.24.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -660,6 +660,7 @@ function bookState(p) {
   return {
     name: r.name, year, lv, exp: expPct(p), cap: levelCap(p), staff, first, head: staff && isHead(p), canScroll: staff && can(p, "skillsScroll") && itemsReady,
     blocked: castBlock(p), sets: 1 + pol.bonusLoadouts, spells, talents,
+    look: staff ? { start: spellsOf(null), cap: config.y1Cap } : null,   // v1.24.0 ปุ่มดูแบบปี 1 / ปี 2-7 ในสมุด (ดูอย่างเดียว สกิลของแอดมินไม่เปลี่ยน)
     players: staff && can(p, "skillsScroll") ? all().map((x) => { const c = characterOf(x); return c ? { sid: String(sidOf(x)), name: c.name, year: yearOf(x) } : null; }).filter(Boolean) : [],
   };
 }
