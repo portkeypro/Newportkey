@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.5.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.6.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.5.0";
+const VERSION = "3.6.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -395,6 +395,18 @@ const GAME_STARTERS = [
   ["Nurturing_Herbology_Grow_Play", "🌱 ปลูกพืช · โต"], ["Nurturing_Herbology_Ready_Play", "🌿 ปลูกพืช · พร้อมเก็บ"],
   ["Nurturing_Herbology_Pickup_Play", "🧺 ปลูกพืช · เก็บ"], ["Nurturing_Herbology_Complete_Play", "✅ ปลูกพืช · เสร็จ"],
 ];
+// v3.6.0 ✂️ ชุดเก็บแบบ Diffindo: ท่าตวัดไม้ + เสียงของเกม 3 จังหวะ (คนรอบๆ ได้ยิน) · ใส่ครั้งเดียวตอนฟาร์มขอ (api.diffSet) ลบ/แก้ได้
+const DIFF_SET = "c_diffindo", DIFF_CLIP = "/Game/Animation/Human/Hu_Cmbt_Atk_Diffindo_Swipe_R2L_anm.Hu_Cmbt_Atk_Diffindo_Swipe_R2L_anm";
+function addDiffSet() {
+  if (data.diffSet) return;
+  data.diffSet = true;
+  if (!data.sets.some((x) => x.id === DIFF_SET)) {
+    const S = (ev, d) => ({ t: "snd", file: `wwise:${ev}`, vol: 80, d, hear: "near", range: 15 });
+    const set = cleanSet({ name: "✂️ เก็บแบบ Diffindo", parts: [{ t: "hold", clip: DIFF_CLIP, sec: 1.5, d: 0 }, S("diffindo_cast", 0), S("diffindo_whoosh", 0.3), S("diffindo_impact", 0.6)] });
+    set.id = DIFF_SET; data.sets.push(set);
+  }
+  save();
+}
 function addGameStarters() {
   if (data.gsStarters) return;
   data.gsStarters = true;
@@ -953,6 +965,9 @@ const api = {
   /** v3.1.0 เล่นไฟล์เสียงจากคลังเสียงเลย (ไม่ต้องสร้างชุด) · near = คนรอบๆ ได้ยินด้วย (range เมตร) */
   playSound(player, file, o = {}) { file = String(file || ""); if (!player || !isSound(file) || !soundList().some((x) => x.file === file)) return false; playSnd(player, { items: [{ file, vol: Math.max(0, Math.min(100, Number(o.vol) || 100)), d: 0 }], hear: o.near ? "near" : "me", range: Number(o.range) || 15 }, o.spot || null); return true; },
   /** ชุดนี้มีส่วนสถานะไหม (เลขชุด หรือ "") */
+  // v3.6.0 ให้ resource อื่น (ฟาร์ม) ใช้ชุด ✂️ เก็บแบบ Diffindo / สร้างชุดจากค่าเดิมของตัวเอง
+  diffSet() { addDiffSet(); return data.sets.some((x) => x.id === DIFF_SET) ? DIFF_SET : ""; },
+  saveSet(p) { const set = cleanSet(p || {}); if (!set.parts.length) return ""; data.sets.push(set); save(); return set.id; },
   comboStatus(id) { const s = setById("combo", id); return s && s.parts.some(HAS.st) ? s.id : ""; },
   /** ใครเห็นหน้าจัดชุดในหน้า กระเป๋า ได้ */
   canEdit: (player) => can(player, "fxLib"),
