@@ -543,18 +543,31 @@ let aquaWatch = null;
 Events.on("localSpellCast", (...a) => { if (aquaWatch) aquaWatch.fired.push(String(a.map((x) => (x && typeof x === "object" ? x.name || x.spell || x.id || "" : x)).filter(Boolean).join("/")).slice(0, 60)); });
 try { Events.on("localSpellCastBlocked", (...a) => { if (aquaWatch) aquaWatch.blocked.push(String(a.map((x) => (x && typeof x === "object" ? x.name || x.spell || x.reason || "" : x)).filter(Boolean).join("/")).slice(0, 60)); }); } catch { /* รุ่นเก่า */ }
 Events.on("pkfarm:aquaProbe", (raw) => {
-  let d = raw; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
+  let d = raw, name = ""; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = {}; } }
   d = d || {};
-  const id = String(d.id || "Aguamenti"), low = id.toLowerCase(), out = { slot: -1, slots: "-", unlocked: null, cast: !!d.cast };
-  try { const lo = typeof Spells !== "undefined" && Spells.loadout ? Spells.loadout() : null; if (lo && Array.isArray(lo.slots)) { out.slots = lo.slots.map((x) => x || "ว่าง").join(", "); out.slot = lo.slots.findIndex((x) => String(x || "").toLowerCase().includes(low)); } } catch (e) { out.slots = `อ่านไม่ได้ ${e && e.message}`; }
+  const id = String(d.id || "PortkeyAguamenti"), low = id.toLowerCase(), out = { slot: -1, slots: "-", unlocked: null, cast: !!d.cast };
+  try { const lo = typeof Spells !== "undefined" && Spells.loadout ? Spells.loadout() : null; if (lo && Array.isArray(lo.slots)) { out.slots = lo.slots.map((x) => x || "ว่าง").join(", "); out.slot = lo.slots.findIndex((x) => String(x || "").toLowerCase().includes(low)); name = lo.slots[out.slot] || ""; } } catch (e) { out.slots = `อ่านไม่ได้ ${e && e.message}`; }
   try { if (typeof Doors !== "undefined" && Doors.isUnlocked) { const u = Doors.isUnlocked(String(d.lock || `Spell_${id}`)); out.unlocked = u === true ? true : u === false ? false : null; } } catch { out.unlocked = null; }
   const res = (r) => (r ? `${r.accepted ? "รับ" : "ไม่รับ"}${r.reason ? ` (${r.reason})` : ""}${r.spellName ? ` ${r.spellName}` : ""}` : "-");
   if (!d.cast) return Events.emitServer("pkfarm:aquaProbeRes", out);
-  aquaWatch = { fired: [], blocked: [] };
-  try { out.castRes = out.slot >= 0 && Spells.cast ? res(Spells.cast(out.slot)) : "ไม่มีในช่อง"; } catch (e) { out.castRes = `พัง ${e && e.message}`; }
+  const watch = aquaWatch = { fired: [], blocked: [] }, lock = String(d.lock || `Spell_${id}`);
+  const finish = () => { out.fired = watch.fired.join(", ") || "ไม่มี"; out.blocked = watch.blocked.join(", ") || "ไม่มี"; if (aquaWatch === watch) aquaWatch = null; Events.emitServer("pkfarm:aquaProbeRes", out); };
+  // v3.28.1 ไม้ยังไม่มีคาถานี้ ทั้งที่ปลดแล้ว: ล็อกแล้วปลดใหม่ วางช่องเดิม แล้วลองอีกครั้ง (แยกว่าไม้พลาดตอนคาถามาทีหลังหรือเปล่า)
+  const again = () => {
+    try { Doors.setLock(lock, false); } catch (e) { out.again = `ล็อกไม่ได้ ${e && e.message}`; return finish(); }
+    setTimeout(() => {
+      try { Doors.setLock(lock, true); } catch (e) { out.again = `ปลดไม่ได้ ${e && e.message}`; return finish(); }
+      setTimeout(() => {
+        try { Spells.setLoadoutSlot(out.slot, name, undefined, false); out.again = res(Spells.cast(out.slot)); } catch (e) { out.again = `พัง ${e && e.message}`; }
+        setTimeout(finish, 2000);
+      }, 700);
+    }, 700);
+  };
+  let miss = false;
+  try { const r = out.slot >= 0 && Spells.cast ? Spells.cast(out.slot) : null; miss = !!(r && !r.accepted && /unavailable on the wand/i.test(String(r.reason || ""))); out.castRes = r ? res(r) : "ไม่มีในช่อง"; } catch (e) { out.castRes = `พัง ${e && e.message}`; }
   setTimeout(() => {
     try { out.recRes = Spells.castRecord ? res(Spells.castRecord(id)) : "-"; } catch (e) { out.recRes = `พัง ${e && e.message}`; }
-    setTimeout(() => { out.fired = aquaWatch.fired.join(", ") || "ไม่มี"; out.blocked = aquaWatch.blocked.join(", ") || "ไม่มี"; aquaWatch = null; Events.emitServer("pkfarm:aquaProbeRes", out); }, 2500);
+    setTimeout(miss && out.unlocked === true ? again : finish, 2500);
   }, 2500);
 });
 Events.on("pkfarm:diag", () => {

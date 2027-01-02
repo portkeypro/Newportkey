@@ -144,7 +144,7 @@ t("ใครรดน้ำได้: ค่าเริ่มต้นเฉพ
   yes(/รดน้ำแล้ว 2 ต้น/.test(last(r, "pkfarm:toast").msg), last(r, "pkfarm:toast").msg);
   w.farm.run("plantsData.list.forEach((x) => { x.wDue = Date.now() - 60000; })");
   const n = r.out.length;
-  w.farm.fire("playerSpellCast", r, "Aguamenti", { wand: { x: -300, y: 0, z: 0 }, target: { point: { x: -20, y: 0, z: 30 } } });
+  w.farm.fire("playerSpellCast", r, "PortkeyAguamenti", { wand: { x: -300, y: 0, z: 0 }, target: { point: { x: -20, y: 0, z: 30 } } });
   yes(r.out.slice(n).some((e) => e[0] === "pkfarm:toast" && /รดน้ำแล้ว/.test(e[1].msg)), "คาถาของคนอื่นรดได้");
 });
 
