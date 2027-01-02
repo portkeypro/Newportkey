@@ -33,7 +33,7 @@ function world(o = {}) {
   vm.runInNewContext(read("server/main.js"), s);
   const w = { S, objs, made, errors, files, pages, toasts, given, players, jobs, clock, join, svc, fire: (n, ...a) => (sv[n] || []).forEach((f) => f(...a)), cmd: (p, t) => sv.chatCommand.forEach((f) => f(p, `/${t}`, t.split(" ")[0], t.split(" ").slice(1))),
     act: (p, t, d) => pages.gnome.act(p, t, d), state: (p, q) => pages.gnome.state(p, q || {}), file: () => JSON.parse(Object.entries(files).find(([k]) => k.endsWith("gardens.json"))[1]).list,
-    live: () => Object.values(objs).filter((x) => /SK_Gnome/.test(x.model) && !x.on), mounds: () => Object.values(objs).filter((x) => /Mound/.test(x.model)), said: (re) => toasts.some((t) => re.test(t[1])),
+    now: () => clock.t, live: () => Object.values(objs).filter((x) => /SK_Gnome/.test(x.model) && !x.on), mounds: () => Object.values(objs).filter((x) => /Mound/.test(x.model)), said: (re) => toasts.some((t) => re.test(t[1])),
     wait(ms) { const end = clock.t + ms; for (;;) { const j = jobs.filter((x) => x.at <= end).sort((a, b) => a.at - b.at)[0]; if (!j) break; clock.t = Math.max(clock.t, j.at); if (j.every) j.at += j.every; else off(j); j.fn(); } clock.t = end; } };
   return w;
 }
@@ -221,9 +221,9 @@ test("v0.5.0 กดรัวตอนวิ่ง = ล้ม 2 วินาท�
 });
 test("v0.5.0 ห่างโนมกด F ไม่มีผล · ตั้ง 0 = ปิด · เกมเก่าไม่มีท่าล้มไม่พัง · ตั้งค่าได้และจำไว้", () => {
   const { w, b } = ready(), p = w.join("a", 9000, 9000); rag(p); w.wait(1000); p.press("f"); w.svc["pkgn:miss"](p, "{}"); assert.ok(!w.said(/คว้าพลาด/));
-  assert.match(w.act(b, "rule", { k: "grabM", v: "9" }).error, /0.8 ถึง 3/); assert.ok(w.act(b, "rule", { k: "missSec", v: "" }).error); assert.strictEqual(w.act(b, "rule", { k: "x", v: 1 }), null); assert.strictEqual(w.act(b, "rule", { k: "missSec", v: "0" }), null); assert.strictEqual(w.act(b, "rule", { k: "grabM", v: "2.5" }), null); assert.deepStrictEqual({ ...w.state(b).rules }, { grabM: 2.5, missSec: 0 });
+  assert.match(w.act(b, "rule", { k: "grabM", v: "9" }).error, /0.8 ถึง 3/); assert.ok(w.act(b, "rule", { k: "missSec", v: "" }).error); assert.strictEqual(w.act(b, "rule", { k: "x", v: 1 }), null); assert.strictEqual(w.act(b, "rule", { k: "missSec", v: "0" }), null); assert.strictEqual(w.act(b, "rule", { k: "grabM", v: "2.5" }), null); assert.deepStrictEqual({ ...w.state(b).rules }, { grabM: 2.5, missSec: 0, spaceM: 2 });
   raidAt(w, { extra: { sec: 300 } }); p.go(5300, 5000); w.wait(600); p.press("f"); p.press("f"); assert.ok(!w.said(/คว้าพลาด/)); p.go(5230, 5000); w.wait(400); p.press("f"); assert.ok(p.props.pkgn_hold, "ระยะใหม่ 2.5 เมตร");
-  w.wait(3000); const v = world({ files: w.files }); assert.deepStrictEqual({ ...v.state(v.join("boss", 0, 0)).rules }, { grabM: 2.5, missSec: 0 }); assert.ok(w.act(p, "rule", { k: "grabM", v: 1 }).error);
+  w.wait(3000); const v = world({ files: w.files }); assert.deepStrictEqual({ ...v.state(v.join("boss", 0, 0)).rules }, { grabM: 2.5, missSec: 0, spaceM: 2 }); assert.ok(w.act(p, "rule", { k: "grabM", v: 1 }).error);
   const o = world(), q = o.join("a", 5450, 5300); raidAt(o, { extra: { sec: 300 } }); o.wait(600); for (let i = 0; i < 4; i++) { q.go(q.pos.x - 80, 5300); o.wait(210); q.press("f"); } assert.deepStrictEqual(o.errors, []);
 });
 test("v0.5.0 ดักรู: มีคนเฝ้าไม่โผล่รูนั้น · เฝ้าครบทุกรู = รอ · โผล่ใหม่ 1.5 วินาทีแรกจับไม่ได้", () => {
@@ -232,6 +232,18 @@ test("v0.5.0 ดักรู: มีคนเฝ้าไม่โผล่ร�
   const g = w.live().at(-1), z = ps[1]; z.go(g.x + 50, g.y); w.wait(210); z.press("f"); assert.ok(!z.props.pkgn_hold, "เพิ่งโผล่"); assert.deepStrictEqual(w.errors, []);
 });
 
+const here = (w) => w.live().map((g) => { const k = g.motion ? (g.motion.speed * (w.now() - g.born)) / 1000 : 0, h = g.motion ? (g.motion.heading * Math.PI) / 180 : 0; return { x: g.x + Math.cos(h) * k, y: g.y + Math.sin(h) * k }; });
+const spread = (w) => { const L = here(w); let near = 0; for (let i = 0; i < L.length; i++) { const d = Math.min(...L.filter((_, j) => j !== i).map((y) => Math.hypot(L[i].x - y.x, L[i].y - y.y))); if (d < 150) near++; } return { n: L.length, near }; };
+test("v0.8.0 ไม่กระจุก: โผล่กระจายทุกรู · เดินกระจายทั่วสวน เว้นระยะ · ตั้ง 0 ได้ · /gnomecheck บอกจำนวนต่อรู", () => {
+  const { w, b } = ready(), p = w.join("a", 3500, 1000); w.wait(3000);
+  const per = HOLES.map(([x, y]) => w.live().filter((g) => Math.hypot(g.x - x, g.y - y) < 100).length); assert.ok(Math.min(...per) >= 2, `ต่อรู ${per}`);
+  const S = []; for (let i = 0; i < 30; i++) { w.wait(2000); S.push(spread(w)); }
+  const T2 = S.slice(6), avg = T2.reduce((m, x) => m + x.near / x.n, 0) / T2.length; assert.ok(avg < 0.1, `ติดกัน ${avg}`);
+  const L = here(w), quad = new Set(L.map((g) => `${g.x < 1000 ? 0 : 1}${g.y < 1000 ? 0 : 1}`)); assert.strictEqual(quad.size, 4, "ไปครบทุกมุมสวน");
+  b.chat.length = 0; w.cmd(b, "gnomecheck"); assert.ok(b.chat.some((x) => /gnomes near each hole: 1:\d+ 2:\d+ 3:\d+ - keep apart 2 m/.test(x)), b.chat.join("\n"));
+  assert.strictEqual(w.act(b, "rule", { k: "spaceM", v: "0" }), null); assert.match(w.act(b, "rule", { k: "spaceM", v: "9" }).error, /0 ถึง 6/);
+  w.wait(30000); assert.deepStrictEqual(w.errors, []);
+});
 test("v0.7.1 หน้าแอดมินลงทะเบียนครั้งเดียว แม้ Exports.get ให้ตัวใหม่ทุกครั้ง · sixski-admin เปิดใหม่ = ลงใหม่", () => {
   const w = world({ fresh: true }); w.wait(30000); assert.strictEqual(w.S.regs, 1); w.fire("resourceStart", "sixski-admin"); w.wait(5100); assert.strictEqual(w.S.regs, 2); w.wait(20000); assert.strictEqual(w.S.regs, 2);
 });
