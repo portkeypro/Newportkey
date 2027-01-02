@@ -1,168 +1,192 @@
 // =====================================================================
-// Portkey_NPC v1.5.0: หน้า 🎭 แปลงร่าง ในเมนู ADMIN (เฉพาะ Head_Admin)
-// v1.6.0 ตั้งค่ากบ: สวิตช์บิน / ท่าโจมตี / เสียงร้อง · 🎨 ของแต่ละตัว: ช่องเสียงร้อง + ปุ่มลองฟัง
-// แท็บ: ตัวละคร · สัตว์ · ตั้งค่ากบ · แปลงร่างอยู่ (3 แท็บหลัง = 🐸 กบแปลงร่าง)
-// เลือกผู้เล่น · ค้นหา / หมวด · กดตัวละคร = แปลงทันที · คืนร่างเดิม
+// Portkey_NPC v1.10.0: หน้า แปลงร่าง ในเมนู ADMIN (เฉพาะ Head_Admin)
+// หน้าเดียว: เลือกคน · พิมพ์ชื่อหรือกดหมวด · กดชื่อ = แปลงทันที · กดดาว = เก็บไว้ในใช้บ่อย
+// หน้าย่อย: คนที่แปลงอยู่ · ตั้งค่ากบ (ตั้งค่ารวม / สัตว์ที่สุ่มได้)
 // =====================================================================
 (() => {
   const ID = "morph";
   const SX = window.SX; if (!SX) return;
-  const { esc } = SX;
+  const { esc } = SX, fm = () => SX.form;
   const act = (t, d) => SX.act(ID, t, d);
-  let X = null, target = null, cat = "all", q = "";
-  let tab = "char", fcat = "wild", open = "", at = 0;   // แท็บ · หมวดสัตว์ · สัตว์ที่กางตั้งค่าอยู่ · เวลาที่ได้ข้อมูล
+  let X = null, target = null, cat = "fav", q = "", view = "", beast = "wild";
+  let fcat = "wild", open = "", at = 0;   // หมวดสัตว์ในตั้งค่ากบ · สัตว์ที่กางตั้งค่าอยู่ · เวลาที่ได้ข้อมูล
+  const CATS = [["fav", "ใช้บ่อย"], ["prof", "ครู"], ["student", "นักเรียน"], ["town", "ชาวบ้าน"], ["ghost", "ผี"], ["creature", "เอลฟ์ ก็อบลิน"], ["animal", "สัตว์"], ["extra", "ตัวประกอบ"], ["other", "อื่นๆ"]];
+  const SIDE = { StudentMale: "นักเรียนชาย", StudentFemale: "นักเรียนหญิง", YoungStudentMale: "นักเรียนชาย ตัวเล็ก", YoungStudentFemale: "นักเรียนหญิง ตัวเล็ก", TownspersonMale: "ชาวบ้านชาย", TownspersonFemale: "ชาวบ้านหญิง",
+    WorkerMale: "คนงานชาย", WorkerFemale: "คนงานหญิง", YoungChildMale: "เด็กชาย", YoungChildFemale: "เด็กหญิง", GhostMale: "ผีชาย", GhostFemale: "ผีหญิง", HouseElfMale: "เอลฟ์ชาย", HouseElfFemale: "เอลฟ์หญิง",
+    GoblinMale: "ก็อบลินชาย", GoblinFemale: "ก็อบลินหญิง", CentaurMale: "เซนทอร์ชาย", CentaurFemale: "เซนทอร์หญิง", Centaur: "เซนทอร์", HouseElf: "เอลฟ์", Goblin: "ก็อบลิน" };
+  const spaced = (s) => s.replace(/_/g, " ").replace(/([a-z])([A-Z0-9])/g, "$1 $2");
 
+  // ---------------- รายชื่อ ----------------
+  const F = () => X.frog;
+  /** ตัวประกอบของเกม เช่น T3GhostMale4 → ["T3GhostMale", "4"] */
+  const crowd = (id) => { const m = /^(T\d[A-Za-z]+?)(\d+)$/.exec(id); return m ? [m[1], m[2]] : null; };
+  const crowdName = (k) => { const t = k.slice(2), n = SIDE[t]; return n ? (k[1] === "3" ? n : `${n} แบบ ${k[1]}`) : spaced(k); };
+  const charName = (id, th) => { const g = crowd(id); return th || (g ? `${crowdName(g[0])} ${g[1]}` : spaced(id)); };
+  const beasts = () => (X.frog ? [...(F().gnome ? [{ ...F().gnome, cat: "wild", ok: true }] : []), ...(F().api ? F().list.filter((a) => a.ok) : [])] : []);
+  /** ทุกตัวที่แปลงได้ในรูปเดียวกัน · สัตว์มี a: นำหน้า */
+  function every() {
+    return [...X.list.map((m) => ({ k: m.id, n: charName(m.id, m.th), s: `${m.id} ${m.th || ""}`, cat: crowd(m.id) ? "extra" : m.cat })),
+      ...beasts().map((a) => ({ k: `a:${a.id}`, n: a.th, s: `${a.id} ${a.th}`, cat: "animal", sub: a.cat, img: a.img, em: a.em }))];
+  }
   const tgt = () => (X && (X.players.find((p) => String(p.id) === String(target)) || X.players.find((p) => p.me))) || null;
-  const labelOf = (id) => { const m = X && X.list.find((x) => x.id === id); return m && m.th ? `${m.th}` : id; };
-  function items() {
-    const s = q.trim().toLowerCase();
-    return X.list.filter((m) => (cat === "all" || m.cat === cat) && (!s || m.id.toLowerCase().includes(s) || (m.th || "").toLowerCase().includes(s)));
+  const nowKey = (p) => (!p ? "" : p.form ? `a:${p.form.id}` : p.transmog || "");
+  const nowName = (p) => (!p ? "-" : p.form ? p.form.th : p.transmog ? charName(p.transmog, (X.list.find((m) => m.id === p.transmog) || {}).th) : "ร่างเดิม");
+
+  const pic = (a) => `<span class="nmo-pic"><span>${esc(a.em)}</span>${a.img ? `<img class="nmo-img" src="/${esc(a.img)}" loading="lazy" alt="">` : ""}</span>`;
+  function cards(list) {
+    const on = nowKey(tgt()), fav = new Set(X.fav);
+    return `<div class="nmo-g">${list.map((m) => `<div class="nmo-it${m.k === on ? " on" : ""}"><button data-mp="set" data-id="${esc(m.k)}">${m.em ? pic(m) : ""}<span>${esc(m.n)}</span></button><button class="st${fav.has(m.k) ? " y" : ""}" data-mp="fav" data-id="${esc(m.k)}" aria-label="ใช้บ่อย">${fav.has(m.k) ? "★" : "☆"}</button></div>`).join("")}</div>`;
+  }
+  function extras(list) {
+    const on = nowKey(tgt()), g = new Map();
+    for (const m of list) { const [k, n] = crowd(m.k); if (!g.has(k)) g.set(k, []); g.get(k).push([n, m.k]); }
+    return [...g].map(([k, l]) => `<div class="nmo-x"><b>${esc(crowdName(k))}</b>${fm().btns(l.sort((a, b) => a[0] - b[0]).map(([n, id]) => [`data-mp="set" data-id="${esc(id)}"`, n, id === on]))}</div>`).join("");
   }
   function grid() {
-    const t = tgt(), list = items();
-    if (!list.length) return `<div class="empty">ไม่พบตัวละคร${q ? ` "${esc(q)}"` : ""}</div>`;
-    return list.map((m) => `<button class="mp-it${t && t.transmog === m.id ? " on" : ""}" data-mp="set" data-id="${esc(m.id)}" title="${esc(m.id)}">
-      <b>${esc(m.th || m.id)}</b>${m.th ? `<small>${esc(m.id)}</small>` : ""}</button>`).join("");
+    const s = q.trim().toLowerCase(), all = every();
+    if (s) {
+      const hit = all.filter((m) => m.s.toLowerCase().includes(s) || m.n.toLowerCase().includes(s));
+      return hit.length ? cards(hit.slice(0, 60)) + (hit.length > 60 ? `<p class="nmo-n">ยังมีอีก ${hit.length - 60} ตัว พิมพ์เพิ่มเพื่อให้แคบลง</p>` : "") : `<div class="empty">ไม่พบ "${esc(q.trim())}"</div>`;
+    }
+    if (cat === "fav") {
+      const by = new Map(all.map((m) => [m.k, m])), l = X.fav.map((k) => by.get(k)).filter(Boolean);
+      return l.length ? cards(l) : `<div class="empty">ยังไม่มี · กดดาวที่ตัวไหนก็ได้เพื่อเก็บไว้ที่นี่</div>`;
+    }
+    const l = all.filter((m) => m.cat === cat);
+    if (cat === "extra") return extras(l);
+    if (cat !== "animal") return l.length ? cards(l) : `<div class="empty">ยังไม่มี</div>`;
+    const a = l.filter((m) => m.sub === beast);
+    return `<div class="nmo-c">${fm().btns(F().cats.map((c) => [`data-mp="beast" data-k="${esc(c.k)}"`, esc(c.label), c.k === beast]))}</div>${a.length ? cards(a) : `<div class="empty">เซิร์ฟนี้ยังแปลงเป็นสัตว์ไม่ได้</div>`}`;
+  }
+  const changed = () => X.players.filter((p) => p.form || p.transmog);
+  const warnBox = (l) => l.filter(Boolean).map((w) => `<div class="nmo-w">${esc(w)}</div>`).join("");
+
+  function main() {
+    const t = tgt(), cur = nowKey(t), all = every();
+    return `${warnBox([!X.api ? "เซิร์ฟนี้ยังแปลงร่างไม่ได้ (ไม่มี setTransmog ของ ArcaneMP)" : "", !X.core ? "ไม่พบ hmp-core · แปลงได้ แต่ออกเกมแล้วร่างหาย" : ""])}
+      <div class="nmo-h"><div>แปลงให้<b>${t ? esc(t.name) : "-"}</b>${SX.sub && t ? SX.sub(t.sub) : ""}</div><div>ตอนนี้เป็น<b>${esc(nowName(t))}</b></div>${fm().btns([['data-mp="pick"', "เปลี่ยนคน"], ['data-mp="clear"', "คืนร่างเดิม", false, !cur]])}</div>
+      <div class="nmo-r"><input class="in" id="mp-q" placeholder="พิมพ์ชื่อที่อยากเป็น เช่น ฟิก ผี นกฮูก" value="${esc(q)}" data-keep="no" autocomplete="off">${fm().btns([['data-mp="view" data-k="now"', `คนที่แปลงอยู่ ${changed().length}`], ...(X.frog ? [['data-mp="view" data-k="set"', "ตั้งค่ากบ"]] : [])])}</div>
+      <div class="nmo-c">${fm().btns(CATS.filter(([k]) => k === "fav" || all.some((m) => m.cat === k)).map(([k, l]) => [`data-mp="cat" data-k="${k}"`, l, !q.trim() && cat === k]))}</div>
+      <div id="mp-grid">${grid()}</div>
+      <p class="nmo-n">กดชื่อ = แปลงทันที · กดดาว = เก็บไว้ในใช้บ่อย${cat === "animal" && !q.trim() ? " · ร่างสัตว์อยู่จนกว่าจะคืนร่างหรือออกเกม" : ""}</p>`;
   }
 
-  // ---------------- 🐸 กบแปลงร่าง ----------------
-  const F = () => X.frog;
+  // ---------------- คนที่แปลงอยู่ ----------------
+  const leftOf = (p) => { const n = F() && F().now.find((x) => String(x.pid) === String(p.id)); return n && n.left ? Math.max(0, Math.ceil((n.left - (Date.now() - at)) / 1000)) : 0; };
+  function whyOf(p) {
+    const n = p.form && F() && F().now.find((x) => String(x.pid) === String(p.id)), by = n ? n.by : p.by, l = leftOf(p);
+    return `${{ self: "แปลงตัวเอง", admin: "แอดมินแปลงให้", frog: "กินช็อกโกแลตกบ" }[by] || "แปลงไว้ตั้งแต่ครั้งก่อน"}${l ? ` เหลือ <b data-left="${esc(p.id)}">${l}</b> วินาที` : ""}`;
+  }
+  const two = (a, b) => `<span class="nmo-two">${a}<small>${b}</small></span>`;
+  function nowList() {
+    const L = changed(); if (!L.length) return `<div class="empty">ตอนนี้ทุกคนเป็นร่างเดิม</div>`;
+    return `<div class="adm-fm">${L.map((p) => `<div class="adm-fm-r w">${two(esc(p.name), `${esc(nowName(p))} · ${whyOf(p)}`)}${fm().btns([[`data-mp="clear" data-pid="${esc(p.id)}"`, "คืนร่างเดิม"]])}</div>`).join("")}</div>`;
+  }
+
+  // ---------------- ตั้งค่ากบ ----------------
   const live = (a) => a.ok && a.on && a.w > 0;
   const total = () => F().list.filter(live).reduce((t, a) => t + a.w, 0);
   const pct = (a) => (live(a) ? (a.w * 100) / total() : 0);
   const pf = (n) => `${n >= 10 || n === 0 ? n.toFixed(0) : n >= 0.1 ? n.toFixed(1) : n.toFixed(2)}%`;
-  const pic = (a) => `<div class="an-pic"><span>${esc(a.em)}</span>${a.img ? `<img class="an-img" src="/${esc(a.img)}" loading="lazy" alt="">` : ""}</div>`;
-  const sw = (on, attrs) => `<button class="an-sw${on ? " on" : ""}" ${attrs}><i></i></button>`;
-  const bar = (a) => `<i style="width:${Math.min(100, pct(a) * 5)}%"></i><b>${!a.ok ? "ไม่มีในเซิร์ฟ" : a.on ? pf(pct(a)) : "ปิด"}</b>`;
-  const field = (a, k, v, ph) => `<input class="in" data-an="${k}" data-id="${esc(a.id)}" data-keep="no" inputmode="decimal" value="${esc(v)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
-  const chipText = (c) => { const l = F().list.filter((a) => a.cat === c.k); return `เปิด ${l.filter((a) => a.on).length}/${l.length} · ${pf(l.reduce((t, a) => t + pct(a), 0))}`; };
+  const bar = (a) => (!a.ok ? "ไม่มีในเซิร์ฟ" : a.on ? pf(pct(a)) : "ปิด");
+  const field = (a, k, v, ph) => `<input class="in" data-an="${k}" data-id="${esc(a.id)}" data-keep="no" inputmode="decimal" autocomplete="off" value="${esc(v)}"${ph ? ` placeholder="${esc(ph)}"` : ""}>`;
   const opts = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${k === v ? " selected" : ""}>${esc(l)}</option>`).join("");
   function more(a) {
-    const colors = [["", "สุ่มตามเกม"], ...a.colors.map(([c, fx]) => [c, `${c}${fx ? " ✨" : ""}`]), ...(a.id === "Kneazle" && a.ok ? F().coats : [])];
+    const colors = [["", "สุ่มตามเกม"], ...a.colors.map(([c]) => [c, c]), ...(a.id === "Kneazle" && a.ok ? F().coats : [])];
     if (a.color && !colors.some(([c]) => c === a.color)) colors.push([a.color, a.color]);
-    return `<div class="an-m"><label>สี <select class="in" data-an="color" data-id="${esc(a.id)}">${opts(colors, a.color)}</select></label>
+    return `<div class="nmo-m"><label>สี <select class="in" data-an="color" data-id="${esc(a.id)}">${opts(colors, a.color)}</select></label>
       <label>เพศ <select class="in" data-an="gender" data-id="${esc(a.id)}">${opts([["", "ตามเกม"], ["male", "ผู้"], ["female", "เมีย"]], a.gender)}</select></label>
-      <label>ขนาด ${field(a, "size", a.size)} เท่า <span class="mu">(${F().lim.size[0]}-${F().lim.size[1]})</span></label>
-      <label class="an-snd">🔊 เสียงร้อง <input class="in" data-an="sounds" data-id="${esc(a.id)}" data-keep="no" value="${esc(a.sounds.join(", "))}" placeholder="ชื่อเสียงของเกม คั่นด้วย , (สูงสุด ${F().lim.sounds})"><button class="btn sm" data-mp="fsnd" data-id="${esc(a.id)}">▶ ลองฟัง</button></label>
-      <div class="mu an-note">${a.canFly ? "🕊️ บินได้ · " : ""}${a.attacks ? `👹 ท่าโจมตี ${a.attacks} ท่า · ` : ""}ใส่หลายเสียง = สุ่มร้อง · เว้นว่าง = ไม่ร้อง</div></div>`;
+      <label>ขนาด ${field(a, "size", a.size)} เท่า</label>
+      <label class="wide">เสียงร้อง <input class="in" data-an="sounds" data-id="${esc(a.id)}" data-keep="no" value="${esc(a.sounds.join(", "))}" placeholder="ชื่อเสียงของเกม คั่นด้วย , สูงสุด ${F().lim.sounds} เสียง">${fm().btns([[`data-mp="fsnd" data-id="${esc(a.id)}"`, "ลองฟัง"]])}</label>
+      ${a.canFly || a.attacks ? `<p class="nmo-n">${[a.canFly ? "บินได้" : "", a.attacks ? `มีท่าโจมตี ${a.attacks} ท่า` : ""].filter(Boolean).join(" · ")}</p>` : ""}</div>`;
   }
+  const chipText = (c) => { const l = F().list.filter((a) => a.cat === c.k); return `${esc(c.label)} ${l.filter((a) => a.on).length}/${l.length}`; };
   function animals() {
-    const f = F(), L = f.list.filter((a) => a.cat === fcat);
-    const cats = f.cats.map((c) => `<span class="mp-cat${fcat === c.k ? " on" : ""}" data-mp="fcat" data-k="${esc(c.k)}">${esc(c.icon)} ${esc(c.label)} <small data-chip="${esc(c.k)}">${chipText(c)}</small></span>`).join("");
-    return `<div class="mp-cats">${cats}</div>
-      <div class="an-hint mu">น้ำหนักสุ่ม: ยิ่งเลขมากยิ่งออกบ่อย ไม่ต้องรวมให้ได้ 100 <span class="grow"></span><button class="btn sm" data-mp="fall" data-v="1">เปิดทั้งหมวด</button><button class="btn sm" data-mp="fall" data-v="">ปิดทั้งหมวด</button></div>
-      <div class="an-hd"><span>สัตว์</span><span>น้ำหนัก</span><span>โอกาสจริง</span><span>วินาที</span><span class="an-b"></span></div>
-      ${L.map((a) => `<div class="an-r${a.on && a.ok ? "" : " off"}">${sw(a.on, `data-mp="ftog" data-id="${esc(a.id)}"`)}${pic(a)}
-        <div class="an-n"><b>${esc(a.th)}${a.canFly ? ' <span title="บินได้">🕊️</span>' : ""}${a.attacks ? ' <span title="มีท่าโจมตี">👹</span>' : ""}${a.sounds.length ? ' <span title="มีเสียงร้อง">🔊</span>' : ""}</b><small>${esc(a.id)}</small></div>
-        ${field(a, "w", a.w)}<div class="an-bar" data-bar="${esc(a.id)}">${bar(a)}</div>${field(a, "sec", a.sec || "", `รวม ${f.sec}`)}
-        <div class="an-b"><button class="btn sm" data-mp="fmore" data-id="${esc(a.id)}" title="สี เพศ ขนาด เสียงร้อง">🎨</button><button class="btn sm" data-mp="ftry" data-id="${esc(a.id)}" ${a.ok ? "" : "disabled"}>▶ ลอง</button></div></div>${open === a.id ? more(a) : ""}`).join("")}`;
+    const L = F().list.filter((a) => a.cat === fcat);
+    return `<div class="nmo-c sp">${fm().btns(F().cats.map((c) => [`data-mp="fcat" data-k="${esc(c.k)}"`, chipText(c), fcat === c.k]))}${fm().btns([['data-mp="fall" data-v="1"', "เปิดทั้งหมวด"], ['data-mp="fall" data-v=""', "ปิดทั้งหมวด"]])}</div>
+      <div class="nmo-t h"><span></span><span></span><span>สัตว์</span><span class="c">น้ำหนัก</span><span class="c">โอกาส</span><span class="c">วินาที</span><span></span></div>
+      ${L.map((a) => `<div class="nmo-t">${SX.sw(a.on, `data-mp="ftog" data-id="${esc(a.id)}" aria-label="เปิด ${esc(a.th)}"`)}${pic(a)}<b>${esc(a.th)}</b>${field(a, "w", a.w)}<span class="c" data-bar="${esc(a.id)}">${bar(a)}</span>${field(a, "sec", a.sec || "", `รวม ${F().sec}`)}${fm().btns([[`data-mp="fmore" data-id="${esc(a.id)}"`, "ตั้งค่า", open === a.id], [`data-mp="ftry" data-id="${esc(a.id)}"`, "ลอง", false, !a.ok]])}</div>${open === a.id ? more(a) : ""}`).join("")}
+      <p class="nmo-n">น้ำหนักยิ่งมากยิ่งออกบ่อย ไม่ต้องรวมให้ได้ 100</p>`;
   }
-  const row = (t, s, c) => `<div class="rw"><div class="t"><div class="a">${t}</div><div class="b">${s}</div></div>${c}</div>`;
-  const secs = (k, v) => `<span class="an-u"><input class="in" data-an="${k}" data-keep="no" inputmode="decimal" value="${esc(v)}"> วินาที</span>`;
   function settings() {
-    const f = F(), n = (v) => v.toLocaleString("en-US"), s = (k) => sw(f[k], `data-mp="fset" data-k="${k}"`);
-    return row("เปิดใช้ระบบ", "ปิดแล้วกินกบไม่ได้ และกบไม่หาย", s("on"))
-      + row("มีผลกี่วินาที (เวลารวม)", `ใช้กับสัตว์ที่ไม่ได้ตั้งเวลาเอง · ${f.lim.sec[0]} ถึง ${n(f.lim.sec[1])} · มีผลกับการกินครั้งถัดไป`, secs("fsec", f.sec))
-      + row("พักก่อนกินซ้ำ", `นับหลังกลับเป็นคน · ใส่ทศนิยมได้ เช่น 0.1 · 0 = กินซ้ำได้ทันที · แก้แล้วมีผลทันที`, secs("fcool", f.cool))
-      + row("ให้กลับเป็นคนก่อนเวลาได้", "ผู้เล่นพิมพ์ <code>/human</code>", s("human"))
-      + row("เดินช้าแบบสัตว์", "เดินอย่างเดียว วิ่งไม่ได้ จนกว่าจะกลับเป็นคน", s("slow"))
-      + row("ห้ามใช้ในดันเจียน", "กินไม่ได้ และกบไม่หาย", s("noDungeon"))
-      + `<div class="sec h"><span class="grow">🐾 ท่าทางและเสียงของร่างสัตว์ · แก้แล้วมีผลทันที รวมคนที่เป็นสัตว์อยู่</span></div>`
-      + row("🕊️ บินได้", "นกฮูก เหยี่ยว ฟีนิกซ์ ฯลฯ · Space สองครั้ง = บิน · Ctrl ลง · ปิดตอนบิน = ค่อย ๆ ลง", s("fly"))
-      + row("👹 ท่าโจมตี", "มอนสเตอร์ (โทรลล์ หมาป่า แมงมุม ฯลฯ) คลิกซ้ายเล่นท่าโจมตีแบบสุ่ม · ดูอย่างเดียว ไม่โดนใคร", s("attack"))
-      + row("🔊 เสียงร้องอัตโนมัติ", `ร้องเองเป็นระยะ ใส่ชื่อเสียงของแต่ละตัวที่แท็บสัตว์ › 🎨${f.audio ? "" : " · ⚠️ เซิร์ฟนี้ไม่มี Audio เล่นเสียงไม่ได้"}`, s("sound"))
-      + row("ร้องห่างกัน", `สุ่มระหว่างต่ำสุดถึงสูงสุด · ${f.lim.cryMin[0]} ถึง ${f.lim.cryMax[1]} วินาที`, `<span class="an-u"><input class="in" data-an="fcryMin" data-keep="no" inputmode="decimal" value="${esc(f.cryMin)}"> ถึง <input class="in" data-an="fcryMax" data-keep="no" inputmode="decimal" value="${esc(f.cryMax)}"> วินาที</span>`)
-      + row("ได้ยินในระยะ", `${f.lim.cryM[0]} ถึง ${f.lim.cryM[1]} เมตร`, `<span class="an-u"><input class="in" data-an="fcryM" data-keep="no" inputmode="decimal" value="${esc(f.cryM)}"> เมตร</span>`)
-      + `<div class="sec"><span class="grow">ไอเท็ม: ช็อกโกแลตกบ (<code>${esc(f.item)}</code>) · ใส่ขายได้ที่หน้าร้านค้า</span></div>${SX.links ? SX.links([["shop", "🏪 ไปหน้าร้านค้า"]]) : ""}`;
+    const f = F(), { h, row, num, tog, btns } = fm(), s = (k, label) => tog(label, `data-mp="fset" data-k="${k}"`, f[k]), n = (k, label, v, unit) => num(label, `data-an="${k}"`, v, unit);
+    return `<div class="adm-fm">${h("กบแปลงร่าง")}${s("on", "เปิดใช้")}${n("fsec", "มีผล", f.sec, "วินาที")}${n("fcool", "พักก่อนกินซ้ำ", f.cool, "วินาที")}${s("human", "กลับเป็นคนก่อนเวลาได้ (/human)")}${s("slow", "เดินช้าแบบสัตว์")}${s("noDungeon", "ห้ามใช้ในดันเจียน")}
+      ${h("ท่าทางและเสียง")}${s("fly", "บินได้")}${s("attack", "มอนสเตอร์มีท่าโจมตี")}${s("sound", "ร้องเองเป็นระยะ")}${n("fcryM", "ได้ยินในระยะ", f.cryM, "เมตร")}
+      ${row("ร้องห่างกัน", `<span class="adm-fm-v"><input class="in" data-an="fcryMin" data-keep="no" inputmode="decimal" value="${esc(f.cryMin)}"> ถึง <input class="in" data-an="fcryMax" data-keep="no" inputmode="decimal" value="${esc(f.cryMax)}"> วินาที</span>`, true)}
+      ${SX.sees && SX.sees("shop") ? row("ไอเท็มช็อกโกแลตกบ", btns([['data-nav-go="shop"', "ไปหน้าร้านค้า"]]), true) : ""}</div>`;
   }
-  const leftOf = (n) => Math.max(0, Math.ceil((n.left - (Date.now() - at)) / 1000));
-  function nowList() {
-    const L = F().now; if (!L.length) return `<div class="empty">ตอนนี้ไม่มีใครเป็นสัตว์</div>`;
-    return L.map((n) => { const a = F().list.find((x) => x.id === n.id); return `<div class="rw">${pic(a)}<div class="t"><div class="a">${esc(n.name)}${SX.sub ? SX.sub(n.sub) : ""}</div><div class="b">เป็น${esc(n.th)} · เหลือ <b data-left="${esc(n.pid)}">${leftOf(n)}</b> วินาที</div></div><button class="btn sm d" data-mp="fback" data-pid="${esc(n.pid)}">↩ คืนร่าง</button></div>`; }).join("");
+  const backBar = (t, right) => `<div class="nmo-b">${fm().btns([['data-mp="view" data-k=""', "‹ กลับไปแปลงร่าง"]])}<b>${t}</b>${right || ""}</div>`;
+  function frogWarn() {
+    const f = F();
+    return warnBox([!f.api ? "เซิร์ฟนี้ยังแปลงเป็นสัตว์ไม่ได้ (ArcaneMP รุ่นเก่า)" : "", !f.bag ? "ไม่พบ Portkey_Bag · ยังไม่มีไอเท็มกบ" : "", !f.on ? "ระบบกบแปลงร่างปิดอยู่" : "", f.api && f.on && !total() ? "ไม่มีสัตว์ที่เปิดอยู่ ผู้เล่นกินกบไม่ได้" : "", f.sound && !f.audio ? "เซิร์ฟนี้เล่นเสียงร้องไม่ได้" : ""]);
   }
-  // อัปเดตตัวเลขบนหน้าโดยไม่วาดใหม่ (กำลังพิมพ์ในช่องอยู่)
-  function patch() {
-    for (const el of document.querySelectorAll("[data-bar]")) { const a = F().list.find((x) => x.id === el.dataset.bar); if (a) el.innerHTML = bar(a); }
-    for (const el of document.querySelectorAll("[data-chip]")) { const c = F().cats.find((x) => x.k === el.dataset.chip); if (c) el.textContent = chipText(c); }
-  }
-  setInterval(() => {
-    if (!X || !X.frog || tab !== "now") return;
-    for (const el of document.querySelectorAll("[data-left]")) { const n = F().now.find((x) => String(x.pid) === el.dataset.left); if (n) el.textContent = leftOf(n); }
-  }, 1000);
-  document.addEventListener("error", (e) => { if (e.target && e.target.classList && e.target.classList.contains("an-img")) e.target.remove(); }, true);   // ไม่มีรูป = ใช้อีโมจิ
-  function change(e) {
-    const k = e.target.dataset && e.target.dataset.an; if (!k) return false;
-    const v = e.target.value.trim(), id = e.target.dataset.id;
-    const bad = (m) => { SX.toast(m, false); e.target.blur(); SX.renderAll(); return true; };
-    if (k === "color" || k === "gender") { act("formSet", { id, [k]: v }); e.target.blur(); return true; }
-    if (k === "sounds") { act("formSet", { id, sounds: v }); return true; }
-    if (k === "sec" && v === "") { act("formSet", { id, sec: 0 }); return true; }
-    if (v === "" || !(Number(v) >= 0)) return bad("ใส่เป็นตัวเลข");
-    if (["fsec", "fcool", "fcryMin", "fcryMax", "fcryM"].includes(k)) act("frogSet", { [k.slice(1)]: Number(v) }); else act("formSet", { id, [k]: Number(v) });
-    return true;
-  }
-  function frogClick(a, d) {
-    if (a === "tab") { tab = d.k; SX.renderAll(); return true; }
-    if (a === "fcat") { fcat = d.k; open = ""; SX.renderAll(); return true; }
-    if (a === "fmore") { open = open === d.id ? "" : d.id; SX.renderAll(); return true; }
-    if (a === "ftog") { const x = F().list.find((y) => y.id === d.id); act("formSet", { id: d.id, on: !x.on }); return true; }
-    if (a === "fall") { act("formCat", { cat: fcat, on: !!d.v }); return true; }
-    if (a === "ftry") { act("formTry", { id: d.id }); return true; }
-    if (a === "fsnd") { const el = document.querySelector(`[data-an="sounds"][data-id="${CSS.escape(d.id)}"]`); act("formSound", { id: d.id, ...(el ? { sounds: el.value } : {}) }); return true; }
-    if (a === "fset") { act("frogSet", { [d.k]: !F()[d.k] }); return true; }
-    if (a === "fback") { act("formBack", { target: d.pid }); return true; }
-    return false;
-  }
-  const TABS = () => `<div class="mp-cats an-tabs">${[["char", "🎭 ตัวละคร"], ["list", "🐾 สัตว์"], ["set", "⚙️ ตั้งค่ากบ"], ["now", `👥 แปลงร่างอยู่ ${F().now.length}`]].map(([k, l]) => `<span class="mp-cat${tab === k ? " on" : ""}" data-mp="tab" data-k="${k}">${l}</span>`).join("")}</div>`;
-
   function render() {
     if (!X) return `<div class="empty">กำลังโหลด…</div>`;
-    if (X.frog && tab !== "char") {
-      const w = [!F().api ? "เซิร์ฟนี้ยังแปลงเป็นสัตว์ไม่ได้ (ArcaneMP รุ่นเก่า ไม่มี setAnimalForm)" : "", !F().bag ? "ไม่พบ Portkey_Bag · ยังไม่มีไอเท็มกบ" : "", !F().on ? "ระบบกบแปลงร่างปิดอยู่" : "", F().api && F().on && !total() ? "ไม่มีสัตว์ที่เปิดอยู่ ผู้เล่นกินกบไม่ได้" : ""]
-        .filter(Boolean).map((m) => `<div class="mp-warn">⚠️ ${esc(m)}</div>`).join("");
-      return `<div class="mp">${TABS()}${w}${tab === "list" ? animals() : tab === "set" ? settings() : nowList()}</div>`;
-    }
-    const t = tgt();
-    const warn = [!X.api ? "เซิร์ฟนี้ยังแปลงร่างไม่ได้ (ไม่มี setTransmog ของ ArcaneMP)" : "", !X.core ? "ไม่พบ hmp-core · แปลงได้ แต่ไม่ได้บันทึกกับตัวละคร ออกเกมแล้วร่างหาย" : ""]
-      .filter(Boolean).map((w) => `<div class="mp-warn">⚠️ ${esc(w)}</div>`).join("");
-    const cats = [{ k: "all", label: "ทั้งหมด", icon: "📚", n: X.list.length }, ...X.cats].map((c) => `<span class="mp-cat${cat === c.k ? " on" : ""}" data-mp="cat" data-k="${esc(c.k)}">${esc(c.icon)} ${esc(c.label)} <small>${c.n}</small></span>`).join("");
-    return `<div class="mp">${X.frog ? TABS() : ""}${warn}
-      <div class="sec h"><span class="grow">🎭 แปลงร่างเป็นตัวละครของเกม · ทุกคนเห็น · ผูกกับตัวละคร ออกเกมแล้วยังอยู่</span></div>
-      <div class="mp-who">
-        <div class="mp-tg"><span class="mu">แปลง:</span> <b>${t ? esc(t.name) : "-"}</b>${t && t.me ? ' <span class="mu">(ตัวเอง)</span>' : ""}${SX.sub ? SX.sub(t && t.sub) : ""}
-          <div class="mu">ร่างตอนนี้: ${t && t.transmog ? esc(labelOf(t.transmog)) : "ร่างเดิม"}</div></div>
-        <button class="btn sm" data-mp="pick">👤 เลือกผู้เล่น</button>
-        <button class="btn sm d" data-mp="clear" ${t && t.transmog ? "" : "disabled"}>↩ คืนร่างเดิม</button>
-      </div>
-      <input class="in mp-q" id="mp-q" placeholder="🔍 ค้นหาชื่อ เช่น ฟิก, Ghost, Goblin" value="${esc(q)}" data-keep="no">
-      <div class="mp-cats">${cats}</div>
-      <div class="mp-grid" id="mp-grid">${grid()}</div>
-      <div class="sec"><span class="grow">ชื่อที่เจอในเกมเพิ่มเอง ${X.found} ตัว (จาก NPC รอบตัวผู้เล่น) · เช็กได้ด้วยแชต <code>/morphcheck</code> · v${esc(X.version)}</span><button class="btn sm" data-mp="rescan">↻</button></div></div>`;
+    if (!X.frog && view !== "now") view = "";
+    if (view === "now") return `<div class="nmo">${backBar(`คนที่แปลงอยู่ ${changed().length}`)}${nowList()}</div>`;
+    if (view) return `<div class="nmo">${backBar("ตั้งค่ากบ", fm().btns([['data-mp="view" data-k="set"', "ตั้งค่ารวม", view === "set"], ['data-mp="view" data-k="list"', "สัตว์ที่สุ่มได้", view === "list"]]))}${frogWarn()}${view === "list" ? animals() : settings()}</div>`;
+    return `<div class="nmo">${main()}</div>`;
   }
+
+  // ---------------- กด / พิมพ์ ----------------
   function pick() {
-    SX.pickList("เลือกผู้เล่นที่จะแปลงร่าง", X.players.map((p) => [String(p.id), `${p.name}${p.me ? " (ตัวเอง)" : ""}`, `${p.sub ? `${p.sub} · ` : ""}${p.transmog ? `ตอนนี้: ${labelOf(p.transmog)}` : "ร่างเดิม"}`]),
-      String((tgt() || {}).id), (v) => { target = v; SX.renderAll(); });
+    SX.pickList("แปลงให้ใคร", X.players.map((p) => [String(p.id), `${p.name}${p.me ? " (ตัวเอง)" : ""}`, [p.sub, nowName(p)].filter(Boolean).join(" · ")]), String((tgt() || {}).id), (v) => { target = v; SX.renderAll(); });
   }
   function click(e) {
-    const el = e.target.closest("[data-mp]"); if (!el || el.disabled) return !!e.target.closest(".mp");
-    const d = el.dataset, a = d.mp, t = tgt();
-    if (frogClick(a, d)) return true;
-    if (a === "cat") { cat = d.k; SX.renderAll(); return true; }
+    const el = e.target.closest("[data-mp]"); if (!el) return !e.target.closest("[data-nav-go]") && !!e.target.closest(".nmo");
+    if (el.disabled) return true;
+    const d = el.dataset, a = d.mp, t = tgt(), again = () => { SX.renderAll(); return true; };
+    if (a === "view") { view = d.k; open = ""; return again(); }
+    if (a === "cat") { cat = d.k; q = ""; return again(); }
+    if (a === "beast") { beast = d.k; return again(); }
     if (a === "pick") { pick(); return true; }
-    if (a === "rescan") { act("rescan", {}); return true; }
+    if (a === "fav") { act("fav", { id: d.id }); return true; }
+    if (a === "fcat") { fcat = d.k; open = ""; return again(); }
+    if (a === "fmore") { open = open === d.id ? "" : d.id; return again(); }
+    if (a === "ftog") { act("formSet", { id: d.id, on: !F().list.find((y) => y.id === d.id).on }); return true; }
+    if (a === "fall") { act("formCat", { cat: fcat, on: !!d.v }); return true; }
+    if (a === "ftry") { act("formTry", { id: d.id }); return true; }
+    if (a === "fsnd") { const s = document.querySelector(`[data-an="sounds"][data-id="${CSS.escape(d.id)}"]`); act("formSound", { id: d.id, ...(s ? { sounds: s.value } : {}) }); return true; }
+    if (a === "fset") { act("frogSet", { [d.k]: !F()[d.k] }); return true; }
+    if (a === "clear" && d.pid) { act("clear", { target: d.pid }); return true; }
     if (!t) { SX.toast("ไม่พบผู้เล่น", false); return true; }
-    if (a === "set") { act("set", { target: t.id, id: d.id }); return true; }
-    if (a === "clear") { act("clear", { target: t.id }); return true; }
+    if (a === "clear") act("clear", { target: t.id });
+    if (a === "set") { if (d.id.startsWith("a:")) act("animal", { target: t.id, id: d.id.slice(2) }); else act("set", { target: t.id, id: d.id }); }
     return true;
   }
   function input(e) {
     if (e.target.id !== "mp-q") return false;
     q = e.target.value;
     const g = document.getElementById("mp-grid"); if (g) g.innerHTML = grid();
+    for (const b of document.querySelectorAll('[data-mp="cat"]')) b.classList.toggle("on", !q.trim() && b.dataset.k === cat);
     return true;
   }
-  SX.registerPage(ID, { render, click, input, change, data(d) { X = d; at = Date.now(); if (target != null && !X.players.some((p) => String(p.id) === String(target))) target = null;
+  function change(e) {
+    const k = e.target.dataset && e.target.dataset.an; if (!k) return false;
+    const v = e.target.value.trim(), id = e.target.dataset.id;
+    if (k === "color" || k === "gender") { act("formSet", { id, [k]: v }); e.target.blur(); return true; }
+    if (k === "sounds") { act("formSet", { id, sounds: v }); return true; }
+    if (k === "sec" && v === "") { act("formSet", { id, sec: 0 }); return true; }
+    if (v === "" || !(Number(v) >= 0)) { SX.toast("ใส่เป็นตัวเลข", false); e.target.blur(); SX.renderAll(); return true; }
+    if (["fsec", "fcool", "fcryMin", "fcryMax", "fcryM"].includes(k)) act("frogSet", { [k.slice(1)]: Number(v) }); else act("formSet", { id, [k]: Number(v) });
+    return true;
+  }
+  setInterval(() => {
+    if (!X || view !== "now") return;
+    for (const el of document.querySelectorAll(".nmo [data-left]")) { const p = X.players.find((x) => String(x.id) === el.dataset.left); if (p) el.textContent = leftOf(p); }
+  }, 1000);
+  document.addEventListener("error", (e) => { if (e.target && e.target.classList && e.target.classList.contains("nmo-img")) e.target.remove(); }, true);   // ไม่มีรูป = ใช้อีโมจิ
+  // อัปเดตตัวเลขโดยไม่วาดใหม่ (กำลังพิมพ์ในช่องอยู่)
+  function patch() {
+    for (const el of document.querySelectorAll("[data-bar]")) { const a = F().list.find((x) => x.id === el.dataset.bar); if (a) el.textContent = bar(a); }
+    for (const el of document.querySelectorAll('[data-mp="fcat"]')) { const c = F().cats.find((x) => x.k === el.dataset.k); if (c) el.innerHTML = chipText(c); }
+  }
+  SX.registerPage(ID, { render, click, input, change, data(d) {
+    X = d; at = Date.now(); if (!d) return true;
+    if (target != null && !X.players.some((p) => String(p.id) === String(target))) target = null;
     const el = document.activeElement;
-    if (d && d.frog && tab === "list" && el && el.tagName === "INPUT" && el.dataset.an) { patch(); return false; }   // กำลังพิมพ์อยู่ อย่าวาดทับ
-    return true; } });
+    if (el && el.tagName === "INPUT" && view === "list" && el.dataset.an) { patch(); return false; }
+    if (el && el.id === "mp-q" && !view) { const g = document.getElementById("mp-grid"); if (g) g.innerHTML = grid(); return false; }   // กำลังพิมพ์ชื่ออยู่ อย่าวาดทับ
+    return true;
+  } });
 })();

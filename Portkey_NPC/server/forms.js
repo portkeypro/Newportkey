@@ -3,6 +3,7 @@
 // กินช็อกโกแลตกบ = สุ่มเป็นสัตว์ตามน้ำหนักที่ตั้งไว้ ครบเวลากลับเป็นคนเอง
 // - player.setAnimalForm({ species, color, gender, size }) = ทุกคนเห็น · null = คืนร่าง
 // - รายชื่อ 65 แบบ ใช้ได้จริงกี่แบบดูจาก Player.animalForms() ของเซิร์ฟ
+// - v1.10.0 แอดมินแปลงให้ใครก็ได้ อยู่จนกว่าจะคืนร่างหรือออกเกม · โนม (ทดลอง) อยู่ใน gnome.js
 // - ค่าตั้งอยู่ที่ data/Portkey_NPC/forms.json · ร่างไม่บันทึก (ออกเกม = กลับเป็นคน)
 // =====================================================================
 const ITEM = "chocolate_frog", EFFECT = "frogForm", MENU = "pkfrog";
@@ -13,7 +14,7 @@ const CRY_MIN = [5, 600, 20], CRY_MAX = [5, 600, 40], CRY_M = [5, 100, 30], SOUN
 const FLY_CMS = 900, ATK_GAP = 1000;   // ความเร็วบิน (ซม./วิ ต่อขนาด 1) · กดโจมตีถี่สุด 1 ครั้งต่อวินาที
 const soundList = (v) => [...new Set((Array.isArray(v) ? v : String(v || "").split(/[\s,]+/)).map((x) => String(x).trim()).filter((x) => SOUND_RE.test(x)))].slice(0, SOUND_MAX);
 // รูปสัตว์: สัตว์วิเศษใช้ชุดเดียวกับสมุดสัตว์เลี้ยง ที่เหลืออยู่ใน ui/img/forms · พาธไม่มี / นำหน้า (ใช้ได้ทั้ง fw://resources/ และหน้าแอดมิน)
-const imgOf = (f) => (f.cat !== "beast" ? `Portkey_NPC/ui/img/forms/${f.id}.webp` : `sixski-pets/ui/img/${/Offspring$/.test(f.id) ? `pet_${f.id.replace("Offspring", "")}` : `pet_adult_${f.id}`}.webp`).replace(/[^/]+$/, (n) => n.toLowerCase());
+const imgOf = (f) => f.img || (f.cat !== "beast" ? `Portkey_NPC/ui/img/forms/${f.id}.webp` : `sixski-pets/ui/img/${/Offspring$/.test(f.id) ? `pet_${f.id.replace("Offspring", "")}` : `pet_adult_${f.id}`}.webp`).replace(/[^/]+$/, (n) => n.toLowerCase());
 const CATS = [["wild", "สัตว์ทั่วไป", "🦉"], ["beast", "สัตว์วิเศษ", "🐾"], ["enemy", "มอนสเตอร์", "👹"]];
 // [รหัส, ชื่อไทย, อีโมจิ, น้ำหนักสุ่มเริ่มต้น]
 const WILD = [["GreyCat", "แมวเทา", "🐈", 12], ["Owl", "นกฮูก", "🦉", 12], ["Hare", "กระต่ายป่า", "🐇", 10], ["Squirrel", "กระรอก", "🐿️", 10], ["Rat", "หนู", "🐀", 8], ["Toad", "คางคก", "🐸", 8],
@@ -30,13 +31,17 @@ const FORMS = [
   ...BEAST.flatMap(([id, th, em]) => [{ id, th, em, w: 1, cat: "beast", on: true }, ...(id === "Phoenix" ? [] : [{ id: `${id}Offspring`, th: `ลูก${th}`, em, w: 1, cat: "beast", on: true }])]),
   ...ENEMY.map(([id, th, em]) => ({ id, th, em, w: 0.1, cat: "enemy", on: true })),
 ];
-const BY = new Map(FORMS.map((f) => [f.id, f]));
+// โนมไม่อยู่ในการสุ่มของกบ แอดมินแปลงให้ได้อย่างเดียว
+const GNOME = { id: "Gnome", th: "โนม", em: "🧌", cat: "wild", img: "Portkey_Gnome/ui/img/gnome.webp" };
+const BY = new Map([...FORMS, GNOME].map((f) => [f.id, f]));
 // ลายแมวปราสาท (ใส่ได้เฉพาะนีซเซิล: look "cat")
 const CAT_COATS = [["Default", "เทา"], ["Variation1", "ดำ"], ["Variation2", "สามสี"], ["Variation3", "ส้ม"], ["Variation4", "วิเชียรมาศ"], ["Variation5", "โซมาลี"], ["Variation6", "ลายจุด"], ["Variation7", "ลายทาง"], ["Variation8", "กระดองเต่า"], ["Variation9", "เตอร์กิชแวน"]];
 
 /** env: ตัวช่วยจาก main.js + PlayerClass / Fx ของ ArcaneMP (null = เซิร์ฟไม่มี) + setTimeout, now */
 module.exports = function createForms(env) {
   const { RES, readJson, writeJson, file, num, all, send, chat, log, err, posOf, host, apiOf, nameOf, subOf, refresh, PlayerClass, Fx, Audio, setTimeout, now } = env;
+  const gnome = require("./gnome.js")({ RES, WorldObject: env.WorldObject, vec: env.vec, turn: env.turn, setTimeout, now });
+  const gnomeOk = () => gnome.ok() && !!apiOf("Portkey_Gnome");
   const round1 = (v) => Math.round(v * 10) / 10;
 
   // ---------------- ค่าตั้ง ----------------
@@ -113,13 +118,14 @@ module.exports = function createForms(env) {
     } catch (e) { console.warn(`[${RES}] frog effect: ${e.message}`); }
   }
   const secOf = (id) => cfg.list[id].sec || cfg.sec;
+  const leftOf = (a) => (a.until === Infinity ? 0 : Math.max(0, a.until - now()));   // 0 = ไม่มีเวลาหมด
   const flyOn = (id) => cfg.fly && canFly(id), atkOn = (id) => cfg.attack && attacksOf(id).length > 0;
   const nextCry = () => now() + (cfg.cryMin + Math.random() * (cfg.cryMax - cfg.cryMin)) * 1000;
   function pushForm(p) {
     const a = active.get(p.id); if (!a) return send(p, "pknpc:form", { on: false });
     const f = BY.get(a.id);
-    send(p, "pknpc:form", { on: true, id: f.id, th: f.th, em: f.em, img: `fw://resources/${imgOf(f)}`, left: Math.max(0, a.until - now()), slow: cfg.slow,
-      fly: flyOn(f.id), speed: Math.round(FLY_CMS * cfg.list[f.id].size), attack: atkOn(f.id) });
+    send(p, "pknpc:form", { on: true, id: f.id, th: f.th, em: f.em, img: `fw://resources/${imgOf(f)}`, left: leftOf(a), stay: a.until === Infinity, hide: gnome.has(p), slow: cfg.slow,
+      fly: flyOn(f.id), speed: Math.round(FLY_CMS * (cfg.list[f.id] || { size: 1 }).size), attack: atkOn(f.id) });
   }
   // v1.6.0 เสียงร้อง: คนในระยะได้ยินจากตัวผู้เล่น · ชื่อที่เกมไม่รู้จัก = เตือนใน console ครั้งเดียวต่อชื่อ
   const badSound = new Set();
@@ -131,7 +137,7 @@ module.exports = function createForms(env) {
     }
   }
   function cry(p, a) {
-    const L = cfg.list[a.id].sounds; a.cryAt = nextCry();
+    const L = (cfg.list[a.id] || { sounds: [] }).sounds; a.cryAt = nextCry();
     if (!cfg.sound || !L.length) return;
     playCry(p, L[Math.floor(Math.random() * L.length)], false);
   }
@@ -143,8 +149,7 @@ module.exports = function createForms(env) {
     const L = attacksOf(a.id);
     try { p.playAnimalAttack(L[Math.floor(Math.random() * L.length)]); } catch (e) { console.warn(`[${RES}] animal attack ${a.id}: ${e.message}`); }
   }
-  /** แปลงเป็นสัตว์ คืน "" ถ้าสำเร็จ หรือข้อความที่บอกว่าทำไมไม่ได้ */
-  function wear(p, id) {
+  function wearAnimal(p, id) {
     const c = cfg.list[id];
     const cat = c.color.startsWith("cat:") && id === "Kneazle", color = cat ? c.color.slice(4) : c.color;
     const form = { species: id, size: c.size, ...(cat ? { look: "cat" } : {}), ...(color ? { color } : {}), ...(c.gender ? { gender: c.gender } : {}) };
@@ -153,12 +158,20 @@ module.exports = function createForms(env) {
       delete form.color; delete form.look;   // สีนี้ใช้ไม่ได้แล้ว (เกมอัปเดต) = ให้เกมสุ่มสี
       try { p.setAnimalForm(form); } catch (e2) { return e2.message; }
     }
+    return "";
+  }
+  /** แปลงเป็นสัตว์ คืน "" ถ้าสำเร็จ หรือข้อความที่บอกว่าทำไมไม่ได้ */
+  function wear(p, id, stay) {
+    if (id === GNOME.id) {
+      const why = gnome.start(p); if (why) return why;
+      try { if (p.getAnimalForm && p.getAnimalForm()) p.setAnimalForm(null); } catch { /* ไม่ได้เป็นสัตว์ */ }
+    } else { const why = wearAnimal(p, id); if (why) return why; gnome.stop(p); }
     const old = active.get(p.id);
     let dmg = old ? old.dmg : 1;
     if (!old) { try { const d = Number(p.damageGivenMultiplier); if (Number.isFinite(d)) dmg = d; } catch { /* ใช้ 1 */ } }
     try { if (typeof p.setDamageGivenMultiplier === "function") p.setDamageGivenMultiplier(0); } catch { /* ไม่เป็นไร */ }
     if (old && old.id !== id) send(p, "pknpc:land", {});   // ร่างใหม่อาจบินไม่ได้
-    active.set(p.id, { p, id, until: now() + secOf(id) * 1000, dmg, cryAt: nextCry() });
+    active.set(p.id, { p, id, until: stay ? Infinity : now() + secOf(id) * 1000, dmg, cryAt: nextCry() });
     poof(p); pushForm(p); refresh();
     return "";
   }
@@ -167,7 +180,7 @@ module.exports = function createForms(env) {
     const a = active.get(p.id); if (!a) return false;
     active.delete(p.id);
     send(p, "pknpc:land", {});   // บินอยู่ = ลงพื้นก่อนกลับเป็นคน (คู่มือ ArcaneMP)
-    try { p.setAnimalForm(null); } catch (e) { console.warn(`[${RES}] back to human: ${e.message}`); }
+    if (gnome.has(p)) gnome.stop(p); else try { p.setAnimalForm(null); } catch (e) { console.warn(`[${RES}] back to human: ${e.message}`); }
     try { if (typeof p.setDamageGivenMultiplier === "function") p.setDamageGivenMultiplier(a.dmg); } catch { /* ไม่เป็นไร */ }
     if (a.ate) cools.set(keyOf(p), now());
     poof(p); pushForm(p); refresh();
@@ -201,7 +214,8 @@ module.exports = function createForms(env) {
       if (!last) {
         active.get(p.id).ate = true;
         tell(p, `🐸 คุณกลายเป็น${f.th}! กลับเป็นคนใน ${secOf(f.id)} วินาที${flyOn(f.id) ? " · กด Space สองครั้งเพื่อบิน" : ""}${atkOn(f.id) ? " · คลิกซ้าย = ท่าโจมตี" : ""}${cfg.human ? " · พิมพ์ /human เพื่อกลับก่อนเวลา" : ""}`);
-        log("morph", p, null, { frog: f.id });
+        active.get(p.id).by = "frog";
+        log("morph", p, null, { form: f.id, name: f.th, how: "frog" });
         return "";
       }
       console.warn(`[${RES}] form ${f.id} refused: ${last}`);
@@ -214,7 +228,7 @@ module.exports = function createForms(env) {
       const p = all().find((x) => x.id === pid);
       if (!p) { active.delete(pid); continue; }
       try { const d = Number(p.damageGivenMultiplier); if (d > 0) { a.dmg = d; p.setDamageGivenMultiplier(0); } } catch { /* ไม่เป็นไร */ }   // ระบบอื่นตั้งดาเมจใหม่ระหว่างเป็นสัตว์ (เช่น เลเวลอัป) = จำค่าใหม่ แล้วปิดต่อ
-      let worn = true; try { if (typeof p.getAnimalForm === "function") worn = !!p.getAnimalForm(); } catch { /* ถือว่ายังอยู่ */ }
+      let worn = true; try { if (!gnome.has(p) && typeof p.getAnimalForm === "function") worn = !!p.getAnimalForm(); } catch { /* ถือว่ายังอยู่ */ }
       if (a.until <= now()) back(p, "หมดฤทธิ์กบ กลับเป็นคนแล้ว");
       else if (!worn) back(p, "");
       else if (isDown(p)) back(p, "หมดสติ จึงกลับเป็นคน");
@@ -260,12 +274,12 @@ module.exports = function createForms(env) {
 
   // ---------------- หน้าแอดมิน ----------------
   function state() {
-    return { api: !!info, bag: bagOk, item: ITEM, on: cfg.on, sec: cfg.sec, cool: cfg.cool, human: cfg.human, slow: cfg.slow, noDungeon: cfg.noDungeon,
+    return { api: !!info, gnome: gnomeOk() ? { id: GNOME.id, th: GNOME.th, em: GNOME.em, img: imgOf(GNOME) } : null, bag: bagOk, item: ITEM, on: cfg.on, sec: cfg.sec, cool: cfg.cool, human: cfg.human, slow: cfg.slow, noDungeon: cfg.noDungeon,
       fly: cfg.fly, attack: cfg.attack, sound: cfg.sound, cryMin: cfg.cryMin, cryMax: cfg.cryMax, cryM: cfg.cryM, audio: !!(Audio && typeof Audio.playSoundOnPlayer === "function"),
       lim: { sec: SEC, cool: COOL, size: SIZE, cryMin: CRY_MIN, cryMax: CRY_MAX, cryM: CRY_M, sounds: SOUND_MAX },
       cats: CATS.map(([k, label, icon]) => ({ k, label, icon })), coats: CAT_COATS.map(([id, th]) => [`cat:${id}`, `แมวปราสาท: ${th}`]),
       list: FORMS.map((f) => ({ id: f.id, th: f.th, em: f.em, img: imgOf(f), cat: f.cat, ok: usable(f.id), colors: usable(f.id) ? info.get(f.id).colors : [], canFly: canFly(f.id), attacks: attacksOf(f.id).length, ...cfg.list[f.id] })),
-      now: [...active.values()].map((a) => ({ pid: a.p.id, name: nameOf(a.p), sub: subOf(a.p), id: a.id, th: BY.get(a.id).th, em: BY.get(a.id).em, left: Math.max(0, a.until - now()) })) };
+      now: [...active.values()].map((a) => ({ pid: a.p.id, name: nameOf(a.p), sub: subOf(a.p), id: a.id, th: BY.get(a.id).th, em: BY.get(a.id).em, img: imgOf(BY.get(a.id)), by: a.by || "", left: leftOf(a) })) };
   }
   const acts = {
     formSet(a, d) {
@@ -311,8 +325,21 @@ module.exports = function createForms(env) {
       const b = blocked(a); if (b) return err(b);
       if (!usable(f.id)) return err("เซิร์ฟนี้ยังไม่มีสัตว์ตัวนี้");
       const why = wear(a, f.id); if (why) return err(`แปลงไม่ได้: ${why}`);
-      active.get(a.id).ate = false;
+      Object.assign(active.get(a.id), { ate: false, by: "self" });
+      log("morph", a, null, { form: f.id, name: f.th, how: "self" });
       return `ลองเป็น${f.th} ${secOf(f.id)} วินาที`;
+    },
+    // v1.10.0 แอดมินแปลงใครก็ได้เป็นสัตว์ · อยู่จนกว่าจะคืนร่างหรือออกเกม
+    animal(a, d) {
+      const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
+      const f = BY.get(String(d.id || "")); if (!f) return err("ไม่รู้จักสัตว์นี้");
+      if (f === GNOME) { if (!gnomeOk()) return err("ไม่พบ Portkey_Gnome · เป็นโนมไม่ได้"); if (isDown(t)) return err("หมดสติอยู่ แปลงร่างไม่ได้"); if (isRiding(t)) return err("ลงจากพาหนะก่อน แล้วค่อยแปลงร่าง"); }
+      else { const b = blocked(t); if (b) return err(b); if (!usable(f.id)) return err("เซิร์ฟนี้ยังไม่มีสัตว์ตัวนี้"); }
+      const why = wear(t, f.id, true); if (why) return err(`แปลงไม่ได้: ${why}`);
+      const how = t === a ? "self" : "admin"; Object.assign(active.get(t.id), { ate: false, by: how });
+      log("morph", a, t === a ? null : t, { form: f.id, name: f.th, how });
+      if (t !== a) tell(t, `แอดมินแปลงร่างคุณเป็น${f.th}`);
+      return `แปลง ${nameOf(t)} เป็น${f.th}แล้ว`;
     },
     // v1.6.0 ลองฟังเสียง: เล่นให้แอดมินคนเดียว (ช่องที่พิมพ์อยู่ หรือเสียงที่บันทึกไว้)
     formSound(a, d) {
@@ -322,12 +349,6 @@ module.exports = function createForms(env) {
       const ev = L[Math.floor(Math.random() * L.length)];
       if (!playCry(a, ev, true)) return err(`เล่นเสียง ${ev} ไม่ได้ (ดู console ของเซิร์ฟ)`);
       return `🔊 ${ev}${L.length > 1 ? ` (สุ่ม 1 จาก ${L.length} เสียง)` : ""} · ถ้าไม่ได้ยิน แปลว่าเกมไม่มีเสียงชื่อนี้`;
-    },
-    formBack(a, d) {
-      const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
-      if (!back(t, t === a ? "" : "แอดมินคืนร่างให้คุณแล้ว")) return err("ผู้เล่นนี้เป็นคนอยู่แล้ว");
-      log("morph", a, t, { frog: "(คืนร่าง)" });
-      return `คืนร่างให้ ${nameOf(t)} แล้ว`;
     },
   };
 
@@ -341,21 +362,21 @@ module.exports = function createForms(env) {
   function lines(p) {
     const a = active.get(p.id), n = info ? FORMS.filter((f) => usable(f.id)).length : 0;
     return [`Frog: ${cfg.on ? "ON" : "OFF"} · animals usable ${n}/${FORMS.length} · in the draw ${pool().length} · animal API ${info ? "OK" : "MISSING"} · bag ${bagOk ? "OK" : "MISSING"}`,
-      `Time ${cfg.sec}s · rest ${cfg.cool}s · you are ${a ? `${a.id}, ${Math.ceil((a.until - now()) / 1000)}s left` : "human"} · can eat now: ${refuse(p) ? "no" : "yes"}`,
+      `Time ${cfg.sec}s · rest ${cfg.cool}s · you are ${a ? `${a.id}, ${a.until === Infinity ? "until turned back" : `${Math.ceil((a.until - now()) / 1000)}s left`}` : "human"} · can eat now: ${refuse(p) ? "no" : "yes"}`,
       `Fly ${cfg.fly ? "ON" : "OFF"} (${FORMS.filter((f) => canFly(f.id)).length} can fly) · attacks ${cfg.attack ? "ON" : "OFF"} (${FORMS.filter((f) => attacksOf(f.id).length).length} have them) · cries ${cfg.sound ? "ON" : "OFF"} every ${cfg.cryMin}-${cfg.cryMax}s, ${cfg.cryM} m (${FORMS.filter((f) => cfg.list[f.id].sounds.length).length} animals have sounds) · Audio ${Audio && typeof Audio.playSoundOnPlayer === "function" ? "OK" : "MISSING"}${a ? ` · you: fly ${flyOn(a.id) ? "yes" : "no"}, attack ${atkOn(a.id) ? "yes" : "no"}` : ""}`];
   }
 
   return {
-    ITEM, EFFECT, FORMS, state, acts, lines, human, tick, back, registerBag, pushForm, attack,
+    ITEM, EFFECT, FORMS, step: gnome.step, STEP_MS: gnome.STEP_MS, state, acts, lines, human, tick, back, registerBag, pushForm, attack,
     start() { scan(); registerBag(); },
     bagReady: () => bagOk,
     bagGone() { bagOk = false; },
     setRiding(p, on) { if (on) riding.add(p.id); else riding.delete(p.id); if (on && active.has(p.id)) tell(p, NO_RIDE, false); },
-    left(p) { const a = active.get(p.id); if (a && a.ate) cools.set(keyOf(p), now()); active.delete(p.id); riding.delete(p.id); },
+    left(p) { const a = active.get(p.id); if (a && a.ate) cools.set(keyOf(p), now()); gnome.stop(p, true); active.delete(p.id); riding.delete(p.id); },
     stop() {
       for (const a of [...active.values()]) back(a.p, "");
       const B = bag(); if (B) { try { B.unregisterItemMenu(MENU); B.unregisterEffect(EFFECT); } catch { /* ไม่เป็นไร */ } }
     },
-    formOf: (p) => { const a = active.get(p.id); return a ? { id: a.id, th: BY.get(a.id).th, left: Math.max(0, a.until - now()) } : null; },
+    formOf: (p) => { const a = active.get(p.id); return a ? { id: a.id, th: BY.get(a.id).th, left: leftOf(a) } : null; },
   };
 };

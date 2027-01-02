@@ -194,9 +194,11 @@ function walkSlow(on) {
   if (on) { const now = safe(() => g.get(), ""); if (gaitWas === null) gaitWas = now === "walk" || now === "slowwalk" || now === "fastwalk" ? "walk" : "jog"; if (now === "jog" || now === "sprint" || now === "idle") safe(() => g.set("walk")); }
   else if (gaitWas !== null) { const was = gaitWas; gaitWas = null; safe(() => g.set(was)); }
 }
-function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { th: form.th, em: form.em, img: form.img, dark: formDark, left: Math.max(0, form.until - Date.now()) })); }
+function showForm() { if (formView !== null && formReady && form) safe(() => Web.emit(formView, "form:show", { th: form.th, em: form.em, img: form.img, dark: formDark, left: Math.max(0, form.until - Date.now()), stay: form.stay })); }
 function closeForm() { if (formView !== null) safe(() => Web.destroyView(formView)); formView = null; formReady = false; }
-function human() { land(); if (!form) return; form = null; locks(true); walkSlow(false); }
+let bodyOff = false;   // v1.10.0 โนม: ซ่อนตัวคนบนจอตัวเองด้วย (เซิร์ฟซ่อนให้คนอื่นแล้ว)
+function body(hide) { if (bodyOff === hide) return; bodyOff = hide; safe(() => LocalPlayer.setVisible(!hide)); }
+function human() { land(); body(false); if (!form) return; form = null; locks(true); walkSlow(false); }
 
 // ---------------- v1.6.0 🕊️ บิน (สัตว์ที่บินได้) ตามคู่มือ ArcaneMP "Flying" ----------------
 // Space สองครั้ง = ขึ้นบิน · W/A/S/D ตามทิศกล้อง · Space ขึ้น · Ctrl ลง · ลงใกล้พื้น = แตะพื้นเอง
@@ -266,10 +268,10 @@ Events.on("pknpc:land", () => land());
 Events.on("pknpc:form", (raw) => {
   const d = parse(raw);
   if (!d.on) { human(); closeForm(); return; }
-  form = { th: String(d.th || ""), em: String(d.em || ""), img: String(d.img || ""), slow: d.slow !== false, until: Date.now() + (Number(d.left) || 0),
+  form = { th: String(d.th || ""), em: String(d.em || ""), img: String(d.img || ""), slow: d.slow !== false, stay: d.stay === true, until: Date.now() + (Number(d.left) || 0),
     fly: d.fly === true, speed: Math.min(3000, Math.max(100, Number(d.speed) || 900)), attack: d.attack === true };
   if (flight) { flight.speed = form.speed; if (!form.fly) flight.sink = true; }   // ปิดบินระหว่างบิน = ค่อย ๆ ลง
-  locks(false); walkSlow(form.slow); offMount();
+  locks(false); walkSlow(form.slow); offMount(); body(d.hide === true);
   if (formView === null) {
     formReady = false;
     formView = safe(() => Web.createView(`fw://resources/${RES}/ui/form.html`, { focus: false, zIndex: 41 }), null);
