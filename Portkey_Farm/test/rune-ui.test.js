@@ -52,6 +52,13 @@ const UI = path.join(__dirname, "..", "ui");
   ok("กดไม่ตรงจุด = ยังปลูกได้ (ส่งผลกดไปให้เซิร์ฟตัดสิน)", miss.length === 1 && miss[0][1].presses.length === 3);
   ok("กดไม่ตรง = ในหน้าไม่นับเป็นจุดโดน", (await page.evaluate(() => hits.filter(Boolean).length)) === 0);
 
+  // v3.28.0 เสียงของเกม: หน้าไม่เล่นเอง ส่งชื่อให้เกมเล่น
+  await open(); await page.evaluate(() => { window.sent = []; });
+  await fire("rune:init", { tok: "g", steps: STEPS.slice(0, 1), win: 0.07, bonus: 5, perf: "wwise:diffindo_cast", draw: "wwise:Nurturing_Herbology_Grow_Play", vol: 80 });
+  await playStep(0);
+  const gs = await sent("rune:gsnd"), gstop = await sent("rune:gsndStop");
+  ok("เสียงของเกม: เริ่มลาก = ส่งชื่อเสียงลาก (พร้อมวินาที) · ตรงจุด = ส่งชื่อเสียงเพอร์เฟกต์ 3 ครั้ง · จบ = สั่งหยุดเสียงลาก",
+    gs.length === 4 && gs[0][1].ev === "Nurturing_Herbology_Grow_Play" && gs[0][1].k === "draw" && gs[0][1].sec === 2 && gs.slice(1).every((x) => x[1].ev === "diffindo_cast" && x[1].k === "perf") && gstop.length >= 1 && gstop[0][1].k === "draw", [gs, gstop]);
   await open(); await fire("rune:init", { tok: "c", steps: STEPS, bonus: 5 });
   await page.keyboard.press("Escape");
   ok("Esc = ยกเลิกการปลูก", (await sent("rune:cancel")).length === 1 && (await sent("rune:ok")).length === 0);

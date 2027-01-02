@@ -15,7 +15,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_FishLab";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 const EFFECTS = "Portkey_Effects";
 const FX_MOMENTS = ["start", "peak", "trail", "end"];
 const FXREF_RX = /^(fx|combo):[A-Za-z0-9_-]{1,40}$/;
@@ -54,10 +54,13 @@ function findResDir() {
 }
 // v1.4.0 เสียงมาจาก 📚 คลังกลางของหน้า 🎬 (Portkey_Effects/ui/sounds) ที่เดียว · ชื่อไทยจาก api.sounds() ของ Portkey_Effects
 const SOUND_DIR = (typeof globalThis.__PKFLAB_SOUND_DIR === "string" && globalThis.__PKFLAB_SOUND_DIR) || path.join(path.resolve(findResDir(), ".."), "Portkey_Effects", "ui", "sounds");
-function soundFiles() { try { return fs.readdirSync(SOUND_DIR).filter((f) => SOUND_RX.test(f)).sort(); } catch { return []; } }
+// v1.5.0 + เสียงของเกม (wwise:<ชื่อ>) ที่เอาเข้าคลังเสียงของ Portkey_Effects แล้ว (ต่อท้ายไฟล์)
+const GSND_RX = /^wwise:[A-Za-z0-9_]{1,120}$/;
+function gameSounds() { const E = effects(); if (!E || typeof E.sounds !== "function") return []; try { return (E.sounds({ game: true }) || []).map((x) => x && String(x.file || "")).filter((f) => GSND_RX.test(f)); } catch { return []; } }
+function soundFiles() { let L = []; try { L = fs.readdirSync(SOUND_DIR).filter((f) => SOUND_RX.test(f)).sort(); } catch { L = []; } return L.concat(gameSounds()); }
 function soundNames() {
   const out = {}, E = effects();
-  if (E && typeof E.sounds === "function") { try { for (const x of E.sounds() || []) if (x && typeof x.file === "string" && typeof x.name === "string") out[x.file] = x.name.slice(0, 50); } catch { /* ใช้ชื่อไฟล์ */ } }
+  if (E && typeof E.sounds === "function") { try { for (const x of E.sounds({ game: true }) || []) if (x && typeof x.file === "string" && typeof x.name === "string") out[x.file] = x.name.slice(0, 50); } catch { /* ใช้ชื่อไฟล์ */ } }
   return out;
 }
 const DATA_DIR = (typeof globalThis.__PKFLAB_DATA_DIR === "string" && globalThis.__PKFLAB_DATA_DIR) || path.join(path.resolve(findResDir(), "..", ".."), "data", RES);
@@ -131,7 +134,7 @@ function cleanSounds(v, base) {
   const o = v && typeof v === "object" ? v : {}, out = {};
   for (const k of MOMENTS) {
     const a = o[k] && typeof o[k] === "object" ? o[k] : {}, b = base[k] || { file: "", vol: 0.8 };
-    out[k] = { file: typeof a.file === "string" && (a.file === "" || SOUND_RX.test(a.file)) ? a.file : b.file, vol: r2(num(a.vol, 0, 1, b.vol)) };
+    out[k] = { file: typeof a.file === "string" && (a.file === "" || SOUND_RX.test(a.file) || GSND_RX.test(a.file)) ? a.file : b.file, vol: r2(num(a.vol, 0, 1, b.vol)) };
   }
   return out;
 }
@@ -409,7 +412,7 @@ const ADMIN = {
   snd(p, d) {
     if (!FX_MOMENTS.includes(d.k)) return null;
     const f = typeof d.file === "string" ? d.file : null;
-    if (f === null || (f !== "" && !(SOUND_RX.test(f) && soundFiles().includes(f)))) return { ok: false, msg: "ไม่พบไฟล์เสียงนี้ในคลังกลาง" };
+    if (f === null || (f !== "" && !((SOUND_RX.test(f) || GSND_RX.test(f)) && soundFiles().includes(f)))) return { ok: false, msg: "ไม่พบไฟล์เสียงนี้ในคลังกลาง" };
     setCur({ ...config, sounds: { ...config.sounds, [d.k]: { ...config.sounds[d.k], file: f } } }); saveSoon();
     return { ok: true, msg: f ? `🔊 ตั้งเสียง ${soundNames()[f] || f} แล้ว` : "🔇 ปิดเสียงช่วงนี้แล้ว" };
   },

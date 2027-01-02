@@ -34,7 +34,7 @@ function boot(opts) {
     registerEffect: (d) => effects.set(d.type, d), unregisterEffect: (t) => effects.delete(t),
   };
   const sent = [], chats = [], played = [], stopped = []; let sid = 0;
-  const Audio = { bankFor: (ev) => (/^zz_typed/i.test(ev) ? "Bank_Typed" : ""), playSoundForPlayer: (pl, ev, o) => { played.push([clock, "me", ev, o]); return ++sid; },
+  const Audio = { bankFor: (ev) => (/^zz_typed/i.test(ev) ? "Bank_Typed" : /^diffindo/i.test(ev) ? "Diffindo_Bank" : ""), playSoundForPlayer: (pl, ev, o) => { played.push([clock, "me", ev, o]); return ++sid; },
     playSoundAt: (ev, x, y, z, o) => { played.push([clock, "at", ev, o, [x, y, z]]); return ++sid; }, playSoundOnPlayer: (pl, ev, o) => { played.push([clock, "on", ev, o]); return ++sid; }, stopSound: (id) => { stopped.push(id); return true; } };
   const p = { id: 3, nickname: "Admin", accountId: "a3", health: 100, location: () => ({ x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }),
     emit: (ev, d) => sent.push([clock, ev, JSON.parse(d)]), sendChat: (m) => chats.push(m), clearProp: () => equips.push([clock, "(clear)"]), equipProp() {}, setHealth(h) { this.health = h; } };
@@ -44,7 +44,7 @@ function boot(opts) {
     Fx: { catalog: () => [], create: (k, pth, o) => { fxMade.push([clock, pth, o]); return {}; }, destroy() {} },
     WorldObject: { create: (k, m) => { objMade.push([clock, m]); return {}; }, destroy() {} },
     Exports: { get: (r) => { if (r === "sixski-admin" && !opts.noHost) return host; if (r === "Portkey_Bag" && !opts.noBag) return bag; throw new Error("no"); }, register() {} },
-    PlayerManager: { getAll: () => [p] }, ...(opts.noAudio ? {} : { Audio }) };
+    PlayerManager: { getAll: () => [p] }, Buffer, ...(opts.noAudio ? {} : { Audio }) };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
   return { played, stopped, chats,  handlers, clientOn, fxMade, objMade, setsFile, dataDir, ctx, host, pages, perms, effects, equips, sent, p, run, tmp, R: (c) => vm.runInContext(c, ctx), act: (t, d) => pages[0].act(p, t, d) };
@@ -173,16 +173,22 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("7 game sounds in library with Thai names", gs.length === 7 && gs.some((x) => x.file === "wwise:diffindo_cast" && /ร่าย Diffindo/.test(x.name)) && gs.some((x) => x.file === "wwise:Nurturing_Herbology_Grow_Play" && x.folder === "Nurturing/Nurturing_Herbology/Herbology"), gs);
   ok("file sounds still there", st0.sounds.some((x) => x.file === "wand-perfect.mp3" && !x.game));
   ok("api.sounds() = files only (farm/fishing/fishlab play in a web page) · {game:true} = all", G.R("api").sounds().every((x) => !/^wwise:/.test(x.file)) && G.R("api").sounds({ game: true }).filter((x) => x.game).length === 7);
-  G.host.pageEvent = (p, id, ev, d) => (G.ev = [ev, d]);
+  G.evs = []; G.host.pageEvent = (p, id, ev, d) => { G.ev = [ev, d]; G.evs.push([ev, d]); };
   G.act("gsndFind", { q: "diffindo cast", top: "" });
   ok("search: words must all match, tells library state", G.ev[0] === "fx.gsnd" && G.ev[1].rows.every((r) => /diffindo/i.test(r.e) && /cast/i.test(r.e)) && G.ev[1].rows.length === 4 && G.ev[1].rows.find((r) => r.e === "diffindo_cast").in === true && G.ev[1].rows.find((r) => r.e === "diffindo_cast_motion").in === false, G.ev[1].rows);
   G.act("gsndFind", { q: "", top: "Music" });
   ok("search by top folder + folder counts + max 200 rows", G.ev[1].found > 250 && G.ev[1].rows.length === 200 && G.ev[1].rows.every((r) => /^Music/.test(r.f)) && G.ev[1].tops[0][0] === "MagicalCreatures", [G.ev[1].found, G.ev[1].tops[0]]);
   G.played.length = 0;
-  ok("hear a game sound: only for me, with its stop name", G.act("gsndHear", { ev: "diffindo_cast" }) === null && G.played.length === 1 && G.played[0][1] === "me" && G.played[0][2] === "diffindo_cast" && G.played[0][3].duration === 8, G.played);
+  const hr = G.act("gsndHear", { ev: "diffindo_cast" });
+  ok("hear a game sound: only for me, loads its bank first, says so", /ชุดเสียง Diffindo_Bank/.test(hr) && G.played.length === 1 && G.played[0][1] === "me" && G.played[0][2] === "diffindo_cast" && G.played[0][3].duration === 30 && G.played[0][3].bank === "Diffindo_Bank", [hr, G.played]);
   const mc = G.R("gameList()").find((x) => x.stop);
   G.played.length = 0; G.act("gsndHear", { ev: mc.ev });
   ok("hear a _Play sound: posts its _Stop when it ends", G.played[0][3].stopEvent === mc.stop && G.stopped.length === 1, [mc, G.played[0]]);
+  G.evs.length = 0; G.act("gsndHear", { ev: "diffindo_cast" });
+  ok("v3.4.0 hear tells the page it started (for the play bar)", G.evs.some(([n, d]) => n === "fx.gplay" && d.ev === "diffindo_cast" && d.ok === true && d.max === 30), G.evs);
+  const ns = G.stopped.length; ok("v3.4.0 ⏹ stops what I'm hearing", G.act("gsndStop", {}) === null && G.stopped.length === ns + 1);
+  ok("v3.4.0 🚫 hide: gone from search, counted, kept", /ซ่อน/.test(G.act("gsndHide", { ev: "diffindo_cast" })) && (G.act("gsndFind", { q: "diffindo cast" }), !G.ev[1].rows.some((r) => r.e === "diffindo_cast") && G.ev[1].hidden === 1) && G.R("data.gsHide.length") === 1);
+  ok("hide twice = once · unknown refused · unhide all", (G.act("gsndHide", { ev: "DIFFINDO_CAST" }), G.R("data.gsHide.length") === 1) && /ไม่มีเสียง/.test(G.act("gsndHide", { ev: "zz_unknown" }).error) && /คืน/.test(G.act("gsndHide", { all: true })) && G.R("data.gsHide.length") === 0);
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
@@ -195,7 +201,7 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   G.run(700); G.played.length = 0; G.sent.length = 0; const t0 = G.R("Date.now()");
   G.R("api").play(G.p, { combo: gid }, { at: { x: 5, y: 6, z: 7, areaId: "Overland" } }); G.run(10);
   const pl = G.played.map(([t, k, ev, o, at]) => [(t - t0) / 1000, k, ev, o, at]);
-  ok("play: game sound for me at its time", pl.some(([t, k, ev]) => t === 0.5 && k === "me" && ev === "diffindo_cast"), pl);
+  ok("play: game sound for me at its time, with its bank", pl.some(([t, k, ev, o]) => t === 0.5 && k === "me" && ev === "diffindo_cast" && o.bank === "Diffindo_Bank"), pl);
   ok("play: near game sound at the spot, range in cm, cut at 'to'", pl.some(([t, k, ev, o, at]) => t === 1.2 && k === "at" && ev === "diffindo_impact" && o.range === 2000 && o.duration === 2 && o.map === "Overland" && at.join() === "5,6,7"), pl);
   ok("play: mp3 still goes to the screen, game names do not", G.sent.filter((x) => x[1] === "pkfx:snd").every((x) => x[2].items.every((i) => !/^wwise:/.test(i.file))) && G.sent.some((x) => x[1] === "pkfx:snd" && x[2].items[0].file === "pop.mp3"));
   G.played.length = 0; G.stopped.length = 0; G.R("api").play(G.p, { combo: gid }); G.run(0.8); G.R("api").stop(G.p); const cut = G.R("Date.now()"); G.run(5);
@@ -208,8 +214,22 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("library saved · starters not added twice after restart", saved.gsStarters === true && saved.gsnd.length === 8 && !saved.gsnd.some((g) => g.ev === "diffindo_cast"), saved.gsnd);
   const N = boot({ noAudio: true, noGame: true });
   ok("no Audio / no gamedata: page still works, nothing added", J(N.pages[0].state(N.p).ext).gameTotal === 0 && J(N.pages[0].state(N.p).ext).audioOn === false && /ไม่มีเสียง/.test(N.act("gsndHear", { ev: "diffindo_cast" }).error));
+  // v3.4.0 📤 เพิ่มไฟล์เสียงจากเครื่อง
+  const U = boot(), dir = path.join(U.tmp, "resources", "Portkey_Effects", "ui", "sounds");
+  const mp3 = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(250 * 1024, 7)]), CH = 96 * 1024, n = Math.ceil(mp3.length / CH);
+  const rs = []; for (let i = 0; i < n; i++) rs.push(U.act("sndUp", { id: "u1", i, n, file: "My Sound!.mp3", name: "เสียงของฉัน", data: mp3.subarray(i * CH, (i + 1) * CH).toString("base64") }));
+  const us = J(U.pages[0].state(U.p).ext).sounds.find((x) => x.file === "My-Sound.mp3");
+  ok("upload in pieces: saved with a safe name + Thai name, marked as uploaded", rs.slice(0, -1).every((r) => r === null) && /เพิ่มเสียง "เสียงของฉัน"/.test(rs[n - 1]) && fs.readFileSync(path.join(dir, "My-Sound.mp3")).equals(mp3) && us && us.name === "เสียงของฉัน" && us.up === true, [rs[n - 1], us]);
+  U.act("sndUp", { id: "u2", i: 0, n: 1, file: "My Sound.mp3", data: mp3.subarray(0, 2000).toString("base64") });
+  ok("same name again = new file name, not overwritten", fs.existsSync(path.join(dir, "My-Sound-2.mp3")) && fs.readFileSync(path.join(dir, "My-Sound.mp3")).length === mp3.length);
+  ok("not a sound file = refused", /ไม่ใช่ไฟล์เสียง/.test(U.act("sndUp", { id: "u3", i: 0, n: 1, file: "x.mp3", data: Buffer.from("<script>alert(1)</script>").toString("base64") }).error) && !fs.existsSync(path.join(dir, "x.mp3")));
+  ok("out of order / too big = refused", /ไม่ครบ/.test(U.act("sndUp", { id: "u4", i: 1, n: 2, file: "a.mp3", data: "AAAA" }).error) && /ใหญ่เกิน|ไม่ครบ|เสียหาย/.test(JSON.stringify([...Array(25)].map((_, i) => U.act("sndUp", { id: "u5", i, n: 25, file: "big.mp3", data: Buffer.alloc(96 * 1024, 1).toString("base64") })).filter(Boolean).pop())));
+  ok("ogg and wav by their header", /เพิ่ม/.test(U.act("sndUp", { id: "o", i: 0, n: 1, file: "b.ogg", data: Buffer.concat([Buffer.from("OggS"), Buffer.alloc(20)]).toString("base64") })) && /เพิ่ม/.test(U.act("sndUp", { id: "w", i: 0, n: 1, file: "c.wav", data: Buffer.concat([Buffer.from("RIFF0000WAVE"), Buffer.alloc(20)]).toString("base64") })) && fs.existsSync(path.join(dir, "b.ogg")) && fs.existsSync(path.join(dir, "c.wav")));
+  ok("rename any library file (starter too) · empty = back to default", /ตั้งชื่อ/.test(U.act("sndName", { file: "pop.mp3", name: "ป๊อปใหม่" })) && J(U.pages[0].state(U.p).ext).sounds.find((x) => x.file === "pop.mp3").name === "ป๊อปใหม่" && (U.act("sndName", { file: "pop.mp3", name: "" }), !/ป๊อปใหม่/.test(J(U.pages[0].state(U.p).ext).sounds.find((x) => x.file === "pop.mp3").name)) && U.act("sndName", { file: "../x.mp3", name: "a" }).error);
+  ok("delete only uploaded files", /ลบได้เฉพาะ/.test(U.act("sndDel", { file: "pop.mp3" }).error) && fs.existsSync(path.join(dir, "pop.mp3")) && /ลบไฟล์/.test(U.act("sndDel", { file: "My-Sound-2.mp3" })) && !fs.existsSync(path.join(dir, "My-Sound-2.mp3")));
+  ok("uploaded file plays like any library file", (U.sent.length = 0, U.R("api").playSound(U.p, "My-Sound.mp3")) === true);
   const S3 = boot({ can: () => false });
-  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
+  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
 }
 
 // ---- /fxcheck ----

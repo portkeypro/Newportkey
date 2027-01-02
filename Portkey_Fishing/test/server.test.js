@@ -139,7 +139,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.19.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.20.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 + 5, "9 fish + 5 baits");
@@ -400,7 +400,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.19.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.20.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));
@@ -1271,6 +1271,10 @@ test("v1.13 admin ⏱ water + sounds: set, bounds, bad file refused, reset; chec
   assert.strictEqual(tm.sounds.win.file, "chime.mp3"); assert.strictEqual(tm.sounds.win.vol, 100);
   w.admin(adm, "timing", { sounds: { win: { file: "../evil.js" } } });
   assert.strictEqual(pg.state(adm).timing.sounds.win.file, "chime.mp3", "bad name refused");
+  w.admin(adm, "timing", { sounds: { win: { file: "wwise:diffindo_cast" } } });
+  assert.strictEqual(pg.state(adm).timing.sounds.win.file, "wwise:diffindo_cast", "v1.20.0 game sound name kept");
+  w.admin(adm, "timing", { sounds: { win: { file: "wwise:bad name" } } });
+  assert.strictEqual(pg.state(adm).timing.sounds.win.file, "wwise:diffindo_cast", "bad game name refused");
   w.admin(adm, "timing", { sounds: { lose: { file: "" } } });
   assert.strictEqual(pg.state(adm).timing.sounds.lose.file, "", "empty = no sound");
   assert.ok(Array.isArray(tm.soundFiles), "admin gets the sound list");

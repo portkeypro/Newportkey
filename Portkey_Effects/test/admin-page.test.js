@@ -13,7 +13,7 @@ function server() {
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   for (const f of fs.readdirSync(path.join(ROOT, "ui", "sounds"))) fs.copyFileSync(path.join(ROOT, "ui", "sounds", f), path.join(resDir, "ui", "sounds", f));
   fs.mkdirSync(path.join(resDir, "gamedata")); fs.copyFileSync(path.join(ROOT, "gamedata", "sounds.tsv"), path.join(resDir, "gamedata", "sounds.tsv"));
-  const pages = [], events = [], played = [];
+  const pages = [], events = [], played = [], stopped = [];
   const host = { registerPage: (d) => { pages.push(d); return true; }, can: () => true, log() {}, notify() {}, sidOf: (p) => p.id, menuKey: () => "home",
     pageEvent: (p, id, ev, d) => events.push([ev, d]), hold() { host.held = true; }, release() {}, refreshMenus() {}, refreshPage() {}, registerPerms() {}, unregisterPage() {} };
   const lib = { anims: [{ name: "ถือเค้ก", path: "/Game/A/HoldPose.HoldPose", cat: "ถือ" }, { name: "ดื่ม", path: "/Game/A/Drink.Drink", cat: "กิน" }], props: [{ name: "คัพเค้ก", path: "/Game/P/Cake.Cake", cat: "ของกิน", hold: { hand: "r", pose: "/Game/A/HoldPose.HoldPose" } }, { name: "ขวดยา", path: "/Game/P/Bottle.Bottle", cat: "ของ" }] };
@@ -22,11 +22,11 @@ function server() {
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON,
     Fx: { create: () => ({}), destroy() {}, catalog: () => [{ path: "/Game/FX/Glow.Glow", name: "Glow" }, { path: "/Game/VFX/Crumbs.Crumbs", name: "Crumbs" }] }, Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "Portkey_Bag") return bag; throw new Error("no"); }, register() {} },
-    PlayerManager: { getAll: () => [p] }, Audio: { bankFor: () => "", playSoundForPlayer: (pl, ev) => { played.push(ev); return played.length; }, stopSound() {} } };
+    PlayerManager: { getAll: () => [p] }, Buffer, Audio: { bankFor: () => "", playSoundForPlayer: (pl, ev) => { played.push(ev); return /pulse/.test(ev) ? 0 : played.length; }, stopSound() { stopped.push(1); } } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
   const page = pages[0];
-  return { played, host, state: () => page.state(p), act: (t, d) => { events.length = 0; const r = page.act(p, t, d); return { r, events: events.splice(0) }; }, run: (c) => vm.runInContext(c, ctx) };
+  return { played, stopped, host, state: () => page.state(p), act: (t, d) => { events.length = 0; const r = page.act(p, t, d); return { r, events: events.splice(0) }; }, run: (c) => vm.runInContext(c, ctx) };
 }
 function bagState() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bagp-"));
@@ -124,13 +124,39 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   ok("v3.3.0 library shows the 7 game sounds with a Thai name box", (await page.$$("[data-fxl-gname]")).length === 7 && (await page.inputValue('[data-fxl-gname="diffindo_cast"]')) === "✂️ ร่าย Diffindo");
   await page.click('[data-fxl-hear="wwise:diffindo_cast"]'); await page.waitForTimeout(100);
   ok("▶ on a game sound plays it in game", S.played.includes("diffindo_cast"), S.played);
+  await page.waitForSelector("#fx-player [data-fxp-stop]"); await page.waitForTimeout(1100);
+  ok("v3.4.0 play bar: name, running time, stop button", /diffindo_cast/.test(await page.textContent("#fx-player")) && /กำลังเล่นในเกม/.test(await page.textContent("#fx-player")) && /0:0[1-9]/.test(await page.textContent(".fxp-t")), await page.textContent("#fx-player"));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "play-bar.png") });
+  await page.click("[data-fxp-stop]"); await page.waitForTimeout(100);
+  ok("⏹ stops the sound in game", S.stopped.length > 0 && !(await page.$("#fx-player [data-fxp-stop]")));
+  await page.click('[data-fxl-hear="pop.mp3"]'); await page.waitForTimeout(150);
+  ok("file sound uses the same bar", /pop\.mp3/.test(await page.textContent("#fx-player")));
+  await page.click("[data-fxp-close]"); ok("✕ closes the bar", !(await page.isVisible("#fx-player")));
   await page.fill('[data-fxl-gname="diffindo_whoosh"]', "วืด"); await page.press('[data-fxl-gname="diffindo_whoosh"]', "Tab"); await page.waitForTimeout(150);
   ok("rename a game sound in the library", S.run('data.gsnd.find((g) => g.ev === "diffindo_whoosh").name') === "วืด");
+  ok("v3.4.0 add boxes are at the top, above the list", await page.evaluate(() => { const a = document.querySelector(".fxl-add"), l = document.querySelector("#fxl-res"); return !!a && !!l && (a.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; }));
+  const up = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(200 * 1024, 3)]);
+  await page.setInputFiles("#fxl-up", { name: "Bell Ring.mp3", mimeType: "audio/mpeg", buffer: up }); await page.fill("#fxl-upname", "กระดิ่ง");
+  await page.click("[data-fxl-upgo]"); await page.waitForFunction(() => document.querySelector('[data-fxl-fname="Bell-Ring.mp3"]'), null, { timeout: 8000 });
+  ok("📤 upload from the page: file saved on server with its Thai name, shows with 🗑", S.run('JSON.stringify([data.uploads, data.fileNames])') === JSON.stringify([["Bell-Ring.mp3"], { "Bell-Ring.mp3": "กระดิ่ง" }]) && (await page.inputValue('[data-fxl-fname="Bell-Ring.mp3"]')) === "กระดิ่ง" && !!(await page.$('[data-fxl-fdel="Bell-Ring.mp3"]')) && !(await page.$('[data-fxl-fdel="pop.mp3"]')));
+  await page.fill('[data-fxl-fname="pop.mp3"]', "ป๊อปป๊อป"); await page.press('[data-fxl-fname="pop.mp3"]', "Tab"); await page.waitForTimeout(150);
+  ok("rename a file sound", S.run('data.fileNames["pop.mp3"]') === "ป๊อปป๊อป");
+  await page.fill("#fxl-gev", "diffindo_projectile"); await page.fill("#fxl-gth", "ลูกคาถา"); await page.click("[data-fxl-gadd]"); await page.waitForTimeout(150);
+  ok("🎮 add a game sound by typing its name at the top", S.run('JSON.stringify(data.gsnd.find((g) => g.ev === "diffindo_projectile"))') === JSON.stringify({ ev: "diffindo_projectile", name: "ลูกคาถา" }));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "lib-sounds.png") });
   await page.click('[data-fxl-mode="game"]'); await page.waitForSelector("#fxg-res [data-fxg-hear]");
   ok("🎮 tab lists game sounds with folder buttons", (await page.$$("#fxg-res [data-fxg-hear]")).length === 200 && (await page.$$("[data-fxg-top]")).length > 20);
   await page.fill("#fxg-q", "diffindo"); await page.waitForFunction(() => document.querySelectorAll("#fxg-res [data-fxg-hear]").length < 200);
   ok("search game sounds, ones in the library marked", (await page.$$("#fxg-res [data-fxg-hear]")).length > 5 && /ในคลัง/.test(await page.textContent("#fxg-res")) && (await page.evaluate(() => document.activeElement.id)) === "fxg-q");
   if (OUT) await page.screenshot({ path: path.join(OUT, "game-sounds.png") });
+  await page.click('[data-fxg-hear="diffindo_pulse"]'); await page.waitForSelector("#fx-player.bad");
+  ok("v3.4.0 bar says when the game won't play it", /เกมไม่เล่นเสียงนี้/.test(await page.textContent("#fx-player")) && !!(await page.$("[data-fxp-hide]")));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "play-bar-bad.png") });
+  await page.click("[data-fxp-hide]"); await page.waitForTimeout(200);
+  ok("🚫 hides it from the game list", S.run('JSON.stringify(data.gsHide)') === '["diffindo_pulse"]' && !(await page.$('[data-fxg-hear="diffindo_pulse"]')) && /ซ่อนไว้ 1/.test(await page.textContent("#fxg-res")));
+  await page.fill("#fxg-q", "diffindo p"); await page.waitForTimeout(400);
+  ok("hidden stays hidden on a new search", !(await page.$('[data-fxg-hear="diffindo_pulse"]')));
+  S.run("data.gsHide = []"); await page.fill("#fxg-q", "diffindo"); await page.waitForTimeout(400);
   await page.fill('[data-fxg-name="diffindo_pulse"]', "พัลส์"); await page.click('[data-fxg-add="diffindo_pulse"]'); await page.waitForTimeout(200);
   ok("➕ adds with the typed Thai name", S.run('JSON.stringify(data.gsnd.find((g) => g.ev === "diffindo_pulse"))') === JSON.stringify({ ev: "diffindo_pulse", name: "พัลส์" }));
   await page.fill("#fxg-q", ""); await page.waitForTimeout(400); await page.click('[data-fxg-top="Music"]'); await page.waitForTimeout(200);

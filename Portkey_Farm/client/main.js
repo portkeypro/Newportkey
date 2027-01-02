@@ -338,12 +338,14 @@ let rune = null;   // { id, data }
 let runeEnd = null;
 function closeRune() {
   if (!rune) return;
+  gStop(rune, "draw");
   try { Web.destroyView(rune.id); } catch { /* ปิดไปแล้ว */ }
   rune = null; clearTimeout(runeEnd); runeEnd = null;
   uiFlag(false);
   tapLock(false);
   try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
 }
+function gStop(r, k) { const sid = r && r.gs && r.gs[k]; if (!sid) return; try { Audio.stopSound(sid); } catch { /* จบไปแล้ว */ } r.gs[k] = 0; }
 Events.on("pkfarm:rune", (raw) => {
   const d = parse(raw) || {};
   if (picker) { if (picker.wait) { clearTimeout(picker.wait); picker.wait = null; } closePicker(); }
@@ -363,6 +365,14 @@ Events.on("pkfarm:rune", (raw) => {
     try { LocalPlayer.stopEmote(); } catch { /* ไม่เป็นไร */ }
     runeEnd = setTimeout(() => closeRune(), 6000);   // กันค้าง: ไม่ได้ผลจากเซิร์ฟก็ปิดเอง
   });
+  // v3.28.0 เสียงของเกมในมินิเกม: หน้าเล่นเองไม่ได้ ให้เกมเล่นที่ตัวเรา
+  Web.on(id, "rune:gsnd", (payload) => {
+    if (!rune || rune.id !== id) return;
+    const p = parse(payload) || {}, ev = String(p.ev || "");
+    if (!/^[A-Za-z0-9_]{1,120}$/.test(ev)) return;
+    try { const sid = Audio.playSound(ev, p.sec > 0 ? { duration: Math.min(30, Number(p.sec)) } : {}); if (p.k === "draw") { gStop(rune, "draw"); rune.gs = { ...(rune.gs || {}), draw: sid }; } } catch { /* เกมไม่รองรับ */ }
+  });
+  Web.on(id, "rune:gsndStop", (payload) => { if (rune && rune.id === id) gStop(rune, String((parse(payload) || {}).k || "")); });
   Web.on(id, "rune:close", () => { if (rune && rune.id === id) closeRune(); });
   Web.on(id, "rune:cancel", () => { if (rune && rune.id === id) { closeRune(); Events.emitServer("pkfarm:runeCancel", {}); } });
 });
