@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Fishing v1.19.0: หน้า 🎣 ตกปลา ในเมนู ADMIN
+// Portkey_Fishing v1.20.0: หน้า 🎣 ตกปลา ในเมนู ADMIN
 // แท็บ: 🪱 เหยื่อและปลา · 📍 จุดตกปลา · ⏱ เวลา · 🧪 ปลาลอย · ร้านและราคาอยู่ที่หน้า 🏪 ร้านค้า (v1.18.0)
 // =====================================================================
 (() => {
@@ -93,9 +93,12 @@
   const SNDK = [["cast", "🎣", "เหวี่ยงเบ็ด"], ["bite", "🔔", "ปลากินเหยื่อ"], ["start", "🎮", "เริ่มมินิเกม"], ["loop", "🌊", "น้ำระหว่างดึง (วนเล่น)"], ["in", "🟢", "ปลาเข้าวง"], ["out", "🟠", "ปลาหลุดวง"], ["leap", "🐟", "ปลาโดดขึ้นน้ำ"], ["win", "✨", "ได้ปลา"], ["lose", "💨", "ปลาหนีไป"]];
   const sndName = (f) => { const x = ((X && X.timing && X.timing.soundFiles) || []).find((v) => v.file === f); return x ? x.name : f; };
   let sndPrev = null;
+  // v1.20.0 เสียงของเกม: ▶ = ให้เกมเล่นที่ตัวคุณ (ผ่านคลังเสียงของ Portkey_Effects)
+  const gHear = (file) => { if (window.PKFx && typeof window.PKFx.act === "function") window.PKFx.act("gsndHear", { ev: file.slice(6) }); else if (SX.toast) SX.toast("ฟังเสียงของเกมต้องมี Portkey_Effects 3.4.0+", false); };
   function sndPlay(k) {
     const c = ((X.timing || {}).sounds || {})[k];
     if (!c || !c.file) return SX.toast ? SX.toast("ช่วงนี้ยังไม่มีเสียง") : null;
+    if (/^wwise:/.test(c.file)) return gHear(c.file);
     try { if (sndPrev) sndPrev.pause(); sndPrev = new Audio(`/Portkey_Effects/ui/sounds/${encodeURIComponent(c.file)}`); sndPrev.volume = Math.max(0, Math.min(1, c.vol / 100)); const pr = sndPrev.play(); if (pr && pr.catch) pr.catch(() => {}); if (k === "loop") { const a = sndPrev; setTimeout(() => a.pause(), 4000); } } catch { /* ไม่เป็นไร */ }
   }
   const TM = {
@@ -133,7 +136,7 @@
   const sName = (L, f) => (f ? (L.soundNames || {})[f] || f : "— ไม่มีเสียง —");
   const fName = (L, r) => { if (!r) return "— ไม่มีเอฟเฟกต์ —"; const x = (L.fxSets || []).find((q) => q.ref === r); return x ? x.name : `(หาไม่เจอ) ${r}`; };
   let labAudio = null;
-  function labPlay(file, vol) { if (!file) return; try { if (labAudio) labAudio.pause(); labAudio = new Audio(`/Portkey_Effects/ui/sounds/${encodeURIComponent(file)}`); labAudio.volume = Math.max(0, Math.min(1, Number(vol) || 0)); labAudio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ } }
+  function labPlay(file, vol) { if (!file) return; if (/^wwise:/.test(file)) return gHear(file); try { if (labAudio) labAudio.pause(); labAudio = new Audio(`/Portkey_Effects/ui/sounds/${encodeURIComponent(file)}`); labAudio.volume = Math.max(0, Math.min(1, Number(vol) || 0)); labAudio.play().catch(() => {}); } catch { /* ไม่เป็นไร */ } }
   function labMom([k, label]) {
     const L = X.lab, c = L.cfg, s = c.sounds[k] || { file: "", vol: 0.8 }, f = (c.fx[k] || {}).set || "", v = Math.round((s.vol || 0) * 100);
     return `<div class="fl-mom"><h5>${label}</h5>

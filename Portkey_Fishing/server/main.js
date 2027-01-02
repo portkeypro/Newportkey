@@ -22,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.19.0";
+const VERSION = "1.20.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 /** บอก rp-needs 1.9.0 ว่ากำลังทำงาน (หิวเร็วขึ้นตามกิจกรรม) */
 function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็ตกปลาได้ */ } }
@@ -242,7 +242,7 @@ function cleanLeap(l) {
     fly: bool(l.fly, D.fly), stepMs: Math.round(num(l.stepMs, 16, 200, D.stepMs)) };
 }
 const SOUND_KEYS = ["cast", "bite", "start", "loop", "in", "out", "leap", "win", "lose"];
-const SOUND_RX = /^[A-Za-z0-9_.-]{1,80}\.(mp3|ogg|wav)$/;
+const SOUND_RX = /^(?:[A-Za-z0-9_.-]{1,80}\.(mp3|ogg|wav)|wwise:[A-Za-z0-9_]{1,120})$/;   // v1.20.0 + เสียงของเกม (wwise:<ชื่อ>) จากคลังเสียง
 function cleanSounds(x) {
   const D = DEFAULT_CONFIG.sounds, o = x && typeof x === "object" ? x : {}, out = {};
   for (const k of SOUND_KEYS) {
@@ -255,7 +255,7 @@ function cleanSounds(x) {
 // รายชื่อไฟล์เสียงในคลังกลาง (Portkey_Effects api.sounds() v2.1.3+) · ไม่มี = ใช้แค่ไฟล์ที่ตั้งไว้
 function soundFiles() {
   let L = [];
-  try { const E = Exports.get("Portkey_Effects", "api"); if (E && typeof E.sounds === "function") L = E.sounds() || []; } catch { L = []; }
+  try { const E = Exports.get("Portkey_Effects", "api"); if (E && typeof E.sounds === "function") L = E.sounds({ game: true }) || []; } catch { L = []; }
   const out = (Array.isArray(L) ? L : []).filter((x) => x && SOUND_RX.test(String(x.file || ""))).map((x) => ({ file: String(x.file), name: String(x.name || x.file).slice(0, 60) }));
   for (const k of SOUND_KEYS) { const f = config.sounds[k].file; if (f && !out.some((x) => x.file === f)) out.push({ file: f, name: `📁 ${f}` }); }
   return out;

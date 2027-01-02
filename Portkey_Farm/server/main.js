@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.27.0";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.28.0";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -361,7 +361,9 @@ const RUNE_PATS = ["zig", "wave", "spiral", "heart", "star", "eight", "tri"];
 const RUNE_STEPS = ["ขุดดิน", "กลบดิน", "เรียกฝน"];
 const RUNE_WIN = 0.07;   // กดห่างจุดได้ไม่เกินนี้ (สัดส่วนของเส้น)
 const RUNE_DEFAULT = { on: true, pats: RUNE_PATS, sec: 5, bonus: 5, clip: "", perf: "wand-perfect.mp3", draw: "wand-draw.mp3", vol: 80 };
-const sndFile = (f, d) => (f === "" ? "" : /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || "")) ? String(f) : d);
+const sndFile = (f, d) => (f === "" ? "" : /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || "")) || /^wwise:[A-Za-z0-9_]{1,120}$/.test(String(f || "")) ? String(f) : d);
+// v3.28.0 เสียงของเกม (wwise:<ชื่อ>) เล่นผ่านเกมที่เครื่องผู้เล่น · ไฟล์ = ที่อยู่ไฟล์ให้หน้ามินิเกมเล่นเอง
+const sndSrc = (f) => (!f ? "" : f.startsWith("wwise:") ? f : `${SFX_BASE}${f}`);
 // v3.15.0 🐾 โนมมากินพืชกลางคืน (ต้องมี Portkey_Gnome 0.4.0+) · ตอนกลางคืน ทุก everyMin นาที กระถางที่มีพืชกลางคืนมีโอกาส chance% ·
 //   ไล่ภายใน sec วินาที (กด F จับ คลิกซ้ายขว้างให้ห่างกระถาง safeM เมตร) · ไม่ทัน = ผลผลิตหาย eatPct% (ต้นละครั้ง) · who = ใครไล่ได้
 const GNOME_DEFAULT = { on: true, who: "owner", everyMin: 3, chance: 25, sec: 60, safeM: 4, eatPct: 50 };
@@ -1463,7 +1465,7 @@ function runeStart(player, pt, t, fert) {
   const tok = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`, steps = runePlan(), R = settings.rune;
   runes.set(player.id, { tok, id: pt.id, type: t.id, fert: fert ? fert.itemId : "", at: Date.now(), steps });
   send(player, "pkfarm:rune", { tok, steps, win: RUNE_WIN, name: t.name, pot: pt.name, bonus: R.bonus, clip: R.clip || CAST_CLIP, vol: R.vol,
-    perf: R.perf ? `${SFX_BASE}${R.perf}` : "", draw: R.draw ? `${SFX_BASE}${R.draw}` : "" });
+    perf: sndSrc(R.perf), draw: sndSrc(R.draw) });
 }
 // ผลกดตามจังหวะ: เซิร์ฟนับเองจากจุดที่สุ่มไว้ · กดรัวเกิน 6 ครั้งต่อรูป = รูปนั้นไม่นับ · จบเร็วกว่าเวลาจริง = ไม่ได้โบนัส
 function runeScore(r, presses) {
@@ -2291,7 +2293,7 @@ function extState(player) {
     settings, props: propList, propsOn: !!props(), bagOk: bagOk(), statusOn: !!(status() && typeof status().get === "function"), fpShared: !!fpCfg,
     items: bag() ? bag().items() : [], images: bag() ? bag().images().filter((x) => x.cat === "items" || x.cat === "signs" || x.cat === "icons") : [], imageBase: bag() ? bag().imageBase : "/Portkey_Bag/ui/",
     library: bag() ? bag().library() : { anims: [], props: [] }, now: Date.now(), me: posOf(player),
-    sounds: (() => { try { const e = effects(); return e && typeof e.sounds === "function" ? e.sounds() : []; } catch { return []; } })(),   // v3.26.0 🔊 คลังเสียง (มินิเกม · เก็บด้วย Diffindo)
+    sounds: (() => { try { const e = effects(); return e && typeof e.sounds === "function" ? e.sounds({ game: true }) : []; } catch { return []; } })(),   // v3.26.0 🔊 คลังเสียง (มินิเกม · เก็บด้วย Diffindo)
     fx: fxCatalog(), fxOn: fxOk(), waterAuto: autoWaterFx(), canDefault: CAN_MODEL, canModels: CAN_MODELS, castDefault: CAST_CLIP, potModels: [...new Set([SAMPLE_POT, ...POT_MODELS])],
     shops: bag() && typeof bag().shops === "function" ? bag().shops() : null, currency: bag() && bag().currency ? bag().currency() : "",
   };

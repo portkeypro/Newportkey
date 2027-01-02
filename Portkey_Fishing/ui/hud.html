@@ -400,8 +400,11 @@
   // ---------------- v1.13.0 เสียงแต่ละช่วง (ไฟล์จากคลังกลาง Portkey_Effects) ----------------
   let SND = {}, loopA = null;
   const SND_OK = /^[A-Za-z0-9_.-]{1,80}\.(mp3|ogg|wav)$/;
+  // v1.20.0 เสียงของเกม (wwise:<ชื่อ>) = ให้เกมเล่นที่ตัวเรา (ปรับดังไม่ได้)
+  const GSND = /^wwise:[A-Za-z0-9_]{1,120}$/;
   function playS(k, loop) {
     const c = SND && SND[k];
+    if (c && GSND.test(String(c.file || ""))) { send("fish:gsnd", { k, ev: c.file.slice(6), loop: !!loop }); return { game: k }; }
     if (!c || !c.file || !SND_OK.test(String(c.file))) return null;
     try {
       const a = new Audio(`/Portkey_Effects/ui/sounds/${c.file}`);
@@ -410,7 +413,7 @@
       return a;
     } catch { return null; }
   }
-  function stopLoop() { if (loopA) { try { loopA.pause(); } catch {} loopA = null; } }
+  function stopLoop() { if (loopA) { if (loopA.game) send("fish:gsndStop", { k: loopA.game }); else { try { loopA.pause(); } catch {} } loopA = null; } }
   // ---------------- v1.13.0 น้ำในรางกระเพื่อม: วาดลายน้ำจากรูปกรอบแล้วเลื่อนเป็นคลื่น ----------------
   // เครื่องที่วาดผืนผ้าใบไม่ได้ = น้ำนิ่ง (ลายน้ำในรูปกรอบยังอยู่)
   let wcx = null, wtx = null, wTex = null, wOK = false, wRaf = 0, wT = 0, wLast = 0, WATER = { on: true, amp: 100, speed: 100 };

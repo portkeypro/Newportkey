@@ -42,7 +42,7 @@ function makeClient() {
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx, { filename: "client/main.js" });
   const fire = (n, d) => { for (const fn of handlers[n] || []) fn(typeof d === "string" ? d : JSON.stringify(d)); };
-  return { timeouts, clips, runTimers: () => { while (timeouts.length) timeouts.shift()[0](); }, handlers, webHandlers, shapes, sent, webSent, keys, notes, state, fire, web: (n, d) => webHandlers[n](JSON.stringify(d || {})), tick: (ms) => { now += ms; } };
+  return { ctx, timeouts, clips, runTimers: () => { while (timeouts.length) timeouts.shift()[0](); }, handlers, webHandlers, shapes, sent, webSent, keys, notes, state, fire, web: (n, d) => webHandlers[n](JSON.stringify(d || {})), tick: (ms) => { now += ms; } };
 }
 const CFG = { model: "A", start: { f: 400, r: 0, u: -60 }, peak: { f: 235, r: 0, u: 300 }, end: { f: 70, r: 0, u: 60 }, pitch: 0, roll: 90, yaw: 0, scale: 1.5, ms: 2500, hang: 0.8, ease: "slow", wiggle: 0, stepMs: 33 };
 const open = (c) => c.fire("pkflab:giz", { on: true, base: { x: 0, y: 0, z: 0, yaw: 0 }, cfg: JSON.parse(JSON.stringify(CFG)), sel: "start", models: ["A", "B", "C"], eases: ["line", "slow", "hang"], defaults: CFG });
@@ -59,7 +59,7 @@ test("เปิด: สร้างหน้าจอ ล็อกตัวล�
   const ks = [...c.shapes.keys()];
   for (const k of ["pt:start", "pt:peak", "pt:end", "ax:f", "ax:r", "ax:u", "ring:0", "face", "cv:1", "cv:24"]) assert.ok(ks.includes(`Portkey_FishLab:gz:${k}`), k);
   c.web("g:ready");
-  assert.ok(c.state.urls[0].endsWith("/ui/gizmo.html?v=1.8.0"), `v1.3.1 ต่อเลขเวอร์ชัน: ${c.state.urls[0]}`);
+  assert.ok(c.state.urls[0].endsWith("/ui/gizmo.html?v=1.9.0"), `v1.3.1 ต่อเลขเวอร์ชัน: ${c.state.urls[0]}`);
   const s = lastState(c);
   assert.strictEqual(s.sel, "start"); assert.strictEqual(s.cfg.start.f, 400); assert.ok(s.defaults);
 });
@@ -142,11 +142,15 @@ test("v1.1.0 วงแดงตะแคง: วาดได้ ลากแล�
 test("v1.1.0 เสียงตามช่วง: เปิดหน้าเสียง (มองไม่เห็น) แล้วเล่นไฟล์ · ท่าตอนถึงมือ", () => {
   const c = makeClient();
   c.fire("pkflab:moment", { k: "start", sound: { file: "sound-effect-3006.mp3", vol: 0.5 } });
-  assert.ok(c.state.urls.some((u) => u.endsWith("/ui/sound.html?v=1.8.0")));
+  assert.ok(c.state.urls.some((u) => u.endsWith("/ui/sound.html?v=1.9.0")));
   assert.ok(/new Audio\(`\/Portkey_Effects\/ui\/sounds\//.test(fs.readFileSync(path.join(__dirname, "..", "ui", "sound.html"), "utf8")), "v1.4.1 หน้าเสียงเล่นจากคลังกลาง");
   assert.ok(!c.webSent.some(([n]) => n === "snd:s:play"), "รอหน้าเสียงพร้อมก่อน");
   c.webHandlers["snd:s:ready"]("{}");
   assert.ok(c.webSent.some(([n, d]) => n === "snd:s:play" && d.file === "sound-effect-3006.mp3" && d.vol === 0.5));
+  // v1.9.0 เสียงของเกม = ให้เกมเล่น ไม่ส่งไปหน้าเสียง
+  const gp = []; c.ctx.Audio = { playSound: (ev, o) => { gp.push([ev, o]); return 1; } };
+  const n0 = c.webSent.length; c.fire("pkflab:moment", { k: "peak", sound: { file: "wwise:diffindo_cast", vol: 1 } });
+  assert.ok(gp.length === 1 && gp[0][0] === "diffindo_cast" && c.webSent.length === n0, JSON.stringify(gp));
   c.fire("pkflab:moment", { k: "end", sound: { file: "sound-effect-3007.mp3", vol: 1 }, pose: { in: "/Game/A.A", loop: "/Game/B.B", ms: 2000 } });
   assert.strictEqual(c.state.views, 1, "ใช้หน้าเสียงเดิม");
   assert.deepStrictEqual(c.clips[0], ["/Game/A.A", false]);

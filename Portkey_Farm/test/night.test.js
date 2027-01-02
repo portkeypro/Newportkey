@@ -117,6 +117,13 @@ t("พืชตั้ง 'ไม่ต้องลาก' หรือปิด�
   call(b.w, b.p, "pkfarm:plant", { id: "pt1", type: "t1" });
   eq(plants(b.w).length, 2);
 });
+t("v3.28.0 เสียงมินิเกมเป็นเสียงของเกมได้ (wwise:ชื่อ) · ส่งชื่อไปให้หน้ามินิเกม ไม่ต่อที่อยู่ไฟล์", () => {
+  const { w, p } = setup({ rune: true, settings: { rune: { perf: "wwise:diffindo_cast", draw: "wwise:bad name!" } } });
+  eq(w.farm.run("settings.rune.perf"), "wwise:diffindo_cast"); eq(w.farm.run("settings.rune.draw"), "wand-draw.mp3");
+  call(w, p, "pkfarm:plant", { id: "pt1", type: "t1" });
+  const r = last(p, "pkfarm:rune");
+  eq(r.perf, "wwise:diffindo_cast"); yes(/Portkey_Effects\/ui\/sounds\/wand-draw\.mp3$/.test(r.draw), r.draw);
+});
 t("หน้าแอดมินบันทึก 'ไม่ต้องลาก' ของพืชได้", () => {
   const { w } = setup({ rune: true });
   page(w).act(w.mkP(99, "Admin"), "typeSave", { ...TYPE, noRune: true });

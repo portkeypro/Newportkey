@@ -22,7 +22,7 @@ function server() {
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
     setInterval: () => 0, clearInterval() {}, setTimeout: () => 0, clearTimeout() {}, Date, Math, JSON,
     Fx: { create: () => ({}), destroy() {}, catalog: () => [{ path: "/Game/FX/Glow.Glow", name: "Glow" }, { path: "/Game/VFX/Crumbs.Crumbs", name: "Crumbs" }] }, Events: { on() {}, onClient() {}, emit() {} }, Exports: { get: (r) => { if (r === "sixski-admin") return host; if (r === "Portkey_Bag") return bag; throw new Error("no"); }, register() {} },
-    PlayerManager: { getAll: () => [p] }, Audio: { bankFor: () => "", playSoundForPlayer: (pl, ev) => { played.push(ev); return played.length; }, stopSound() {} } };
+    PlayerManager: { getAll: () => [p] }, Buffer, Audio: { bankFor: () => "", playSoundForPlayer: (pl, ev) => { played.push(ev); return played.length; }, stopSound() {} } };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
   const page = pages[0];
@@ -126,6 +126,16 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   ok("▶ on a game sound plays it in game", S.played.includes("diffindo_cast"), S.played);
   await page.fill('[data-fxl-gname="diffindo_whoosh"]', "วืด"); await page.press('[data-fxl-gname="diffindo_whoosh"]', "Tab"); await page.waitForTimeout(150);
   ok("rename a game sound in the library", S.run('data.gsnd.find((g) => g.ev === "diffindo_whoosh").name') === "วืด");
+  ok("v3.4.0 add boxes are at the top, above the list", await page.evaluate(() => { const a = document.querySelector(".fxl-add"), l = document.querySelector("#fxl-res"); return !!a && !!l && (a.compareDocumentPosition(l) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; }));
+  const up = Buffer.concat([Buffer.from("ID3"), Buffer.alloc(200 * 1024, 3)]);
+  await page.setInputFiles("#fxl-up", { name: "Bell Ring.mp3", mimeType: "audio/mpeg", buffer: up }); await page.fill("#fxl-upname", "กระดิ่ง");
+  await page.click("[data-fxl-upgo]"); await page.waitForFunction(() => document.querySelector('[data-fxl-fname="Bell-Ring.mp3"]'), null, { timeout: 8000 });
+  ok("📤 upload from the page: file saved on server with its Thai name, shows with 🗑", S.run('JSON.stringify([data.uploads, data.fileNames])') === JSON.stringify([["Bell-Ring.mp3"], { "Bell-Ring.mp3": "กระดิ่ง" }]) && (await page.inputValue('[data-fxl-fname="Bell-Ring.mp3"]')) === "กระดิ่ง" && !!(await page.$('[data-fxl-fdel="Bell-Ring.mp3"]')) && !(await page.$('[data-fxl-fdel="pop.mp3"]')));
+  await page.fill('[data-fxl-fname="pop.mp3"]', "ป๊อปป๊อป"); await page.press('[data-fxl-fname="pop.mp3"]', "Tab"); await page.waitForTimeout(150);
+  ok("rename a file sound", S.run('data.fileNames["pop.mp3"]') === "ป๊อปป๊อป");
+  await page.fill("#fxl-gev", "diffindo_projectile"); await page.fill("#fxl-gth", "ลูกคาถา"); await page.click("[data-fxl-gadd]"); await page.waitForTimeout(150);
+  ok("🎮 add a game sound by typing its name at the top", S.run('JSON.stringify(data.gsnd.find((g) => g.ev === "diffindo_projectile"))') === JSON.stringify({ ev: "diffindo_projectile", name: "ลูกคาถา" }));
+  if (OUT) await page.screenshot({ path: path.join(OUT, "lib-sounds.png") });
   await page.click('[data-fxl-mode="game"]'); await page.waitForSelector("#fxg-res [data-fxg-hear]");
   ok("🎮 tab lists game sounds with folder buttons", (await page.$$("#fxg-res [data-fxg-hear]")).length === 200 && (await page.$$("[data-fxg-top]")).length > 20);
   await page.fill("#fxg-q", "diffindo"); await page.waitForFunction(() => document.querySelectorAll("#fxg-res [data-fxg-hear]").length < 200);

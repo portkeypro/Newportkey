@@ -42,6 +42,8 @@
     const h = raw === true || raw === "true"; if (!h && !hudHid) return; hudHid = h;
     for (const v of [view]) if (v !== null && v !== undefined) { try { if (h) Web.hideView(v); else Web.showView(v); } catch { /* เกมรุ่นเก่า */ } }
   });
+  const gLoops = {};
+  function gStop(k) { const sid = gLoops[k]; if (!sid) return; try { Audio.stopSound(sid); } catch { /* จบไปแล้ว */ } gLoops[k] = 0; }
   function ensureView() {
     if (view !== null) return;
     let id = null;
@@ -51,6 +53,9 @@
     try { Web.on(id, "fish:result", safe("result", (raw) => { const d = parse(raw) || {}; endFight(); toServer("pkfish:fightEnd", { win: d.win === true }); })); } catch (e) { console.warn(`[${RES}] Web.on result`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:pickCast", safe("pickCast", (raw) => { const d = parse(raw) || {}; closePick(false); toServer("pkfish:click", { bait: String(d.bait || "") }); })); } catch (e) { console.warn(`[${RES}] Web.on pickCast`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:pickClose", safe("pickClose", () => closePick(false))); } catch (e) { console.warn(`[${RES}] Web.on pickClose`, e && e.message ? e.message : e); }
+    // v1.20.0 เสียงของเกมจากหน้า hud: ให้เกมเล่นที่ตัวเรา · loop = เก็บเลขไว้หยุดตอนจบ
+    try { Web.on(id, "fish:gsnd", safe("gsnd", (raw) => { const d = parse(raw) || {}, ev = String(d.ev || ""); if (!/^[A-Za-z0-9_]{1,120}$/.test(ev)) return; try { const sid = Audio.playSound(ev, d.loop ? {} : { duration: 10 }); if (d.loop) { gStop(String(d.k)); gLoops[String(d.k)] = sid; } } catch { /* เกมไม่รองรับ */ } })); } catch (e) { console.warn(`[${RES}] Web.on gsnd`, e && e.message ? e.message : e); }
+    try { Web.on(id, "fish:gsndStop", safe("gsndStop", (raw) => gStop(String((parse(raw) || {}).k || "")))); } catch (e) { console.warn(`[${RES}] Web.on gsndStop`, e && e.message ? e.message : e); }
     try { Web.on(id, "fish:ready", safe("ready", () => { if (view !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) Web.emit(id, ev, d); })); } catch (e) { console.warn(`[${RES}] Web.on`, e && e.message ? e.message : e); }
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
     setTimeout(() => { if (view === id && !ready) { ready = true; const q = queue; queue = []; for (const [ev, d] of q) { try { Web.emit(id, ev, d); } catch { /* ไม่เป็นไร */ } } } }, 2000);

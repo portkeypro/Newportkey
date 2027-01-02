@@ -45,3 +45,7 @@
 .fxg-row .fxl-name { flex: 1 1 100%; }
 .fxg-row .fxl-name b, .fxg-row .fxl-name small { white-space: normal; overflow-wrap: anywhere; }
 .fxg-row input { flex: 1; min-width: 0; }
+/* v3.4.0 เพิ่มเสียงอยู่บนสุด */
+.fxl-add { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.fxl-add input:not([type=file]) { flex: 1; min-width: 160px; }
+.fxl-name input { width: 100%; }

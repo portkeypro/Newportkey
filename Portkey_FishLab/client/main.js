@@ -7,7 +7,7 @@
 // =====================================================================
 (() => {
   const RES = "Portkey_FishLab";
-  const VERSION = "1.8.0";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
+  const VERSION = "1.9.0";   // v1.3.1 ต่อท้ายไฟล์หน้าจอ (?v=) เกมจะได้ไม่เปิดหน้าเก่าที่จำไว้
   const UI = `fw://resources/${RES}/ui/gizmo.html?v=${VERSION}`;
   const PREFIX = `${RES}:gz:`;
   const parse = (p) => { if (typeof p !== "string") return p; try { return JSON.parse(p); } catch { return null; } };
@@ -358,6 +358,8 @@
   let snd = null, sndReady = false, sndQueue = [];
   function playSound(s) {
     if (!s || !s.file) return;
+    // v1.5.0 เสียงของเกม (wwise:<ชื่อ>) = ให้เกมเล่นที่ตัวเรา (ปรับดังไม่ได้)
+    if (/^wwise:[A-Za-z0-9_]{1,120}$/.test(String(s.file))) { try { Audio.playSound(String(s.file).slice(6), { duration: 10 }); } catch { /* เกมไม่รองรับ */ } return; }
     if (snd === null) {
       try { snd = Web.createView(`fw://resources/${RES}/ui/sound.html?v=${VERSION}`, { focus: false, zIndex: 1 }); } catch (e) { snd = null; return console.warn(`[${RES}] sound view:`, e && e.message ? e.message : e); }
       const id = snd;

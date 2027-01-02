@@ -53,11 +53,14 @@ function build(x) {
   const marks = (Array.isArray(x && x.marks) ? x.marks : [0.3, 0.6, 0.9]).slice(0, 3).map((m) => clamp(Number(m) || 0.5, 0.05, 0.99));
   return { name: String((x && x.name) || ""), path, marks, sec: clamp(Number(x && x.sec) || 5, 2, 12) };
 }
-function audio(src) { if (!src) return null; try { const a = new Audio(src); a.volume = vol; return a; } catch { return null; } }
+// v3.28.0 เสียงของเกม (wwise:<ชื่อ>) = ให้เกมเล่น (ปรับดังไม่ได้) · ไฟล์ = เล่นในหน้านี้
+const gsnd = (src) => /^wwise:[A-Za-z0-9_]{1,120}$/.test(String(src || ""));
+function audio(src) { if (!src) return null; if (gsnd(src)) return { game: src.slice(6) }; try { const a = new Audio(src); a.volume = vol; return a; } catch { return null; } }
+function playA(a, k, sec) { if (!a) return; if (a.game) { send("rune:gsnd", { ev: a.game, k, sec }); return; } try { const b = k === "draw" ? a : a.cloneNode(); if (k === "draw") b.currentTime = 0; else b.volume = vol; b.play().catch(() => {}); } catch { /* ไม่เป็นไร */ } }
 on("rune:init", (d) => {
   S = (Array.isArray(d.steps) && d.steps.length ? d.steps : [{}, {}, {}]).slice(0, 5).map(build);
   win = clamp(Number(d.win) || 0.07, 0.02, 0.2); bonus = Math.max(0, Number(d.bonus) || 0); vol = clamp((Number(d.vol) || 0) / 100, 0, 1);
-  perf = audio(d.perf); draw = audio(d.draw); if (draw) draw.loop = true;
+  perf = audio(d.perf); draw = audio(d.draw); if (draw && !draw.game) draw.loop = true;
   $("sub").textContent = bonus > 0 ? `เพื่อรับโบนัสลดเวลาโต ${bonus} นาที` : `ปลูก${d.name || ""}`;
   $("sub").style.display = "";
   st = 0; t0 = Infinity; hits = S[0].marks.map(() => 0); presses = []; parts = []; busy = false; res = null; done = false;
@@ -69,7 +72,7 @@ on("rune:res", (d) => {
   setTimeout(() => send("rune:close"), 2600);
 });
 function begin() { t0 = Infinity; hits = S[st].marks.map(() => 0); }
-function stopDraw() { try { if (draw) draw.pause(); } catch { /* ไม่เป็นไร */ } }
+function stopDraw() { if (draw && draw.game) { send("rune:gsndStop", { k: "draw" }); return; } try { if (draw) draw.pause(); } catch { /* ไม่เป็นไร */ } }
 function at(path, f) { return path[clamp(Math.round(f * (path.length - 1)), 0, path.length - 1)]; }
 function burst(q) { for (let i = 0; i < 30; i++) parts.push({ x: q[0], y: q[1], vx: (Math.random() - .5) * 5, vy: (Math.random() - .5) * 5, g: 0, l: 1, c: [243, 207, 122], r: 2 + Math.random() * 2 }); }
 function dissolve(path) { for (let i = 0; i < path.length; i += 2) { const q = path[i]; parts.push({ x: q[0], y: q[1], vx: (SINK[0] - q[0]) / 70 + (Math.random() - .5), vy: (SINK[1] - q[1]) / 70 - 1.5, g: .05, l: 1, c: [255, 226, 150], r: 2 + Math.random() * 2 }); } }
@@ -88,11 +91,11 @@ addEventListener("keydown", (e) => {
   e.preventDefault();
   if (e.repeat || busy || done || st >= S.length) return;
   const n = performance.now(), s = S[st];
-  if (t0 === Infinity) { t0 = n; try { if (draw) { draw.currentTime = 0; draw.play().catch(() => {}); } } catch { /* ไม่เป็นไร */ } burst(s.path[0]); swingT = n + 300; return; }
+  if (t0 === Infinity) { t0 = n; playA(draw, "draw", s.sec); burst(s.path[0]); swingT = n + 300; return; }
   const f = (n - t0) / (s.sec * 1000);
   presses.push([st, Math.round(f * 1000) / 1000]);
   let best = -1, bd = 1; s.marks.forEach((m, i) => { const d = Math.abs(m - f); if (!hits[i] && d < bd) { bd = d; best = i; } });
-  if (best >= 0 && bd <= win) { hits[best] = n; try { if (perf) { const a = perf.cloneNode(); a.volume = vol; a.play().catch(() => {}); } } catch { /* ไม่เป็นไร */ } burst(at(s.path, s.marks[best])); swingT = n + 300; }
+  if (best >= 0 && bd <= win) { hits[best] = n; playA(perf, "perf"); burst(at(s.path, s.marks[best])); swingT = n + 300; }
   else miss = n;
 });
 function size() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }

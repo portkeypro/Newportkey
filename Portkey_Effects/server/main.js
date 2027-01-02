@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.3.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.4.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.3.0";
+const VERSION = "3.4.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -310,10 +310,53 @@ function soundList() {
   const out = [];
   let files = [];
   try { files = fs.readdirSync(SOUND_DIR).filter(isFileSnd); } catch { files = []; }
-  for (const [id, th] of STARTER_SOUNDS) if (files.includes(`${id}.mp3`)) out.push({ file: `${id}.mp3`, name: th, starter: true });
-  for (const f of files) if (!out.some((x) => x.file === f)) out.push({ file: f, name: `📁 ${f}`, starter: false });
+  const own = data.fileNames || {}, ups = new Set(data.uploads || []);
+  for (const [id, th] of STARTER_SOUNDS) if (files.includes(`${id}.mp3`)) out.push({ file: `${id}.mp3`, name: own[`${id}.mp3`] || th, starter: true });
+  for (const f of files) if (!out.some((x) => x.file === f)) out.push({ file: f, name: own[f] || `📁 ${f}`, starter: false, ...(ups.has(f) ? { up: true } : {}) });
   for (const g of data.gsnd || []) out.push({ file: GPRE + g.ev, name: g.name || `🎮 ${g.ev}`, game: true, folder: (gameRow(g.ev) || {}).folder || "" });
   return out;
+}
+
+// ---------------------------------------------------------------------
+// v3.4.0 📤 เพิ่มไฟล์เสียงจากเครื่อง (ส่งมาทีละชิ้นจากหน้าแอดมิน) · ตั้งชื่อไทยไฟล์ได้ · ลบได้เฉพาะไฟล์ที่เพิ่มจากหน้านี้
+// ---------------------------------------------------------------------
+const UP_MAX = 2 * 1024 * 1024, UP_CHUNK = 160 * 1024, UP_PARTS = Math.ceil(UP_MAX / (96 * 1024)) + 2;
+const uploads = new Map();   // player.id -> { id, n, parts: [], bytes, at }
+/** ดูจากหัวไฟล์ว่าเป็นเสียงจริง */
+function soundKind(b) {
+  if (b.length < 12) return "";
+  if (b.slice(0, 3).toString("latin1") === "ID3" || (b[0] === 0xff && (b[1] & 0xe0) === 0xe0)) return "mp3";
+  if (b.slice(0, 4).toString("latin1") === "OggS") return "ogg";
+  if (b.slice(0, 4).toString("latin1") === "RIFF" && b.slice(8, 12).toString("latin1") === "WAVE") return "wav";
+  return "";
+}
+/** ชื่อไฟล์ที่ปลอดภัยและไม่ซ้ำ จากชื่อที่ส่งมา */
+function upName(raw, ext) {
+  let base = String(raw || "").replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[^A-Za-z0-9_\-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "sound";
+  let f = `${base}.${ext}`, i = 2;
+  while (fs.existsSync(path.join(SOUND_DIR, f)) && i < 999) f = `${base}-${i++}.${ext}`;
+  return isFileSnd(f) ? f : "";
+}
+function takeUpload(actor, p) {
+  const id = str(p.id, 40), i = int(p.i, 0, 999, -1), n = int(p.n, 1, UP_PARTS, 0);
+  if (!id || i < 0 || !n || i >= n) return err("ส่งไฟล์ไม่ครบ ลองใหม่อีกครั้ง");
+  let u = uploads.get(actor.id);
+  if (!u || u.id !== id) { if (i !== 0) return err("ส่งไฟล์ไม่ครบ ลองใหม่อีกครั้ง"); u = { id, n, parts: [], bytes: 0, at: Date.now() }; uploads.set(actor.id, u); }
+  if (i !== u.parts.length || n !== u.n) { uploads.delete(actor.id); return err("ส่งไฟล์สลับลำดับ ลองใหม่อีกครั้ง"); }
+  let b; try { b = Buffer.from(String(p.data || ""), "base64"); } catch { b = null; }
+  if (!b || !b.length || b.length > UP_CHUNK) { uploads.delete(actor.id); return err("ไฟล์เสียหาย ลองใหม่อีกครั้ง"); }
+  u.parts.push(b); u.bytes += b.length;
+  if (u.bytes > UP_MAX) { uploads.delete(actor.id); return err(`ไฟล์ใหญ่เกิน ${UP_MAX / 1024 / 1024} MB`); }
+  if (u.parts.length < u.n) return null;
+  uploads.delete(actor.id);
+  const all = Buffer.concat(u.parts), kind = soundKind(all);
+  if (!kind) return err("ไม่ใช่ไฟล์เสียง mp3 ogg หรือ wav");
+  const f = upName(p.file, kind); if (!f) return err("ตั้งชื่อไฟล์ไม่ได้");
+  try { fs.mkdirSync(SOUND_DIR, { recursive: true }); fs.writeFileSync(path.join(SOUND_DIR, f), all); } catch (x) { return err(`บันทึกไฟล์ไม่ได้: ${x.message}`); }
+  data.uploads = [...new Set([...(data.uploads || []), f])];
+  const th = str(p.name, 40); if (th) data.fileNames = { ...(data.fileNames || {}), [f]: th };
+  save(); log("fxLib", actor, null, { soundUpload: f, kb: Math.round(all.length / 1024) });
+  return `เพิ่มเสียง "${th || f}" เข้าคลังแล้ว (${f}) · ถ้ากด ▶ แล้วไม่ได้ยิน ให้ restart Portkey_Effects`;
 }
 
 // ---------------------------------------------------------------------
@@ -337,6 +380,7 @@ function gameList() {
   return out;
 }
 const gameRow = (ev) => { gameList(); return gameIdx.get(String(ev || "").toLowerCase()) || null; };
+const bankOf = (a, ev) => { try { return typeof a.bankFor === "function" ? String(a.bankFor(ev) || "") : ""; } catch { return ""; } };
 const audioApi = () => { try { return typeof Audio !== "undefined" && Audio ? Audio : null; } catch { return null; } };
 /** ชื่อเสียงของเกมที่ใช้ได้: อยู่ในรายชื่อ หรือเกมบอกว่ามีชุดเสียง (Audio.bankFor) · คืนชื่อตามรายชื่อ หรือ "" */
 function gameEv(v) {
@@ -554,6 +598,7 @@ function playGame(player, x, s, spot) {
   const ev = x.file.slice(GPRE.length), row = gameRow(ev), o = {};
   if (x.to > (x.from || 0)) o.duration = x.to - (x.from || 0);
   if (row && row.stop) o.stopEvent = row.stop;
+  const bank = bankOf(a, ev); if (bank) o.bank = bank;   // v3.4.0 ให้เครื่องผู้เล่นโหลดชุดเสียงก่อน (ไม่งั้นครั้งแรกเงียบ)
   later(player, x.d || 0, () => {
     let id = 0;
     try {
@@ -731,6 +776,26 @@ const extActions = {
     return null;
   },
   editStop(actor) { closeEdit(actor); miniOff(actor, true); return null; },
+  // v3.4.0 📤 ไฟล์เสียง
+  sndUp(actor, p) { return need(actor) || takeUpload(actor, p); },
+  sndName(actor, p) {
+    const e = need(actor); if (e) return e;
+    const f = String(p.file || ""); if (!isFileSnd(f) || !soundList().some((x) => x.file === f && !x.game)) return err("ไม่มีไฟล์นี้ในคลัง");
+    const th = str(p.name, 40), own = { ...(data.fileNames || {}) };
+    if (th) own[f] = th; else delete own[f];
+    data.fileNames = own; save(); log("fxLib", actor, null, { soundName: f, name: th });
+    return `ตั้งชื่อ "${th || f}" แล้ว`;
+  },
+  sndDel(actor, p) {
+    const e = need(actor); if (e) return e;
+    const f = String(p.file || ""); if (!isFileSnd(f) || !(data.uploads || []).includes(f)) return err("ลบได้เฉพาะไฟล์ที่เพิ่มจากหน้านี้");
+    try { fs.unlinkSync(path.join(SOUND_DIR, f)); } catch { /* ไม่มีแล้ว */ }
+    data.uploads = data.uploads.filter((x) => x !== f);
+    if (data.fileNames) delete data.fileNames[f];
+    save(); log("fxLib", actor, null, { soundDel: f });
+    const n = data.sets.filter((s) => s.parts.some((x) => x.file === f || (x.att || []).some((y) => y.file === f))).length;
+    return `ลบไฟล์ "${f}" แล้ว${n ? ` · มี ${n} ชุดที่ใช้เสียงนี้อยู่ จะไม่มีเสียงตรงนั้น` : ""}`;
+  },
   // v3.3.0 🎮 เสียงของเกม
   gsndFind(actor, p) { const e = need(actor); if (e) return e; try { admin().sendToAdminUI(actor, "fx.gsnd", gameFind(str(p.q, 80), str(p.top, 60))); } catch { /* ไม่เป็นไร */ } return null; },
   gsndHear(actor, p) {
@@ -738,9 +803,11 @@ const extActions = {
     const ev = gameEv(p.ev), a = audioApi(); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
     if (!a) return err("เซิร์ฟยังไม่มีระบบเสียง (Audio)");
     const r = runOf(actor); stopGame(r);
-    const row = gameRow(ev), o = { duration: 8 }; if (row && row.stop) o.stopEvent = row.stop;
-    try { const id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return err(`เล่นเสียงไม่ได้: ${x.message}`); }
-    return null;
+    const row = gameRow(ev), o = { duration: 8 }, bank = bankOf(a, ev); if (row && row.stop) o.stopEvent = row.stop; if (bank) o.bank = bank;
+    let id = 0;
+    try { id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return err(`เล่นเสียงไม่ได้: ${x.message}`); }
+    if (!id) return err(`เกมไม่ยอมเล่น ${ev}`);
+    return `▶ ${ev}${bank ? ` · ชุดเสียง ${bank}` : " · เกมไม่รู้จักชุดเสียงของชื่อนี้ อาจเงียบ"} · ถ้าเงียบ ลองกดอีกครั้ง หรือปิดเมนูแล้วพิมพ์ /soundtest ${ev}`;
   },
   gsndAdd(actor, p) {
     const e = need(actor); if (e) return e;
