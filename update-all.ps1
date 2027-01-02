@@ -54,7 +54,8 @@ $resources = Get-ChildItem -LiteralPath $RepoDir -Directory |
 if ($Only) { $names = $Only -split ","; $resources = @($resources | Where-Object { $names -contains $_.Name }) }
 
 # Picture library that admins upload in-game (ADMIN > Bag > library). Not in git, so /MIR must not delete it.
-$KeepOnServer = @{ "Portkey_Bag" = @("img") }
+# font-pick = font chosen in ADMIN > Font (written by sixski-hud itself).
+$KeepOnServer = @{ "Portkey_Bag" = @("img"); "sixski-hud" = @("font-pick") }
 # Files that admins change in-game (saved by the resource itself). Copied only on first install, then kept.
 $KeepFilesOnServer = @{ "rp-needs" = @("config.json") }
 

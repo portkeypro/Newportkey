@@ -17,5 +17,6 @@ for (const f of files) {
   for (const [, h] of s.matchAll(/href="([^"]*sixski-hud\/ui\/font\/[^"]+|font\/[^"]+\.css)"/g)) { assert.ok(fs.existsSync(path.resolve(path.dirname(f), h)), `${r}: ลิงก์ฟอนต์ผิด ${h}`); n++; }
   if (b.endsWith(".html") && /Portkey, Leelawadee/.test(s)) assert.ok(/font\/font\.css"/.test(s), `${r}: ไม่ได้ลิงก์ฟอนต์กลาง`);
 }
-for (const f of ["font.css", "font-read.css"]) assert.match(fs.readFileSync(path.join(R, "sixski-hud/ui/font", f), "utf8"), /font-family: "?Portkey[\s\S]*data:font\/woff2;base64,/);
+for (const [f, b] of [["font.css", "base.css"], ["font-read.css", "base-read.css"]]) assert.match(fs.readFileSync(path.join(R, "sixski-hud/ui/font", f), "utf8"), new RegExp(`@import url\\("${b}"\\);\\s*@import url\\("font-pick/${f}"\\);`));
+for (const f of ["base.css", "base-read.css"]) assert.match(fs.readFileSync(path.join(R, "sixski-hud/ui/font", f), "utf8"), /font-family: "?Portkey[\s\S]*data:font\/woff2;base64,/);
 console.log(`ok - ฟอนต์กลาง ${n} ลิงก์ · ไม่มีฟอนต์เก่าค้าง`);

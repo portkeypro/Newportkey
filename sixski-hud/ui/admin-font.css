@@ -1,0 +1,21 @@
+/* sixski-hud v3.20.0: หน้า "ฟอนต์" ในเมนูแอดมิน */
+.sxf { --sl: #d1aa6c; --sc: #fffcf4; --si: #4b3730; --sm: #72665e; color: var(--si); }
+:root[data-dark="1"] .sxf { --sl: #6d5638; --sc: #33261f; --si: #f2f0e7; --sm: #c3b5a5; }
+.sxf h5 { margin: 14px 0 8px; font-size: 15px; font-weight: 700; color: #8a6420; }
+.sxf h5:first-child { margin-top: 0; }
+:root[data-dark="1"] .sxf h5 { color: #e0bd82; }
+.sxf-g { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.sxf .sxf-c { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-height: 104px; padding: 12px 14px; text-align: left; border: 1px solid var(--sl); border-radius: 6px; background: var(--sc); color: var(--si); cursor: pointer; }
+.sxf .sxf-c b { font-size: 19px; line-height: 1.5; }
+.sxf .sxf-c i { font-size: 14px; font-style: normal; line-height: 1.5; }
+.sxf .sxf-c small { font-size: 13px; color: var(--sm); margin-top: auto; }
+.sxf .sxf-c.on, .sxf .sxf-b button.on, .sxf .sxf-b button.p { background: #4b3730; border-color: #4b3730; color: #f2f0e7; }
+.sxf .sxf-c.on small { color: #e6d6bd; }
+:root[data-dark="1"] .sxf :is(.sxf-c.on, .sxf-b button.on, .sxf-b button.p) { background: #d1aa6c; border-color: #d1aa6c; color: #2b1e18; }
+:root[data-dark="1"] .sxf .sxf-c.on small { color: #4b3730; }
+.sxf-r { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid rgba(114, 102, 94, .3); font-size: 14px; }
+.sxf-r small { display: block; font-size: 13px; color: var(--sm); }
+.sxf-b { display: flex; gap: 6px; flex: none; }
+.sxf .sxf-b button { min-height: 34px; padding: 5px 14px; font-size: 14px; font-weight: 700; border: 1px solid var(--sl); border-radius: 5px; background: var(--sc); color: var(--si); cursor: pointer; }
+.sxf .sxf-b button:disabled { opacity: .45; cursor: default; }
+.sxf-n { margin-bottom: 12px; padding: 9px 12px; border: 1px solid var(--sl); border-radius: 5px; background: var(--sc); font-size: 14px; }
