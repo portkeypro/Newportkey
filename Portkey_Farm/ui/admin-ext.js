@@ -888,13 +888,6 @@
             <div class="omut" style="margin:0">ใส่ {พืช} {จุด} {คน} ได้ ระบบจะแทนด้วยชื่อพืชกับจำนวน ชื่อจุดปลูก และชื่อคนเก็บ</div>
             <div style="display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:8px;background:rgba(60,20,20,.85);border-left:3px solid var(--ce06a5a, #e06a5a)">🚨 <span>${esc(String(st.text || STEAL_TEXT).replace(/\{พืช\}/g, "แมนเดรก 2 ต้น").replace(/\{จุด\}/g, "เรือนกระจก 3").replace(/\{คน\}/g, st.name === "hide" ? "คนอื่น" : " Ron "))}</span></div>
             <div class="omut" style="margin:0">ปิดเฉพาะบางพืชได้ใน 🌿 ตั้งค่าพืช</div>` : ""}`}</div></div>
-        <div class="mcard"><div class="t">✂️ เก็บแบบร่าย Diffindo</div><div style="display:flex;flex-direction:column;gap:8px">
-            ${(() => { const D = { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "", ...(h.diff || {}) }; return `
-            ${kv("กด F เก็บ", `<div class="orow" style="margin:0">${pill(D.on, 'data-fp-hvdt="1"', "✂️ ร่าย Diffindo")}${pill(!D.on, 'data-fp-hvdt="0"', "แบบเดิม")}</div>`)}
-            ${D.on ? `${kv("ท่าร่าย", `<select data-fp-hvd="clip" data-search="1" style="flex:1;min-width:0">${clipOpts(D.clip, "(ท่าเดิม: โบกไม้กายสิทธิ์)")}</select>`)}
-            ${kv("🔊 เสียง", `<select data-fp-hvd="snd" style="flex:1;min-width:0">${sndOpts(D.snd)}</select>`)}
-            <div class="orow" style="flex-wrap:nowrap;margin:0"><span class="k" style="min-width:90px">เอฟเฟกต์ที่ต้น</span><select data-fp-hvd="fx" data-search="1" style="flex:1;min-width:0">${fxOpts(D.fx, "(ไม่ใช้)", ["magic"])}</select></div>` : ""}
-            <div class="omut" style="margin:0">ตัวละครเล่นท่าร่ายไม้พร้อมเสียง คนรอบๆ ได้ยินด้วย · พืชที่ตั้งท่าเก็บเอง หรือเลือกชุดท่าตอนเก็บไว้ ใช้ท่าของพืช/ชุดนั้นแทน · ชุดที่มีเสียงเองแล้วจะไม่เล่นเสียงนี้ซ้ำ</div>`; })()}</div></div>
         <div class="mcard"><div class="t">✨ เอฟเฟกต์ตอนเก็บเสร็จ</div><div style="display:flex;flex-direction:column;gap:8px">
             <div class="orow" style="flex-wrap:nowrap;margin:0"><select data-fp-hv="fx" data-search="1" style="flex:1;min-width:0">${fxOpts(h.fx, "(ไม่ใช้)", ["magic"])}</select><button class="obtn blue mini" data-fp-tryfx="hv">👁</button></div>${fxPath('data-fp-hv="fx"')}
             <div class="omut" style="margin:0">ข้อความพิเศษตอนเก็บ (เช่น แมนเดรกกรีดร้อง) ตั้งแยกต่อพืชใน 🌿 ตั้งค่าพืช</div></div></div>
@@ -1320,7 +1313,6 @@
       const next = cur.includes(d.fpRupat) ? cur.filter((x) => x !== d.fpRupat) : [...cur, d.fpRupat];
       setDraft.rune = { ...(setDraft.rune || {}), pats: next.length ? next : cur }; A.render(); return true;
     }
-    if (d.fpHvdt !== undefined && setDraft) { setDraft.harvest.diff = { ...(setDraft.harvest.diff || {}), on: d.fpHvdt === "1" }; A.render(); return true; }   // v3.26.0 ✂️
     if (d.fpGnt && setDraft) { const [k, v] = d.fpGnt.split(":"); setDraft.gnome = { ...(setDraft.gnome || {}), [k]: k === "on" ? v === "1" : v }; A.render(); return true; }   // v3.15.0 🐾
     if (d.fpAqt && setDraft) { const [k, v] = d.fpAqt.split(":"); setDraft.aqua = { ...(setDraft.aqua || {}), [k]: v === "1" }; A.render(); return true; }   // v3.11.0
     if (d.fpLbls && setDraft) { setDraft.label.scale = Number(d.fpLbls); A.render(); return true; }
@@ -1441,7 +1433,6 @@
       if (ds.fpGf) { setDraft.gfert = { ...(setDraft.gfert || {}), [ds.fpGf]: ds.fpGf === "id" ? String(v).trim() : Number(v) }; return; }   // v3.13.0
       if (ds.fpRu) { setDraft.rune = { ...(setDraft.rune || {}), [ds.fpRu]: Number(v) }; return; }   // v3.26.0 🪄
       if (ds.fpRus) { setDraft.rune = { ...(setDraft.rune || {}), [ds.fpRus]: String(v) }; return; }
-      if (ds.fpHvd) { setDraft.harvest.diff = { ...(setDraft.harvest.diff || {}), [ds.fpHvd]: String(v) }; return; }   // v3.26.0 ✂️
       if (ds.fpGn) { setDraft.gnome = { ...(setDraft.gnome || {}), [ds.fpGn]: Number(v) }; return; }   // v3.15.0 🐾
       if (ds.fpAq) { setDraft.aqua = { ...(setDraft.aqua || {}), [ds.fpAq]: ds.fpAq === "fx" ? String(v).trim() : Number(v) }; return; }   // v3.11.0
       if (ds.fpCpr || ds.fpCpi || ds.fpCps || ds.fpCpl) {   // v3.8.0 สูตรทำปุ๋ย · v3.10.0 ป้ายถัง

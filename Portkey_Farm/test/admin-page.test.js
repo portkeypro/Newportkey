@@ -142,10 +142,7 @@ const SHELL = `<!doctype html><html><head><meta charset="utf-8"></head><body sty
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
     const hvTxt = await page.textContent("#pkf-page");
     ok("v3.24.0 เก็บเกี่ยว: ไม่มีกล่องแจ้งเตือนตอนเก็บ/ตำแหน่งการ์ด · มีเอฟเฟกต์ตอนเก็บเสร็จ", !/แจ้งเตือนตอนเก็บ/.test(hvTxt) && !(await page.$("[data-fp-gotpos]")) && !(await page.$("[data-fp-gotsec]")) && /เอฟเฟกต์ตอนเก็บเสร็จ/.test(hvTxt) && !!(await page.$("select[data-fp-hv='fx']")));
-    ok("v3.26.0 เก็บเกี่ยว: มีกล่อง ✂️ เก็บแบบร่าย Diffindo (ท่า · เสียง · เอฟเฟกต์)", /เก็บแบบร่าย Diffindo/.test(hvTxt) && !!(await page.$("[data-fp-hvd='snd']")) && !!(await page.$("[data-fp-hvd='clip']")));
-    await page.click("[data-fp-hvdt='0']"); await page.waitForTimeout(40);
-    ok("v3.26.0 ปิด Diffindo = ซ่อนช่องท่า/เสียง", !(await page.$("[data-fp-hvd='snd']")));
-    await page.click("[data-fp-hvdt='1']"); await page.waitForTimeout(40);
+    ok("v3.29.0 เก็บเกี่ยว: กล่อง ✂️ Diffindo เอาออกแล้ว (ย้ายเป็นชุดในคลังเอฟเฟกต์)", !/เก็บแบบร่าย Diffindo/.test(hvTxt) && !(await page.$("[data-fp-hvdt]")));
     await page.click("[data-fp-settab='mana']"); await page.waitForTimeout(60);
     if (await page.$("#pkf-modal.show")) { await page.click("#pkf-no"); await page.waitForTimeout(60); }
   }

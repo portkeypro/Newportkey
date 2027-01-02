@@ -193,6 +193,13 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("v3.5.0 refused sound: the play bar is told why (not stuck)", G.evs.some(([n, d]) => n === "fx.gplay" && d.ev === "zz_unknown" && d.ok === false && /ไม่รู้จัก/.test(d.why)), G.evs);
   { const gl = G.R("gameList()"), bad = gl.filter((x) => /^Ambience/i.test(x.folder) || /\/Ambiences?(\/|$)/i.test(x.folder) || /^Amb(3D|2D)?_/i.test(x.ev)), miss = G.R("GAME_STARTERS.filter(([e]) => !gameRow(e)).map(([e]) => e)");
     ok("v3.5.0 ambience sounds left out of the list, starters kept", !bad.length && gl.length > 5400 && !miss.length, [bad.slice(0, 3), gl.length, miss]); }
+  { const n0 = G.R("data.sets.length"), A = G.R("api"), id = A.diffSet(), st = G.R(`data.sets.find((s) => s.id === "${id}")`);
+    ok("v3.6.0 ✂️ Diffindo set made once on request: swipe pose + cast/whoosh/impact near", id === "c_diffindo" && G.R("data.sets.length") === n0 + 1 && st.parts[0].t === "hold" && /Diffindo_Swipe_R2L/.test(st.parts[0].clip) && st.parts.slice(1).map((x) => `${x.file}@${x.d}:${x.hear}`).join() === "wwise:diffindo_cast@0:near,wwise:diffindo_whoosh@0.3:near,wwise:diffindo_impact@0.6:near", st);
+    G.act("setDelete", { id });
+    ok("deleted Diffindo set stays deleted", A.diffSet() === "" && G.R("data.sets.length") === n0);
+    const nid = A.saveSet({ name: "ของฟาร์ม", parts: [{ t: "snd", file: "pop.mp3", hear: "near" }] });
+    ok("saveSet makes a new set, empty refused", !!nid && G.R(`data.sets.some((s) => s.id === "${nid}")`) && A.saveSet({ parts: [] }) === "");
+    G.act("setDelete", { id: nid }); }
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));

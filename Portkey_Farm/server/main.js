@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.28.1";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.29.0";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -462,6 +462,7 @@ function cleanSettings(p, prev) {
   {   // v3.26.0 ✂️ กด F เก็บ = ท่าร่าย Diffindo + เสียง (+ เอฟเฟกต์ของเกมที่ต้น ถ้าตั้ง) · แม่แบบ/พืชที่ตั้งท่าเก็บเอง = ใช้ของพืช
     const x = { ...SETTINGS_DEFAULT.harvest.diff, ...(h.diff || {}) };
     s.harvest.diff = { on: x.on !== false, clip: isGamePath(x.clip) ? String(x.clip) : "", snd: sndFile(x.snd, SETTINGS_DEFAULT.harvest.diff.snd), fx: isFxPath(x.fx) ? String(x.fx).slice(0, 200) : "" };
+    s.harvest.diffMoved = !!((prev && prev.harvest && prev.harvest.diffMoved) || h.diffMoved);   // v3.29.0 ย้ายเข้าชุด ✂️ เก็บแบบ Diffindo ของคลังเอฟเฟกต์แล้ว (ค่าข้างบนเก็บไว้แค่ย้าย)
   }
   {   // v2.3.4 วิธีกด · ใครเก็บได้ · แจ้งเตือนถูกขโมย · การ์ด "ได้รับ"
     const d = SETTINGS_DEFAULT.harvest, st = { ...d.steal, ...(h.steal || {}) }, g = { ...d.got, ...(h.got || {}) };
@@ -1747,20 +1748,28 @@ onClient("pkfarm:harvestBegin", (player, d) => {
   const t = typeById(r.inside[0].type);
   // v2.4.1 เล่นชุดจากคลังเอฟเฟกต์ (ท่า · เสียง · เอฟเฟกต์ · ของในมือ) · ไม่มี Portkey_Effects → ท่าตอนเก็บแบบเดิม
   const refs = hvSets(t), dur = (isTap() ? tapSec() : settings.harvest.holdSec) + 0.5;
-  const dfx = diffPlay(player, r, refs);   // v3.26.0 ✂️ เสียง + เอฟเฟกต์ Diffindo
   if ((effOk() || String(refs.anim || "").startsWith("clip:")) && Object.values(refs).some(Boolean)) {
     try { fxPlay(player, refs, { at: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }, dur); hh.fx = true; } catch (e) { console.error(`[${RES}] effects play:`, e && e.message); }
     if (refsHasAnim(refs)) return;
   }
   if (t && !t.fxDef && t.harvestClip) return send(player, "pkfarm:clip", { clip: t.harvestClip, seconds: dur });
-  if (dfx) send(player, "pkfarm:clip", { clip: settings.harvest.diff.clip || CAST_CLIP, seconds: dur });   // ท่าร่ายไม้ (ไม่มีท่าของพืช/ชุด)
 });
-// v3.26.0 ✂️ เก็บแบบร่าย Diffindo: เสียงจากคลังเสียง (คนรอบๆ ได้ยิน) · ชุดตอนเก็บมีเสียงเองแล้ว = ไม่เล่นซ้ำ
-function diffPlay(player, r, refs) {
-  const D = settings.harvest.diff; if (!D || !D.on) return false;
-  const e = effects();
-  if (D.snd && !(refs && refs.snd) && e && typeof e.playSound === "function") { try { e.playSound(player, D.snd, { near: true, range: 15, spot: { x: r.b.x, y: r.b.y, z: r.b.z, areaId: r.b.areaId } }); } catch { /* ไม่เป็นไร */ } }
-  if (D.fx) { try { fxOnce(D.fx, { x: r.b.x, y: r.b.y, z: r.b.z + 40, areaId: r.b.areaId }, 1, 3); } catch { /* ไม่เป็นไร */ } }
+// v3.29.0 ✂️ เก็บแบบ Diffindo ย้ายไปเป็นชุดในคลังเอฟเฟกต์ (Portkey_Effects 3.6.0+) · ครั้งเดียว
+// ยังไม่ได้ตั้งชุดตอนเก็บ = ใช้ชุด ✂️ เก็บแบบ Diffindo · เคยตั้งท่า/เสียง/เอฟเฟกต์ในกล่องเดิม = สร้างชุดจากค่านั้น · ปิดไว้ = ไม่ตั้ง
+function migrateDiff() {
+  if (settings.harvest.diffMoved) return false;
+  const e = effects(); if (!e || typeof e.diffSet !== "function" || typeof e.saveSet !== "function") return false;
+  const D = settings.harvest.diff || {}, hs = settings.harvest.sets || {};
+  let id = "";
+  if (D.on !== false && !FX_HV_KINDS.some((k) => hs[k])) {
+    const custom = !!(D.clip || D.fx || (D.snd && D.snd !== SETTINGS_DEFAULT.harvest.diff.snd));
+    try {
+      id = custom ? e.saveSet({ name: "✂️ เก็บแบบ Diffindo (ค่าเดิมฟาร์ม)", parts: [{ t: "hold", clip: D.clip || CAST_CLIP, sec: 1.5, d: 0 }, ...(D.snd ? [{ t: "snd", file: D.snd, vol: 80, d: 0, hear: "near", range: 15 }] : []), ...(D.fx ? [{ t: "fx", path: D.fx, where: "spot", sec: 3, d: 0 }] : [])] }) : e.diffSet();
+    } catch (x) { console.warn(`[${RES}] diffindo set: ${x && x.message}`); return false; }
+    if (id) settings.harvest.sets = { ...Object.fromEntries(FX_HV_KINDS.map((k) => [k, ""])), combo: id };
+  }
+  settings.harvest.diffMoved = true; save("settings");
+  console.log(`[${RES}] ✂️ Diffindo harvest -> effects set ${id || "(not set)"}`);
   return true;
 }
 // ชุดที่ใช้ตอนเก็บ: ต่อพืช ("" = ตามค่ากลาง, "-" = ไม่ใช้) แล้วค่อยค่ากลาง
@@ -4098,6 +4107,7 @@ let refreshN = 0;
 const missProp = new Map();   // pointId -> จำนวนรอบที่หาพร็อพไม่เจอ
 function tick() {
   const now = Date.now();
+  try { migrateDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 รอ Portkey_Effects พร้อม
   let dirty = false;
   // v2.6.7 ระบบพร็อพยังไม่พร้อม (เพิ่งเปิดเซิร์ฟ / รายการว่าง) = ข้ามรอบนี้ ไม่ลบจุดปลูก
   let propsReady = false; try { propsReady = !!props() && (props().list() || []).length > 0; } catch { propsReady = false; }
@@ -4149,6 +4159,7 @@ function startUp() {
   registerFxUsage();
   try { if (typeof Spells !== "undefined" && typeof Spells.remove === "function") Spells.remove(AQUA_OLD_ID); } catch { /* ไม่มีคาถารหัสเดิม */ }   // v3.28.1
   defineAqua(true);   // v3.11.0 คาถา Aguamenti
+  try { migrateDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 ✂️
   registerFPrompt();   // v3.19.0 ป้าย F ตัวกลาง
   if ((settings.soundMute || []).length) { const e = soundApply(); if (e) console.warn(`[${RES}] sound mute: ${e}`); }   // v3.16.0 🔇
   const now = Date.now();

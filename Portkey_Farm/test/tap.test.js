@@ -69,27 +69,35 @@ t("ตั้งค่า: ท่าเก็บยาว 0.5-15 วิ (ค่�
   page(w).act(A, "settingsSave", { harvest: { mode: "tap", tapSec: 0 } }); eq(w.farm.run("settings.harvest.tapSec"), 0.5);
   page(w).act(A, "settingsSave", { harvest: { mode: "tap", tapSec: "x" } }); eq(w.farm.run("settings.harvest.tapSec"), 2);
 });
-t("v3.26.0 ✂️ เก็บแบบร่าย Diffindo: เสียงจากคลังเสียง (คนรอบๆ ได้ยิน) + ท่าร่ายไม้ · พืชมีท่าเองใช้ของพืช · ปิด = ไม่มีเสียง", () => {
-  const snd = [];
-  const effects = { version: "3.1.0", playSound: (p, f, o) => { snd.push([p.id, f, o.near]); return true; }, sounds: () => [{ file: "harvest-diffindo.mp3", name: "✂️ เก็บพืช ดิฟฟินโด" }], play() { return 0; }, registerUsage() {}, list: () => [] };
-  const w = world({ farmData: { "types.json": { list: [{ ...TYPE, harvestClip: "" }] }, "points.json": { list: [POINT] }, "plants.json": { list: [PLANT] } }, effects });
+t("v3.29.0 ✂️ Diffindo = ชุดในคลังเอฟเฟกต์: ยังไม่ตั้งชุดตอนเก็บ → ใช้ชุด ✂️ · ค่าเดิมที่ตั้งเอง → สร้างชุดจากค่านั้น · ตั้งชุดไว้แล้ว/ปิด = ไม่แตะ", () => {
+  const mk = (extra) => { const made = [], plays = []; const effects = { version: "3.6.0", diffSet: () => "c_diffindo", saveSet: (p) => (made.push(p), "c_mine"), playSound: () => true, sounds: () => [], play(pl, r) { plays.push(r); return 1.5; }, registerUsage() {}, list: () => [], ...(extra || {}) }; return { effects, made, plays }; };
+  const base = (settings) => ({ farmData: { "types.json": { list: [{ ...TYPE, harvestClip: "" }] }, "points.json": { list: [POINT] }, "plants.json": { list: [PLANT] }, ...(settings ? { "settings.json": settings } : {}) } });
+  // 1. ค่าเริ่มต้น
+  let m = mk(), w = world({ ...base(), effects: m.effects });
+  w.farm.run("migrateDiff()");
+  eq(w.farm.run("settings.harvest.sets.combo"), "c_diffindo"); eq(w.farm.run("settings.harvest.diffMoved"), true);
   const B = w.B(); B.ensureItem("seed_test", { label: "เมล็ด" }); B.ensureItem("crop_test", { label: "ผล" });
   w.farm.run('settings.harvest.mode = "tap"; settings.harvest.who = "all"');
   const me = w.mkP(3, "Hermione", undefined, "acc5");
-  eq(w.farm.run("settings.harvest.diff"), { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "" });
   call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
-  eq(snd, [[3, "harvest-diffindo.mp3", true]]);
-  yes(/HoldWand_Cast/.test(last(me, "pkfarm:clip").clip), JSON.stringify(last(me, "pkfarm:clip")));
-  eq(last(me, "pkfarm:tapLock").sec, 2, "ยังล็อกจนท่าจบ");
-  w.farm.run("harvesting.clear(); typeById('t1').harvestClip = '/Game/A/Chop.Chop'");
-  call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
-  eq(last(me, "pkfarm:clip").clip, "/Game/A/Chop.Chop", "พืชตั้งท่าเอง = ใช้ท่าของพืช");
-  w.farm.run("harvesting.clear(); settings.harvest.diff.on = false");
-  const n = snd.length; call(w, me, "pkfarm:harvestBegin", { id: "pt1" });
-  eq(snd.length, n, "ปิด = ไม่มีเสียง");
+  yes(m.plays.some((r) => r.combo === "c_diffindo"), JSON.stringify(m.plays));
+  eq(w.farm.run("migrateDiff()"), false, "ครั้งเดียว");
   const a = w.mkP(99, "Admin");
-  page(w).act(a, "settingsSave", { harvest: { diff: { on: true, snd: "../evil.mp3", clip: "nope", fx: "/Game/VFX/NS_Cut.NS_Cut" } } });
-  eq(w.farm.run("settings.harvest.diff"), { on: true, clip: "", snd: "harvest-diffindo.mp3", fx: "/Game/VFX/NS_Cut.NS_Cut" });
-  yes(w.pages.find((x) => x.id === "farm").state(a).ext.sounds.length === 1, "หน้าแอดมินได้รายการคลังเสียง");
+  page(w).act(a, "settingsSave", { harvest: { diffMoved: false, sets: { combo: "c_diffindo" } } });
+  eq(w.farm.run("settings.harvest.diffMoved"), true, "หน้าแอดมินค้างของเก่า ไม่ย้ายซ้ำ");
+  // 2. เคยตั้งท่า / เสียง / เอฟเฟกต์เอง
+  m = mk(); w = world({ ...base({ harvest: { diff: { on: true, clip: "/Game/A/Chop.Chop", snd: "pop.mp3", fx: "/Game/VFX/NS_Cut.NS_Cut" } } }), effects: m.effects });
+  w.farm.run("migrateDiff()");
+  eq(w.farm.run("settings.harvest.sets.combo"), "c_mine");
+  eq(m.made[0].parts.map((x) => x.t + ":" + (x.clip || x.file || x.path)).join(), "hold:/Game/A/Chop.Chop,snd:pop.mp3,fx:/Game/VFX/NS_Cut.NS_Cut");
+  // 3. ตั้งชุดตอนเก็บไว้แล้ว = ไม่แตะ · 4. ปิดไว้ = ไม่ตั้ง
+  m = mk(); w = world({ ...base({ harvest: { sets: { combo: "c_old" } } }), effects: m.effects }); w.farm.run("migrateDiff()");
+  eq(w.farm.run("settings.harvest.sets.combo"), "c_old"); eq(w.farm.run("settings.harvest.diffMoved"), true);
+  m = mk(); w = world({ ...base({ harvest: { diff: { on: false } } }), effects: m.effects }); w.farm.run("migrateDiff()");
+  eq(w.farm.run("settings.harvest.sets.combo"), ""); eq(w.farm.run("settings.harvest.diffMoved"), true);
+  // 5. Portkey_Effects รุ่นเก่า = รอไว้ก่อน
+  m = mk({ diffSet: undefined }); w = world({ ...base(), effects: m.effects }); w.farm.run("migrateDiff()");
+  eq(w.farm.run("settings.harvest.diffMoved"), false);
+  yes(!/✂️ เก็บแบบร่าย Diffindo/.test(require("fs").readFileSync(require("path").join(__dirname, "..", "ui", "admin-ext.js"), "utf8")), "กล่องเดิมเอาออกแล้ว");
 });
 done();
