@@ -32,6 +32,12 @@ ok("กด F เปิดหน้า ส่งข้อมูลหลังห
   assert.equal(state().marks.length, 0); page(2, "b:post", { title: "x", days: 1 }); assert.equal(server.at(-1)[0], "pkboard:post"); assert.equal(server.at(-1)[1].title, "x");
   page(2, "b:close"); assert(!views.has(2)); assert.equal(server.at(-1)[0], "pkboard:close"); assert.deepEqual(local.filter((x) => x[0] === "portkey:uiOpen").map((x) => x[1]), [true, false]); assert.equal(state().prompt, true);
 });
+ok("v1.5.0 📍 เสียงที่แอดมินเลือกถึงหน้าบอร์ด · หน้าขอให้เกมเล่นเสียงของเกม", () => {
+  fire("pkboard:snds", { flip: "wwise:ui_page_Play" }); now += 500; state(); keyF(); fire("pkboard:open", { scope: "slytherin", notes: [] });
+  const id = [...views.keys()].pop(), v = views.get(id); page(id, "b:ready"); assert.deepEqual(v.got.map((x) => x[0]).slice(0, 2), ["b:snds", "b:data"]); assert.deepEqual(v.got[0][1], { flip: "wwise:ui_page_Play" });
+  page(id, "b:gsnd", { ev: "wwise:ui_page_Play", k: "flip", sec: 3 }); const g = local.filter((x) => x[0] === "portkey:gsnd").pop(); assert.ok(g && JSON.parse(g[1]).ev === "wwise:ui_page_Play");
+  page(id, "b:close");
+});
 ok("ไฟล์ที่ประกาศใช้มีครบ", () => { const root = path.join(__dirname, ".."), h = ["ui/board.html", "ui/overlay.html"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n"); for (const m of h.matchAll(/["'`]((?:img|fonts|sfx)\/[\w.-]+)["'`]/g)) assert(fs.existsSync(path.join(root, "ui", m[1])), m[1]); for (const s of ["gryffindor", "slytherin", "ravenclaw", "hufflepuff", "common"]) for (const k of ["board", "emblem"]) assert(fs.existsSync(path.join(root, `ui/img/${k}-${s}.webp`))); });
 // ---- หน้าแอดมิน ----
 {

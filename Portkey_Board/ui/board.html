@@ -97,7 +97,10 @@ button,input,textarea{font-family:inherit}
 
   // ---- เสียงเปลี่ยนหน้า ----
   const flip = new Audio(); flip.src = flip.canPlayType("audio/mpeg") ? "sfx/page-flip.mp3" : "sfx/page-flip.ogg"; flip.volume = .4;
-  const playFlip = () => { try { flip.currentTime = 0; const p = flip.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่มีเสียงก็ใช้ได้ */ } };
+  let SM = {}; on("b:snds", (d) => { SM = d || {}; });   // v1.5.0 📍 เสียงที่แอดมินเลือก
+  const playFlip = () => { const u = SM.flip; if (u && /^wwise:/.test(u)) return send("b:gsnd", { ev: u, k: "flip", sec: 3 });
+    if (u) { try { const a = new Audio(u); a.volume = .6; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่มีเสียงก็ใช้ได้ */ } return; }
+    try { flip.currentTime = 0; const p = flip.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่มีเสียงก็ใช้ได้ */ } };
 
   // ---- รูป: ขอจากเซิร์ฟทีละรูป เก็บไว้ในหน้านี้ ----
   const cache = new Map(), waiting = new Map();

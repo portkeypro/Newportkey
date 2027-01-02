@@ -827,7 +827,11 @@ const SFX = (() => {
   // v1.14.0 ไฟล์เสียง · เล่นไม่ได้ = ใช้เสียงที่สร้างเองแทน
   const FILES = {}; for (const [k, f] of [["paw", "paw-belt.mp3"], ["page", "page-flip.mp3"]]) { try { const a = new Audio(f); a.preload = "auto"; FILES[k] = a; } catch { /* ไม่มีเสียง */ } }
   function file(k, g, alt) {
-    if (muted) return; const a = FILES[k]; if (!a) return alt && alt();
+    if (muted) return;
+    const u = D.snds && D.snds[k];   // v1.23.0 📍 เสียงที่แอดมินเลือก: ไฟล์จากคลัง = เล่นแทน · wwise: = ให้เกมเล่น
+    if (u && /^wwise:/.test(u)) return send("gsnd", { ev: u, k, sec: 3 });
+    if (u) { try { const b = new Audio(u); b.volume = g; const r = b.play(); if (r && r.catch) r.catch(() => { if (alt) alt(); }); } catch { if (alt) alt(); } return; }
+    const a = FILES[k]; if (!a) return alt && alt();
     try { a.volume = g; a.currentTime = 0; const r = a.play(); if (r && r.catch) r.catch(() => { if (alt) alt(); }); } catch { if (alt) alt(); }
   }
   let lastRustle = 0;

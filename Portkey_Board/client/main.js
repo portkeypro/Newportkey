@@ -120,7 +120,8 @@ function openPanel(data) {
   let id = null;
   try { id = Web.createView(UI("board"), { focus: true, zIndex: 118 }); } catch (e) { console.warn(`[${RES}] board view failed`, e); }
   if (id === null || id === undefined) { notify("เปิดหน้าบอร์ดไม่ได้ ลองใหม่อีกครั้ง", false); quiet(() => Events.emitServer("pkboard:close", {})); return; }
-  panel = { id, ready: false, queue: [["b:data", data]] };
+  panel = { id, ready: false, queue: [...(Object.keys(snds).length ? [["b:snds", snds]] : []), ["b:data", data]] };
+  Web.on(id, "b:gsnd", (raw) => quiet(() => Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {}))));
   quiet(() => Web.focusView(id, true));
   quiet(() => Events.emit("portkey:uiOpen", true));
   Web.on(id, "b:ready", () => {
@@ -151,6 +152,8 @@ Events.on("pkboard:spots", (raw) => {
   unread = d.unread || {}; edit = String(d.edit || "");
 });
 Events.on("pkboard:unread", (raw) => { unread = parse(raw); });
+let snds = {};   // v1.5.0 📍 เสียงที่แอดมินเลือก
+Events.on("pkboard:snds", (raw) => { snds = parse(raw) || {}; toPage("b:snds", snds); });
 Events.on("pkboard:open", (raw) => openPanel(parse(raw)));
 Events.on("pkboard:data", (raw) => toPage("b:data", parse(raw)));
 Events.on("pkboard:img", (raw) => toPage("b:img", parse(raw)));

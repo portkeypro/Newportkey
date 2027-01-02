@@ -34,6 +34,7 @@ function openView() {
     });
   } catch { /* ไม่เป็นไร */ }
   try { Web.on(id, "book:act", (raw) => onUi(parse(raw))); } catch { /* ไม่เป็นไร */ }
+  try { Web.on(id, "book:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } }); } catch { /* ไม่เป็นไร */ }   // v3.3.0 📍
   try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ }
   return true;
 }
