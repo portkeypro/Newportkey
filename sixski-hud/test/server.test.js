@@ -61,7 +61,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "sxhud-"));
 test("starts, registers api, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v3.17.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v3.18.0 ready")));
   assert.deepStrictEqual(Object.keys(w.api().getConfig()).sort(), ["costV", "defLayout", "hud", "hudV", "knownSpells", "lockLayout", "mana", "regen", "starve"]);
 });
 
@@ -75,7 +75,7 @@ test("hello sends conf, layout and full state from every source", () => {
   const w = makeWorld(tmp(), { apis });
   const p = w.addPlayer(makePlayer(1, "acc1", "Harry"));
   w.client("sxhud:hello", p);
-  assert.strictEqual(p.last("sxhud:conf").version, "3.17.0");
+  assert.strictEqual(p.last("sxhud:conf").version, "3.18.0");
   const s = p.last("sxhud:state");
   assert.deepStrictEqual(s.hp, { cur: 800, max: 1000 });
   assert.deepStrictEqual(s.mp, { cur: 100, max: 100 });
@@ -748,6 +748,36 @@ test("hospital from a dungeon uses map travel to Overland", () => {
   assert.ok(p.has("travelToMap", "/Game/Levels/Overland/Overland"), JSON.stringify(p.calls));
 });
 
+test("v3.18.0 per-spell mana by short name: old full-name values keep working and move to the short name", () => {
+  const w = makeWorld(tmp()), p = w.addPlayer(makePlayer(1, "acc1", "Hermione")), D = (n) => `/Game/X/DA_${n}SpellRecord.DA_${n}SpellRecord`;
+  w.api().setConfig({ mana: { defaultCost: 5, costs: { [D("Accio")]: 7, [D("Levioso")]: 2 } } });
+  assert.deepStrictEqual({ ...w.api().spellCosts().costs }, { accio: 7, levioso: 2 }); assert.strictEqual(w.api().spellCosts().central, 5);
+  assert.ok(w.api().setSpellCosts({ accio: 9, expulso: 12, levioso: null }).ok);
+  assert.deepStrictEqual({ ...w.api().getConfig().mana.costs }, { accio: 9, expulso: 12 });
+  const cost = (n) => { const a = w.api().getMana(p); w.client("sxhud:cast", p, { spell: D(n) }); return a - w.api().getMana(p); };
+  assert.deepStrictEqual([cost("Accio"), cost("Expulso"), cost("Levioso")], [9, 12, 5]);
+  assert.ok(w.api().setSpellCosts({ "": 3, crucio: -1, imperius: "x" }).ok); assert.deepStrictEqual(Object.keys(w.api().getConfig().mana.costs), ["accio", "expulso"]);
+});
+test("v3.18.0 admin menu: layout drawn by the admin goes to everyone only after DONE, and only from that button", () => {
+  let allow = true;
+  const w = makeWorld(tmp(), { apis: { "sixski-admin": { can: (x, k) => allow && k === "needsCfg" && x.accountId === "a1" } } });
+  const a = w.addPlayer(makePlayer(1, "a1", "Admin")), o = w.addPlayer(makePlayer(2, "a2", "Ron"));
+  const lay = (x) => w.client("sxhud:layout", a, { look: "cloth", layout: { pos: { hp: { x, y: 0.8 } } } });
+  lay(0.1); w.client("sxhud:editDone", a, {}); assert.strictEqual(w.api().getConfig().defLayout, null, "own /hudedit stays own");
+  w.api().editForAll(a); assert.strictEqual(a.last("sxhud:edit").on, true);
+  lay(0.3); assert.strictEqual(w.api().getConfig().defLayout, null, "not while dragging"); lay(0.4);
+  w.client("sxhud:editDone", a, {}); assert.strictEqual(o.last("sxhud:layout").looks.cloth.pos.hp.x, 0.4); assert.match(a.last("sxhud:note").text, /ทุกคน/);
+  w.client("sxhud:editDone", o, {}); w.api().editForAll(a); allow = false; lay(0.6); w.client("sxhud:editDone", a, {});
+  assert.strictEqual(w.api().getConfig().defLayout.looks.cloth.pos.hp.x, 0.4, "rank lost meanwhile = refused");
+});
+test("v3.18.0 admin menu: wake-up point = where the admin stands; coordinates from the page are ignored", () => {
+  const w = makeWorld(tmp()), a = w.addPlayer(makePlayer(1, "a1", "Admin"));
+  a.location = () => ({ x: 10, y: 20, z: 30, yaw: 90, areaId: "Overland" });
+  assert.ok(w.api().setConfig({ starve: { hospitalFrom: "me" } }, a).ok); assert.deepStrictEqual({ ...w.api().getConfig().starve.hospital }, { x: 10, y: 20, z: 30, yaw: 90 });
+  w.api().setConfig({ starve: { hospital: { x: 1, y: 1, z: 1 } } }, a); assert.strictEqual(w.api().getConfig().starve.hospital.x, 10);
+  a.location = () => ({ x: 1, y: 2, z: 3, yaw: 0, areaId: "RoR" }); const r = w.api().setConfig({ starve: { hospitalFrom: "me", downMin: 9 } }, a);
+  assert.strictEqual(r.ok, false); assert.strictEqual(w.api().getConfig().starve.downMin, 5); assert.ok(!("hospitalFrom" in w.api().getConfig().starve));
+});
 test("/sethospital needs admin and the open world", () => {
   const w = starveWorld(tmp(), { food: 50, water: 50 }, { admin: false });
   const p = w.addPlayer(bodyPlayer(1, "acc1", "Crabbe"));

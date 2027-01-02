@@ -51,16 +51,6 @@ function level(v, cfg) {
   return 'ok';
 }
 
-/** คืนรายการค่าที่ระดับเปลี่ยน เช่น ok → warn */
-function levelChanges(prev, next, cfg) {
-  const list = [];
-  for (const s of STATS) {
-    const a = level(prev[s], cfg), b = level(next[s], cfg);
-    if (a !== b) list.push({ stat: s, from: a, to: b });
-  }
-  return list;
-}
-
 function addStat(needs, stat, amount) {
   if (!STATS.includes(stat)) throw new Error('unknown stat: ' + stat);
   return { ...needs, [stat]: clamp(needs[stat] + Number(amount)) };
@@ -73,4 +63,4 @@ function snapshot(needs) {
 
 const anyAt = (needs, cfg, lv) => STATS.some((s) => level(needs[s], cfg) === lv);
 
-module.exports = { ACTS, ACT_DEFAULT, activityOf, cleanActivity, STATS, LABEL, clamp, createNeeds, tick, level, levelChanges, addStat, snapshot, anyAt };
+module.exports = { ACTS, ACT_DEFAULT, activityOf, cleanActivity, STATS, LABEL, clamp, createNeeds, tick, level, addStat, snapshot, anyAt };

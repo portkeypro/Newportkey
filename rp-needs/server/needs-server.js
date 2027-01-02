@@ -3,15 +3,6 @@
 
 const core = require('./needs-core.js');
 
-const MSG = {
-  warn: { food: 'ท้องคุณเริ่มร้องแล้ว', water: 'คุณเริ่มคอแห้ง', energy: 'คุณเริ่มง่วง' },
-  crit: {
-    food: 'คุณหิวจนตาลาย รีบหาอะไรกินด่วน!',
-    water: 'คุณกระหายน้ำมาก หาน้ำดื่มด่วน!',
-    energy: 'คุณง่วงจนแทบยืนไม่ไหว กลับไปพักที่หอพัก!'
-  }
-};
-
 function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), setIntervalFn = setInterval }) {
   const online = new Map(); // key -> { player, needs, resting, slow, last }
   storage.load();
@@ -35,12 +26,7 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   }
 
   function update(st, next) {
-    const changes = core.levelChanges(st.needs, next, cfg);
-    st.needs = next;
-    for (const c of changes) {
-      if (c.to === 'warn' && c.from === 'ok') bridge.chat(st.player, MSG.warn[c.stat]);
-      if (c.to === 'crit') bridge.chat(st.player, MSG.crit[c.stat]);
-    }
+    st.needs = next;   // v1.13.0 ไม่แจ้งเตือนเองแล้ว: เสียงเจ็บ ขอบจอ ป้าย อยู่ที่ sixski-hud ที่เดียว
     const shouldSlow = core.anyAt(next, cfg, 'crit') || core.anyAt(next, cfg, 'out');
     if (shouldSlow !== st.slow) { st.slow = shouldSlow; bridge.setSlow(st.player, shouldSlow); }
 

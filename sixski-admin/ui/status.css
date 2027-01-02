@@ -1,0 +1,42 @@
+/* SIXSKI_Admin v1.39.0: ฟอร์มตั้งค่าแบบสั้น (หน้าสถานะตัวละคร · หน้าสกิลของ Portkey_Skills ใช้ร่วมกัน) */
+.adm-fm-t { display: flex; align-items: flex-end; gap: 4px; margin: 0 0 10px; border-bottom: 1px solid rgba(209,170,108,.55); }
+.adm-fm-t > button { padding: 8px 12px; margin-bottom: -1px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ap-mu); font: 600 13.5px/1.3 Portkey, Leelawadee UI, serif; white-space: nowrap; cursor: pointer; }
+.adm-fm-t > button:hover { color: var(--ap-tx); }
+.adm-fm-t > button.on { color: var(--ap-tx); font-weight: 700; border-color: #D1AA6C; }
+.adm-fm-t > button.rec { margin: 0 0 6px auto; padding: 7px 12px; border: 0; border-radius: 5px; background: #D1AA6C; color: #2b1f17; font-size: 13px; font-weight: 700; }
+.adm-fm-t > button.rec:hover { background: #dfbc82; color: #2b1f17; }
+.adm-fm { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; color: var(--ap-tx); }
+.adm-fm h5 { grid-column: 1/-1; margin: 14px 0 2px; font-size: 14px; font-weight: 700; color: #8a6a35; }
+.adm-fm h5:first-child { margin-top: 2px; }
+.adm-fm-r { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; border-bottom: 1px solid rgba(114,102,94,.2); font-size: 14px; }
+.adm-fm-r.w { grid-column: 1/-1; }
+.adm-fm-r > span:first-child { min-width: 0; }
+.adm-fm-v { display: flex; align-items: center; gap: 6px; flex: none; color: var(--ap-mu); font-size: 13px; white-space: nowrap; }
+.adm-fm-v .in, .adm-fm-c { box-sizing: border-box; width: 66px; height: 28px; padding: 2px 6px; text-align: center; font-size: 13.5px; }
+.adm-fm-b { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+.adm-fm-b > button { padding: 7px 12px; border: 1px solid var(--ap-bd); border-radius: 5px; background: var(--ap-bg); color: var(--ap-tx); font: 600 13px/1.2 Portkey, Leelawadee UI, serif; white-space: nowrap; cursor: pointer; }
+.adm-fm-b > button:hover:not(:disabled) { border-color: var(--ap-selb); }
+.adm-fm-b > button.on { background: var(--ap-on); border-color: var(--ap-on); color: var(--ap-ont); }
+.adm-fm-b > button:disabled { opacity: .45; cursor: default; }
+.adm-fm-n { grid-column: 1/-1; padding: 10px 2px; font-size: 13px; color: var(--ap-mu); }
+[data-dark="1"] .adm-fm h5 { color: #D1AA6C; }
+[data-dark="1"] .adm-fm-r { border-color: rgba(209,170,108,.16); }
+/* ตารางตามเลเวล */
+.adm-fm-lvb { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
+.adm-fm-lvb > span { flex: 1; font-size: 13px; color: var(--ap-mu); }
+.adm-fm-lv { display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; }
+.adm-fm-lvr { display: grid; grid-template-columns: 52px 1fr 1fr; gap: 8px; align-items: center; min-height: 39px; border-bottom: 1px solid rgba(114,102,94,.2); font-size: 13.5px; }
+.adm-fm-lvr.h { font-size: 13px; font-weight: 700; color: #8a6a35; text-align: center; }
+.adm-fm-lvr .in { width: 100%; height: 28px; box-sizing: border-box; text-align: center; font-size: 13.5px; }
+.adm-fm-lvr .in.set { font-weight: 700; }
+.adm-fm-lvr .in::placeholder, .adm-fm-c::placeholder { color: var(--ap-mu); opacity: .6; font-weight: 400; }
+[data-dark="1"] .adm-fm-lvr { border-color: rgba(209,170,108,.16); }
+[data-dark="1"] .adm-fm-lvr.h { color: #D1AA6C; }
+/* ✨ ใช้ค่าที่แนะนำ */
+.adm-rec-l { max-height: 46vh; overflow-y: auto; margin: 4px 0 8px; }
+.adm-rec-r { display: flex; align-items: center; gap: 10px; min-height: 36px; border-bottom: 1px solid rgba(114,102,94,.22); font-size: 13.5px; cursor: pointer; }
+.adm-rec-r input { flex: none; margin: 0; accent-color: #5d7a3a; }
+.adm-rec-r span { flex: 1; min-width: 0; }
+.adm-rec-r i { font-style: normal; color: var(--ap-mu); white-space: nowrap; }
+.adm-rec-r b { min-width: 84px; text-align: right; white-space: nowrap; }
+[data-dark="1"] .adm-rec-r { border-color: rgba(209,170,108,.18); }

@@ -548,8 +548,9 @@ test("ย้ายชั้นปี / เปลี่ยนรูป: เฉพ
   assert.match(w.admin(a, "year", { kind: "spell", key: "accio", y1: true }).error, /Head_Admin/);
   assert.match(w.admin(a, "image", { kind: "spell", key: "accio", path: "img/a.png" }).error, /Head_Admin/);
   bookAct(p, "year", { kind: "spell", key: "accio", y1: true }); assert.strictEqual(book(w, p).spells.length, 8);
-  bookAct(h, "starter", { key: "accio", on: true }); assert.ok(!w.state(h).starter.includes("accio"), "สมุดสั่งได้แค่ 3 อย่าง");
-  bookAct(h, "year", { kind: "spell", key: "accio", y1: true }); assert.ok(book(w, p).spells.some((s) => s.key === "accio"));
+  bookAct(h, "starter", { key: "accio", on: true }); assert.ok(!w.state(h).starter.includes("accio"), "สมุดสั่งได้แค่ 2 อย่าง");
+  bookAct(h, "year", { kind: "spell", key: "accio", y1: true }); assert.strictEqual(book(w, p).spells.length, 8, "v1.23.0 ย้ายชั้นปีได้จากเมนูแอดมินเท่านั้น");
+  w.admin(h, "year", { kind: "spell", key: "accio", y1: true }); assert.ok(book(w, p).spells.some((s) => s.key === "accio"));
   w.admin(h, "year", { kind: "spell", key: "stupefy", y1: false }); assert.ok(!book(w, p).spells.some((s) => s.key === "basic_cast"));
   assert.match(w.admin(h, "image", { kind: "spell", key: "accio", path: "../x.png" }).error, /ไม่พบรูป/);
   w.admin(h, "image", { kind: "spell", key: "accio", path: "img/a.png" });
@@ -734,6 +735,33 @@ test("v1.19.0 /lessontest ให้ผู้เล่นอื่น: เลข�
   for (const t of ["2 protego", "Jake Stone protego", "jake basic cast"]) { const o = go(t); assert.ok(o && o.test && o.state === "auto", t); }
   assert.strictEqual(go("Nobody protego"), undefined); assert.match(a.chat.at(-1), /ไม่พบผู้เล่น "Nobody".*2 Jake Stone/);
   assert.strictEqual(go("2 zzz"), undefined); assert.match(a.chat.at(-1), /ไม่พบคาถา/);
+});
+
+const HUD3 = (w, costs = {}) => { const h = { central: 5, costs: { ...costs } }; w.apis["sixski-hud"] = { getMana: () => 100, addMana: () => 100, spellCosts: () => ({ central: h.central, costs: { ...h.costs } }), setSpellCosts: (m) => { for (const [k, v] of Object.entries(m)) if (v === null) delete h.costs[k]; else h.costs[k] = v; return { ok: true }; } }; return h; };
+test("v1.23.0 มานารายคาถา: อ่าน / ตั้ง / เว้นว่าง = ค่ากลาง · คลิกซ้ายกับ Stupefy แยกกัน", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }), a = w.player(1), p = w.player(2), h = HUD3(w, { expulso: 7, oldthing: 4 });
+  const sp = (k) => w.state(a).spells.find((s) => s.key === k);
+  assert.strictEqual(sp("bombarda").mana, 7); assert.strictEqual(sp("accio").mana, null); assert.strictEqual(sp("ancient_magic").canMana, false); assert.strictEqual(w.state(a).manaCentral, 5);
+  assert.deepStrictEqual(w.state(a).otherMana.map((o) => ({ ...o })), [{ k: "oldthing", v: 4 }]);
+  w.admin(a, "spellMana", { key: "basic_cast", value: "1" }); w.admin(a, "spellMana", { key: "stupefy", value: "3" });
+  assert.deepStrictEqual([h.costs.stupefy, h.costs.stupefyspecialsend, h.costs.stinging], [1, 3, 3]);
+  w.admin(a, "spellMana", { key: "bombarda", value: "" }); w.admin(a, "spellMana", { key: "other:oldthing", value: "" }); assert.ok(!("expulso" in h.costs) && !("oldthing" in h.costs));
+  assert.match(w.admin(a, "spellMana", { key: "accio", value: "-1" }).error, /0 ถึง 1000/); assert.match(w.admin(a, "spellMana", { key: "ancient_magic", value: "1" }).error, /ไม่ได้/); assert.match(w.admin(p, "spellMana", { key: "accio", value: "1" }).error, /สิทธิ์/);
+  delete w.apis["sixski-hud"]; assert.strictEqual(w.state(a).manaCentral, null); assert.match(w.admin(a, "spellMana", { key: "accio", value: "1" }).error, /3\.18\.0/);
+});
+test("v1.23.0 ใช้ค่าที่แนะนำ: เฉพาะที่ติ๊ก · กดครบแล้วไม่เหลือ · ชั้นปีเฉพาะ Head_Admin · คาถาเริ่มต้นไม่ถูกแตะ", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN, acc3: ADMIN }, heads: ["acc1"] }), a = w.player(1), b = w.player(3), h = HUD3(w);
+  const starter = [...w.state(a).starter]; w.admin(a, "num", { key: "healPct1", value: 90 }); w.admin(a, "talentLv", { key: "swift", value: 50 }); w.admin(a, "talentMana", { key: "swift", value: 9 }); w.admin(a, "year", { kind: "talent", key: "swift", y1: false }); w.admin(a, "year", { kind: "spell", key: "accio", y1: true });
+  const rec = (p, t) => JSON.parse(JSON.stringify(w.state(p).rec[t]));
+  assert.deepStrictEqual(rec(a, "set").rows, [{ k: "healPct1", label: "Wiggenweld Potency I", from: "90 %", to: "25 %" }]); assert.strictEqual(rec(a, "set").same, 5);
+  assert.deepStrictEqual(rec(a, "talent").rows.map((r) => r.k).sort(), ["l:swift", "m:swift", "y:swift"]); assert.deepStrictEqual(rec(b, "talent").rows.map((r) => r.k).sort(), ["l:swift", "m:swift"]);
+  assert.strictEqual(rec(a, "spell").rows.find((r) => r.k === "m:avada").to, "40"); assert.ok(!rec(a, "spell").rows.some((r) => r.k === "m:accio"));
+  w.admin(a, "recommend", { tab: "spell", keys: ["m:avada", "m:basic_cast"] }); assert.deepStrictEqual({ ...h.costs }, { avadakedavra: 40, stupefy: 1 });
+  assert.match(w.admin(b, "recommend", { tab: "spell", keys: ["y:accio"] }).error, /ไม่มีค่า/);
+  for (const t of ["set", "spell", "talent"]) { w.admin(a, "recommend", { tab: t, keys: rec(a, t).rows.map((r) => r.k) }); assert.strictEqual(rec(a, t).rows.length, 0, t); assert.match(w.admin(a, "recommend", { tab: t, keys: ["l:swift"] }).error, /ไม่มีค่า/); }
+  assert.ok(w.state(a).talents.find((t) => t.key === "swift").y1 && !w.state(a).spells.find((s) => s.key === "accio").y1); assert.strictEqual(w.state(a).talents.find((t) => t.key === "swift").lv, 5);
+  assert.deepStrictEqual([...w.state(a).starter], starter); assert.match(w.admin(w.player(9), "recommend", { tab: "set", keys: ["healPct1"] }).error, /สิทธิ์/);
+  if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify((w.admin(a, "num", { key: "healPct1", value: 90 }), h.costs.crucio = 5, w.state(a))));
 });
 
 console.log(`\n${pass} passed, ${fail} failed`);
