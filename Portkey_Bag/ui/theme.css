@@ -14,7 +14,7 @@
   --bad: #f87171;
   --accent: #3b82f6;
   --radius: 10px;
-  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
+  --font: Portkey, Leelawadee UI, serif;
 }
 
 * { box-sizing: border-box; }

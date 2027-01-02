@@ -36,3 +36,5 @@
 .ann #tx{min-height:100px;max-height:100px;font-size:17px;padding:8px 12px}.ann .gr button{height:30px;padding:0 10px;font-size:13px}.ann .gr button.k{width:30px}.ann .bar2{gap:6px 12px;margin-bottom:6px}
 .ann .hn{font-size:12px;margin-top:4px}.ann .ft{padding-top:7px}
 }
+/* ข้อความประกาศมีตัวบาง ปกติ หนา ตามจริง (เว็บคุมเซิร์ฟใช้ Pridi) */
+.ann :is(#ban .rt,#ban .rt *,#tx,#tx *),:root body .ann .gr button[style*="font-weight"]{font-family:"Portkey Read", Pridi, Portkey, serif!important}

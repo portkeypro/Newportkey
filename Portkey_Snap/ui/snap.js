@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Snap v1.3.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
+// Portkey_Snap v1.4.0: หน้าต่างไพ่ไฟตำนาน (ตั้งวง ร่วมวง รอเพื่อน เล่น อันดับ วิธีเล่น)
 // แสดงผลและส่งปุ่มอย่างเดียว · เวลาตบนับจากตอนที่ไพ่หงายบนจอเครื่องนี้
 // =====================================================================
 (() => {
@@ -92,7 +92,7 @@
     x.strokeStyle = dark ? "#4a4130" : "#d8c48f"; x.lineWidth = 3; box(x, 1, 1, w - 2, h - 2, 11); x.stroke();
     return [c, x, dark];
   }
-  const fit = (x, t, size, weight, max) => { do { x.font = `${weight} ${size}px Pridi, "Leelawadee UI", "Noto Serif Thai", serif`; size -= 0.5; } while (x.measureText(t).width > max && size > 9); };
+  const fit = (x, t, size, weight, max) => { do { x.font = `${weight} ${size}px Portkey, Leelawadee UI, serif`; size -= 0.5; } while (x.measureText(t).width > max && size > 9); };
   function drawFace(deck, d, im) {
     const [c, x, dark] = blank(deck);
     if (im) x.drawImage(im, 13, 13, 164, 240);
@@ -103,7 +103,7 @@
   }
   async function art(deck, cards) {
     if (!backs[deck]) { const [c, x] = blank(deck); backs[deck] = c; load(`img/back-${deck}.webp`).then((im) => { if (im) x.drawImage(im, 0, 0, w, h); }); }
-    try { await Promise.race([document.fonts.load('500 19px Pridi', "กขค"), new Promise((r) => setTimeout(r, 800))]); } catch { /* ใช้ฟอนต์ของเครื่อง */ }
+    try { await Promise.race([document.fonts.load('500 19px Portkey', "กขค"), new Promise((r) => setTimeout(r, 800))]); } catch { /* ใช้ฟอนต์ของเครื่อง */ }
     await Promise.all(cards.map(async (d) => { if (!faces.has(d.img)) { faces.set(d.img, drawFace(deck, d, null)); const im = await load(`img/${d.img}.webp`); faces.set(d.img, drawFace(deck, d, im)); } }));
   }
 

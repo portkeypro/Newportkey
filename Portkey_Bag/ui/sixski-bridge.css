@@ -2,12 +2,12 @@
 :root {
   --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
   --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
-  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
+  --font: Portkey, Leelawadee UI, serif;
 }
 :root[data-look="1"] :is(.main, .sheet, .modal, .picker, .pkbv, .bagpk-box) {
   --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
   --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
-  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif;
+  --font: Portkey, Leelawadee UI, serif;
 }
 .pkb { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
 .pkb .btn, .modal .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); cursor: pointer; font-size: 12px; font-weight: 700; }
@@ -56,7 +56,7 @@
 
 /* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
 html.pkb-shrunk #app, html.pkb-shrunk .sheet, html.pkb-shrunk #sheet { visibility: hidden !important; }
-#pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+#pkb-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px Portkey, Leelawadee UI, serif; display: flex; flex-direction: column; gap: 6px; }
 html.pkb-gizmo #pkb-shrink { visibility: hidden; }   /* v2.15.0 กำลังลากแกนในเกม */
 #pkb-shrink .t { font-weight: 700; color: var(--t7bb6ff, #7bb6ff); }
 #pkb-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }

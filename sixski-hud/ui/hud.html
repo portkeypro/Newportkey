@@ -3,10 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>sixski-hud</title>
+<link rel="stylesheet" href="font/font.css">
 <style>
-@font-face{font-family:SxThai;font-weight:600 800;src:url(fonts/sarabun-600-thai.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:SxThai;font-weight:600 800;src:url(fonts/sarabun-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Georgia,serif;user-select:none}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:Portkey, Leelawadee UI, serif;user-select:none}
 #root{position:fixed;inset:0;pointer-events:none}
 #root.hide{display:none}
 .el{position:absolute;touch-action:none}
@@ -16,11 +15,11 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .edit .el{pointer-events:auto;outline:2px dashed rgba(255,215,120,.85);outline-offset:2px;cursor:move}
 .edit .el.sel{outline:3px solid #ffd166}
 .num{position:absolute;display:flex;align-items:center;justify-content:center;white-space:nowrap;color:#fff;font-weight:700;text-shadow:0 1px 2px #000,0 0 3px #000;pointer-events:none}
-.info{position:absolute;display:flex;align-items:center;white-space:nowrap;color:#fff;font-family:system-ui,"Segoe UI",sans-serif;font-weight:700;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;pointer-events:none}
-#panel{position:fixed;right:16px;top:12%;width:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:rgba(18,14,9,.92);border:1px solid #6b5a33;color:#f3e3b5;font:13px system-ui,sans-serif;display:none;flex-direction:column;gap:10px;pointer-events:auto}
+.info{position:absolute;display:flex;align-items:center;white-space:nowrap;color:#fff;font-family:Portkey, Leelawadee UI, serif;font-weight:700;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 3px #000;pointer-events:none}
+#panel{position:fixed;right:16px;top:12%;width:260px;box-sizing:border-box;padding:14px;border-radius:12px;background:rgba(18,14,9,.92);border:1px solid #6b5a33;color:#f3e3b5;font:13px Portkey, Leelawadee UI, serif;display:none;flex-direction:column;gap:10px;pointer-events:auto}
 .edit #panel{display:flex}
 #panel b{color:#e9c46a;font-size:15px}
-#panel button{font:600 13px system-ui,sans-serif;border-radius:8px;border:1px solid #6b5a33;background:#1c1710;color:#f3e3b5;padding:8px 10px;cursor:pointer}
+#panel button{font:600 13px Portkey, Leelawadee UI, serif;border-radius:8px;border:1px solid #6b5a33;background:#1c1710;color:#f3e3b5;padding:8px 10px;cursor:pointer}
 #panel button.on{background:#e9c46a;color:#1c1710;border-color:#e9c46a}
 #panel input[type=range]{width:100%;accent-color:#e9c46a}
 #panel label{display:flex;flex-direction:column;gap:4px}
@@ -28,10 +27,10 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 #selbox{display:none;flex-direction:column;gap:8px;padding:10px;border-radius:10px;border:1px solid #e9c46a;background:rgba(233,196,106,.08)}
 #hint{font-size:12px;line-height:1.5;color:#cbb98a}
 /* v3.0.0 ชื่อเหนือหลอด · ขนาดตั้งใน ADMIN › สถานะตัวละคร */
-.vlb{position:absolute;white-space:nowrap;pointer-events:none;color:#fff;font-family:SxThai,"Leelawadee UI",Tahoma,sans-serif;font-weight:600;line-height:1;text-shadow:0 1px 2px #000,0 0 4px #000}
-.num{font-family:SxThai,system-ui,"Segoe UI",sans-serif;font-weight:700;line-height:1;transform:translate(-50%,-50%);text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
+.vlb{position:absolute;white-space:nowrap;pointer-events:none;color:#fff;font-family:Portkey, Leelawadee UI, serif;font-weight:600;line-height:1;text-shadow:0 1px 2px #000,0 0 4px #000}
+.num{font-family:Portkey, Leelawadee UI, serif;font-weight:700;line-height:1;transform:translate(-50%,-50%);text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 0 4px #000,0 0 6px #000}
 /* v2.3.0 ป้ายหิว / ล้ม (กลางจอด้านบน · แสดงแม้ซ่อน HUD) */
-#sxstatus{position:fixed;left:50%;top:14%;transform:translateX(-50%);display:none;padding:10px 22px;border-radius:12px;background:rgba(15,8,8,.72);border:1px solid rgba(201,162,74,.7);color:#fff;font:700 20px system-ui,"Segoe UI",sans-serif;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
+#sxstatus{position:fixed;left:50%;top:14%;transform:translateX(-50%);display:none;padding:10px 22px;border-radius:12px;background:rgba(15,8,8,.72);border:1px solid rgba(201,162,74,.7);color:#fff;font:700 20px Portkey, Leelawadee UI, serif;text-align:center;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}
 #sxstatus.warn{top:auto;bottom:22%;font-size:15px;padding:6px 14px;background:rgba(60,20,10,.6);animation:sxpulse 1.6s ease-in-out infinite}
 #sxstatus small{display:block;font-size:13px;font-weight:600;color:#f3e3b5;margin-top:4px}
 @keyframes sxpulse{0%,100%{opacity:.75}50%{opacity:1}}
@@ -45,8 +44,8 @@ html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent
 .hs img{position:absolute;left:14%;top:14%;width:72%;height:72%;object-fit:contain}
 .hico{position:absolute;inset:0;display:none;align-items:center;justify-content:center;line-height:1}
 .hcd{position:absolute;inset:0;border-radius:50%;pointer-events:none}
-.hcnt{position:absolute;right:-2%;bottom:-4%;color:#fff;font-weight:700;font-family:system-ui,"Segoe UI",sans-serif;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
-.hkey{position:absolute;left:50%;top:0;transform:translate(-50%,-55%);padding:0 .35em;border-radius:.6em;background:rgba(20,14,8,.92);border:1px solid rgba(214,178,98,.85);color:#f3e3b5;font-weight:700;font-family:system-ui,"Segoe UI",sans-serif;white-space:nowrap;line-height:1.25}
+.hcnt{position:absolute;right:-2%;bottom:-4%;color:#fff;font-weight:700;font-family:Portkey, Leelawadee UI, serif;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000}
+.hkey{position:absolute;left:50%;top:0;transform:translate(-50%,-55%);padding:0 .35em;border-radius:.6em;background:rgba(20,14,8,.92);border:1px solid rgba(214,178,98,.85);color:#f3e3b5;font-weight:700;font-family:Portkey, Leelawadee UI, serif;white-space:nowrap;line-height:1.25}
 .hs.cool img,.hs.cool .hico{filter:grayscale(.6) brightness(.7)}
 .hs.none img,.hs.none .hico{filter:grayscale(1) brightness(.5)}
 </style>

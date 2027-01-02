@@ -10,7 +10,7 @@
 
   function loadLibs() {
     if (state) return; state = "loading";
-    const css = el("link"); css.rel = "stylesheet"; css.href = `${BASE}pridi-x.css`; document.head.append(css);
+    if (!document.querySelector('link[href*="font-read.css"]')) { const css = el("link"); css.rel = "stylesheet"; css.href = `${BASE}pridi-x.css`; document.head.append(css); }   // เว็บคุมเซิร์ฟไม่มีฟอนต์กลาง
     const add = (f) => new Promise((ok, no) => { const s = el("script"); s.src = BASE + f; s.onload = ok; s.onerror = no; document.head.append(s); });
     const done = (v) => { state = v; if (S.page === "announce") renderAll(); };
     (window.NoteCore ? Promise.resolve() : add("core.js")).then(() => (window.NoteRibbon ? null : add("ribbon.js"))).then(() => done(window.NoteCore && window.NoteRibbon ? "ok" : "fail"), () => done("fail"));

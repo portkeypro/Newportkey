@@ -140,7 +140,7 @@
     }
   }
   function libs() {
-    if (lib) return; lib = "loading"; const css = el("link"); css.rel = "stylesheet"; css.href = `${BASE}pridi-x.css`; document.head.append(css);
+    if (lib) return; lib = "loading";
     const add = (f) => new Promise((ok, no) => { const s = el("script"); s.src = BASE + f; s.onload = ok; s.onerror = no; document.head.append(s); });
     const end = (v) => { lib = v; if (tab === "rs" && root && root.isConnected) edit(); };
     (window.NoteCore && window.NoteCore.fillRs ? Promise.resolve() : add("core.js")).then(() => (window.NoteRibbon ? null : add("ribbon.js"))).then(() => end(window.NoteCore && window.NoteRibbon ? "ok" : "fail"), () => end("fail"));

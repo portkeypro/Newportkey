@@ -139,7 +139,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "pkfish-"));
 test("starts, registers api + fish items + right-click menu + perms, logs ready", () => {
   const w = makeWorld(tmp());
   assert.ok(w.api(), "api registered");
-  assert.ok(w.logs.some((l) => l.includes("v1.18.0 ready")));
+  assert.ok(w.logs.some((l) => l.includes("v1.19.0 ready")));
   const b = w.bag();
   assert.deepStrictEqual(b.cats.map((c) => c.id), ["fishing", "fishbait"]);
   assert.strictEqual(Object.keys(b.catalog).length, 9 + 5, "9 fish + 5 baits");
@@ -400,7 +400,7 @@ test("/fishcheck reports every part in English, incl. spells seen", () => {
   w.cast(p, "Spell_Revelio");
   w.command(p, "fishcheck");
   const t = p.chat.join("\n");
-  assert.ok(t.includes("Portkey_Fishing v1.18.0"));
+  assert.ok(t.includes("Portkey_Fishing v1.19.0"));
   assert.ok(t.includes("Bag (Portkey_Bag): OK v1.4.1"));
   assert.ok(t.includes('here: YES "Lake"'));
   assert.ok(t.includes("Revelio 29s") || t.includes("Revelio 30s"));

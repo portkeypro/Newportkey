@@ -15,7 +15,7 @@ const path = require("path");
 const { makeAreas } = require("./areas.js");
 
 const RES = "sixski-warp";
-const VERSION = "1.8.0";
+const VERSION = "1.9.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง

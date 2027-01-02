@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Chess";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const PAGE = "chess", PERM = "chess", OWNER = "pkchess";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)

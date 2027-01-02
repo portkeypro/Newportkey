@@ -49,4 +49,4 @@
 `node test/server.test.js && node test/ui.test.js` (จำลองเซิร์ฟ ไม่ต้องเข้าเกม)
 
 ## ฟอนต์
-Pridi, Taviraj (SIL Open Font License ดู `ui/fonts/LICENSE.md`)
+Noto Serif Thai ฟอนต์กลางของเซิร์ฟ (`sixski-hud/ui/font`)

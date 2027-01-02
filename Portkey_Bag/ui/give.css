@@ -1,7 +1,7 @@
-/* Portkey_Bag v2.35.0: หน้า แจกของ (เมนู ADMIN) */
+/* Portkey_Bag v2.36.0: หน้า แจกของ (เมนู ADMIN) */
 .baggv-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 0 8px; }
 .baggv-bar .in { width: 260px; height: 30px; box-sizing: border-box; padding: 2px 9px; font-size: 12.5px; }
-.baggv-b { display: inline-flex; align-items: center; gap: 5px; height: 30px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cdbb97; border-radius: 4px; background: #faf7ef; color: #4B3730; font: 600 12.5px/1 Pridi, serif; white-space: nowrap; cursor: pointer; }
+.baggv-b { display: inline-flex; align-items: center; gap: 5px; height: 30px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cdbb97; border-radius: 4px; background: #faf7ef; color: #4B3730; font: 600 12.5px/1 Portkey, Leelawadee UI, serif; white-space: nowrap; cursor: pointer; }
 .baggv-b.pri { background: #4B3730; border-color: #4B3730; color: #F2F0E7; }
 .baggv-b.go { background: #3a7d4b; border-color: #3a7d4b; color: #fff; padding: 0 16px; }
 .baggv-b.bad { background: #f3dad5; border-color: #dba9a0; color: #8a2a20; }
@@ -20,7 +20,7 @@
 .baggv-pic img { width: 100%; height: 100%; object-fit: contain; }
 .baggv-code { letter-spacing: .5px; text-transform: uppercase; font-weight: 700; }
 .baggv-code::placeholder { text-transform: none; font-weight: 400; }
-.baggv-st { flex: none; padding: 5px 8px; border-radius: 4px; font: 600 11.5px/1 Pridi, serif; font-style: normal; background: #e6dfd0; color: #72665E; }
+.baggv-st { flex: none; padding: 5px 8px; border-radius: 4px; font: 600 11.5px/1 Portkey, Leelawadee UI, serif; font-style: normal; background: #e6dfd0; color: #72665E; }
 .baggv-st.on { background: #e3eedd; color: #2f6b3f; }
 .baggv-st.wait { background: #f4e3bd; color: #7a5510; }
 .baggv-st.full { background: #f3dad5; color: #8a2a20; }
@@ -32,7 +32,7 @@
 .baggv-f .in { width: 210px; }
 .baggv-f .in.baggv-n { width: 62px; text-align: center; } .baggv-f .in.baggv-m { width: 92px; text-align: right; } .baggv-f .in.baggv-d { width: 112px; } .baggv-f .in.baggv-t { width: 66px; }
 .baggv-seg { display: inline-flex; }
-.baggv-seg button { height: 30px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cdbb97; border-left-width: 0; background: #faf7ef; color: #4B3730; font: 600 12.5px/1 Pridi, serif; white-space: nowrap; cursor: pointer; }
+.baggv-seg button { height: 30px; box-sizing: border-box; padding: 0 12px; border: 1px solid #cdbb97; border-left-width: 0; background: #faf7ef; color: #4B3730; font: 600 12.5px/1 Portkey, Leelawadee UI, serif; white-space: nowrap; cursor: pointer; }
 .baggv-seg button:first-child { border-left-width: 1px; border-radius: 4px 0 0 4px; } .baggv-seg button:last-child { border-radius: 0 4px 4px 0; }
 .baggv-seg button.on { background: #4B3730; border-color: #4B3730; color: #F2F0E7; }
 .baggv-end { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; } .baggv-end .mu { margin-right: auto; font-size: 12.5px; }
@@ -47,9 +47,9 @@
 .baggv-its > .baggv-b { justify-content: center; height: 38px; }
 .baggv-q { width: 100%; }
 .baggv-who { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; align-content: start; height: 260px; margin-top: 8px; overflow-y: auto; }
-.baggv-who button { display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #d8c9a8; border-radius: 4px; background: #faf7ef; color: #4B3730; font: 500 13px/1.2 Pridi, serif; text-align: left; cursor: pointer; }
+.baggv-who button { display: flex; align-items: center; gap: 8px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid #d8c9a8; border-radius: 4px; background: #faf7ef; color: #4B3730; font: 500 13px/1.2 Portkey, Leelawadee UI, serif; text-align: left; cursor: pointer; }
 .baggv-who button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .baggv-who button:disabled { opacity: .5; cursor: default; }
-.baggv-who i { flex: none; width: 16px; height: 16px; border: 1px solid #b8a27a; border-radius: 3px; font: 700 12px/16px Pridi, serif; text-align: center; color: #fff; }
+.baggv-who i { flex: none; width: 16px; height: 16px; border: 1px solid #b8a27a; border-radius: 3px; font: 700 12px/16px Portkey, Leelawadee UI, serif; text-align: center; color: #fff; }
 .baggv-who .on { border-color: #3a7d4b; } .baggv-who .on i { background: #3a7d4b; border-color: #3a7d4b; } .baggv-who .empty { grid-column: 1 / -1; }
 [data-dark="1"] :is(.baggv-b:not(.pri, .go, .bad), .baggv-seg button:not(.on), .baggv-who button) { background: #232216; border-color: #3a3822; color: #F2F0E7; }
 [data-dark="1"] :is(.baggv-b.pri, .baggv-seg button.on) { background: #D1AA6C; border-color: #D1AA6C; color: #2D2A11; }

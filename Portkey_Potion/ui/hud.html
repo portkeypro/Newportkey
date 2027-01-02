@@ -3,8 +3,9 @@
 <head>
 <meta charset="utf-8">
 <title>Portkey_Potion</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #f3ead6; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: Portkey, Leelawadee UI, serif; color: #f3ead6; }
   body.hidehud .hint { display: none !important; }
   .hint { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: rgba(24, 18, 10, .85); border: 1.5px solid #c9a24f; border-radius: 12px; padding: 7px 16px; font-size: 15px; font-weight: 700; white-space: nowrap; display: none; text-shadow: 0 1px 2px #000; }
   .hint.show { display: block; }
@@ -14,11 +15,7 @@
   .toast.good { background: rgba(20, 40, 24, .93); border-color: #5DCAA5; }
   .toast.bad { background: rgba(48, 16, 14, .93); border-color: #E24B4A; }
   /* v1.6.0 หน้าโต๊ะปรุงยาแบบใหม่: กรอบจากรูป station_frame.webp (1672x941) · ของในกรอบวางตามพิกัดรูป · ลากหัวหน้าต่างย้ายได้ */
-  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
-  @font-face { font-family: PkS; font-weight: 400; src: url(fonts/sarabun-400-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
-  @font-face { font-family: PkS; font-weight: 600 800; src: url(fonts/sarabun-600-thai.woff2) format("woff2"); unicode-range: U+0E01-0E5B, U+200C-200D, U+25CC; }
-  @font-face { font-family: PkS; font-weight: 600 800; src: url(fonts/sarabun-600-latin.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
-  .panel { position: fixed; left: 0; top: 0; width: 1672px; height: 941px; transform-origin: 0 0; display: none; pointer-events: auto; font-family: PkS, "Leelawadee UI", Tahoma, sans-serif; color: #f3e3b5;
+  .panel { position: fixed; left: 0; top: 0; width: 1672px; height: 941px; transform-origin: 0 0; display: none; pointer-events: auto; font-family: Portkey, Leelawadee UI, serif; color: #f3e3b5;
     background: url(img/station_frame.webp) 0 0 / 1672px 941px no-repeat; box-shadow: 0 0 40px rgba(0,0,0,.8); border-radius: 6px; }
   .panel.show { display: block; }
   .ab { position: absolute; box-sizing: border-box; }
@@ -87,7 +84,7 @@
   /* v1.8.0 ป้าย "กำลังปรุง" เหนือหม้อ (พื้นใส ทุกคนเห็น) */
   .tags { position: fixed; inset: 0; pointer-events: none; }
   body.hidehud .tags { display: none; }
-  .ptag { position: absolute; transform-origin: 50% 100%; display: flex; flex-direction: column; gap: 4px; font-family: "Sarabun", "Segoe UI", Tahoma, sans-serif; }
+  .ptag { position: absolute; transform-origin: 50% 100%; display: flex; flex-direction: column; gap: 4px; font-family: Portkey, Leelawadee UI, serif; }
   .ptag .it { display: flex; align-items: center; gap: 8px; min-width: 210px; padding: 5px 10px 6px 6px; background: rgba(12, 9, 6, .45); border: 1px solid rgba(214, 178, 96, .65); border-radius: 9px; box-shadow: 0 2px 10px rgba(0, 0, 0, .35); }
   .ptag .ic { width: 38px; height: 38px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 26px; }
   .ptag .ic img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 1px 2px #000); }

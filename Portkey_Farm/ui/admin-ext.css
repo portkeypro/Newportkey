@@ -65,7 +65,7 @@
 .pkf .fp-pl .bar i { display: block; height: 100%; background: var(--ce8c66a, #e8c66a); }
 .pkf .fp-pl .s { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; }
 .pkf .fp-pl.gold { background: var(--c0c0906cc, rgba(12, 9, 6, .8)); border: 1px solid var(--cc9a24c, #c9a24c); outline: 1px solid rgba(201, 162, 76, .35); outline-offset: 3px; color: var(--tf3e3b5, #f3e3b5); }
-.pkf .fp-pl.gold .n { font-family: Taviraj, Georgia, "Leelawadee UI", serif; }
+.pkf .fp-pl.gold .n { font-family: Portkey, Leelawadee UI, serif; }
 .pkf .fp-pl.image { background-size: 100% 100%; border-radius: 4px; padding: 14px 18px; color: var(--tfff, #fff); }
 .pkf .fp-pl.image .n, .pkf .fp-pl.image .s { text-shadow: 0 1px 2px rgba(0, 0, 0, .8); }
 
@@ -170,9 +170,9 @@
 .pkf .fp-fxp { width: 100%; margin-top: 4px; font-size: 12px; }
 
 /* ---- v2.1.0 ฟอนต์ + หน้ากำหนดจุดปลูกแบบใหม่ ---- */
-.pkf .fp-root { font-family: Sarabun, "Leelawadee UI", "Segoe UI", sans-serif; display: flex; flex-direction: column; gap: 12px; }
+.pkf .fp-root { font-family: Portkey, Leelawadee UI, serif; display: flex; flex-direction: column; gap: 12px; }
 .pkf .fp-root input, .pkf .fp-root select, .pkf .fp-root textarea, .pkf .fp-root button { font-family: inherit; }
-.pkf .fp-root h2, .pkf .fp-root h3, .pkf .fp-root .fp-win header h2 { font-family: Taviraj, serif; font-weight: 600; letter-spacing: .2px; }
+.pkf .fp-root h2, .pkf .fp-root h3, .pkf .fp-root .fp-win header h2 { font-family: Portkey, Leelawadee UI, serif; font-weight: 600; letter-spacing: .2px; }
 .pkf .fp-hero { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 12px 16px; border: 1px solid var(--c8a6a2e, #8a6a2e); border-radius: 4px; background: linear-gradient(90deg, var(--c3a2f128c, rgba(58,47,18,.55)), var(--c0f1d2a66, rgba(15,29,42,.4))); }
 .pkf .fp-ttl { margin: 0 0 2px; font-size: 22px; color: var(--gold, var(--tf3d58e, #f3d58e)); }
 .pkf .btn.big { padding: 10px 18px; font-size: 15px; font-weight: 700; }
@@ -193,18 +193,18 @@
 .pkf .fp-steps .btn { padding: 9px 14px; font-size: 14px; }
 
 /* v2.1.2 ตอนเปิดแท็บฟาร์ม ทั้งหน้าต่าง F6 ใช้ Sarabun / Taviraj (หัวเมนู แถบแท็บ เมนูซ้าย แถบย่อ กล่องยืนยัน) */
-body.fp-on { --font: Sarabun, "Leelawadee UI", "Segoe UI", sans-serif; --title-font: Taviraj, "Palatino Linotype", Georgia, serif; font-family: var(--font); }
+body.fp-on { --font: Portkey, Leelawadee UI, serif; --title-font: Portkey, Leelawadee UI, serif; font-family: var(--font); }
 body.fp-on button, body.fp-on input, body.fp-on select, body.fp-on textarea { font-family: inherit; }
 body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family: var(--title-font); }
 /* v2.2.0 ตัวอย่างป้ายสถานะ + ขนาดป้ายปุ่ม F */
 .pkf .fp-scalebox { min-height: 170px; overflow: hidden; }
 .pkf .fp-lblpv { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 16px; background: var(--c0c0906cc, rgba(12,9,6,.8)); border: 1px solid var(--cc9a24c, #c9a24c); transform-origin: 50% 50%; }
-.pkf .fp-lblpv b { font-family: var(--title-font, Taviraj, serif); color: var(--tf3d98a, #f3d98a); font-size: 15px; }
+.pkf .fp-lblpv b { font-family: var(--title-font); color: var(--tf3d98a, #f3d98a); font-size: 15px; }
 .pkf .fp-lblpv span { color: var(--tfff, #fff); font-weight: 600; font-size: 14px; }
 
 /* v2.2.0 ตัวอย่างป้ายปุ่มแบบ Herb */
-.pkf .fp-hold kbd { min-width: 30px; height: 30px; line-height: 27px; padding: 0 7px; box-sizing: border-box; border-radius: 4px; background: var(--c262628e0, rgba(38,38,40,.88)); border: 1.5px solid rgba(210,210,210,.75) !important; color: var(--tfff, #fff) !important; font: 600 16px "Segoe UI", Tahoma, sans-serif; }
-.pkf .fp-hold { font-family: var(--title-font, Taviraj, serif); font-size: 20px; font-weight: 600; letter-spacing: 1px; text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000); }
+.pkf .fp-hold kbd { min-width: 30px; height: 30px; line-height: 27px; padding: 0 7px; box-sizing: border-box; border-radius: 4px; background: var(--c262628e0, rgba(38,38,40,.88)); border: 1.5px solid rgba(210,210,210,.75) !important; color: var(--tfff, #fff) !important; font: 600 16px Portkey, Leelawadee UI, serif; }
+.pkf .fp-hold { font-family: var(--title-font); font-size: 20px; font-weight: 600; letter-spacing: 1px; text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000); }
 .pkf .fp-hold.hb-game { background: none; border: none; }
 .pkf .fp-hold .kr svg { width: 42px; height: 42px; }
 /* v2.3.0 รายการจุดปลูก */
@@ -507,12 +507,12 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
   border: 1.5px solid var(--cd7b465, #d7b465); box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 4px 12px rgba(0,0,0,.6); }
 .pkf .fp-gl .pic { position: absolute; left: 50%; top: 18px; width: 46px; height: 46px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; }
 .pkf .fp-gl .pic img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
-.pkf .fp-gl .pic b { color: var(--tf3d58e, #f3d58e); font-size: 22px; font-family: Taviraj, serif; }
-.pkf .fp-gl .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Taviraj, Georgia, serif; font-size: 13px; font-weight: 600; color: var(--tfff, #fff); text-shadow: 0 1px 2px var(--c000, #000); }
+.pkf .fp-gl .pic b { color: var(--tf3d58e, #f3d58e); font-size: 22px; font-family: Portkey, Leelawadee UI, serif; }
+.pkf .fp-gl .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Portkey, Leelawadee UI, serif; font-size: 13px; font-weight: 600; color: var(--tfff, #fff); text-shadow: 0 1px 2px var(--c000, #000); }
 .pkf .fp-gl .orn { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; }
 .pkf .fp-gl .orn i { width: 3px; height: 3px; background: var(--cd7b465, #d7b465); transform: rotate(45deg); }
 .pkf .fp-gl .orn b { width: 22px; height: 1px; background: var(--cd7b465, #d7b465); }
-.pkf .fp-gl .nm { font-family: Taviraj, "Leelawadee UI", serif; font-size: 16px; font-weight: 600; color: var(--tfff, #fff); text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000), 0 0 10px rgba(0,0,0,.8); }
+.pkf .fp-gl .nm { font-family: Portkey, Leelawadee UI, serif; font-size: 16px; font-weight: 600; color: var(--tfff, #fff); text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000), 0 0 10px rgba(0,0,0,.8); }
 
 /* v3.10.0 ตัวอย่างป้ายแบบถังหมัก */
 .pkf .fp-mg { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; width: 160px; }

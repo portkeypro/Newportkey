@@ -5,7 +5,7 @@
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.3.1", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.4.0", URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
   const safe = (what, fn, d) => { try { return fn(); } catch (e) { warn(what, e); return d; } };
@@ -151,7 +151,7 @@ try {
   setInterval(() => { safe("spots", spotTick); }, 150);
   setInterval(() => { safe("trail", trailTick); safe("finale", finaleTick); }, 1000);
   Events.on("resourceStop", (n) => { if (n !== RES) return; endTrail(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
-  safe("font", () => Fonts.register(RES, { regular: "ui/fonts/Sarabun-SemiBold.ttf" }));
+  safe("font", () => Fonts.register(RES, { regular: "ui/fonts/NotoSerifThai-SemiBold.ttf" }));
   open(); put(); quiet(() => Events.emit("portkey:chatPosWho", "1")); toServer("pkboat:hello");
 } catch (e) { console.error(`[Portkey_Boat] client: ${e && e.stack ? e.stack : e}`); }
 })();

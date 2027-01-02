@@ -10,7 +10,7 @@
 // =====================================================================
 (() => {
 const RES = "Portkey_Chat";
-const VERSION = "1.7.0";
+const VERSION = "1.8.0";
 const UI_URL = `fw://resources/${RES}/ui/chat.html`;
 const FONT = "PortkeyChat";
 const Z = 60;
@@ -217,7 +217,7 @@ Events.on("resourceStop", (name) => {
   setNative(true);
 });
 
-try { Fonts.register(FONT, { regular: "ui/fonts/Sarabun-SemiBold.ttf" }); fontOk = true; } catch (e) { err("Fonts.register", e); }
+try { Fonts.register(FONT, { regular: "ui/fonts/NotoSerifThai-SemiBold.ttf" }); fontOk = true; } catch (e) { err("Fonts.register", e); }
 createView();
 local("portkey:chatOpen", false);
 setTimeout(() => toServer("pkchat:hello", { v: VERSION }), 500);

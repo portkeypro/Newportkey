@@ -29,7 +29,7 @@ const BG = process.env.PKLETTER_BG || "";   // รูปฉากเกมไว
   ok("page says ready", (await w.evaluate(() => window.__sent.some((x) => x[0] === "pl:ready"))));
   await emit(w, "pl:write", { me: "Monela Bellavors Madevir", blanks: 4, maxLen: 800 });
   await w.waitForTimeout(400);
-  ok("fonts Noto Serif Thai loaded (names SemiBold, text Regular)", await w.evaluate(async () => { await document.fonts.ready; return document.fonts.check('36px "NotoHead"') && document.fonts.check('36px "NotoBody"'); }));
+  ok("fonts Noto Serif Thai loaded (names SemiBold, text Regular)", await w.evaluate(async () => { await document.fonts.ready; return document.fonts.check('36px "Portkey"') && document.fonts.check('36px "Portkey Read"'); }));
   ok("paper image loaded", await w.evaluate(() => new Promise((r) => { const i = new Image(); i.onload = () => r(i.naturalWidth === 1970 && i.naturalHeight === 1630); i.onerror = () => r(false); i.src = "img/paper.webp"; })));
   ok("from = writer's own character name", (await w.textContent("#from")) === "Monela Bellavors Madevir");
   ok("shows blanks left", (await w.textContent("#left")).includes("4 ใบ"));

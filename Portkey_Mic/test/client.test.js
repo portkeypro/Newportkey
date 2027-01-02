@@ -59,7 +59,7 @@ test("เปิดหน้าไอคอนไมค์ (ไม่รับเ
   assert.ok(!keys.has("pgup"), "ไม่ผูก PgUp แล้ว");
   assert.ok(keys.has("h"));
   flush();
-  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.13.1" });
+  assert.deepStrictEqual(toServer.find((x) => x[0] === "pkmic:hello")[1], { v: "1.14.0" });
 });
 test("ได้ค่าจากเซิร์ฟ → ไอคอนโชว์ 'ปกติ 15 ม.' + ป้ายปุ่ม [", () => {
   web.on.get("m:ready")();
@@ -320,7 +320,7 @@ test("v1.10.0 ฐานควันลงพื้นจริง (ยิงเ�
   assert.strictEqual(seen[1], 122 + 180, "ยอดม่าน = ฐาน + ความสูงม่าน");
   fire("pkmic:check", {});
   let rep = toServer.filter((x) => x[0] === "pkmic:report").pop()[1];
-  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.13.1");
+  assert.strictEqual(rep.ground, "trace"); assert.strictEqual(rep.cv, "1.14.0");
   flush(); seen.length = 0;
   global.World = { lineTrace: () => null };
   fire("pkmic:preview", { tier: 1, look: { smoke: "soft", lift: 0 } });

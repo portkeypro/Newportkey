@@ -1,4 +1,4 @@
-# sixski-party v1.1.0 — 👥 ปาร์ตี้
+# sixski-party v1.2.0 — 👥 ปาร์ตี้
 
 ## ต้องมี
 - **sixski-admin v1.9.1+** (หน้าแอดมิน 👥 ปาร์ตี้)
@@ -6,7 +6,7 @@
 
 ## ติดตั้ง
 1. แตกไฟล์ไว้ที่ `C:\portkey2\resources\sixski-party\`
-2. รีสตาร์ทเซิร์ฟ · console ต้องขึ้น `[sixski-party] v1.1.0 ready · max 4 per party · PvP pairs OK`
+2. รีสตาร์ทเซิร์ฟ · console ต้องขึ้น `[sixski-party] v1.2.0 ready · max 4 per party · PvP pairs OK`
 3. 👑 จัดการยศ › หัวข้อ "ปาร์ตี้" › ให้สิทธิ์ยศแอดมิน
 4. เมนู ADMIN › 👥 ปาร์ตี้ › ⚙️ ตั้งค่า › **จำนวนคนสูงสุดต่อปาร์ตี้**
 

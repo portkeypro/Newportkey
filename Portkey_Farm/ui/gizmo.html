@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <title>กำหนดจุดปลูก</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <link rel="stylesheet" href="/Portkey_Bag/ui/theme.css">
-<link rel="stylesheet" href="fonts/fonts.css">
 <style>
-  html, body { background: transparent; overflow: hidden; margin: 0; font-family: Sarabun, "Leelawadee UI", sans-serif; }
+  html, body { background: transparent; overflow: hidden; margin: 0; font-family: Portkey, Leelawadee UI, serif; }
   #stage { position: fixed; inset: 0; cursor: crosshair; }
   #stage.hot { cursor: grab; }
   #stage.drag { cursor: grabbing; }
@@ -15,7 +15,7 @@
     background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6);
     display: flex; flex-direction: column; gap: 9px; cursor: default; color: #e9e2cf; font-size: 14px; }
   body.walk .gp { opacity: .92; }
-  .gp h2 { margin: 0; font-family: Taviraj, serif; font-weight: 600; font-size: 19px; color: #f3d58e; word-break: break-word; }
+  .gp h2 { margin: 0; font-family: Portkey, Leelawadee UI, serif; font-weight: 600; font-size: 19px; color: #f3d58e; word-break: break-word; }
   .t { color: #c8d3d9; font-size: 12.5px; line-height: 1.55; }
   #multiBox { margin-bottom: 8px; }
   #multiBox .mh { color: #f3d58e; font-weight: 700; margin-bottom: 5px; }
@@ -56,7 +56,7 @@
   .fin { position: fixed; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(5,12,18,.55); }
   body.finon .fin { display: flex; }
   .fin .box { width: 380px; padding: 16px; display: flex; flex-direction: column; gap: 10px; background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); color: #e9e2cf; }
-  .fin h3 { margin: 0; font-family: Taviraj, serif; font-weight: 600; color: #f3d58e; font-size: 18px; }
+  .fin h3 { margin: 0; font-family: Portkey, Leelawadee UI, serif; font-weight: 600; color: #f3d58e; font-size: 18px; }
   .fin .b { text-align: left; padding: 10px 12px; font-size: 14px; }
   .fin input[type=text] { width: 100%; box-sizing: border-box; padding: 7px 9px; border-radius: 6px; border: 1px solid #2c4658; background: #0a1520; color: #e9e2cf; font-family: inherit; font-size: 14px; }
   .fin label { display: flex; gap: 8px; align-items: center; font-size: 13px; color: #c8d3d9; }
