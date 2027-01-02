@@ -44,7 +44,7 @@ function world(opts = {}) {
       console: { log: (...a) => logs.push(a.join(" ")), warn: (...a) => logs.push("W " + a.join(" ")), error: (...a) => logs.push("E " + a.join(" ")) },
       setInterval: () => 0, clearInterval() {}, setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; }, clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].f = null; }, Date, Math, JSON,
       Events: { on: (n, f) => { (on[n] = on[n] || []).push(f); }, onClient: (n, f) => { client[n] = f; }, emit() {} },
-      Exports: { get: (r) => { if (!(r in exportsMap)) throw new Error("no " + r); return exportsMap[r]; }, register: (n, v) => { exportsMap[name] = v; } },
+      Exports: { get: (r, n) => { if (!(r in exportsMap)) throw new Error("no " + r); if (n !== "api") throw new Error(`no export ${n} in ${r}`); return exportsMap[r]; }, register: (n, v) => { exportsMap[name] = v; } },
       PlayerManager: { getAll: () => players },
       WorldObject: { create: () => ({}), destroy() {} },
       Character: { create: () => ({ setVirtualWorld() {} }), destroy() {}, isAllowed: () => true },
