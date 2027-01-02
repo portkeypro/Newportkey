@@ -12,7 +12,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Farm";
-const VERSION = "3.29.0";   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
+const VERSION = "3.29.1";   // v3.29.1 ชุด ✂️ Diffindo ขึ้นในคลังเสมอ ·   // v3.24.0 🎁 การ์ดได้รับขึ้นทุกครั้ง (ตัดกล่องแจ้งเตือนตอนเก็บ) · v3.23.0 ชุดเอฟเฟกต์เลือกช่องเดียว · v3.22.0 👆 เก็บกดทีเดียว · v3.21.0 🏪 ขายเมล็ด/รับซื้อผลผลิตตั้งที่หน้าร้านค้าที่เดียว · v3.20.0 🪣 ลากวางถัง · v3.19.0 🅵 ป้าย F ตัวกลาง · v3.18.0 🗂️ จัดหน้าตั้งค่า · v3.17.0 📍 ถังหมักแบบจุด (ไม่มีโมเดล) · v3.16.0 🔇 /soundfind · /soundtest · /soundmute
 // v3.15.0 ✍️ ลากเส้นรูนก่อนปลูก · 🐾 โนมมากินพืชกลางคืน · 💧 ใครรดน้ำได้ · v3.14.0 🌧️ ตั้งฝนในเกม · v3.13.0 🧪 แบบรดน้ำ ฝนของเกม + เอฟเฟกต์ใส่ปุ๋ยของเกม
 // v3.5.0 ผลผลิต % โอกาสออก (ดรอปยาก) · แก้แม่แบบจากกระถางที่ใกล้ที่สุด · บันทึกแม่แบบแล้วอัปเดตกระถางอื่น (ติ๊กไว้ก่อน + บันทึกลงไฟล์) · หน้าต่างปลูกใช้รูปต้นในตาราง · ตัวอย่างป้ายเหมือนในเกม
 // v3.4.2 หน้าแอดมิน: หน้าต่างเลือกรูป (และกล่องเลื่อนอื่นๆ) ไม่เด้งกลับขึ้นบนตอนข้อมูลอัปเดต · คำค้นหารูปไม่หาย
@@ -1756,6 +1756,14 @@ onClient("pkfarm:harvestBegin", (player, d) => {
 });
 // v3.29.0 ✂️ เก็บแบบ Diffindo ย้ายไปเป็นชุดในคลังเอฟเฟกต์ (Portkey_Effects 3.6.0+) · ครั้งเดียว
 // ยังไม่ได้ตั้งชุดตอนเก็บ = ใช้ชุด ✂️ เก็บแบบ Diffindo · เคยตั้งท่า/เสียง/เอฟเฟกต์ในกล่องเดิม = สร้างชุดจากค่านั้น · ปิดไว้ = ไม่ตั้ง
+// v3.29.1 ขอให้คลังเอฟเฟกต์สร้างชุด ✂️ ทุกครั้งที่เปิด (เดิมขอเฉพาะตอนยังไม่ได้ตั้งชุดตอนเก็บ ชุดเลยไม่ขึ้นในรายการ)
+// คลังสร้างให้ครั้งเดียว ลบทิ้งแล้วไม่กลับมา · ไม่เปลี่ยนชุดที่เลือกไว้
+let diffAsked = false;
+function askDiff() {
+  if (diffAsked) return;
+  const e = effects(); if (!e || typeof e.diffSet !== "function") return;
+  try { e.diffSet(); diffAsked = true; } catch (x) { console.warn(`[${RES}] diffindo set: ${x && x.message}`); diffAsked = true; }
+}
 function migrateDiff() {
   if (settings.harvest.diffMoved) return false;
   const e = effects(); if (!e || typeof e.diffSet !== "function" || typeof e.saveSet !== "function") return false;
@@ -4107,7 +4115,7 @@ let refreshN = 0;
 const missProp = new Map();   // pointId -> จำนวนรอบที่หาพร็อพไม่เจอ
 function tick() {
   const now = Date.now();
-  try { migrateDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 รอ Portkey_Effects พร้อม
+  try { migrateDiff(); askDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 รอ Portkey_Effects พร้อม
   let dirty = false;
   // v2.6.7 ระบบพร็อพยังไม่พร้อม (เพิ่งเปิดเซิร์ฟ / รายการว่าง) = ข้ามรอบนี้ ไม่ลบจุดปลูก
   let propsReady = false; try { propsReady = !!props() && (props().list() || []).length > 0; } catch { propsReady = false; }
@@ -4159,7 +4167,7 @@ function startUp() {
   registerFxUsage();
   try { if (typeof Spells !== "undefined" && typeof Spells.remove === "function") Spells.remove(AQUA_OLD_ID); } catch { /* ไม่มีคาถารหัสเดิม */ }   // v3.28.1
   defineAqua(true);   // v3.11.0 คาถา Aguamenti
-  try { migrateDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 ✂️
+  try { migrateDiff(); askDiff(); } catch { /* ไม่เป็นไร */ }   // v3.29.0 ✂️
   registerFPrompt();   // v3.19.0 ป้าย F ตัวกลาง
   if ((settings.soundMute || []).length) { const e = soundApply(); if (e) console.warn(`[${RES}] sound mute: ${e}`); }   // v3.16.0 🔇
   const now = Date.now();
