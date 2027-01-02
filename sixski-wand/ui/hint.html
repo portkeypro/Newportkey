@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
-<!-- sixski-wand v1.0.0: ป้าย "กดล้อเมาส์เพื่อหยิบไม้กายสิทธิ์" (ไม่รับเมาส์ / คีย์บอร์ด) -->
+<!-- sixski-wand v1.2.0: ป้าย "กดล้อเมาส์เพื่อหยิบไม้กายสิทธิ์" (ไม่รับเมาส์ / คีย์บอร์ด) -->
 <link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
   html, body { margin: 0; background: transparent; overflow: hidden; pointer-events: none; font-family: Portkey, Leelawadee UI, serif; }
@@ -17,7 +17,7 @@
 (() => {
   const h = document.getElementById("h");
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  const NAMES = { mouse3: "ล้อเมาส์ (กดปุ่มกลาง)", mouse4: "ปุ่มข้างเมาส์ 1", mouse5: "ปุ่มข้างเมาส์ 2", wheelup: "เลื่อนล้อเมาส์ขึ้น", wheeldown: "เลื่อนล้อเมาส์ลง" };
+  const NAMES = { mouse2: "คลิกขวา", mouse3: "ล้อเมาส์ (กดปุ่มกลาง)", mouse4: "ปุ่มข้างเมาส์ 1", mouse5: "ปุ่มข้างเมาส์ 2", wheelup: "เลื่อนล้อเมาส์ขึ้น", wheeldown: "เลื่อนล้อเมาส์ลง" };
   let flashT = 0;
   function onHint(d) {
     if (!d) return;

@@ -1,27 +1,28 @@
 // =====================================================================
-// sixski-wand (ฝั่งผู้เล่น)  v1.0.1 — 🪄 เก็บไม้กายสิทธิ์อัตโนมัติ
-// - ไม่ร่ายคาถา (localSpellCast) ครบ idleSec = เก็บไม้: LocalPlayer.setCastingEnabled(false) (+ setAimEnabled(false))
-//   เล่นท่าเก็บไม้ของเกม · ขึ้นป้าย "กดล้อเมาส์เพื่อหยิบไม้"
-// - กดปุ่ม (ตั้งต้น mouse3 = ล้อเมาส์ปุ่มกลาง) = ควักไม้ ปลดล็อก เล่นท่าควักไม้ แล้วนับเวลาใหม่
+// sixski-wand (ฝั่งผู้เล่น)  v1.2.0 — 🪄 เก็บไม้กายสิทธิ์อัตโนมัติ
+// - ไม่ร่ายคาถา (localSpellCast) ครบ idleSec = เก็บไม้: ล็อกการร่าย (mode lock = setCastingEnabled(false)
+//   · mode block = Spells.blockCasts) + setAimEnabled(false) · ขึ้นป้าย "กด คลิกขวา เพื่อหยิบไม้"
+// - กดปุ่ม (ตั้งต้น mouse2 = คลิกขวา) = ควักไม้ ปลดล็อก แล้วนับเวลาใหม่ · ไม่มีท่าทาง (v1.1.0)
+// - เข้าเซิร์ฟ = ไม้เก็บอยู่ · ลงจากพาหนะ / ลุกจากที่นั่ง = เก็บทันที
 // - ไม่เก็บไม้ตอนขี่ไม้กวาด / สัตว์ หรือตอนตัวถูกล็อกกับที่ (นั่ง / เต้น)
-// - ArcaneMP ไม่มีคำสั่งซ่อนตัวไม้ในมือ: ใช้ท่าเก็บไม้ของเกม + ล็อกการร่าย
+// - ArcaneMP ไม่มีคำสั่งซ่อนตัวไม้ในมือ: ล็อกการร่ายอย่างเดียว ไม้อาจยังเห็นในมือ
 // =====================================================================
 (() => {
   const RES = "sixski-wand";
   const URL = `fw://resources/${RES}/ui/hint.html`;
-  const STOW_CLIP = "/Game/Animation/Human/Hu_BM_Wand_Unequip_anm.Hu_BM_Wand_Unequip_anm";
-  const DRAW_CLIP = "/Game/Animation/Human/Hu_BM_Wand_Equip_anm.Hu_BM_Wand_Equip_anm";
+  // v1.1.0: ไม่เล่นท่าเก็บ / ควักไม้แล้ว (ท่าของเกมทำตัวละครยืนค้างเดินไม่ได้)
   const warn = (...a) => { try { console.warn(`[${RES}]`, ...a); } catch { /* ไม่เป็นไร */ } };
   const safe = (label, fn) => (...a) => { try { return fn(...a); } catch (e) { warn(label + ":", e && e.message ? e.message : e); return undefined; } };
   const on = (name, fn) => { try { Events.on(name, safe(name, fn)); } catch (e) { warn(`listen ${name}:`, e && e.message ? e.message : e); } };
   const parse = (raw) => { if (raw && typeof raw === "object") return raw; try { return JSON.parse(raw); } catch { return null; } };
 
-  let cfg = { enabled: false, idleSec: 20, key: "mouse3", lockAim: true, anim: true, hint: true };
+  let cfg = { enabled: false, idleSec: 20, key: "mouse2", lockAim: true, mode: "lock", hint: true };
   let stowed = false, last = Date.now(), boundKey = "", keyOk = false, otherClip = false, otherUi = false, selfUi = false;
-  let clipSeq = 0, started = false, wasBusy = false;
+  let started = false, wasBusy = false, held = ""; // held = วิธีล็อกที่ใช้อยู่ตอนนี้ ("lock" / "block" / "")
   const api = () => ({
     cast: typeof LocalPlayer.setCastingEnabled === "function",
     aim: typeof LocalPlayer.setAimEnabled === "function",
+    block: typeof Spells !== "undefined" && typeof Spells.blockCasts === "function" && typeof Spells.unblockCasts === "function",
   });
   let warnedApi = false;
 
@@ -44,11 +45,28 @@
   }
 
   // ---------------- ล็อก / ท่า ----------------
+  // off = true: ล็อก ตามวิธีที่ตั้ง (lock = ล็อกการร่ายของเกม · block = ปฏิเสธคาถาตอนเริ่มร่าย) · off = false: ปลดทุกวิธีที่ถืออยู่
+  function release() {
+    if (held === "lock") { try { LocalPlayer.setCastingEnabled(true); } catch (e) { warn("setCastingEnabled", e && e.message); } }
+    if (held === "block") { try { Spells.unblockCasts(); } catch (e) { warn("unblockCasts", e && e.message); } }
+    held = "";
+    if (api().aim) { try { LocalPlayer.setAimEnabled(true); } catch (e) { warn("setAimEnabled", e && e.message); } }
+  }
   function lock(off) {
-    const a = api();
-    if (!a.cast) { if (!warnedApi) warn("LocalPlayer.setCastingEnabled missing (need ArcaneMP 1.16+): wand stow cannot lock casting"); warnedApi = true; return false; }
-    try { LocalPlayer.setCastingEnabled(!off); } catch (e) { warn("setCastingEnabled", e && e.message); return false; }
-    if (a.aim) { try { LocalPlayer.setAimEnabled(!(off && cfg.lockAim)); } catch (e) { warn("setAimEnabled", e && e.message); } }
+    if (!off) { release(); return true; }
+    const a = api(); let mode = cfg.mode === "block" ? "block" : "lock";
+    if (mode === "block" && !a.block) { if (!warnedApi) warn("Spells.blockCasts missing: using the game's casting lock"); warnedApi = true; mode = "lock"; }
+    if (mode === "lock" && !a.cast) {
+      if (a.block) mode = "block";
+      else { if (!warnedApi) warn("LocalPlayer.setCastingEnabled missing (need ArcaneMP 1.16+): wand stow cannot lock casting"); warnedApi = true; return false; }
+    }
+    if (held && held !== mode) release();
+    try {
+      if (mode === "lock") LocalPlayer.setCastingEnabled(false);
+      else Spells.blockCasts(null, { fizzle: true });
+    } catch (e) { warn(mode === "lock" ? "setCastingEnabled" : "blockCasts", e && e.message); return false; }
+    held = mode;
+    if (a.aim) { try { LocalPlayer.setAimEnabled(!cfg.lockAim); } catch (e) { warn("setAimEnabled", e && e.message); } }
     return true;
   }
   function busy() {
@@ -59,30 +77,21 @@
     try { if (typeof LocalPlayer.getAnchor === "function" && LocalPlayer.getAnchor()) return "seated/dancing"; } catch { /* ไม่เป็นไร */ }
     return "";
   }
-  // v1.0.1: hold: false = จบท่าแล้วไม่ค้างท่าสุดท้าย (ค่าตั้งต้นของ ArcaneMP คือค้าง ทำตัวละครยืนค้างเดินไม่ได้)
-  // กันพลาด: 2 วิแล้วไม่มีท่าอื่นมาต่อ ล้างท่าของเราเอง
-  function playOnce(clip) {
-    if (!cfg.anim || busy() || otherClip) return;
-    try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่เป็นไร */ }
-    let ok;
-    try { ok = LocalPlayer.playClip(clip, { loop: false, hold: false }); } catch (e) { warn("playClip", e && e.message); ok = false; }
-    if (ok === false) { warn("clip not played", clip); return; }
-    const seq = ++clipSeq;
-    setTimeout(safe("clip clear", () => {
-      if (seq !== clipSeq || otherClip || busy()) return;
-      try { LocalPlayer.playClip("", {}); } catch (e) { warn("clip clear", e && e.message); }
-    }), 2000);
+  // v1.1.0: ตัวละครที่ค้างท่าเก็บไม้จากรุ่นก่อน ล้างให้ตอนเข้าเซิร์ฟ (ไม่ทับท่าของระบบอื่น)
+  function clearOldClip() {
+    if (otherClip || busy()) return;
+    try { LocalPlayer.playClip("", {}); } catch (e) { warn("clear clip", e && e.message); }
   }
-  function stow(why, quiet) {
+  function stow(why) {
     if (stowed || !cfg.enabled) return;
     if (!lock(true)) return;
-    stowed = true; if (!quiet) playOnce(STOW_CLIP); showHint("on");
+    stowed = true; showHint("on");
     console.log(`[${RES}] wand stowed (${why})`);
   }
   function draw(why) {
     last = Date.now();
     if (!stowed) return;
-    stowed = false; lock(false); otherClip = false; playOnce(DRAW_CLIP); showHint("off");
+    stowed = false; lock(false); showHint("off");
     console.log(`[${RES}] wand drawn (${why})`);
   }
 
@@ -98,7 +107,8 @@
 
   // ---------------- เหตุการณ์ ----------------
   on("localSpellCast", () => { last = Date.now(); otherClip = false; });
-  on("portkey:clipStart", (raw) => { const d = parse(raw) || {}; if (d.by !== RES) { otherClip = true; clipSeq++; } });
+  on("portkey:clipStart", (raw) => { const d = parse(raw) || {}; if (d.by !== RES) otherClip = true; });
+  on("localSpellCastBlocked", () => { if (stowed) showHint("flash"); });
   on("portkey:uiOpen", (v) => { if (selfUi) return; otherUi = v === true || v === "true"; if (stowed) showHint(otherUi ? "off" : "on"); });
   on("pkwand:cfg", (raw) => {
     const d = parse(raw) || {}; const was = cfg.enabled;
@@ -108,13 +118,13 @@
     else if (stowed) { lock(true); showHint(cfg.hint ? "on" : "off"); }
     if (cfg.enabled && !was) last = Date.now();
     // v1.0.1: เข้าเซิร์ฟมา = ไม้เก็บไว้ก่อน (ไม่เล่นท่า) กันคลิกซ้ายลั่นช่วงแรก
-    if (cfg.enabled && !started) { started = true; if (!busy()) stow("join", true); else wasBusy = true; }
+    if (cfg.enabled && !started) { started = true; clearOldClip(); if (!busy()) stow("join"); else wasBusy = true; }
   });
   on("pkwand:check", () => {
     let holders = "";
     try { const s = typeof LocalPlayer.castingState === "function" ? LocalPlayer.castingState() : null; if (s && Array.isArray(s.holders)) holders = s.holders.join(", "); } catch { /* ไม่เป็นไร */ }
     const a = api();
-    Events.emitServer("pkwand:report", JSON.stringify({ stowed, idle: (Date.now() - last) / 1000, keyOk, cast: a.cast, aim: a.aim, busy: busy(), holders }));
+    Events.emitServer("pkwand:report", JSON.stringify({ stowed, mode: held || cfg.mode, idle: (Date.now() - last) / 1000, keyOk, cast: a.cast, aim: a.aim, block: a.block, busy: busy(), holders }));
   });
   on("resourceStop", (name) => { if (name !== RES) return; if (stowed) lock(false); if (view !== null) { try { Web.destroyView(view); } catch { /* ไม่เป็นไร */ } view = null; } });
 
@@ -123,7 +133,7 @@
     if (!cfg.enabled) return;
     if (busy()) { wasBusy = true; return; }
     // v1.0.1: ลงจากพาหนะ / ลุกจากที่นั่ง = เก็บไม้ทันที (ไม่เล่นท่า)
-    if (wasBusy) { wasBusy = false; if (!stowed) stow("off mount / stood up", true); return; }
+    if (wasBusy) { wasBusy = false; if (!stowed) stow("off mount / stood up"); return; }
     if (stowed) return;
     if (Date.now() - last >= cfg.idleSec * 1000) stow(`idle ${cfg.idleSec}s`);
   }), 1000);

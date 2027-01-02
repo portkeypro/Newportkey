@@ -199,12 +199,12 @@ body.fp-on .minibar .n, body.fp-on .modal h2, body.fp-on .modal h3 { font-family
 /* v2.2.0 ตัวอย่างป้ายสถานะ + ขนาดป้ายปุ่ม F */
 .pkf .fp-scalebox { min-height: 170px; overflow: hidden; }
 .pkf .fp-lblpv { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 16px; background: var(--c0c0906cc, rgba(12,9,6,.8)); border: 1px solid var(--cc9a24c, #c9a24c); transform-origin: 50% 50%; }
-.pkf .fp-lblpv b { font-family: var(--title-font, Taviraj, serif); color: var(--tf3d98a, #f3d98a); font-size: 15px; }
+.pkf .fp-lblpv b { font-family: var(--title-font); color: var(--tf3d98a, #f3d98a); font-size: 15px; }
 .pkf .fp-lblpv span { color: var(--tfff, #fff); font-weight: 600; font-size: 14px; }
 
 /* v2.2.0 ตัวอย่างป้ายปุ่มแบบ Herb */
 .pkf .fp-hold kbd { min-width: 30px; height: 30px; line-height: 27px; padding: 0 7px; box-sizing: border-box; border-radius: 4px; background: var(--c262628e0, rgba(38,38,40,.88)); border: 1.5px solid rgba(210,210,210,.75) !important; color: var(--tfff, #fff) !important; font: 600 16px Portkey, Leelawadee UI, serif; }
-.pkf .fp-hold { font-family: var(--title-font, Taviraj, serif); font-size: 20px; font-weight: 600; letter-spacing: 1px; text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000); }
+.pkf .fp-hold { font-family: var(--title-font); font-size: 20px; font-weight: 600; letter-spacing: 1px; text-shadow: 0 0 3px var(--c000, #000), 0 1px 3px var(--c000, #000); }
 .pkf .fp-hold.hb-game { background: none; border: none; }
 .pkf .fp-hold .kr svg { width: 42px; height: 42px; }
 /* v2.3.0 รายการจุดปลูก */
