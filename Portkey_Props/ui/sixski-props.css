@@ -68,3 +68,7 @@
 .pp-evadd { margin-top: 12px; }
 .pp-evin { justify-content: flex-end; padding-bottom: 8px; }
 .pp-evt { width: 72px; text-align: center; }
+/* v1.24.0 แบบที่นั่งที่บันทึกไว้ */
+#tp-name { width: 190px; flex: none; }
+.pp-sv { align-items: center; padding-bottom: 8px; } .pp-sv .grow { flex: 1; }
+.pp-tp { min-height: 64px; flex-wrap: nowrap; } .pp-tp .btn.sm { padding: 7px 10px; white-space: nowrap; flex: none; }
