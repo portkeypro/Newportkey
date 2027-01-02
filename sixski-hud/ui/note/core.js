@@ -148,20 +148,22 @@
     return { rule: { id: "", sys, name: "", st: 0, col: ok || "gold", ic: sys, text: "{ข้อความ}", sec: Math.min(12, Math.max(5, Math.ceil(text.length / 14))), bl: false, on: true }, vars: { "ข้อความ": text }, text, known: false };
   }
   // ---------------- ตัวอักษรของประกาศ ----------------
-  // st = [[จำนวนตัวอักษร, "l"|"b"|"", เอียง 0|1, สี]] เรียงตามข้อความ · ไม่ครบหรือผิดรูป = ปกติ
+  // st = [[จำนวนตัวอักษร, "l"|"b"|"", เอียง 0|1, สี, ขนาด 0|1|2]] เรียงตามข้อความ · ไม่ครบหรือผิดรูป = ปกติ
   const INK = { "": "#4a2e16", red: "#8c1010", orange: "#8a3c00", green: "#1c5226", blue: "#173f73", purple: "#57236f", black: "#17120e" };
   const INK_TH = { "": "น้ำตาล", red: "แดง", orange: "ส้ม", green: "เขียว", blue: "น้ำเงิน", purple: "ม่วง", black: "ดำ" };
   const WEIGHT = { l: 300, "": 500, b: 700 };
+  const BIG = [1, 1.25, 1.5], BIG_TH = ["ปกติ", "ใหญ่", "ใหญ่มาก"];   // v3.17.0 ขนาดเทียบกับตัวปกติ
+  const runCss = (r) => `font-style:${r[2] ? "italic" : "normal"};font-weight:${WEIGHT[r[1]]};color:${INK[r[3]]}${BIG[r[4]] > 1 ? `;font-size:${BIG[r[4]]}em` : ""}`;
   function cleanRuns(st, len) {
     if (!Array.isArray(st)) return null;
     const out = []; let n = 0;
     for (const r of st.slice(0, 300)) {
       if (!Array.isArray(r)) return null;
       const k = Math.min(len - n, Math.floor(Number(r[0]) || 0)); if (k <= 0) continue;
-      out.push([k, r[1] === "l" || r[1] === "b" ? r[1] : "", r[2] ? 1 : 0, Object.prototype.hasOwnProperty.call(INK, r[3]) ? r[3] : ""]); n += k;
+      out.push([k, r[1] === "l" || r[1] === "b" ? r[1] : "", r[2] ? 1 : 0, Object.prototype.hasOwnProperty.call(INK, r[3]) ? r[3] : "", ...(r[4] === 1 || r[4] === 2 ? [r[4]] : [])]); n += k;
       if (n >= len) break;
     }
-    return out.some((r) => r[1] || r[2] || r[3]) ? out : null;
+    return out.some((r) => r[1] || r[2] || r[3] || r[4]) ? out : null;
   }
   // ---------------- ข้อความเรื่องรี / ปิดเซิร์ฟ (Portkey_Status เป็นคนสั่งให้ขึ้น) ----------------
   // rich = ริบบิ้น จัดตัวหนา เอียง สีได้ · {เวลา} {นาที} ระบบใส่ให้ · as = ขึ้นที่ไหน
@@ -188,18 +190,18 @@
     if (!text) return null;
     // ตัดช่องว่างข้างหน้าออกแล้ว ต้องเลื่อนรูปแบบตัวอักษรตามด้วย
     let st = d.rich && Array.isArray(v.st) ? v.st : null, cut = lead;
-    if (st && cut) st = st.map((r) => { if (!Array.isArray(r)) return r; const k = Math.min(cut, Number(r[0]) || 0); cut -= k; return [r[0] - k, r[1], r[2], r[3]]; });
+    if (st && cut) st = st.map((r) => { if (!Array.isArray(r)) return r; const k = Math.min(cut, Number(r[0]) || 0); cut -= k; return [r[0] - k, ...r.slice(1, 5)]; });
     return { text, st: st ? cleanRuns(st, text.length) : null };
   }
   /** ใส่ค่าลงใน {…} โดยรูปแบบตัวอักษรยังตรงกับคำเดิม */
   function fillRs(v, vars) {
     const o = []; if (v.st) for (const r of v.st) for (let i = 0; i < r[0]; i++) o.push(r);
-    let text = "", at = 0; const st = [], put = (s, r) => { if (!s) return; text += s; const l = st[st.length - 1], q = r || [0, "", 0, ""]; if (l && l[1] === q[1] && l[2] === q[2] && l[3] === q[3]) l[0] += s.length; else st.push([s.length, q[1], q[2], q[3]]); };
+    let text = "", at = 0; const st = [], put = (s, r) => { if (!s) return; text += s; const l = st[st.length - 1], q = r || [0, "", 0, ""]; if (l && l[1] === q[1] && l[2] === q[2] && l[3] === q[3] && (l[4] || 0) === (q[4] || 0)) l[0] += s.length; else st.push([s.length, ...q.slice(1, 5)]); };
     const plain = (a, b) => { for (let i = a; i < b; i++) put(v.text[i], o[i]); };
     for (const m of v.text.matchAll(/\{([^{}]+)\}/g)) { plain(at, m.index); at = m.index + m[0].length; if (vars && vars[m[1]] != null) put(String(vars[m[1]]), o[m.index]); else plain(m.index, at); }
     plain(at, v.text.length);
     return { text, st: v.st ? cleanRuns(st, text.length) : null };
   }
-  const api = { RS, rsDef, cleanRs, fillRs, lines, cleanImg, imgSrc, SIZE, SIZES, cleanSize, sizeOf, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, cleanRuns };
+  const api = { RS, rsDef, cleanRs, fillRs, lines, cleanImg, imgSrc, SIZE, SIZES, cleanSize, sizeOf, J, CANT, SYS, COLS, RULES, FX, strip, keyOf, fill, okOf, cleanOver, seenRule, merged, classify, INK, INK_TH, WEIGHT, BIG, BIG_TH, runCss, cleanRuns };
   if (typeof module === "object" && module && module.exports) module.exports = api; else root.NoteCore = api;
 })(typeof globalThis === "object" ? globalThis : this);

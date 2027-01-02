@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.37.0";
+const VERSION = "1.38.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -242,6 +242,11 @@ function outranks(player, target) {
   const t = typeof target === "string" ? target : accOf(target);
   if (levelOf(t) === 0) return false; // Head ถูกจัดการจากเมนูไม่ได้
   return levelOf(player) < levelOf(t);
+}
+/** v1.38.0 ยศเท่ากันหรือต่ำกว่า (Head กับ Head ด้วย): ใช้กับคำสั่งช่วยงานกัน เช่น ดึงมา ให้เงิน ดูกระเป๋า ให้ไอเท็ม */
+function notAbove(player, target) {
+  const me = levelOf(player);
+  return Number.isFinite(me) && me <= levelOf(typeof target === "string" ? target : accOf(target));
 }
 
 // Portkey_Admin (ถ้ามี) ใช้แค่บันทึก log
@@ -522,7 +527,8 @@ function target(player, d, what, selfOk) {
   const t = findPlayer(d.targetId);
   if (!t) { notify(player, "ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)", false); return null; }
   if (t !== player && !isFull(player) && !HELPER_ACTS.includes(what)) { notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false); return null; }
-  if (t !== player && (what === "mute" || what === "kick" || what === "ban" || what === "bring" || what === "warn") && !outranks(player, t)) { notify(player, "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้", false); return null; }
+  if (t !== player && (what === "mute" || what === "kick" || what === "ban" || what === "warn") && !outranks(player, t)) { notify(player, "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้", false); return null; }
+  if (t !== player && what === "bring" && !notAbove(player, t)) { notify(player, "ดึงคนที่ยศสูงกว่าคุณไม่ได้", false); return null; }
   return t;
 }
 const ACTIONS = {
@@ -1168,10 +1174,18 @@ function dashData(player) {
   return { online: allPlayers().length, max: MAX_PLAYERS, total: all.length, noHouse: n((x) => !x.house), banned: Object.keys(bans).length, wxAuto: !!sv.wx.auto,
     houses: HOUSE_IDS.map((id) => ({ id, online: n((x) => x.house === id && x.id), members: n((x) => x.house === id) })), todo: todoOf(player) };
 }
+/** เลือดเป็น % · เกมให้อ่านจาก Pvp.getVitals (player.health ว่าง) · ยังไม่รู้ = null */
+function hpPct(t) {
+  const pct = (h, mx) => (h != null && Number.isFinite(Number(h)) && Number(mx) > 0 ? Math.max(0, Math.min(100, Math.round((h / mx) * 100))) : null);
+  let v = null;
+  try { const x = typeof Pvp !== "undefined" && Pvp && typeof Pvp.getVitals === "function" ? Pvp.getVitals(t.id) : null; if (x) v = pct(x.hp, x.max); } catch { /* ไม่มี */ }
+  if (v == null) { try { v = pct(t.health, t.maxHealth); } catch { /* ไม่มี */ } }
+  return v;
+}
 /** ข้อมูลในแถบที่กางใต้ชื่อ · คนที่ไม่มีสิทธิ์เต็มไม่เห็นเงิน */
 function playerInfo(player, t) {
   const o = { id: String(sidOf(t)), down: isDown(t), warns: warnCount(accOf(t)), house: houseOfP(t), hp: null, food: null, water: null };
-  try { const h = Number(t.health), mx = Number(t.maxHealth); if (Number.isFinite(h) && mx > 0) o.hp = Math.max(0, Math.min(100, Math.round((h / mx) * 100))); } catch { /* ไม่มี */ }
+  o.hp = hpPct(t);
   try { const n = rpNeeds() && rpNeeds().get(t); if (n) { o.food = Math.round(n.food); o.water = Math.round(n.water); } } catch { /* ไม่มี */ }
   try { const D = dunApi(), e = D && typeof D.expOf === "function" ? D.expOf(t) : null; if (e && e.lv) o.level = e.lv; } catch { /* ไม่มี */ }
   const ch = activeChar(t); if (ch && ch.at) o.created = ch.at;
@@ -2164,6 +2178,7 @@ const api = {
   charName: (x, name) => (x && typeof x === "object" ? nameOf(x) : lastName(accFrom(x), name)), // ชื่อตัวละคร (ล่าสุดที่บัญชีนี้ใช้)
   sidOf: (player) => sidOf(player), // v1.7.1 ID ผู้เล่น (เลขรันตามคิว) ให้ sixski-hud แสดง
   outranks: (player, target) => outranks(player, target),
+  notAbove: (player, target) => notAbove(player, target), // v1.38.0
   // v1.8.0 หน้าเสริมในเมนู (ดูคำอธิบายที่ "หน้าเสริมจาก resource อื่น")
   registerPage(def) {
     if (!def || !/^[a-z][a-zA-Z0-9]{1,23}$/.test(String(def.id || "")) || typeof def.state !== "function" || typeof def.act !== "function") return false;

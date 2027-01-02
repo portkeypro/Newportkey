@@ -11,17 +11,18 @@ const dmy = (t) => { const d = new Date(t); return `${pad(d.getDate())}/${pad(d.
 const pxFull = () => can("dash");
 const pxSelf = (p) => String(p.id) === String(S.me.id);
 const pxLower = (p) => (S.head ? p.lv > 0 : S.lv < (p.lv ?? 99));
+const pxPeer = (p) => (S.head ? p.lv >= 0 : S.lv <= (p.lv ?? 99)); // ยศเท่ากันหรือต่ำกว่า
 /** ปุ่มของคำสั่งนี้ใช้กับคนนี้ได้ไหม (ไม่ได้ = ไม่แสดง) */
 function pxMay(k, p) {
   const self = pxSelf(p), full = pxFull();
-  if (["goto", "bring"].includes(k)) return can(k) && !self && (k === "goto" || pxLower(p));
+  if (["goto", "bring"].includes(k)) return can(k) && !self && (k === "goto" || pxPeer(p));
   if (["heal", "revive"].includes(k)) return can(k);
   if (["warn", "kick"].includes(k)) return can(k) && !self && pxLower(p);
   if (!full) return false;
   if (k === "send") return can("warp");
-  if (k === "money") return can("bagMoney") && (self || pxLower(p));
-  if (k === "bag") return can("bagView") && (self || pxLower(p));
-  if (k === "give") return can("bagItems") && (self || pxLower(p));
+  if (k === "money") return can("bagMoney") && (self || pxPeer(p));
+  if (k === "bag") return can("bagView") && (self || pxPeer(p));
+  if (k === "give") return can("bagItems") && (self || pxPeer(p));
   if (k === "hist") return canAny("ban", "warn", "kick") && !self;
   if (k === "ban") return can("ban") && !self && pxLower(p);
   if (k === "mute") return can("mute") && !self && pxLower(p);

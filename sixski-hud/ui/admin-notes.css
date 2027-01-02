@@ -87,7 +87,7 @@
 /* แท็บรีเซิร์ฟ (ตัวอย่างริบบิ้นและแถบเครื่องมือใช้สไตล์ .ann ของหน้าประกาศ) */
 .nt .gh{margin:12px 0 4px;padding-left:8px;font-size:12.5px;font-weight:600;color:#80591f}[data-dark] .nt .gh{color:#e3c084}
 .nt .rse{height:auto!important;min-height:0!important;padding:0!important}.nt .rse .pv{height:150px}.nt .pg2{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px;font-size:13px}.nt .pg2[hidden]{display:none}.nt .pg2 .btn{width:30px;height:28px;padding:0;text-align:center}.nt .rse #tx{min-height:78px;max-height:128px;font-size:17px;padding:8px 12px}
-.nt .rse .gr button{height:30px;padding:0 10px;font-size:13px}.nt .rse .gr button.k{width:30px;padding:0}.nt .rse .in{font-size:14px;padding:7px 10px}
+.nt .rse .gr{flex-wrap:wrap}.nt .rse .gr button{height:30px;padding:0 10px;font-size:13px}.nt .rse .gr button.k{width:30px;padding:0}.nt .rse .in{font-size:14px;padding:7px 10px}
 /* แท็บขนาด */
 .nt .nt-pm{flex:none;display:flex;align-items:center;gap:6px}.nt .nt-pm b{min-width:46px;text-align:center;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}.nt .nt-pm .btn{width:32px;height:30px;padding:0;text-align:center;font-size:16px;line-height:1}
 .nt .nt-szp{position:relative;height:220px;overflow:hidden;border-radius:4px;background:linear-gradient(#46506b,#48523c)}.nt .nt-szp iframe{position:absolute;left:0;top:0;width:1600px;height:900px;border:0;background:none;transform-origin:0 0;pointer-events:none;color-scheme:light}.nt .nt-szp .no{position:absolute;inset:0;display:grid;place-items:center;color:#f2f0e7}.nt .nt-szp .no[hidden]{display:none}

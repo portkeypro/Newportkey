@@ -8,6 +8,7 @@ let pass = 0, fail = 0;
 const t = (name, fn) => { try { fn(); pass++; console.log("ok  ", name); } catch (e) { fail++; console.log("FAIL", name, "-", e.message); } };
 const eq = (a, b, m) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${m || ""} expected ${JSON.stringify(b)} got ${JSON.stringify(a)}`); };
 
+let PEER = false;
 function world() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "bagself-"));
   const resDir = path.join(tmp, "resources", "Portkey_Bag");
@@ -20,6 +21,7 @@ function world() {
   const host = {
     registerPage: (d) => { pages.push(d); return true; }, can: () => true, log: () => {}, notify: () => {}, sidOf: (p) => p.id + 100,
     findPlayer: (sid) => copy(base.find((p) => p.id + 100 === Number(sid))),
+    ...(PEER ? { notAbove: (a, b) => a.rank >= b.rank } : {}),
     outranks: (a, b) => a.rank > b.rank,   // ยศเท่ากัน (รวมตัวเอง) = ไม่ผ่าน
     pageEvent: () => {}, release: () => {}, hold: () => {}, refreshPage: () => {}, registerPerms: () => {}, menuKey: () => "home",
   };
@@ -54,9 +56,14 @@ t("ให้ไอเท็มตัวเองได้", () => {
   eq(r && r.error, undefined, "ต้องไม่ error");
   eq(w.api().count(me, "water"), 2);
 });
-t("ยังให้คนที่ยศเท่ากันไม่ได้", () => {
+t("ยศเท่ากันให้กันได้ ยศสูงกว่าไม่ได้ (sixski-admin 1.38.0)", () => {
+  PEER = true; const w = world(); PEER = false; const me = w.mkP(1, 5), eqp = w.mkP(2, 5); w.mkP(3, 9);
+  const r = w.act(me, "item", { sid: 102, itemId: "water", qty: 1 }); eq(r && r.error, undefined); eq(w.api().count(eqp, "water"), 1);
+  eq(w.act(me, "money", { sid: 103, cur: "s", amount: 10 }), { error: "จัดการคนที่ยศสูงกว่าคุณไม่ได้" });
+});
+t("เมนูแอดมินรุ่นเก่า: ยังให้คนที่ยศเท่ากันไม่ได้", () => {
   const w = world(); const me = w.mkP(1, 5); w.mkP(2, 5);
-  eq(w.act(me, "money", { sid: 102, cur: "s", amount: 10 }), { error: "จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้" });
+  eq(w.act(me, "money", { sid: 102, cur: "s", amount: 10 }), { error: "จัดการคนที่ยศสูงกว่าคุณไม่ได้" });
 });
 t("ให้คนยศต่ำกว่าได้", () => {
   const w = world(); const me = w.mkP(1, 5); const low = w.mkP(2, 1);

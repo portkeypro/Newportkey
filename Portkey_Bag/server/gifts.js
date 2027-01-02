@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Bag v2.36.0 🎁 หน้า แจกของ: แพ็กเกจ (กล่องของขวัญ) · แจกทั้งเซิร์ฟ · โค้ด
+// Portkey_Bag v2.37.0 🎁 หน้า แจกของ: แพ็กเกจ (กล่องของขวัญ) · แจกทั้งเซิร์ฟ · โค้ด
 // - แพ็กเกจ = ไอเท็ม gift_<เลข> ในกระเป๋า ผู้เล่นกดเปิดเอง ได้ของข้างในทั้งหมดหรือไม่ได้เลย (กระเป๋าเต็ม = กล่องไม่หาย)
 // - การแจก (drops) ส่งให้ทีละคนเมื่อกระเป๋าใส่ได้ จำตามบัญชี (กระเป๋าผูกกับบัญชี) · โค้ดจำตามตัวละคร
 // ข้อมูล: data/Portkey_Bag/gifts.json
@@ -98,7 +98,7 @@ module.exports = function createGifts(D) {
     const to = [];
     for (const sid of Array.isArray(d.sids) ? d.sids.slice(0, 300) : []) {
       const t = bySid(sid); if (!t) continue;
-      const k = acctKey(t.player); if (k !== acctKey(actor) && !outranks(actor, t.accountId)) return err(`ให้ ${nameOf(t.player)} ไม่ได้ เพราะยศเท่าหรือสูงกว่าคุณ`);
+      const k = acctKey(t.player); if (k !== acctKey(actor) && !outranks(actor, t.accountId)) return err(`ให้ ${nameOf(t.player)} ไม่ได้ เพราะยศสูงกว่าคุณ`);
       if (!to.includes(k)) to.push(k);
     }
     if (!to.length) return err("เลือกผู้เล่นที่ออนไลน์อย่างน้อย 1 คน");

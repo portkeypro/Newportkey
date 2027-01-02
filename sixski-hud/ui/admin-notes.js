@@ -124,11 +124,11 @@
   const BASE = "/sixski-hud/ui/note/", SAMPLE = { "เวลา": "06:00", "นาที": "15" }, GROUP = { ban: "ริบบิ้นประกาศ", flag: "ธงแดงใต้นาฬิกา", chat: "แชทและ Discord" };
   let rs = null, rsOld = "", lib = "", rsSel = [0, 0], tx = null, rr = {};
   const rsItem = (id) => X.rs.find((r) => r.id === id);
-  const runs = () => { const o = []; for (let i = 0; i < rs.T.length; i++) { const s = rs.S[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || ""], l = o[o.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3]) l[0]++; else o.push(r); } return o; };
-  const styled = () => rs.S.some((s) => s && (s.w || s.i || s.c));
+  const runs = () => { const o = []; for (let i = 0; i < rs.T.length; i++) { const s = rs.S[i] || {}, r = [1, s.w || "", s.i ? 1 : 0, s.c || "", ...(s.z ? [s.z] : [])], l = o[o.length - 1]; if (l && l[1] === r[1] && l[2] === r[2] && l[3] === r[3] && l[4] === r[4]) l[0]++; else o.push(r); } return o; };
+  const styled = () => rs.S.some((s) => s && (s.w || s.i || s.c || s.z));
   const rsVal = () => ({ text: rs.T, st: styled() ? runs() : null });
   const rsKey = () => JSON.stringify([rs.T.trim(), styled() ? runs() : null]);
-  function rsLoad(id, v) { const S = []; for (const r of v.st || []) for (let i = 0; i < r[0]; i++) S.push({ w: r[1], i: r[2], c: r[3] }); rs = { id, T: v.text, S }; rsSel = [0, 0]; }
+  function rsLoad(id, v) { const S = []; for (const r of v.st || []) for (let i = 0; i < r[0]; i++) S.push({ w: r[1], i: r[2], c: r[3], z: r[4] || 0 }); rs = { id, T: v.text, S }; rsSel = [0, 0]; }
   function rsPick(id) { rsLoad(id, rsItem(id).cur); rsOld = rsKey(); }
   function rsRows(R) {
     if (!rs || !rsItem(rs.id)) rsPick(X.rs[0].id);
@@ -172,8 +172,7 @@
     return tx;
   }
   document.addEventListener("selectionchange", () => { if (!tx || !tx.isConnected || !tx.contains(getSelection().anchorNode)) return; const n = offs(); if (n[0] !== rsSel[0] || n[1] !== rsSel[1]) { rsSel = n; bar(); } });
-  const css = (r) => `font-style:${r[2] ? "italic" : "normal"};font-weight:${window.NoteCore.WEIGHT[r[1]]};color:${window.NoteCore.INK[r[3]]}`;
-  function paint() { if (!tx) return; tx.replaceChildren(); let at = 0; for (const r of runs()) { const e = el("i", "", rs.T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3] }; e.style.cssText = css(r); tx.append(e); at += r[0]; } if (rs.T.endsWith("\n")) tx.append(el("br")); }   // br = ที่ให้เคอร์เซอร์ลงในบรรทัดว่างท้ายสุด
+  function paint() { if (!tx) return; tx.replaceChildren(); let at = 0; for (const r of runs()) { const e = el("i", "", rs.T.slice(at, at + r[0])); e._s = { w: r[1], i: r[2], c: r[3], z: r[4] || 0 }; e.style.cssText = window.NoteCore.runCss(r); tx.append(e); at += r[0]; } if (rs.T.endsWith("\n")) tx.append(el("br")); }   // br = ที่ให้เคอร์เซอร์ลงในบรรทัดว่างท้ายสุด
   function offs() { const s = getSelection(); if (!s.rangeCount || !tx.contains(s.anchorNode)) return rsSel; const r = s.getRangeAt(0), a = document.createRange(); a.selectNodeContents(tx); a.setEnd(r.startContainer, r.startOffset); const b = a.toString().length; return [b, b + r.toString().length]; }
   function put(a, b) { const f = (o) => { const w = document.createTreeWalker(tx, NodeFilter.SHOW_TEXT); let n, l; while ((n = w.nextNode())) { l = n; if (o <= n.length) return [n, o]; o -= n.length; } return l ? [l, l.length] : [tx, 0]; }, r = document.createRange(), s = getSelection(); r.setStart(...f(a)); r.setEnd(...f(b)); s.removeAllRanges(); s.addRange(r); }
   // แทรกข้อความตรงเคอร์เซอร์เอง (Enter / วางหลายบรรทัด)
@@ -189,9 +188,10 @@
     if (!rr.bar) return; const C = window.NoteCore; rr.bar.replaceChildren();
     const group = (n) => { const e = el("div", "gr"); e.append(el("small", "", n)); rr.bar.append(e); return e; };
     const bt = (p, x, on, f, label) => { const b = btn(on ? "on" : "", x, f); b.disabled = !rs.T; b.setAttribute("aria-pressed", on); if (label) { b.title = label; b.setAttribute("aria-label", label); } b.onmousedown = (e) => e.preventDefault(); p.append(b); return b; };
+    const z = group("ขนาด"); C.BIG_TH.forEach((x, k) => bt(z, x, every("z", k || ""), () => apply("z", k)));
     const w = group("ความหนา"); for (const [k, x] of [["l", "ตัวบาง"], ["", "ปกติ"], ["b", "ตัวหนา"]]) bt(w, x, every("w", k), () => apply("w", k)).style.fontWeight = C.WEIGHT[k];
     const i = group("เอียง"), it = every("i", 1); bt(i, "ตัวเอียง", it, () => apply("i", it ? 0 : 1)).style.fontStyle = "italic";
-    const c = group("สี"); for (const k of Object.keys(C.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), C.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", C.INK[k]); b.append(d); }
+    const c = group("สี"); c.classList.add("ln"); for (const k of Object.keys(C.INK)) { const b = bt(c, "", every("c", k), () => apply("c", k), C.INK_TH[k]), d = el("i"); b.classList.add("k"); d.style.setProperty("--k", C.INK[k]); b.append(d); }
   }
   // ข้อความยาวเกิน 3 บรรทัด = ขึ้นต่อกันหลายแผ่น กดดูทีละแผ่นได้
   function pager(n) {
