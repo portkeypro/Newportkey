@@ -1,5 +1,5 @@
 // =====================================================================
-// sixski-wand (ฝั่งผู้เล่น)  v1.0.0 — 🪄 เก็บไม้กายสิทธิ์อัตโนมัติ
+// sixski-wand (ฝั่งผู้เล่น)  v1.0.1 — 🪄 เก็บไม้กายสิทธิ์อัตโนมัติ
 // - ไม่ร่ายคาถา (localSpellCast) ครบ idleSec = เก็บไม้: LocalPlayer.setCastingEnabled(false) (+ setAimEnabled(false))
 //   เล่นท่าเก็บไม้ของเกม · ขึ้นป้าย "กดล้อเมาส์เพื่อหยิบไม้"
 // - กดปุ่ม (ตั้งต้น mouse3 = ล้อเมาส์ปุ่มกลาง) = ควักไม้ ปลดล็อก เล่นท่าควักไม้ แล้วนับเวลาใหม่
@@ -18,6 +18,7 @@
 
   let cfg = { enabled: false, idleSec: 20, key: "mouse3", lockAim: true, anim: true, hint: true };
   let stowed = false, last = Date.now(), boundKey = "", keyOk = false, otherClip = false, otherUi = false, selfUi = false;
+  let clipSeq = 0, started = false, wasBusy = false;
   const api = () => ({
     cast: typeof LocalPlayer.setCastingEnabled === "function",
     aim: typeof LocalPlayer.setAimEnabled === "function",
@@ -58,17 +59,24 @@
     try { if (typeof LocalPlayer.getAnchor === "function" && LocalPlayer.getAnchor()) return "seated/dancing"; } catch { /* ไม่เป็นไร */ }
     return "";
   }
+  // v1.0.1: hold: false = จบท่าแล้วไม่ค้างท่าสุดท้าย (ค่าตั้งต้นของ ArcaneMP คือค้าง ทำตัวละครยืนค้างเดินไม่ได้)
+  // กันพลาด: 2 วิแล้วไม่มีท่าอื่นมาต่อ ล้างท่าของเราเอง
   function playOnce(clip) {
     if (!cfg.anim || busy() || otherClip) return;
     try { Events.emit("portkey:clipStart", JSON.stringify({ by: RES })); } catch { /* ไม่เป็นไร */ }
     let ok;
-    try { ok = LocalPlayer.playClip(clip, { loop: false }); } catch (e) { warn("playClip", e && e.message); ok = false; }
-    if (ok === false) warn("clip not played", clip);
+    try { ok = LocalPlayer.playClip(clip, { loop: false, hold: false }); } catch (e) { warn("playClip", e && e.message); ok = false; }
+    if (ok === false) { warn("clip not played", clip); return; }
+    const seq = ++clipSeq;
+    setTimeout(safe("clip clear", () => {
+      if (seq !== clipSeq || otherClip || busy()) return;
+      try { LocalPlayer.playClip("", {}); } catch (e) { warn("clip clear", e && e.message); }
+    }), 2000);
   }
-  function stow(why) {
+  function stow(why, quiet) {
     if (stowed || !cfg.enabled) return;
     if (!lock(true)) return;
-    stowed = true; playOnce(STOW_CLIP); showHint("on");
+    stowed = true; if (!quiet) playOnce(STOW_CLIP); showHint("on");
     console.log(`[${RES}] wand stowed (${why})`);
   }
   function draw(why) {
@@ -90,7 +98,7 @@
 
   // ---------------- เหตุการณ์ ----------------
   on("localSpellCast", () => { last = Date.now(); otherClip = false; });
-  on("portkey:clipStart", (raw) => { const d = parse(raw) || {}; if (d.by !== RES) otherClip = true; });
+  on("portkey:clipStart", (raw) => { const d = parse(raw) || {}; if (d.by !== RES) { otherClip = true; clipSeq++; } });
   on("portkey:uiOpen", (v) => { if (selfUi) return; otherUi = v === true || v === "true"; if (stowed) showHint(otherUi ? "off" : "on"); });
   on("pkwand:cfg", (raw) => {
     const d = parse(raw) || {}; const was = cfg.enabled;
@@ -99,6 +107,8 @@
     if (!cfg.enabled && stowed) { stowed = false; lock(false); showHint("off"); }
     else if (stowed) { lock(true); showHint(cfg.hint ? "on" : "off"); }
     if (cfg.enabled && !was) last = Date.now();
+    // v1.0.1: เข้าเซิร์ฟมา = ไม้เก็บไว้ก่อน (ไม่เล่นท่า) กันคลิกซ้ายลั่นช่วงแรก
+    if (cfg.enabled && !started) { started = true; if (!busy()) stow("join", true); else wasBusy = true; }
   });
   on("pkwand:check", () => {
     let holders = "";
@@ -110,8 +120,11 @@
 
   // ทุกวินาที: ครบเวลาแล้วไม่ได้ขี่ / นั่ง = เก็บไม้
   setInterval(safe("tick", () => {
-    if (!cfg.enabled || stowed) return;
-    if (busy()) { last = Math.max(last, Date.now() - cfg.idleSec * 1000 + 3000); return; } // ลงจากพาหนะ / ลุกแล้ว รออีก 3 วิ
+    if (!cfg.enabled) return;
+    if (busy()) { wasBusy = true; return; }
+    // v1.0.1: ลงจากพาหนะ / ลุกจากที่นั่ง = เก็บไม้ทันที (ไม่เล่นท่า)
+    if (wasBusy) { wasBusy = false; if (!stowed) stow("off mount / stood up", true); return; }
+    if (stowed) return;
     if (Date.now() - last >= cfg.idleSec * 1000) stow(`idle ${cfg.idleSec}s`);
   }), 1000);
 
