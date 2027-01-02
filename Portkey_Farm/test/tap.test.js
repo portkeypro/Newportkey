@@ -93,6 +93,11 @@ t("v3.29.0 ✂️ Diffindo = ชุดในคลังเอฟเฟกต์
   // 3. ตั้งชุดตอนเก็บไว้แล้ว = ไม่แตะ · 4. ปิดไว้ = ไม่ตั้ง
   m = mk(); w = world({ ...base({ harvest: { sets: { combo: "c_old" } } }), effects: m.effects }); w.farm.run("migrateDiff()");
   eq(w.farm.run("settings.harvest.sets.combo"), "c_old"); eq(w.farm.run("settings.harvest.diffMoved"), true);
+  // v3.29.1 ตั้งชุดไว้แล้วก็ยังขอให้คลังสร้างชุด ✂️ (ครั้งเดียว) · ชุดที่เลือกไม่เปลี่ยน
+  let asked = 0; m = mk({ diffSet: () => (asked++, "c_diffindo") }); w = world({ ...base({ harvest: { sets: { combo: "c_old" } } }), effects: m.effects });
+  w.farm.run("migrateDiff(); askDiff(); askDiff()"); eq(asked, 1, "ขอครั้งเดียว"); eq(w.farm.run("settings.harvest.sets.combo"), "c_old");
+  let boom = 0; m = mk({ diffSet: () => { boom++; throw new Error("x"); } }); w = world({ ...base({ harvest: { sets: { combo: "c_old" } } }), effects: m.effects });
+  w.farm.run("askDiff(); askDiff()"); eq(boom, 1, "คลังพังไม่ถามวน");
   m = mk(); w = world({ ...base({ harvest: { diff: { on: false } } }), effects: m.effects }); w.farm.run("migrateDiff()");
   eq(w.farm.run("settings.harvest.sets.combo"), ""); eq(w.farm.run("settings.harvest.diffMoved"), true);
   // 5. Portkey_Effects รุ่นเก่า = รอไว้ก่อน
