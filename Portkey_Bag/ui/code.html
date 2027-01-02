@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<!-- Portkey_Bag v2.39.0 หน้าต่างกรอกโค้ดรับของ · พิมพ์ /code ในแชท · Enter = รับของ · Esc = ปิด -->
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
+<style>
+  * { box-sizing: border-box; }
+  html { --bg: #F2F0E7; --tx: #4B3730; --mu: #72665E; --ti: #4B3730; --on: #4B3730; --ot: #F2F0E7; --ok: #2f6b2a; --no: #9a2a1c; }
+  html[data-dark="1"] { --bg: #15140d; --tx: #F2F0E7; --mu: #b9ab97; --ti: #D1AA6C; --on: #D1AA6C; --ot: #2D2A11; --ok: #9fce8a; --no: #f0a08e; }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  body { display: grid; place-items: center; background: #0006; color: var(--tx); font: 500 16px Portkey, Leelawadee UI, serif; user-select: none; }
+  button, input { font-family: inherit; }
+  .w { width: 460px; max-width: 94vw; background: var(--bg); border: 1.5px solid #D1AA6C; border-radius: 8px; padding: 22px 24px 18px; box-shadow: 0 18px 40px #0008; }
+  .t { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #D1AA6C; padding-bottom: 12px; margin-bottom: 16px; font-size: 22px; font-weight: 700; color: var(--ti); }
+  .t button { border: 0; background: none; color: inherit; font-size: 18px; padding: 4px 8px; cursor: pointer; }
+  label { font-size: 15px; color: var(--mu); }
+  .r { display: flex; gap: 8px; margin: 8px 0 14px; }
+  input { flex: 1; min-width: 0; background: transparent; color: var(--tx); border: 1px solid #D1AA6C; border-radius: 5px; padding: 10px 12px; font-size: 17px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; outline: none; }
+  input:focus { box-shadow: 0 0 0 2px #D1AA6C66; }
+  #go { border: 0; background: var(--on); color: var(--ot); border-radius: 5px; padding: 10px 20px; font-weight: 700; font-size: 16px; cursor: pointer; }
+  #go:disabled { opacity: .5; cursor: default; }
+  #m { min-height: 52px; line-height: 1.6; white-space: pre-line; color: var(--no); overflow-wrap: anywhere; }
+  #m.ok { color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="w"><div class="t">รับของจากโค้ด<button id="x">✕</button></div><label for="c">ใส่โค้ดที่ได้รับ</label><div class="r"><input id="c" maxlength="40" autocomplete="off" spellcheck="false"><button id="go" disabled>รับของ</button></div><div id="m"></div></div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id), emit = (ev, d) => { if (typeof callEvent === "function") callEvent(ev, JSON.stringify(d || {})); };
+  const on = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } fn(d || {}); });
+  let wait = null;
+  const paint = () => { $("go").disabled = !!wait || !$("c").value.trim(); };
+  const say = (text, ok) => { $("m").className = ok ? "ok" : ""; $("m").textContent = text; };
+  function go() {
+    if ($("go").disabled) return;
+    emit("pk:code", { code: $("c").value.trim() }); say("", true);
+    wait = setTimeout(() => { wait = null; say("เซิร์ฟไม่ตอบ ลองกดอีกครั้ง"); paint(); }, 5000); paint();
+  }
+  on("pk:boot", (d) => { document.documentElement.dataset.dark = d.dark ? "1" : "0"; $("c").focus(); });
+  on("pk:data", () => $("c").focus());
+  on("pk:codeDone", (d) => { clearTimeout(wait); wait = null; say(d.ok ? `${d.text}\nเปิดกล่องได้ในกระเป๋า` : d.text, d.ok); if (d.ok) $("c").value = ""; paint(); $("c").focus(); });
+  $("c").addEventListener("input", () => { if ($("m").textContent) say("", true); paint(); });
+  $("go").onclick = go; $("x").onclick = () => emit("pk:close");
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.preventDefault(); emit("pk:close"); } else if (e.key === "Enter") { e.preventDefault(); go(); } });
+  emit("pk:ready");
+})();
+</script>
+</body>
+</html>
