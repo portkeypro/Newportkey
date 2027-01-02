@@ -6,7 +6,7 @@ function make(o = {}) {
   const add = (fn, ms, every) => { timers.push({ id: ++tid, fn, at: clock + ms, every: every ? ms : 0 }); return tid; };
   class FD extends Date { static now() { return clock; } }
   const ctx = { Date: FD, console: { log() {}, warn: (...a) => errs.push(a.join(" ")), error: (...a) => errs.push(a.join(" ")) }, setInterval: (f, ms) => add(f, ms, true), setTimeout: (f, ms) => add(f, ms), clearTimeout: (i) => { const k = timers.findIndex((t) => t.id === i); if (k >= 0) timers.splice(k, 1); },
-    Events: { on: (n, f) => (H[n] = H[n] || []).push(f), emit: (n, d) => local.push([n, d]), emitServer: (n, d) => out.push([n, JSON.parse(d)]), listenerCount: (n) => (o.hub && n === "portkey:fShow" ? 1 : 0) },
+    Events: { on: (n, f) => (H[n] = H[n] || []).push(f), emit: (n, d) => local.push([n, d]), emitServer: (n, d) => out.push([n, JSON.parse(d)]), listenerCount: (n) => ((o.hub && n === "portkey:fShow") || (o.props && n === "pkprops:ext") ? 1 : 0) },
     Web: { createView: () => 1, on: (i, n, f) => { W[n] = f; }, emit: (i, n, d) => ui.push([n, d]), destroyView() {}, hideView() {}, showView() {} }, Key: { bind: (k, s, f) => { keys[k] = f; }, unbind: (k, s, f) => { if (keys[k] === f) delete keys[k]; } },
     LocalPlayer: { getPosition: () => ({ ...me }), setCastingEnabled: (v) => cast.push(v) }, Game: { notify() {} }, Fonts: { register() {} }, World: { setLocalOverride: (v) => { ctx.sky = v; }, clearLocalOverride: () => { ctx.sky = null; } },
     Blips: { setMarker: (...a) => { blips.push(a); return true; }, setRoute: () => true, startGuide: () => { ctx.asked = (ctx.asked || 0) + 1; return true; }, isGuideActive: () => !!ctx.gold, stopGuide() {}, clearRoute() {}, remove: (k) => { ctx.removed = k; } } };
@@ -24,6 +24,10 @@ test("ป้าย F: มีตัวกลาง = ส่งให้ตัว�
 });
 test("รายการ: กดปุ่มไหนก่อนก็ได้ · C K ต้องครบทั้งคู่ · ข้อที่ติ๊กแล้วและหน้า 2 ไม่ฟังปุ่ม · เปิดแชทนับเป็นข้อแชท", () => {
   const c = make(); c.ev("pkboat:list", LIST()); c.keys.c(); assert.deepStrictEqual(ids(c), []); c.keys.k(); assert.deepStrictEqual(ids(c), ["view"]); c.ev("pkboat:list", LIST(["view"])); assert.ok(!c.keys.c); c.keys.f5(); assert.deepStrictEqual(ids(c), ["view", "bag"]); c.ev("portkey:chatOpen", true); assert.ok(ids(c).includes("chat")); c.ev("pkboat:list", { ...LIST(), page: 2 }); for (const k of ["f5", "t", "c", "k", "backspace"]) assert.ok(!c.keys[k], k); c.ev("portkey:chatOpen", true); assert.strictEqual(ids(c).length, 3); assert.deepStrictEqual(c.errs, []);
+});
+test("v0.6.0 🎯 ลากปรับ: ส่งต่อให้ตัวลากของ Portkey_Props และส่งผลกลับเซิร์ฟ · ไม่มี = บอกเซิร์ฟ", () => {
+  const c = make({ props: true }); c.ev("pkboat:dragOut", { op: "pose" }); assert.strictEqual(c.sent("pkboat:drag").length, 0); c.ev("pkboat:drag", { on: true, tab: "seat0" }); assert.strictEqual(JSON.parse(c.local.pop()[1]).tab, "seat0"); c.ev("pkboat:dragOut", { op: "pose", tab: "seat0" }); assert.strictEqual(c.sent("pkboat:drag")[0].op, "pose"); c.ev("resourceStop", "Portkey_Props"); assert.strictEqual(c.sent("pkboat:drag")[1].op, "cancel");
+  const o = make(); o.ev("pkboat:drag", { on: true }); assert.deepStrictEqual(o.sent("pkboat:drag"), [{ op: "none" }]); assert.deepStrictEqual([...c.errs, ...o.errs], []);
 });
 test("ข้าม: Backspace ครั้งเดียวไม่ข้าม · สองครั้งใน 4 วิ = ข้าม", () => { const c = make(); c.ev("pkboat:list", LIST()); c.keys.backspace(); assert.ok(c.last("bo:skip").sure); c.run(5); assert.ok(!c.last("bo:skip").sure); c.keys.backspace(); assert.strictEqual(c.sent("pkboat:skipList").length, 0); c.keys.backspace(); assert.strictEqual(c.sent("pkboat:skipList").length, 1); });
 test("บัตรของตัวเองขึ้นจอ = ติ๊ก · บัตรคนอื่นหรือไม่มีรายการ = ไม่ส่ง", () => { const c = make(); c.ev("pksid:show", { mode: "own" }); c.ev("pkboat:list", LIST()); c.ev("pksid:show", { mode: "seen" }); assert.strictEqual(c.sent("pkboat:card").length, 0); c.ev("pksid:show", { mode: "own" }); assert.strictEqual(c.sent("pkboat:card").length, 1); });

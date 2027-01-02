@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Props (ฝั่งผู้เล่น)  v1.11.0
+// Portkey_Props (ฝั่งผู้เล่น)  v1.25.0
 // - v1.11.0 kind "seat" = ปรับที่นั่ง: แกนตามทิศที่นั่งหัน + วงหมุนวงเดียวพร้อมกัน ตัวละครที่นั่งอยู่ขยับตาม (seats.js)
 // โหมดจัดวางพร็อพของแอดมิน: gizmo ในโลก (เส้นแกน X/Y/Z + วงหมุน 3 วง) ลากด้วยเมาส์
 // - หน้าเว็บใสทั้งจอ (ui/gizmo.html) รับเมาส์/ปุ่ม แล้วส่งมาที่นี่
@@ -77,14 +77,22 @@ const AXES = {
 // วงหมุน: yaw หมุนรอบแกน Z (น้ำเงิน) / pitch รอบแกน Y (เขียว) / roll รอบแกน X (แดง)
 const RINGS = { yaw: "z", pitch: "y", roll: "x" };
 const isSeat = () => !!ed && ed.kind === "seat";
+// v1.25.0 kind "ext" = resource อื่นยืมตัวลาก: ตำแหน่งเทียบกับกรอบ (frame) ของเขา แกนหันตามกรอบ ส่งผลกลับทางอีเวนต์ ed.ext
+const isExt = () => !!ed && ed.kind === "ext";
+/** ตำแหน่งในโลกของชิ้นที่ปรับ */
+function wpose() {
+  const f = ed.frame, p = ed.pose; if (!f) return p;
+  const a = (f.yaw * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return { ...p, x: f.x + p.x * c - p.y * s, y: f.y + p.x * s + p.y * c, z: f.z + p.z, yaw: wrapDeg(f.yaw + p.yaw) };
+}
 // ที่นั่ง: หน้า/ขวา ตามทิศที่นั่งหัน · พร็อพ: แกนโลก
 function axisDir(ax) {
-  if (!isSeat() || ax === "z") return AXES[ax].dir;
-  const a = (ed.pose.yaw * Math.PI) / 180;
+  if ((!isSeat() && !isExt()) || ax === "z") return AXES[ax].dir;
+  const a = ((isExt() ? ed.frame.yaw : ed.pose.yaw) * Math.PI) / 180;
   return ax === "x" ? { x: Math.cos(a), y: Math.sin(a), z: 0 } : { x: -Math.sin(a), y: Math.cos(a), z: 0 };
 }
 const axesOn = () => isSeat() || ed.mode === "move";
-const ringsOn = () => (isSeat() ? [["yaw", "z"]] : ed.mode === "move" ? [] : Object.entries(RINGS));
+const ringsOn = () => (isSeat() ? [["yaw", "z"]] : ed.mode === "move" ? [] : isExt() ? [["yaw", "z"]] : Object.entries(RINGS));
 const HOVER = { r: 1, g: 0.9, b: 0.1, a: 1 };
 const RING_SEG = 28;
 const live = new Map(); // key -> JSON ล่าสุด
@@ -120,12 +128,12 @@ function clearShapes(prefix) {
 
 function gizmoSize(cam) {
   if (!ed || !cam || !cam.position) return 80;
-  const p = ed.pose;
+  const p = wpose();
   return clamp(Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z) * 0.16, 25, 450);
 }
 const add = (p, d, s) => ({ x: p.x + d.x * s, y: p.y + d.y * s, z: p.z + d.z * s });
 // v1.0.1 ตัวจับลอยเหนือจุดหมุนของพร็อพ (ไม่จมพื้น) แต่พร็อพยังหมุนรอบจุดเดิม
-const gcenter = (L) => ({ x: ed.pose.x, y: ed.pose.y, z: ed.pose.z + (L || ed.L || 80) * 0.9 });
+const gcenter = (L) => { const p = wpose(); return { x: p.x, y: p.y, z: p.z + (L || ed.L || 80) * 0.9 }; };
 // จุดบนวงหมุนรอบแกน axis
 function ringPoint(c, axis, R, t) {
   const cs = Math.cos(t) * R, sn = Math.sin(t) * R;
@@ -140,10 +148,10 @@ function draw() {
   const L = gizmoSize(cam);
   ed.L = L;
   const c = gcenter(L);
-  const base = { x: ed.pose.x, y: ed.pose.y, z: ed.pose.z };
+  const wp = wpose(), base = { x: wp.x, y: wp.y, z: wp.z };
   const thick = clamp(L * 0.05, 2, 14);
   // จุดหมุนจริงของพร็อพ (กล่องเล็ก) + เส้นโยงขึ้นไปหาตัวจับ
-  if (!isSeat()) shapeSet("pivot", { type: "box", center: base, size: { x: thick * 2.5, y: thick * 2.5, z: thick * 2.5 }, yaw: ed.pose.yaw, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.5 }, thickness: 2 });
+  if (!isSeat()) shapeSet("pivot", { type: "box", center: base, size: { x: thick * 2.5, y: thick * 2.5, z: thick * 2.5 }, yaw: wp.yaw, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.5 }, thickness: 2 });
   if (!isSeat()) line("stem", base, c, { r: 1, g: 1, b: 1, a: 0.6 }, Math.max(1.5, thick * 0.4));
   shapeSet("hub", { type: "sphere", center: c, radius: thick * 1.6, color: { r: 1, g: 1, b: 1, a: 1 }, fill: { r: 1, g: 1, b: 1, a: 0.7 }, thickness: 1, segments: 12 });
   if (axesOn()) {
@@ -231,7 +239,7 @@ function dragTo(m, fine) {
     const t = (((m.x - d.m0.x) * d.v.x + (m.y - d.m0.y) * d.v.y) / len2) * d.L;
     const step = ed.moveStep / (fine ? ed.fineDiv : 1);
     const dist = roundTo(t, step);
-    const dir = d.dir;
+    const dir = isExt() ? AXES[d.axis].dir : d.dir;   // กรอบของ resource อื่น: ค่าที่เก็บเป็นค่าในกรอบ
     ed.pose = { ...ed.pose, x: r2(d.start.x + dir.x * dist), y: r2(d.start.y + dir.y * dist), z: r2(d.start.z + dir.z * dist) };
   } else {
     const along = (m.x - d.m0.x) * d.tan.x + (m.y - d.m0.y) * d.tan.y;
@@ -256,8 +264,9 @@ function pushPose(force) {
   const now = Date.now();
   if (!force && now - ed.sentAt < 80) { ed.dirty = true; return; }
   ed.sentAt = now; ed.dirty = false;
-  Events.emitServer("pkprops:pose", ed.pose);
+  if (isExt()) extOut("pose"); else Events.emitServer("pkprops:pose", ed.pose);
 }
+const extOut = (name) => { try { Events.emit(ed.ext, JSON.stringify({ op: name, tab: ed.tab, pose: ed.pose })); } catch { /* ปลายทางปิดไปแล้ว */ } };
 function panel() {
   if (!ed || ed.view === null || !ed.ready) return;
   Web.emit(ed.view, "g:state", { pose: ed.pose, mode: ed.mode, moveStep: ed.moveStep, rotStep: ed.rotStep, hover: ed.hover || "", drag: !!ed.drag, cam: !!ed.camLook,
@@ -271,7 +280,7 @@ function changed() { pushPose(false); seatLive(); panel(); draw(); }
 // ---------------------------------------------------------------------
 const ORBIT_FOV = 75;
 function orbitTarget() {
-  const p = ed.pose;
+  const p = wpose();
   return { x: p.x, y: p.y, z: p.z + (ed.kind === "preview" ? 60 : (ed.L || 80) * 0.5) };
 }
 function orbitPose() {
@@ -319,7 +328,7 @@ function orbitView(v) {
   if (!ed) return;
   if (!ed.orbit || !ed.orbit.on) orbitStart(null);
   if (!ed.orbit || !ed.orbit.on) return;
-  const y = ed.pose.yaw;
+  const y = isExt() ? ed.frame.yaw : ed.pose.yaw;
   const map = { front: [y + 180, -15], back: [y, -15], left: [y + 90, -15], right: [y - 90, -15], top: [ed.orbit.yaw, -88] };
   const m = map[v]; if (!m) return;
   ed.orbit.yaw = wrapDeg(m[0]); ed.orbit.pitch = m[1]; ed.orbit.auto = false;
@@ -360,6 +369,12 @@ function op(name) {
     if (name === "placeAll" && ed.like > 1) { Events.emitServer("pkprops:op", { op: "placeAll", pose: ed.pose }); return; }
     if (!["place", "finish", "cancel"].includes(name) && !name.startsWith("view:")) return;
   }
+  if (isExt()) {
+    if (name.startsWith("tab:")) { if (name.slice(4) !== ed.tab) { ed.drag = null; pushPose(true); extOut(name); } return; }
+    if (name === "reset") { ed.drag = null; ed.pose = { ...ed.start }; pushPose(true); changed(); return; }
+    if (name === "place" || name === "finish" || name === "cancel") { ed.drag = null; extOut(name === "cancel" ? "cancel" : "place"); return; }
+    if (!["mode", "cam"].includes(name) && !name.startsWith("view:")) return;
+  }
   if (name === "mode") { ed.mode = ed.mode === "move" ? "rotate" : "move"; ed.hover = ""; ed.drag = null; clearShapes(ed.mode === "move" ? "ring:" : "ax:"); clearShapes(ed.mode === "move" ? "ring" : "tip:"); changed(); return; }
   if (name === "place" || name === "finish") { Events.emitServer("pkprops:op", { op: "place", pose: ed.pose }); return; }
   if (name === "cancel") { Events.emitServer("pkprops:op", { op: "cancel" }); return; }
@@ -387,6 +402,7 @@ function startEdit(d) {
     keys: d.keys || {}, adminKey: String(d.adminKey || "home").toLowerCase(),
     start: { ...d.pose }, like: Number(d.like) || 0,
     index: Number(d.index) || 0, total: Number(d.total) || 0, ok: d.ok !== false, flag: Number(d.flag) || 0,
+    ext: String(d.ext || ""), frame: d.frame || null, tab: String(d.tab || ""), tabs: d.tabs || [], title: String(d.title || ""), scale: !!d.scale,
     view: null, ready: false, sentAt: 0, dirty: false, L: 80, timer: null, camKey: null, orbit: null,
   };
   if (isSeat()) { ed.moveStep = 1; ed.rotStep = 5; Events.emit("pkprops:seatlive", JSON.stringify({ on: true })); }
@@ -394,7 +410,7 @@ function startEdit(d) {
   Events.emit("portkey:uiOpen", true);
   try { ed.view = Web.createView(UI, { focus: true, zIndex: 150 }); } catch (e) {
     notify(`[${RES}] เปิดหน้าจัดวางไม่ได้: ${e && e.message ? e.message : e}`);
-    Events.emitServer("pkprops:op", { op: "cancel" });
+    if (isExt()) extOut("cancel"); else Events.emitServer("pkprops:op", { op: "cancel" });
     return;
   }
   setLock(true);
@@ -402,7 +418,7 @@ function startEdit(d) {
   Web.on(id, "g:ready", () => {
     if (!ed || ed.view !== id) return;
     ed.ready = true;
-    Web.emit(id, "g:boot", { name: ed.name, kind: ed.kind, keys: ed.keys, adminKey: ed.adminKey, moveSteps: ed.moveSteps, rotSteps: ed.rotSteps, fine: ed.fineDiv, like: ed.like, dark });
+    Web.emit(id, "g:boot", { name: ed.name, kind: ed.kind, keys: ed.keys, adminKey: ed.adminKey, moveSteps: ed.moveSteps, rotSteps: ed.rotSteps, fine: ed.fineDiv, like: ed.like, dark, ...extInfo() });
     panel();
   });
   Web.on(id, "g:move", (raw) => {
@@ -469,6 +485,7 @@ function startEdit(d) {
   orbitStart(keepOrbit);
   draw();
 }
+const extInfo = () => (isExt() ? { title: ed.title, tabs: ed.tabs, tab: ed.tab, scale: ed.scale } : {});
 function stopEdit(keepCam) {
   if (!ed) return;
   if (!keepCam) orbitStop();
@@ -484,6 +501,18 @@ function stopEdit(keepCam) {
 }
 
 Events.on("pkprops:edit", (raw) => { const d = parse(raw) || {}; if (d.on) startEdit(d); else stopEdit(false); });
+// v1.25.0 resource อื่นยืมตัวลาก: { on, ext, title, tabs: [[รหัส, ชื่อ]], tab, frame: {x,y,z,yaw}, pose, scale } · { set: true, ... } = เปลี่ยนชิ้นโดยไม่เปิดหน้าจอใหม่ · { on: false } = ปิด
+Events.on("pkprops:ext", (raw) => {
+  const d = parse(raw) || {};
+  if (d.on) return startEdit({ ...d, kind: "ext" });
+  if (!isExt()) return undefined;
+  if (!d.set) return stopEdit(false);
+  const pose = { pitch: 0, roll: 0, scale: 1, ...d.pose }, moved = String(d.tab) !== ed.tab;
+  Object.assign(ed, { pose, frame: d.frame || ed.frame, tab: String(d.tab), scale: !!d.scale, drag: null, dirty: false });
+  if (moved) { ed.start = { ...pose }; ed.hover = ""; }
+  if (ed.view !== null && ed.ready) Web.emit(ed.view, "g:ext", extInfo());
+  panel(); draw(); return undefined;
+});
 // เซิร์ฟปฏิเสธตำแหน่ง (เช่น ลากไกลเกิน) -> กลับไปค่าที่เซิร์ฟถือไว้
 Events.on("pkprops:pose", (raw) => { const d = parse(raw); if (!ed || !d) return; ed.pose = { ...ed.pose, ...d }; ed.drag = null; notify(isSeat() ? "ลากได้ไม่เกิน 5 เมตรจากจุดเดิม" : "ลากไกลเกินระยะที่ตั้งไว้"); seatLive(); panel(); draw(); });
 let dark = false;

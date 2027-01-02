@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.3.1 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
+// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.6.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
 // 1) มาถึงสถานี: รายการหน้า 1 "เริ่มต้นใช้งาน" (ลองกดปุ่ม) ครบแล้วหรือข้าม = หน้า 2 "แนะนำการเล่น"
 // 2) แสงทองของเกมนำไปท่าเรือ → เรือแล่นมารับ กด F ขึ้น → ขึ้นฝั่ง → แสงทองไปคัดสรรบ้าน → ดูบัตรนักเรียน → แสงทองไปร้านไม้กายสิทธิ์
 // 3) ครบทุกข้อ: รายการจางหาย ข้อความต้อนรับไล่ขึ้น (ให้รางวัลได้)
@@ -10,10 +10,10 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.5.0", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.6.0", PAGE_ID = "boat";
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
-  ["moor", "เรือที่ผูกอยู่ท่าเรือ", "/Game/Gameplay/Blueprints/Universal/BP_Boat.BP_Boat_C"],   // ลำเดียวกับที่เกมผูกไว้ริมท่า (Blueprint) ม้านั่ง 2 ตัว + ที่นั่งท้าย หัวเรือ = ปลายแหลม
+  ["moor", "เรือที่ผูกอยู่ท่าเรือ", "/Game/Cinematics/Props/Meshes/SM_HW_Rowboat.SM_HW_Rowboat"],   // โมเดลเปล่าของ BP_Boat (ตัว Blueprint ลอยด้วยแรงน้ำของเกม คนเกาะไม่ติด) · ลำเดียวกับที่เกมผูกไว้ริมท่า ม้านั่ง 2 ตัว + ที่นั่งท้าย หัวเรือ = ปลายแหลม
   ["castle", "เรือโรงเรือฮอกวอตส์", env("Hogwarts/SUB_Boathouse/Static_Mesh", "SM_HW_BH_Boat_A")],
   ["row", "เรือพายฮอกส์มี้ด", env("Hogsmeade/Common/Meshes/MiscProps", "SM_HM_HogsHead_RowBoat")],
   ["old", "เรือไม้เก่า", env("Overland_Common/Objects/Coast/Static_Meshes", "SM_OL_OldBoat")],
@@ -61,7 +61,7 @@ const SEATS = [[95, 0], [30, 0], [-35, 0], [-100, 0]].map(([x, y]) => ({ x, y, z
 /** การจัดเรือของแต่ละแบบ (ทิศโมเดล เลื่อนตัวเรือ ที่นั่ง โคม) จำแยกกัน สลับแบบแล้วไม่ต้องจัดใหม่ */
 const LAYOUT = ["fwd", "hull", "seats", "lantern"];
 const layoutOf = (id) => JSON.parse(JSON.stringify(id === "moor"
-  ? { fwd: 0, hull: { x: 0, y: 0, z: 0 }, seats: [[170, 0], [0, 0], [-250, 0]].map(([x, y]) => ({ x, y, z: 20, yaw: 0 })), lantern: { on: true, x: 430, y: 0, z: 150, yaw: 0, scale: 1, power: 1 } }
+  ? { fwd: 0, hull: { x: 0, y: 0, z: 0 }, seats: [[120, 0], [-10, 0], [-170, 0]].map(([x, y]) => ({ x, y, z: 68, yaw: 0 })), lantern: { on: true, x: 325, y: 0, z: 190, yaw: 0, scale: 1, power: 1 } }
   : { fwd: 0, hull: { x: 0, y: 0, z: 0 }, seats: SEATS, lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 } }));
 const DEFAULTS = {
   on: true, train: true, night: true, boatSpeed: 450, stand: null, pier: null, dock: null, route: [], land: null, titleS: null, titleBoat: true, target: null, shop: null, viaDock: [], via: [], viaShop: [],
@@ -74,6 +74,9 @@ const cfg = (() => {
   if (!o.boatSets || typeof o.boatSets !== "object" || Array.isArray(o.boatSets)) o.boatSets = {};
   // ก่อน 0.3.1: เก็บการจัดของเรือแบบเดิมไว้ แล้วเปลี่ยนมาใช้ลำใหม่
   if (c.boat && !c.boatSets) { const old = { ...layoutOf(c.boat) }; for (const k of LAYOUT) if (c[k] !== undefined) old[k] = c[k]; o.boatSets[c.boat] = old; Object.assign(o, { boat: "moor" }, layoutOf("moor")); }
+  // ก่อน 0.6.0 เรือลำนี้เป็น Blueprint: ตัวเรือลอยต่ำกว่าจุดยึดราว 1.9 ม. โมเดลเปล่าอยู่ตรงจุดยึดพอดี
+  if (c.boat && c.boatV !== 2) { delete o.boatSets.moor; if (o.boat === "moor") { Object.assign(o, layoutOf("moor")); if (c.boat === "moor" && o.dock) o.dock = { ...o.dock, z: Math.round((Number(o.dock.z) - 190) * 10) / 10 }; } }
+  o.boatV = 2;
   const base = layoutOf(o.boat); o.lantern = { ...base.lantern, ...(o.lantern || {}) }; o.hull = { ...base.hull, ...(o.hull || {}) };
   for (const k of ["route", "viaDock", "via", "viaShop"]) if (!Array.isArray(o[k])) o[k] = [];
   if (!o.todo || typeof o.todo !== "object" || Array.isArray(o.todo)) o.todo = {};
@@ -249,33 +252,39 @@ function makeBoat(at, yaw, tag) {
   const b = { key, obj, area, x: at.x, y: at.y, z: at.z, yaw, seats: Array(cfg.seats.length).fill(null) };
   hangLantern(b); return b;
 }
+/** โคมและแสงเกาะตัวเรือตามค่าที่ตั้ง */
+function aimLantern(b) {
+  const l = cfg.lantern, v = onModel(l);
+  if (b.lan && b.lan.attachTo(b.obj, { x: v.x, y: v.y, z: v.z }, { pitch: 0, yaw: P.wrap(l.yaw - cfg.fwd), roll: 0 }) === false) throw new Error("attach refused");
+  if (b.lit) b.lit.attachTo(b.obj, { x: v.x, y: v.y, z: v.z + 15 });
+}
 function hangLantern(b) {
-  for (const k of ["lan", "lit"]) { quiet(() => (k === "lan" ? WorldObject : Light).destroy(`${b.key}-${k}`)); }
+  b.lan = b.lit = null; for (const k of ["lan", "lit"]) { quiet(() => (k === "lan" ? WorldObject : Light).destroy(`${b.key}-${k}`)); }
   const l = cfg.lantern; if (!l.on) return;
-  const v = onModel(l), at = { x: b.x, y: b.y, z: b.z };
+  const at = { x: b.x, y: b.y, z: b.z };
   tryDo("boat lantern", () => {
     const o = inArea(WorldObject.create(`${b.key}-lan`, MOON, { ...at, yaw: 0, scale: l.scale, collision: false, streamRange: 30000, material: HAT_MAT }), b.area); if (!o) throw new Error("create refused");
     for (const [n, tex] of Object.entries(MOON_SKIN)) tryDo(`lantern ${n}`, () => o.setMaterialParam(0, n, tex));
-    if (o.attachTo(b.obj, { x: v.x, y: v.y, z: v.z }, { pitch: 0, yaw: P.wrap(l.yaw - cfg.fwd), roll: 0 }) === false) throw new Error("attach refused");
+    b.lan = o;
   });
-  tryDo("boat light", () => { const o = inArea(Light.create(`${b.key}-lit`, "point", { ...at, ...GLOW, radius: 900, intensity: l.power }), b.area); o.attachTo(b.obj, { x: v.x, y: v.y, z: v.z + 15 }); });
+  tryDo("boat light", () => { const o = inArea(Light.create(`${b.key}-lit`, "point", { ...at, ...GLOW, radius: 900, intensity: l.power }), b.area); b.lit = o; });
+  tryDo("hang lantern", () => aimLantern(b));
 }
 function killBoat(b) {
   if (!b) return; boats.delete(b); if (dockBoat === b) dockBoat = null;
   for (const s of b.seats) if (s) { const p = byId(s.id); if (p) send(p, "pkboat:ride", { on: false }); }
   quiet(() => Light.destroy(`${b.key}-lit`)); quiet(() => WorldObject.destroy(`${b.key}-lan`)); quiet(() => WorldObject.destroy(b.key));
 }
-/** ขยับเรือ + โคลงเบา ๆ ตามน้ำ */
+/** ขยับเรือ: แล่นนิ่ง ไม่โยก · คนและโคมเกาะตัวเรือ เลี้ยวไปด้วยกัน */
 function place(b) {
-  const t = now() / 1000, pos = hullAt({ x: b.x, y: b.y, z: b.z + Math.sin(t * 1.1) * 3 }, b.yaw);
-  tryDo("move boat", () => { b.obj.position = vec(pos); const a = P.toMesh({ x: Math.sin(t * 0.9) * 1.2, y: Math.sin(t * 0.7 + 1) * 1.8, z: 0 }, cfg.fwd); b.obj.rotation = quat(b.yaw + cfg.fwd, a.x, a.y); });
+  tryDo("move boat", () => { b.obj.position = vec(hullAt(b, b.yaw)); b.obj.rotation = quat(b.yaw + cfg.fwd); });
 }
 const waiting = (m = DOCK_M) => { const d = dockSpot(); return d ? all().filter((p) => stageOf(charKey(p)) === "dock" && !boatOfPlayer(p.id) && isNew(p) && distM(posOf(p), d) < m) : []; };
 /** ลำที่เพิ่งออกยังไปไม่ไกลพอ: ลำใหม่ยังไม่โผล่ (ไม่ซ้อนหรือสวนกันหน้าท่า) */
 const leaving = () => [...boats].some((b) => (b.phase === "sail" && b.s < GAP_CM) || (b.phase === "done" && b.path.total < GAP_CM));
 const NEXT = "เรือลำต่อไปกำลังมา";
 function callBoat(test) {
-  if (dockBoat || !boatOk() || leaving()) return null;
+  if (dockBoat || drag || !boatOk() || leaving()) return null;   // แอดมินกำลังลากปรับ: เรือจริงรอก่อน
   dropSample();
   const path_ = routePath(), d = cfg.dock, q = P.along(path_, Math.min(2500, path_.total)), b = makeBoat(q, d.yaw, "boat"); if (!b) return null;
   Object.assign(b, { phase: "in", at: now(), from: { x: q.x, y: q.y }, firstAt: 0, idleAt: now() + ARRIVE_MS, test: !!test });
@@ -382,6 +391,7 @@ function slowTick() {
     const s = JSON.stringify(spotsFor(p)); if (spotSent.get(p.id) !== s) { spotSent.set(p.id, s); send(p, "pkboat:spots", JSON.parse(s)); }
   }
   for (const m of [spotSent, strayAt, listSent, goalSent]) for (const id of m.keys()) if (!live.has(id)) m.delete(id);
+  if (drag) { const p = byId(drag.id); if (!p || charKey(p) !== drag.key || now() > drag.until) endDrag("cancel"); }
   if (sample && now() > sample.until) dropSample();
 }
 let lastStep = now();
@@ -457,13 +467,65 @@ function dropSample() { if (!sample) return; const s = sample; sample = null; fo
 function showSample() {
   if (!cfg.dock || dockBoat) return false; dropSample();
   const b = makeBoat(cfg.dock, cfg.dock.yaw, "sample"); if (!b) return false;
-  sample = { b, dolls: [], until: now() + 600000 };
+  sample = { b, dolls: [], chars: [], until: now() + 600000 };
   cfg.seats.forEach((_, i) => tryDo("doll", () => {
     const key = `${b.key}-doll-${i}`, id = DOLLS.slice(i % 2).find((x) => typeof Character.isAllowed !== "function" || Character.isAllowed(x)); if (!id) return;
-    const c = inArea(Character.create(key, id, { x: b.x, y: b.y, z: b.z + 50 }), b.area); sample.dolls.push(key); const s = seatAt(i); c.attachTo(b.obj, { ...s, offset: { ...s.offset, z: s.offset.z + BODY_MID } });   // หุ่นยึดกลางตัว ผู้เล่นยึดที่เท้า
+    const c = inArea(Character.create(key, id, { x: b.x, y: b.y, z: b.z + 50 }), b.area); sample.dolls.push(key); sample.chars[i] = c; sitDoll(i);
   }));
   return true;
 }
+/** หุ่นยึดกลางตัว ผู้เล่นยึดที่เท้า */
+function sitDoll(i) { const c = sample.chars[i], s = seatAt(i); if (c) c.attachTo(sample.b.obj, { ...s, offset: { ...s.offset, z: s.offset.z + BODY_MID } }); }
+
+// ---------------------------------------------------------------------
+// 🎯 ลากปรับด้วยลูกศร X Y Z (ยืมตัวลากของ Portkey_Props 1.25.0 ขึ้นไป) · ค่าเทียบกับหัวเรือเหมือนในเมนู
+// ---------------------------------------------------------------------
+let drag = null;   // { id, key, tab, base, until } ทีละคน
+const DRAG_MS = 600000, NO_PROPS = "ต้องอัปเดต Portkey_Props เป็น 1.25.0 ขึ้นไป แล้วออกเกมเข้าใหม่";
+const copy = (v) => JSON.parse(JSON.stringify(v));
+const dragTabs = () => [...cfg.seats.map((_, i) => [`seat${i}`, `คนที่ ${i + 1}`]), ...(cfg.lantern.on ? [["lantern", "โคมไฟ"]] : []), ["dock", "ตัวเรือ"]];
+const seatNo = (tab) => (/^seat[0-3]$/.test(tab) && cfg.seats[Number(tab[4])] ? Number(tab[4]) : -1);
+/** ตัวเรือ: ค่า = ระยะที่เลื่อนไปจากจุดจอดเดิม · อย่างอื่น: ค่าบนเรือ */
+function dragView() {
+  const t = drag.tab, b = t === "dock" ? drag.base.dock : cfg.dock, o = t === "dock" ? null : t === "lantern" ? cfg.lantern : cfg.seats[seatNo(t)];
+  const v = o || { ...P.toMesh({ x: cfg.dock.x - b.x, y: cfg.dock.y - b.y, z: cfg.dock.z - b.z }, b.yaw), yaw: P.wrap(cfg.dock.yaw - b.yaw) };
+  return { tab: t, scale: t === "lantern", frame: { x: b.x, y: b.y, z: b.z, yaw: b.yaw }, pose: { x: r1(v.x), y: r1(v.y), z: r1(v.z), yaw: r1(v.yaw), pitch: 0, roll: 0, scale: t === "lantern" ? cfg.lantern.scale : 1 } };
+}
+function startDrag(a, tab) {
+  if (!cfg.dock) return err("วางเรือก่อน"); if (dockBoat) return err("มีเรือจริงจอดอยู่ รอเรือออกก่อน"); if (drag) return err("มีแอดมินกำลังลากปรับเรืออยู่");
+  const d = distM(posOf(a), cfg.dock); if (!(d < 100)) return err("ไปที่ท่าเรือก่อน"); if (boatOfPlayer(a.id)) return err("หยุดทดสอบก่อน");
+  if (!sample && !showSample()) return err("สร้างเรือไม่ได้ ลองเปลี่ยนแบบเรือ");
+  const tabs = dragTabs(); drag = { id: a.id, key: charKey(a), tab: tabs.some(([id]) => id === tab) ? tab : tabs[0][0], base: copy({ dock: cfg.dock, seats: cfg.seats, lantern: cfg.lantern }) }; keepDrag();
+  quiet(() => host().hold(a)); send(a, "pkboat:drag", { on: true, ext: "pkboat:dragOut", title: "⛵ จัดเรือ", tabs, adminKey: quiet(() => host().menuKey()) || "home", ...dragView() }); return null;
+}
+function keepDrag() { drag.until = now() + DRAG_MS; if (sample) sample.until = drag.until + 60000; }
+function dragTo(tab, q) {
+  const i = seatNo(tab), o = tab === "lantern" ? cfg.lantern : cfg.seats[i], v = {}, lim = tab === "dock" ? 5000 : 1000; if (!q || typeof q !== "object" || (tab !== "dock" && !o)) return;
+  for (const k of ["x", "y", "z"]) { const n = num(q[k], -lim, lim, null); if (n === null) return; v[k] = n; } const yaw = num(q.yaw, -360, 360, 0);
+  if (tab === "dock") { const b = drag.base.dock, w = P.toMesh(v, -b.yaw); Object.assign(cfg.dock, { x: r1(b.x + w.x), y: r1(b.y + w.y), z: r1(b.z + w.z), yaw: r1(P.wrap(b.yaw + yaw)) }); routeCache = null; }
+  else { for (const k of ["x", "y", "z"]) o[k] = r1(v[k]); o.yaw = r1(P.wrap(yaw)); }
+  const s = sample; if (!s) return;
+  tryDo("drag", () => {
+    if (tab === "dock") { Object.assign(s.b, { x: cfg.dock.x, y: cfg.dock.y, z: cfg.dock.z, yaw: cfg.dock.yaw }); place(s.b); }
+    else if (i >= 0) sitDoll(i);
+    else { const n = Math.round(num(q.scale, 0.05, 20, 1) * 100) / 100; if (n !== o.scale) { o.scale = n; if (s.b.lan) s.b.lan.setScale(n); } aimLantern(s.b); }
+  });
+}
+function endDrag(how) {
+  const d = drag; if (!d) return; drag = null; const p = byId(d.id);
+  if (how !== "place") { Object.assign(cfg, d.base); routeCache = null; }
+  save("config"); spotSent.clear(); if (sample) { if (how === "stop") dropSample(); else showSample(); }
+  if (!p || charKey(p) !== d.key) return;
+  send(p, "pkboat:drag", { on: false }); quiet(() => host().release(p, how === "stop" ? "" : PAGE_ID)); if (how === "stop") return;
+  if (how === "none") notify(p, NO_PROPS, false); else notify(p, how === "place" ? "บันทึกแล้ว" : "ยกเลิกแล้ว ทุกชิ้นกลับค่าเดิม");
+}
+Events.onClient("pkboat:drag", (p, raw) => {
+  if (!drag || drag.id !== p.id || charKey(p) !== drag.key) return; if (!can(p)) return endDrag("cancel");
+  const d = parseD(raw), op = String(d.op || ""); keepDrag();
+  if (op === "pose" || op === "place") { if (d.tab === drag.tab) dragTo(drag.tab, d.pose); if (op === "place") endDrag("place"); }
+  else if (op === "cancel" || op === "none") endDrag(op);
+  else if (op.startsWith("tab:") && dragTabs().some(([id]) => id === op.slice(4))) { drag.tab = op.slice(4); send(p, "pkboat:drag", { set: true, ...dragView() }); }
+});
 
 // ---------------------------------------------------------------------
 // จากเครื่องผู้เล่น
@@ -555,6 +617,7 @@ const ADMIN = {
   },
   stand(a) { const q = here(a); if (!q) return err(NOPOS); cfg.stand = q; changed(); return `ตั้งจุดเริ่มแล้ว · เด็กใหม่ที่เกิดในระยะ ${START_M} ม. จะเห็นรายการเอง`; },
   pier(a) { const q = here(a); if (!q) return err(NOPOS); if (!cfg.dock) return err("วางเรือก่อน"); if (distM(q, cfg.dock) > 30) return err("ต้องอยู่ใกล้เรือ ไม่เกิน 30 ม."); cfg.pier = q; changed(); return "ตั้งจุดยืนรอเรือแล้ว · แสงทองจะพามาตรงนี้"; },
+  drag(a, d) { return startDrag(a, String(d.tab || "")); },
   rec(a) {
     const q = posOf(a); if (!q) return err(NOPOS); if (!cfg.dock) return err("วางเรือก่อน"); if (boatOfPlayer(a.id)) return err("หยุดทดสอบก่อน");
     if (distM(q, cfg.dock) > 60) return err("ไปที่เรือก่อน (ไม่เกิน 60 ม.)");
@@ -579,7 +642,7 @@ const ADMIN = {
   },
   undo(a, d) { const l = listOf(d.list); if (!l || !l.length) return err("ไม่มีจุดให้ลบ"); l.pop(); changed(); return "ลบจุดล่าสุดแล้ว"; },
   clear(a, d) { const l = listOf(d.list); if (!l) return err("ไม่รู้จักรายการนี้"); l.length = 0; changed(); return "ล้างจุดแล้ว"; },
-  dock(a) { const q = here(a); if (!q) return err(NOPOS); if (dockBoat) return err("มีเรือจริงจอดอยู่ รอเรือออกก่อน"); const r = (q.yaw * Math.PI) / 180; cfg.pier = q; cfg.dock = { ...q, x: r1(q.x + Math.cos(r) * 300), y: r1(q.y + Math.sin(r) * 300), z: r1(q.z - 90) }; changed(); showSample(); return "วางเรือตัวอย่างข้างหน้าคุณแล้ว · เลื่อนให้พอดีน้ำ"; },
+  dock(a) { const q = here(a); if (!q) return err(NOPOS); if (dockBoat) return err("มีเรือจริงจอดอยู่ รอเรือออกก่อน"); const r = (q.yaw * Math.PI) / 180; cfg.pier = q; cfg.dock = { ...q, x: r1(q.x + Math.cos(r) * 300), y: r1(q.y + Math.sin(r) * 300), z: r1(q.z - 90 - (cfg.boat === "moor" ? 150 : 0)) }; changed(); showSample(); return "วางเรือตัวอย่างข้างหน้าคุณแล้ว · เลื่อนให้พอดีน้ำ"; },
   sample(a) { if (sample) { dropSample(); return "เก็บเรือตัวอย่างแล้ว"; } if (!cfg.dock) return err("วางเรือก่อน"); return showSample() ? "เรือตัวอย่างจอดที่ท่าแล้ว (หายเองใน 10 นาที)" : err(dockBoat ? "มีเรือจริงจอดอยู่ รอเรือออกก่อน" : "สร้างเรือไม่ได้ ลองเปลี่ยนแบบเรือ"); },
   nudge(a, d) {
     const what = String(d.what || ""), i = Math.round(num(d.i, 0, 3, 0)), o = what === "seat" ? cfg.seats[i] : ["dock", "lantern", "hull"].includes(what) ? cfg[what] : what === "seatAll" ? cfg.seats[0] : null, v = num(d.v, -500, 500, 0);
@@ -636,7 +699,7 @@ function registerAdmin() {
   return tryDo("register admin page", () => {
     h.registerPerms(RES, [["boatManage", "ตั้งค่าเรือรับเด็กใหม่"]], "เรือเด็กใหม่");
     h.registerPage({ id: PAGE_ID, name: "⛵ รับเด็กใหม่", resource: RES, inMenu: true, script: `/${RES}/ui/admin-page.js?v=${VERSION}`, style: `/${RES}/ui/admin-page.css?v=${VERSION}`, show: can, state: pageState,
-      act(p, type, data) { if (!can(p)) return err("คุณไม่มีสิทธิ์"); const fn = Object.hasOwn(ADMIN, type) ? ADMIN[type] : null; if (!fn) return err("ไม่รู้จักคำสั่งนี้"); const r = fn(p, data && typeof data === "object" ? data : {}); refreshAdmin(); return r; } });
+      act(p, type, data) { if (!can(p)) return err("คุณไม่มีสิทธิ์"); const fn = Object.hasOwn(ADMIN, type) ? ADMIN[type] : null; if (!fn) return err("ไม่รู้จักคำสั่งนี้"); if (drag && ["set", "dock", "sample", "nudge", "fwd", "lanternOn", "seats", "testRide"].includes(type)) return err("มีแอดมินกำลังลากปรับเรืออยู่"); const r = fn(p, data && typeof data === "object" ? data : {}); refreshAdmin(); return r; } });
     return true;
   }, false);
 }
@@ -658,6 +721,7 @@ Events.on("resourceStart", (n) => { if (n === RES) start(); if (n === "sixski-ad
 setTimeout(start, 2000);
 Events.on("resourceStop", (n) => {
   if (n !== RES) return;
+  if (drag) endDrag("stop");
   for (const b of [...boats]) { for (const s of aboard(b)) { const p = byId(s.id), d = dockSpot(); if (p && d) quiet(() => p.detach({ x: d.x, y: d.y, z: d.z, yaw: 0 })); } killBoat(b); }
   dropSample(); if (trainMine) quiet(() => World.hogwartsExpress.despawn());
   quiet(() => host() && host().unregisterPage(PAGE_ID)); saveNow("config"); saveNow("players");
