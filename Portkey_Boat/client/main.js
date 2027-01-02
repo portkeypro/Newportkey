@@ -1,11 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.3.1 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.6.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
 // รายการแนะนำ 2 หน้า (ฟังปุ่มที่ต้องลองกด) ใต้ช่องแชท · แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
 // ป้าย F ที่ท่าเรือ · บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ทำครบ: ข้อความไล่ขึ้น
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.4.0", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.6.0", URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
   const safe = (what, fn, d) => { try { return fn(); } catch (e) { warn(what, e); return d; } };
@@ -144,6 +144,14 @@ try {
     if (Date.now() - trail.askAt > 12000) { if (++trail.fail >= 2) return toSign(); light(); }   // เกมหาทางไม่เจอ
   }
 
+  // ---------------- 🎯 ลากปรับเรือ (แอดมิน): ใช้ตัวลากของ Portkey_Props ----------------
+  let dragging = false;
+  on("pkboat:drag", (d) => {
+    if (!heard("pkprops:ext")) { if (d.on) toServer("pkboat:drag", { op: "none" }); return; }
+    if (!d.set) dragging = !!d.on; quiet(() => Events.emit("pkprops:ext", JSON.stringify(d)));
+  });
+  Events.on("pkboat:dragOut", (raw) => { if (dragging) toServer("pkboat:drag", parse(raw)); });
+
   // ---------------- บันทึกเส้นทาง (แอดมิน) ----------------
   on("pkboat:rec", (d) => ui("bo:rec", d));
 
@@ -152,7 +160,7 @@ try {
   on("pkboat:check", () => toServer("pkboat:checked", { v: VERSION, hud: hud !== null && ready, audio: audioOk, guide: typeof Blips !== "undefined" && typeof Blips.startGuide === "function" }));
   setInterval(() => { safe("spots", spotTick); }, 150);
   setInterval(() => { safe("trail", trailTick); safe("finale", finaleTick); }, 1000);
-  Events.on("resourceStop", (n) => { if (n !== RES) return; endTrail(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
+  Events.on("resourceStop", (n) => { if (n === "Portkey_Props" && dragging) { dragging = false; toServer("pkboat:drag", { op: "cancel" }); } if (n !== RES) return; if (dragging) quiet(() => Events.emit("pkprops:ext", JSON.stringify({ on: false }))); endTrail(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
   safe("font", () => Fonts.register(RES, { regular: "ui/fonts/NotoSerifThai-SemiBold.ttf" }));
   open(); put(); quiet(() => Events.emit("portkey:chatPosWho", "1")); toServer("pkboat:hello");
 } catch (e) { console.error(`[Portkey_Boat] client: ${e && e.stack ? e.stack : e}`); }

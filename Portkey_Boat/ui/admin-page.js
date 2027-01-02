@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat v0.4.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Boat v0.6.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บตามลำดับที่ต้องทำ: สถานี → เรือ → ขึ้นฝั่ง → รายการแนะนำ → รถไฟ → ผู้เล่น
 // =====================================================================
 (() => {
@@ -7,7 +7,7 @@
   const { esc } = SX, act = (t, d) => SX.act(ID, t, d || {});
   let X = null, tab = "start", step = 10, seat = 0;
   const TABS = [["start", "1 สถานี"], ["boat", "2 เรือ"], ["land", "3 ขึ้นฝั่ง"], ["list", "รายการแนะนำ"], ["train", "รถไฟ"], ["who", "ผู้เล่น"]];
-  const AX = { x: "หน้า / หลัง", y: "ขวา / ซ้าย", z: "สูง / ต่ำ", yaw: "หมุน", pitch: "ก้ม / เงย", roll: "เอียง", scale: "ขนาด", power: "ความสว่าง" };
+  const AX = { x: "X · หน้า / หลัง", y: "Y · ขวา / ซ้าย", z: "Z · สูง / ต่ำ", yaw: "หมุน", pitch: "ก้ม / เงย", roll: "เอียง", scale: "ขนาด", power: "ความสว่าง" };
   const chip = (a, label, c = "", more = "") => `<span class="bo-chip ${c}" data-bo="${a}" ${more}>${label}</span>`;
   const chips = (...a) => `<div class="bo-chips">${a.join("")}</div>`;
   const sec = (t) => `<div class="sec h">${t}</div>`;
@@ -18,7 +18,7 @@
   /** แถวปรับค่า: ระยะใช้ก้าวที่เลือก · ขนาดและแสงทีละ 0.1 */
   function axes(what, o, keys, i, names = {}) {
     return keys.map((k) => { const s = k === "scale" || k === "power" ? 0.1 : step, m = (v, t) => `<button class="btn sm" data-bo="nudge" data-w="${what}" data-k="${k}" data-v="${v}" ${i == null ? "" : `data-i="${i}"`}>${t}</button>`;
-      return SX.row("", "", names[k] || AX[k], "", `<span class="bo-ax">${m(-s, "−")}<span class="v">${what === "dock" && k !== "yaw" ? "" : o[k]}</span>${m(s, "＋")}</span>`, false); }).join("");
+      return SX.row("", "", names[k] || AX[k], "", `<span class="bo-ax">${m(-s, "−")}<span class="v">${what === "dock" ? "" : o[k]}</span>${m(s, "＋")}</span>`, false); }).join("");
   }
   const steps = () => chips(...[1, 5, 10, 50].map((n) => chip("step", `ทีละ ${n}`, n === step ? "on" : "", `data-n="${n}"`)));
   /** บันทึกจากการเดินหรือบินจริง · ปักเองเหลือไว้แก้เล็กน้อย */
@@ -44,7 +44,9 @@
       return sec("จุดจอด") + SX.row("", "", "เรือที่ท่า", far(X.d.dock), "", false)
         + chips(chip("dock", "📍 วางเรือตรงหน้าฉัน", "g"), chip("sample", X.sample ? "เก็บเรือตัวอย่าง" : "👁 แสดงเรือตัวอย่าง", X.sample ? "on" : ""), chip("goto", "วาร์ปไปท่าเรือ", "", 'data-to="dock"'))
         + SX.row("", "", "จุดยืนรอเรือบนท่า", far(X.d.pier), `<button class="btn sm" data-bo="pier">ตั้งตรงที่ยืน</button>`, false) + `<div class="bo-tip">วางเรือแล้ว ตรงที่คุณยืนตอนวาง = จุดยืนรอเรือ และปลายทางของแสงทอง</div>`
-        + R("boat", "แบบเรือ", "", nameIn(X.boats, c.boat)) + steps() + axes("dock", {}, ["x", "y", "z", "yaw"]) + chips(chip("fwd", `หัวเรือหันผิดด้าน หมุนโมเดล 90° (${c.fwd}°)`))
+        + R("boat", "แบบเรือ", "", nameIn(X.boats, c.boat)) + sec("🎯 ลากปรับด้วยลูกศร") + `<div class="bo-tip">ยืนที่ท่าเรือ กดชิ้นที่จะปรับ เมนูปิดให้เอง ลากลูกศร X Y Z แล้วกด Enter บันทึก · สลับชิ้นได้ในหน้าลาก</div>`
+        + chips(...c.seats.map((_, i) => chip("drag", `🎯 คนที่ ${i + 1}`, "g", `data-t="seat${i}"`)), c.lantern.on ? chip("drag", "🎯 โคมไฟ", "g", 'data-t="lantern"') : "", chip("drag", "🎯 ตัวเรือ", "g", 'data-t="dock"'))
+        + sec("ปรับละเอียดด้วยปุ่ม") + steps() + axes("dock", {}, ["x", "y", "z", "yaw"]) + chips(chip("fwd", `หัวเรือหันผิดด้าน หมุนโมเดล 90° (${c.fwd}°)`))
         + sec("เลื่อนตัวเรืออย่างเดียว") + `<div class="bo-tip">ใช้เมื่อคนนั่งไม่ตรงม้านั่ง หรือเรือเยื้องจากจุดจอด · คนและโคมอยู่ที่เดิม</div>` + axes("hull", c.hull, ["x", "y", "z"])
         + sec("เส้นทางเรือ") + recBar("route", "กดเริ่มบันทึกที่ท่าเรือ ปิดเมนู ขี่ไม้กวาดไปโรงเรือตามทางที่อยากให้เรือแล่น แล้วเปิดเมนูกดจบ · บินสูงได้ ใช้แค่ตำแหน่ง · จุดที่กดจบ = ที่จอดในโรงเรือ") + points("route", X.route)
         + (X.ride ? SX.row("", "", `ยาว ${X.ride.m} ม. · แล่นราว ${X.ride.sec} วิ`, "", "", false) : "") + R("boatSpeed", "ความเร็วเรือ", "ซม. ต่อวินาที", c.boatSpeed) + chips(chip("testRide", "▶ ลองนั่งเรือ", "y"), chip("stop", "⏹ หยุดทดสอบ"))
@@ -105,6 +107,7 @@
     else if (a === "rec") { if (X.route.length) SX.askText("บันทึกเส้นทางใหม่", "กดจบแล้วจะแทนที่เส้นทางเดิม เริ่มเลยไหม", null, () => { act("rec"); }, { ok: "เริ่ม" }); else act("rec"); }
     else if (a === "add" || a === "undo") act(a, { list: d.l });
     else if (a === "clear") SX.askText("ล้างจุดทั้งหมด", "ต้องปักใหม่ทั้งหมด ล้างเลยไหม", null, () => { act("clear", { list: d.l }); }, { ok: "ล้าง", danger: true });
+    else if (a === "drag") act("drag", { tab: d.t });
     else if (a === "seats") act("seats", { n: Number(d.n) });
     else if (a === "goto") act("goto", { to: d.to });
     else if (a === "auto") act(d.k, { auto: true });

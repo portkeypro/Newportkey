@@ -52,6 +52,8 @@
   .sp .two.end { margin: 6px 0 0; }
   body.dark .sp { background: #1b190b; color: #f2f0e7; } body.dark .sp button { background: #453b20; color: #f2f0e7; } body.dark .sp .go { background: #d1aa6c; color: #2d2a11; } body.dark .sp .ln { background: transparent; }
   body.seat .gp { display: none !important; } body.seat .sp { display: block; }
+  body.ext .noext { display: none !important; } body:not(.ext) .extonly { display: none !important; } body.ext.nosize .size { display: none !important; }
+  #xtabs button { padding: 6px 9px; font-size: 13px; }
   .pbad { color: var(--bad); font-size: 12px; text-align: center; }
 </style>
 <link rel="stylesheet" href="theme.css">
@@ -62,23 +64,25 @@
 <div class="gp" id="gp">
   <div class="t" id="kind">🧱 จัดวางพร็อพ</div>
   <h2 id="name">-</h2>
+  <div class="extonly steps" id="xtabs"></div>
+  <div class="extonly t"><span class="cx">X</span> หน้า / หลัง · <span class="cy">Y</span> ขวา / ซ้าย · <span class="cz">Z</span> สูง / ต่ำ</div>
   <div class="prevonly pcount" id="pcount">-</div>
   <div class="prevonly pbad" id="pbad"></div>
   <div class="prevonly pnav"><button class="btn alt" data-op="prev">◀ ก่อนหน้า</button><button class="btn alt" data-op="next">ถัดไป ▶</button></div>
   <div class="prevonly pnav"><button class="btn alt" data-op="fav" id="p-fav">⭐ ใช้ได้</button><button class="btn alt" data-op="hide" id="p-hide">🚫 ซ่อน</button></div>
   <div class="prevonly acts"><button class="btn ok" data-op="choose">✅ ใช้ชิ้นนี้</button><button class="btn bad" data-op="cancel">✖ ปิด</button></div>
 
-  <div class="t">📷 มุมกล้อง</div>
+  <div class="t noext">📷 มุมกล้อง</div>
   <div class="views">
     <button data-op="cam" id="v-cam" title="สลับ กล้องจัดวาง / กล้องตัวละคร">🎥</button>
     <button data-op="view:front">หน้า</button><button data-op="view:back">หลัง</button><button data-op="view:left">ซ้าย</button><button data-op="view:right">ขวา</button><button data-op="view:top">บน</button>
   </div>
   <button class="btn alt prevonly" data-op="spin">⟳ หมุนโชว์ เปิด/ปิด</button>
 
-  <div class="editonly modes"><button id="m-move" data-op="mode">↔ ย้าย</button><button id="m-rot" data-op="mode">⟳ หมุน / เอียง</button></div>
+  <div class="editonly modes"><button id="m-move" data-op="mode">↔ ย้าย</button><button id="m-rot" data-op="mode">⟳ หมุน<span class="noext"> / เอียง</span></button></div>
 
   <div class="editonly" style="display:contents">
-  <div class="t">ตำแหน่ง (ซม.)</div>
+  <div class="t noext">ตำแหน่ง (ซม.)</div>
   <div class="fields">
     <b class="cx">X</b><input data-f="x" type="number" step="any"><button data-d="x" data-s="-1">−</button><button data-d="x" data-s="1">+</button>
     <b class="cy">Y</b><input data-f="y" type="number" step="any"><button data-d="y" data-s="-1">−</button><button data-d="y" data-s="1">+</button>
@@ -91,19 +95,20 @@
   <div class="t">การหมุน (องศา)</div>
   <div class="fields">
     <b class="cz" title="หมุนซ้าย-ขวา">Yaw</b><input data-f="yaw" type="number" step="any"><button data-d="yaw" data-s="-1">−</button><button data-d="yaw" data-s="1">+</button>
-    <b class="cy" title="ก้ม-เงย">Pit</b><input data-f="pitch" type="number" step="any"><button data-d="pitch" data-s="-1">−</button><button data-d="pitch" data-s="1">+</button>
-    <b class="cx" title="เอียงข้าง">Rol</b><input data-f="roll" type="number" step="any"><button data-d="roll" data-s="-1">−</button><button data-d="roll" data-s="1">+</button>
+    <b class="cy noext" title="ก้ม-เงย">Pit</b><input class="noext" data-f="pitch" type="number" step="any"><button class="noext" data-d="pitch" data-s="-1">−</button><button class="noext" data-d="pitch" data-s="1">+</button>
+    <b class="cx noext" title="เอียงข้าง">Rol</b><input class="noext" data-f="roll" type="number" step="any"><button class="noext" data-d="roll" data-s="-1">−</button><button class="noext" data-d="roll" data-s="1">+</button>
   </div>
   <div class="t">ก้าวการหมุน</div>
   <div class="steps" id="rsteps"></div>
-  <div class="row"><button class="btn alt" data-op="resetTilt">↺ รีเซ็ตการเอียง</button><button class="btn alt" data-op="dropToGround">⤓ วางลงพื้น</button></div>
+  <button class="btn alt extonly" data-op="reset">↺ ชิ้นนี้กลับค่าเดิม</button>
+  <div class="row noext"><button class="btn alt" data-op="resetTilt">↺ รีเซ็ตการเอียง</button><button class="btn alt" data-op="dropToGround">⤓ วางลงพื้น</button></div>
 
-  <div class="sep"></div>
-  <div class="fields" style="grid-template-columns: 50px 1fr auto auto">
+  <div class="sep size"></div>
+  <div class="fields size" style="grid-template-columns: 50px 1fr auto auto">
     <b>ขนาด</b><input data-f="scale" type="number" step="0.05" min="0.05" max="20"><button data-sc="-0.1">−</button><button data-sc="0.1">+</button>
   </div>
 
-  <div class="acts"><button class="btn ok" data-op="place">✅ วาง</button><button class="btn bad" data-op="cancel">❌ ยกเลิก</button></div>
+  <div class="acts"><button class="btn ok" data-op="place" id="b-place">✅ วาง</button><button class="btn bad" data-op="cancel">❌ ยกเลิก</button></div>
   </div>
   <div class="keys" id="keys"></div>
 </div>
@@ -175,14 +180,14 @@
       return;
     }
     $("keys").innerHTML = [
-      ["คลิกซ้ายค้าง", st.mode === "move" ? "ลากลูกศร = ย้ายตามแกน" : "ลากวงแหวน = หมุน / เอียง"],
+      ["คลิกซ้ายค้าง", st.mode === "move" ? "ลากลูกศร = ย้ายตามแกน" : boot.kind === "ext" ? "ลากวงแหวน = หมุน" : "ลากวงแหวน = หมุน / เอียง"],
       ["Shift", `ค้างไว้ = ละเอียดขึ้น ${boot.fine} เท่า`],
-      ["คลิกขวาลาก", st.orbit ? "หมุนกล้องรอบพร็อพ" : "หมุนกล้องตัวละคร"],
-      ["ล้อเมาส์", "ซูมกล้องจัดวาง"],
+      ...(boot.kind === "ext" ? [["คลิกขวาลาก / ล้อ", "หมุน / ซูมกล้อง"]] : [["คลิกขวาลาก", st.orbit ? "หมุนกล้องรอบพร็อพ" : "หมุนกล้องตัวละคร"], ["ล้อเมาส์", "ซูมกล้องจัดวาง"]]),
       [label(k.mode || "r"), "สลับ ย้าย ↔ หมุน"],
-      ["Enter / " + label(k.place || "num0"), "วาง (บันทึก)"],
-      ["Esc / " + label(k.cancel || "backspace"), "ยกเลิก"],
-      [label(boot.adminKey || "home"), "เสร็จ (บันทึก) กลับเมนู"],
+      ...(boot.kind === "ext" ? [[`1 – ${(boot.tabs || []).length}`, "เลือกชิ้นที่จะปรับ"]] : []),
+      [(boot.kind === "ext" ? `Enter / ${label(boot.adminKey || "home")}` : "Enter / " + label(k.place || "num0")), boot.kind === "ext" ? "บันทึกทุกชิ้น" : "วาง (บันทึก)"],
+      ["Esc / " + label(k.cancel || "backspace"), boot.kind === "ext" ? "ยกเลิก ทุกชิ้นกลับค่าเดิม" : "ยกเลิก"],
+      ...(boot.kind === "ext" ? [] : [[label(boot.adminKey || "home"), "เสร็จ (บันทึก) กลับเมนู"]]),
     ].map(([a, b]) => `<kbd>${esc(a)}</kbd> ${esc(b)}`).join("<br>");
   }
 
@@ -228,12 +233,19 @@
       ? { Numpad4: "prev", Numpad6: "next", ArrowLeft: "prev", ArrowRight: "next", Numpad8: "fav", Numpad2: "hide", [codeOf(k.place || "num0")]: "choose", [codeOf(boot.adminKey || "home")]: "finish", [codeOf(k.cancel || "backspace")]: "cancel", Escape: "cancel" }
       : { [codeOf(k.place || "num0")]: "place", Enter: "place", NumpadEnter: "place", [codeOf(k.cancel || "backspace")]: "cancel", [codeOf(k.mode || "r")]: "mode", [codeOf(boot.adminKey || "home")]: "finish", Escape: "cancel" };
     const opName = map[e.code];
-    if (!opName) return;
+    if (!opName) { const t = st.kind === "ext" && /^Digit[1-9]$/.test(e.code) && (boot.tabs || [])[Number(e.code.slice(5)) - 1]; if (t) { e.preventDefault(); send("g:op", { op: `tab:${t[0]}` }); } return; }
     e.preventDefault();
     send("g:op", { op: opName });
   });
 
-  on("g:boot", (d) => { boot = { ...boot, ...(d || {}) }; $("name").textContent = boot.name || "-"; $("kind").textContent = boot.kind === "edit" ? "🧱 แก้ไขพร็อพ" : boot.kind === "preview" ? "👁 ดูตัวอย่าง" : "🧱 วางพร็อพใหม่"; st.kind = boot.kind; document.body.classList.toggle("dark", !!boot.dark); seatPanel(); renderKeys(); render(); });
+  on("g:boot", (d) => { boot = { ...boot, ...(d || {}) }; $("name").textContent = boot.name || "-"; $("kind").textContent = boot.kind === "edit" ? "🧱 แก้ไขพร็อพ" : boot.kind === "preview" ? "👁 ดูตัวอย่าง" : "🧱 วางพร็อพใหม่"; st.kind = boot.kind; document.body.classList.toggle("dark", !!boot.dark); seatPanel(); extPanel(); renderKeys(); render(); });
+  on("g:ext", (d) => { boot = { ...boot, ...(d || {}) }; extPanel(); });
+  // v1.25.0 resource อื่นยืมตัวลาก: แถวปุ่มเลือกชิ้น
+  function extPanel() {
+    const x = boot.kind === "ext", tabs = boot.tabs || []; document.body.classList.toggle("ext", x); document.body.classList.toggle("nosize", x && !boot.scale); if (!x) return;
+    $("kind").textContent = boot.title || ""; $("name").textContent = (tabs.find(([id]) => id === boot.tab) || ["", "-"])[1]; $("b-place").textContent = "✅ บันทึก";
+    $("xtabs").innerHTML = tabs.map(([id, n]) => `<button data-op="tab:${esc(id)}" class="${id === boot.tab ? "on" : ""}">${esc(n)}</button>`).join("");
+  }
   on("g:dark", (d) => document.body.classList.toggle("dark", !!(d && d.on)));
   function seatPanel() {
     const seat = boot.kind === "seat", many = boot.like > 1; document.body.classList.toggle("seat", seat); if (!seat) return;
