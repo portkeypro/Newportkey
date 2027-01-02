@@ -1,11 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.3.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.3.1 — ⛵ พาเด็กใหม่ไปโรงเรียน
 // รายการแนะนำ 2 หน้า (ฟังปุ่มที่ต้องลองกด) ใต้ช่องแชท · แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
 // ป้าย F ที่ท่าเรือ · บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ทำครบ: ข้อความไล่ขึ้น
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.3.0", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.3.1", URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
   const safe = (what, fn, d) => { try { return fn(); } catch (e) { warn(what, e); return d; } };
