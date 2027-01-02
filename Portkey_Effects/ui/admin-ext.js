@@ -74,7 +74,7 @@
     if (pl.game) {
       t = pl.start ? (Date.now() - pl.start) / 1000 : 0; len = pl.max || 30;
       if (pl.ok === null) st = "กำลังสั่งเกม…";
-      else if (pl.ok === false) { st = "❌ เกมไม่เล่นเสียงนี้"; cls = " bad"; }
+      else if (pl.ok === false) { st = `❌ ${pl.why || "เกมไม่เล่นเสียงนี้"}`; cls = " bad"; }
       else if (pl.done) st = "จบแล้ว (ถ้าไม่ได้ยิน อาจเป็นเสียงที่ใช้ไม่ได้)";
       else st = `🔴 กำลังเล่นในเกม · เกมไม่บอกความยาว หยุดเองที่ ${mmss(len)}`;
     } else if (pl.a) {
@@ -88,7 +88,7 @@
       <div class="fxp-st">${esc(st)}</div>
       <div class="fxs-line">${!pl.game && pl.a && !pl.err ? `<button class="btn alt mini" data-fxp-pause="1">${pl.a.paused || pl.a.ended ? "▶" : "⏸"}</button>` : ""}
         ${live ? `<button class="btn alt mini" data-fxp-stop="1" title="หยุด">⏹ หยุด</button>` : ""}
-        ${pl.game && (pl.ok === false || pl.done) ? `<button class="btn alt mini" data-fxp-again="1">▶ อีกครั้ง</button><button class="btn alt mini" data-fxp-hide="1" title="ซ่อนจากรายชื่อเสียงของเกม">🚫 ซ่อนเสียงนี้</button>` : ""}
+        ${pl.game && (pl.ok === false || pl.done) ? `<button class="btn alt mini" data-fxp-again="1">▶ อีกครั้ง</button>${/ไม่รู้จัก/.test(pl.why || "") ? "" : `<button class="btn alt mini" data-fxp-hide="1" title="ซ่อนจากรายชื่อเสียงของเกม">🚫 ซ่อนเสียงนี้</button>`}` : ""}
         <button class="btn alt mini" data-fxp-close="1" title="ปิดแถบ">✕</button></div>`;
   }
   function plTick() { clearInterval(plT); plT = setInterval(() => { if (!pl) { clearInterval(plT); return; } if (pl.game && pl.ok && !pl.done && (Date.now() - pl.start) / 1000 >= (pl.max || 30)) pl.done = true; plDraw(); if (pl.game ? pl.ok === false || pl.done : !pl.a || pl.a.ended || pl.err) clearInterval(plT); }, 250); }
@@ -333,7 +333,7 @@
   }
   FX.onEvent((name, d) => {
     if (name === "fx.saved" && d) { dirty = false; isNew = false; want = d.id; }
-    if (name === "fx.gplay" && d && pl && pl.game && String(pl.ev).toLowerCase() === String(d.ev).toLowerCase()) { pl.ev = d.ev; pl.name = d.ev; pl.ok = !!d.ok; pl.max = d.max || 30; pl.start = Date.now(); plDraw(); plTick(); }
+    if (name === "fx.gplay" && d && pl && pl.game && String(pl.ev).toLowerCase() === String(d.ev).toLowerCase()) { pl.ev = d.ev; pl.name = d.ev; pl.ok = !!d.ok; pl.why = d.why || ""; pl.max = d.max || 30; pl.start = Date.now(); plDraw(); plTick(); }
     if (name === "fx.gsnd" && d) { gres = d; const box = document.getElementById("fxg-res"); if (box) box.innerHTML = gResults(); else render(); }
   });
 

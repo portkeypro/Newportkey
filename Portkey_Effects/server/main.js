@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.4.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.5.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.4.0";
+const VERSION = "3.5.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -802,15 +802,18 @@ const extActions = {
   gsndFind(actor, p) { const e = need(actor); if (e) return e; try { admin().sendToAdminUI(actor, "fx.gsnd", gameFind(str(p.q, 80), str(p.top, 60))); } catch { /* ไม่เป็นไร */ } return null; },
   gsndHear(actor, p) {
     const e = need(actor); if (e) return e;
-    const ev = gameEv(p.ev), a = audioApi(); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
-    if (!a) return err("เซิร์ฟยังไม่มีระบบเสียง (Audio)");
+    // v3.5.0 ทุกทางที่ไม่ได้เล่น บอกแถบเล่นเสียงด้วย (ไม่ค้างที่ "กำลังสั่งเกม…")
+    const tell = (ev, ok, why, bank) => { try { admin().sendToAdminUI(actor, "fx.gplay", { ev, ok, why: why || "", max: HEAR_MAX, bank: bank || "" }); } catch { /* ไม่เป็นไร */ } };
+    const typed = String(p.ev || "").trim().replace(/^wwise:/, "").slice(0, 120);
+    const fail = (why) => { tell(typed, false, why); return err(why); };
+    const ev = gameEv(p.ev), a = audioApi(); if (!ev) return fail("ไม่มีเสียงชื่อนี้ในรายชื่อ และเกมไม่รู้จักชื่อนี้");
+    if (!a) return fail("เซิร์ฟยังไม่มีระบบเสียง (Audio)");
     const r = runOf(actor); stopGame(r);
     const row = gameRow(ev), o = { duration: HEAR_MAX }, bank = bankOf(a, ev); if (row && row.stop) o.stopEvent = row.stop; if (bank) o.bank = bank;
     let id = 0;
-    try { id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return err(`เล่นเสียงไม่ได้: ${x.message}`); }
-    const tell = (ok) => { try { admin().sendToAdminUI(actor, "fx.gplay", { ev, ok, max: HEAR_MAX, bank: bank || "" }); } catch { /* ไม่เป็นไร */ } };
-    tell(!!id);
-    if (!id) return err(`เกมไม่ยอมเล่น ${ev}`);
+    try { id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return fail(`เล่นเสียงไม่ได้: ${x.message}`); }
+    if (!id) { tell(ev, false, "เกมไม่ยอมเล่นเสียงนี้", bank); return err(`เกมไม่ยอมเล่น ${ev}`); }
+    tell(ev, true, "", bank);
     return `▶ ${ev}${bank ? ` · ชุดเสียง ${bank}` : " · เกมไม่รู้จักชุดเสียงของชื่อนี้ อาจเงียบ"} · ถ้าเงียบ ลองกดอีกครั้ง หรือปิดเมนูแล้วพิมพ์ /soundtest ${ev}`;
   },
   // v3.4.0 ⏹ หยุดเสียงที่ลองฟัง · 🚫 ซ่อนเสียงที่ใช้ไม่ได้ออกจากรายชื่อ
