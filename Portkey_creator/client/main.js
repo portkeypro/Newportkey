@@ -596,11 +596,13 @@ function letterDone() {
 function showLetter(cfg) {
   if (letter || sess) return false;
   let id = null;
-  try { id = Web.createView(LETTER_UI, { focus: true, zIndex: 140 }); } catch (e) { fail("create letter view failed", e); return false; }
+  const fu = cfg && cfg.snds && typeof cfg.snds.flip === "string" ? cfg.snds.flip : "";   // v1.25.0 📍 เสียงที่แอดมินเลือก
+  try { id = Web.createView(fu ? `${LETTER_UI}?flip=${encodeURIComponent(fu)}` : LETTER_UI, { focus: true, zIndex: 140 }); } catch (e) { fail("create letter view failed", e); return false; }
   if (id === null || id === undefined || (typeof id === "number" && id < 0)) { fail("create letter view failed"); return false; }
   letter = { view: id, cfg, timer: setTimeout(letterDone, LETTER_MAX_MS) };
   uiOpen(true);
   try { Web.focusView(id, true); } catch { /* ไม่เป็นไร */ }
+  try { Web.on(id, "lt:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } }); } catch { /* ไม่เป็นไร */ }
   try { Web.on(id, "lt:close", () => { if (letter && letter.view === id) letterDone(); }); } catch (e) { fail("letter events failed", e); dropLetter(); uiOpen(false); return false; }
   return true;
 }

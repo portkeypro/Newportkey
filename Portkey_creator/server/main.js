@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.24.0";
+const VERSION = "1.25.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -433,7 +433,7 @@ function openFor(player, by, opts) {
     surgery, hidden: surgery ? [] : settings.hidden, thai: settings.thai && !form && !surgery, thaiRequired: settings.thaiRequired && !form && !surgery,
     form: form ? { gender: formGender(fr), look: fr && fr.look && !fr.on ? fr.look : null, on: !!(fr && fr.on) } : null,   // v1.13.0 แปลงร่าง
     name: create ? "" : info.name || nameOf(player), thaiName: (cid && chars[cid] && chars[cid].thai) || "", world: sess.world, create,
-    profile: (!surgery && cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES,
+    profile: (!surgery && cid && chars[cid] && chars[cid].profile) || null, nationalities: NATIONALITIES, snds: sndMap,
     height, heightOk: typeof player.setScale === "function", heightLater: settings.heightLater,
     presets: settings.presets && !form ? presetNums(settings.presets).map((n) => n - 1) : null,   // เลขแบบ (เริ่ม 0) ที่ให้เลือก · null = ทุกแบบ
     letter: settings.letter && (create || !!(opts && opts.fresh)),   // v1.3.0 จดหมายตอบรับ: เฉพาะตัวละครใหม่ (แอดมินสั่งแต่งตัวใหม่ = ไม่ขึ้น)
@@ -1114,6 +1114,11 @@ function registerAdmin() {
 }
 
 // ---------------------------------------------------------------------
+// v1.25.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงพลิกจดหมายได้ · ส่งไปกับ pkcreator:open
+const SND_SLOTS = [{ k: "flip", name: "เปิดจดหมายตอบรับ (พลิกกระดาษ)", def: `/${RES}/ui/letter/page-flip.mp3` }];
+let sndMap = {};
+function sndSlots() { let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return; try { sndMap = e.soundSlots(RES, SND_SLOTS) || {}; } catch { /* ไว้รอบหน้า */ } }
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
 // API ให้ resource อื่น: Exports.get("Portkey_creator", "api")
 // ---------------------------------------------------------------------
 const api = {
@@ -1240,6 +1245,7 @@ function hairLines(d) {
 Events.onClient("pkcreator:hairinfo", (player, raw) => { if (player) for (const l of hairLines(parse(raw))) say(player, l); });
 Events.on("resourceStart", (name) => { if (name === BAG) setTimeout(registerCard, 500); if (name === "sixski-admin") { sxApi = null; setTimeout(registerAdmin, 500); } });
 Events.on("resourceStop", (name) => {
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name === "sixski-admin") { sxApi = null; registered = false; }
   if (name === BAG) cardOk = false;
   if (name === RES) {

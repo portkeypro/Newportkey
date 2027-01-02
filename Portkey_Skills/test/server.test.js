@@ -764,6 +764,14 @@ test("v1.23.0 ใช้ค่าที่แนะนำ: เฉพาะที�
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify((w.admin(a, "num", { key: "healPct1", value: 90 }), h.costs.crucio = 5, w.state(a))));
 });
 
+test("v1.25.0 📍 จุดเล่นเสียง 2 จุด ลงทะเบียนกับ Portkey_Effects · ส่งไปกับข้อมูลสมุด", () => {
+  const w = makeWorld(), regs = [], M = { flip: "wwise:ui_page_Play", paw: "/Portkey_Effects/ui/sounds/pop.mp3" };
+  w.apis.Portkey_Effects = { soundSlots: (res, list) => { regs.push([res, list]); return M; } };
+  w.intervals.find((i) => (i.fn || i).name === "sndSlots") ? (w.intervals.find((i) => (i.fn || i).name === "sndSlots").fn || w.intervals.find((i) => (i.fn || i).name === "sndSlots"))() : w.runTimers();
+  assert.strictEqual(regs[0][0], "Portkey_Skills"); assert.strictEqual(regs[0][1].map((x) => x.k).join(), "paw,flip");
+  assert.ok(regs[0][1].every((x) => /^\/Portkey_Skills\/ui\/[\w-]+\.mp3$/.test(x.def) && x.name));
+  const p = w.player(1, 1); assert.deepStrictEqual(book(w, p).snds, M);
+});
 test("v1.24.0 สมุดคาถา: แอดมินได้ข้อมูลไว้ดูแบบปี 1 / ปี 2-7 · นักเรียนไม่ได้ · สกิลของแอดมินไม่เปลี่ยน", () => {
   const w = makeWorld({ perms: { acc1: ADMIN } }); school(w, {}); const a = w.player(1, 1), p = w.player(2, 2, 1);
   const b = book(w, a); assert.ok(b.staff && b.spells.every((s) => s.own)); assert.strictEqual(JSON.stringify(b.look), '{"start":["ancient_magic","am_throw"],"cap":20}'); assert.strictEqual(book(w, p).look, null);

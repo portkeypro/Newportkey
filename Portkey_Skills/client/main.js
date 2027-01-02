@@ -397,6 +397,7 @@
     try {
       listen("bk:ready", () => { b.ready = true; toServer("pkskills:bookGet"); });
       listen("bk:close", () => bookClose());
+      listen("bk:gsnd", (d) => { try { Events.emit("portkey:gsnd", JSON.stringify({ ev: d.ev, k: d.k, sec: d.sec })); } catch (e) { warn("gsnd", e); } });   // v1.25.0 📍
       listen("bk:place", place);
       listen("bk:images", () => toServer("pkskills:bookImages"));
       listen("bk:act", (d) => toServer("pkskills:bookAct", { type: d.type, data: d.data }));
