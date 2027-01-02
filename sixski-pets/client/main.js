@@ -39,6 +39,7 @@
     Web.on(id, "book:act", safe("book act", (raw) => {
       const a = parse(raw) || {};
       if (a.type === "close") return bookClose();
+      if (a.type === "gsnd") { try { Events.emit("portkey:gsnd", JSON.stringify({ ev: a.ev, k: a.k, sec: a.sec })); } catch { /* ไม่มี Portkey_Effects */ } return; }   // v1.23.0 📍
       Events.emitServer("pets:bookAct", a);
     }));
   }

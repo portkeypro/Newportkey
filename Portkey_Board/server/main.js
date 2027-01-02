@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Board";
-const VERSION = "1.4.0";
+const VERSION = "1.5.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -378,7 +378,17 @@ function tick(now = Date.now()) {
 // ---------------------------------------------------------------------
 // ปุ่มจากผู้เล่น
 // ---------------------------------------------------------------------
-onClient("pkboard:hello", (player) => pushSpots(player));
+// v1.5.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงพลิกหน้าได้
+const SND_SLOTS = [{ k: "flip", name: "พลิกหน้ากระดาน", def: `/${RES}/ui/sfx/page-flip.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of online()) send(p, "pkboard:snds", sndMap);
+}
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
+onClient("pkboard:hello", (player) => { pushSpots(player); send(player, "pkboard:snds", sndMap); });
 onClient("pkboard:use", (player, d) => {
   const b = boardById(d.id);
   if (!b || distTo(b, posOf(player)) > b.use + SLACK_CM) return;
@@ -567,6 +577,7 @@ function startUp() {
 Events.on("resourceStart", (name) => { if (name === RES) startUp(); else if (name === HOST && started) setTimeout(registerWithAdmin, 500); });
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name === HOST) adminOk = false;
   if (name !== RES) return;
   for (const t of timers) clearInterval(t);

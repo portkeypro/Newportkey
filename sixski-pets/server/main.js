@@ -14,7 +14,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-pets";
-const VERSION = "1.22.1";
+const VERSION = "1.23.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "pets";
@@ -761,10 +761,16 @@ function bookData(p) {
     owner: charNameOf(p), year: yearOfP(p), byYear: farm.comp.byYear !== false, hatchMin: cfgN("hatchMin", 0, 1440, 30),
     species: EGG_SP.map((sp) => ({ ...spOut(sp), year: eggYear(sp), rare: (EGG_META[sp] || [1, 0])[1], rareTh: RARE_TH[(EGG_META[sp] || [1, 0])[1]], drop: DROPS[sp] ? dropName(sp, 0) : "", on: num((farm.comp.odds || {})[sp], 0, 100, 0) > 0 })),
     gameSnd: Object.fromEntries(Object.keys(EGG_SND0()).map((k) => [k, !!String((farm.comp.snd || {})[k] || "").trim()])),
+    snds: sndMap,   // v1.23.0 📍 เสียงที่แอดมินเลือก
     dex: d.seen || [], hist: (d.hist || []).slice(0, 8), key: settings.cardKey, bookKey: settings.bookKey || "",
     mark: raise.mark[acc] || 0,  // v1.18.0 หน้าที่คั่นไว้ (0 = เปิดจากปก)
   };
 }
+// v1.23.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเปิดสมุด / พลิกหน้าได้ · ส่งไปกับข้อมูลสมุด
+const SND_SLOTS = [{ k: "paw", name: "เปิดสมุด (หัวเข็มขัดอุ้งเท้า)", def: `/${RES}/ui/book/paw-belt.mp3` }, { k: "page", name: "พลิกหน้าสมุด", def: `/${RES}/ui/book/page-flip.mp3` }];
+let sndMap = {};
+function sndSlots() { let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return; try { sndMap = e.soundSlots(RES, SND_SLOTS) || {}; } catch { /* ไว้รอบหน้า */ } }
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
 function pushBook(p, open = false) { if (open) { migrateOld(p); hungerCheck(p, Date.now(), 0); } send(p, "pets:book", { ...bookData(p), open }); }
 // ฟักไข่: วางไข่บนรัง (เซิร์ฟสุ่มชนิดเก็บไว้ ยังไม่บอก) → รอ hatchMin นาที → กดฟัก → ตั้งชื่อ
 function hatchStart(p) {
@@ -1273,6 +1279,7 @@ Events.on("resourceStart", (name) => {
 });
 setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name !== RES) return;
   for (const p of all()) compUnspawn(p);
   clearWild(null);

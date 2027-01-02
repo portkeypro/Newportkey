@@ -151,7 +151,7 @@ test("v1.14.0 client: ไม่มีการ์ด / ของบนพื้�
 test("v1.14.0 book.html: เสียงแตะรอยเท้า + พลิกหน้าเป็นไฟล์ (มีไฟล์จริง · ปิดเสียงได้ · เล่นไม่ได้ = เสียงสำรอง)", () => {
   const js = scriptOf("book/book.html");
   for (const f of ["paw-belt.mp3", "page-flip.mp3"]) { assert.ok(js.includes(`"${f}"`)); assert.ok(fs.statSync(path.join(UI, "book", f)).size > 1000, f); }
-  assert.ok(js.includes('pw.classList.add("on"); SFX.paw();') && js.includes("if (muted) return; const a = FILES[k]"));
+  assert.ok(js.includes('pw.classList.add("on"); SFX.paw();') && js.includes("if (muted) return;") && js.includes("const a = FILES[k]; if (!a) return alt && alt();"));
 });
 test("v1.14.1 book.html: ปกหลัง (หน้าสุดท้าย) ไม่วาดปกซ้อนกับปกขวา และไม่ใช้ตำแหน่งของปกซ้าย", () => {
   const h = fs.readFileSync(path.join(UI, "book", "book.html"), "utf8");

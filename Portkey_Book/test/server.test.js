@@ -84,7 +84,8 @@ const play = (p, ev) => { const c = cards.get(p.id); if (ev !== "pass") return c
 let partyMod = null, boardMod = null, warpMod = null; let parties = [];
 const partyApi = { partyOf: (p) => parties.find((x) => x.members.includes(p.id)) || null };
 let schoolUp = false, schoolApi = null;
-global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, "sixski-party": partyMod, Portkey_Board: boardMod, "sixski-warp": warpMod })[res] || null) };
+const fxApi = { regs: [], M: { flip: "wwise:ui_page_Play" }, soundSlots(res, list) { this.regs.push([res, list]); return this.M; } };
+global.Exports = { register: (n, a) => { exported = a; }, get: (res) => (res === "Portkey_Skills" ? skillsUp : res === "Portkey_School" ? (schoolUp ? schoolApi : null) : ({ "sixski-admin": sixski, Portkey_Bag: bagApi, Portkey_Dormitory: dormApi, "sixski-party": partyMod, Portkey_Board: boardMod, "sixski-warp": warpMod, Portkey_Effects: fxApi })[res] || null) };
 
 const S = require("../server/main.js");
 let pass = 0;
@@ -135,6 +136,11 @@ test("ค่าเริ่มต้น: แท็บ 6 (ของสะสม/�
   assert.strictEqual(S.settings.limit, 2);
   const v = S.bookView(harry);
   assert.ok(v.subjects.every((s) => s.total === 10));
+});
+test("v3.3.0 📍 จุดเล่นเสียง 1 จุด ลงทะเบียนกับ Portkey_Effects · ส่งไปกับข้อมูลหนังสือ", () => {
+  intervals.find((t) => t.fn.name === "sndSlots").fn();
+  const r = fxApi.regs.at(-1); assert.strictEqual(r[0], "Portkey_Book"); assert.strictEqual(r[1].map((x) => x.k).join(), "flip"); assert.match(r[1][0].def, /^\/Portkey_Book\/ui\/page-flip\.mp3$/);
+  virt.run(harry, "book", "open"); assert.deepStrictEqual(last(harry, "pkbook:open").snds, { flip: "wwise:ui_page_Play" });
 });
 test("สมุดในกระเป๋า: สีตามบ้าน · ยังไม่มีบ้าน = ปกเดิม · คลิกขวาเปิด", () => {
   assert.match(virt.list(harry)[0].image, /closed-gryffindor\.webp$/);
