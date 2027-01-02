@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.0.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.3.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.2.0";
+const VERSION = "3.3.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -104,7 +104,11 @@ const str = (v, n) => String(v ?? "").trim().slice(0, n);
 const shortPath = (p) => String(p || "").split("/").pop().split(".")[0];
 let idSeq = 0;
 const newId = (k) => `${k}${Date.now().toString(36)}${(idSeq++ % 1296).toString(36)}`;
-const isSound = (f) => /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || ""));
+const isFileSnd = (f) => /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || ""));
+// v3.3.0 เสียงของเกม (Wwise event) เก็บในชุดเป็น "wwise:<ชื่อเสียง>" · เล่นจากชื่อในเกม ไม่มีไฟล์
+const GPRE = "wwise:";
+const isGameSnd = (f) => /^wwise:[A-Za-z0-9_]{1,120}$/.test(String(f || ""));
+const isSound = (f) => isFileSnd(f) || isGameSnd(f);
 
 // ---------------------------------------------------------------------
 // ส่วนต่างๆ ของชุด · parts: [{ t, d (เริ่มที่กี่วิ), ... }]
@@ -305,10 +309,66 @@ function fxCatalog() {
 function soundList() {
   const out = [];
   let files = [];
-  try { files = fs.readdirSync(SOUND_DIR).filter(isSound); } catch { files = []; }
+  try { files = fs.readdirSync(SOUND_DIR).filter(isFileSnd); } catch { files = []; }
   for (const [id, th] of STARTER_SOUNDS) if (files.includes(`${id}.mp3`)) out.push({ file: `${id}.mp3`, name: th, starter: true });
   for (const f of files) if (!out.some((x) => x.file === f)) out.push({ file: f, name: `📁 ${f}`, starter: false });
+  for (const g of data.gsnd || []) out.push({ file: GPRE + g.ev, name: g.name || `🎮 ${g.ev}`, game: true, folder: (gameRow(g.ev) || {}).folder || "" });
   return out;
+}
+
+// ---------------------------------------------------------------------
+// v3.3.0 🎮 เสียงของเกม: รายชื่อจาก FModel (gamedata/sounds.tsv) · เอาเข้าคลังทีละเสียง
+// ---------------------------------------------------------------------
+const GAME_FILE = path.join(RES_DIR, "gamedata", "sounds.tsv");
+const GAME_MAX = 500, GAME_ROWS = 200;
+let gameCache = null, gameIdx = null;
+function gameList() {
+  if (gameCache) return gameCache;
+  const out = [];
+  try {
+    for (const line of fs.readFileSync(GAME_FILE, "utf8").split(/\r?\n/)) {
+      if (!line || line[0] === "#") continue;
+      const [folder, ev, stop] = line.split("\t");
+      if (!/^[A-Za-z0-9_]{1,120}$/.test(ev || "")) continue;
+      out.push({ folder: folder || "", top: String(folder || "").split("/")[0] || "", ev, stop: /^[A-Za-z0-9_]{1,120}$/.test(stop || "") ? stop : "" });
+    }
+  } catch (e) { console.warn(`[${RES}] gamedata/sounds.tsv: ${e.message}`); }
+  gameCache = out; gameIdx = new Map(out.map((x) => [x.ev.toLowerCase(), x]));
+  return out;
+}
+const gameRow = (ev) => { gameList(); return gameIdx.get(String(ev || "").toLowerCase()) || null; };
+const audioApi = () => { try { return typeof Audio !== "undefined" && Audio ? Audio : null; } catch { return null; } };
+/** ชื่อเสียงของเกมที่ใช้ได้: อยู่ในรายชื่อ หรือเกมบอกว่ามีชุดเสียง (Audio.bankFor) · คืนชื่อตามรายชื่อ หรือ "" */
+function gameEv(v) {
+  const ev = String(v || "").trim().replace(/^wwise:/, "");
+  if (!/^[A-Za-z0-9_]{1,120}$/.test(ev)) return "";
+  const row = gameRow(ev); if (row) return row.ev;
+  try { const a = audioApi(); if (a && typeof a.bankFor === "function" && String(a.bankFor(ev) || "")) return ev; } catch { /* ไม่รู้จัก */ }
+  return "";
+}
+const GAME_STARTERS = [
+  ["diffindo_cast", "✂️ ร่าย Diffindo"], ["diffindo_whoosh", "💨 Diffindo พุ่ง"], ["diffindo_impact", "💥 Diffindo โดน"],
+  ["Nurturing_Herbology_Grow_Play", "🌱 ปลูกพืช · โต"], ["Nurturing_Herbology_Ready_Play", "🌿 ปลูกพืช · พร้อมเก็บ"],
+  ["Nurturing_Herbology_Pickup_Play", "🧺 ปลูกพืช · เก็บ"], ["Nurturing_Herbology_Complete_Play", "✅ ปลูกพืช · เสร็จ"],
+];
+function addGameStarters() {
+  if (data.gsStarters) return;
+  data.gsStarters = true;
+  data.gsnd = Array.isArray(data.gsnd) ? data.gsnd : [];
+  for (const [ev, name] of GAME_STARTERS) if (gameRow(ev) && !data.gsnd.some((g) => g.ev.toLowerCase() === ev.toLowerCase())) data.gsnd.push({ ev: gameRow(ev).ev, name });
+  save();
+}
+/** ค้นรายชื่อเสียงของเกม · q = คำค้น (หลายคำ = ต้องมีครบ) · top = หมวดบนสุด */
+function gameFind(q, top) {
+  const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6), inLib = new Set((data.gsnd || []).map((g) => g.ev.toLowerCase()));
+  const tops = new Map();
+  for (const x of gameList()) tops.set(x.top, (tops.get(x.top) || 0) + 1);
+  const hit = gameList().filter((x) => (!top || x.top === top) && words.every((w) => `${x.folder}/${x.ev}`.toLowerCase().includes(w)));
+  return {
+    q: String(q || ""), top: top || "", total: gameList().length, found: hit.length,
+    tops: [...tops].sort((a, b) => b[1] - a[1]),
+    rows: hit.slice(0, GAME_ROWS).map((x) => ({ f: x.folder, e: x.ev, in: inLib.has(x.ev.toLowerCase()) })),
+  };
 }
 
 // ---------------------------------------------------------------------
@@ -473,7 +533,8 @@ function equip(player, it) {
 }
 function clearProp(player) { try { player.clearProp(); } catch { /* ไม่เป็นไร */ } const r = running.get(player.id); if (r) r.prop = false; }
 function playSnd(player, s, spot) {
-  const items = s.items.filter((x) => x.file);
+  for (const x of s.items) if (isGameSnd(x.file)) playGame(player, x, s, spot);
+  const items = s.items.filter((x) => isFileSnd(x.file));
   if (!items.length) return;
   const payload = (vol) => ({ items: items.map((x) => ({ file: x.file, vol: Math.round((x.vol * vol) / 100), from: x.from, to: x.to, d: x.d })) });
   send(player, "pkfx:snd", payload(100));
@@ -486,6 +547,24 @@ function playSnd(player, s, spot) {
     const dist = Math.hypot(p.x - me.x, p.y - me.y, p.z - me.z);
     if (dist <= range) send(pl, "pkfx:snd", payload(Math.max(10, Math.round(100 * (1 - dist / range)))));
   }
+}
+/** v3.3.0 เสียงของเกม: เล่นจากชื่อในเกม (ปรับดัง/ตัดหัวไม่ได้ · จบที่ = ตัดเสียงตอนนั้น) */
+function playGame(player, x, s, spot) {
+  const a = audioApi(); if (!a) return;
+  const ev = x.file.slice(GPRE.length), row = gameRow(ev), o = {};
+  if (x.to > (x.from || 0)) o.duration = x.to - (x.from || 0);
+  if (row && row.stop) o.stopEvent = row.stop;
+  later(player, x.d || 0, () => {
+    let id = 0;
+    try {
+      if (s.hear !== "near") id = a.playSoundForPlayer(player, ev, o);
+      else {
+        o.range = (s.range || 15) * 100;
+        if (spot && typeof a.playSoundAt === "function") { if (spot.areaId) o.map = spot.areaId; id = a.playSoundAt(ev, spot.x, spot.y, spot.z, o); } else id = a.playSoundOnPlayer(player, ev, o);
+      }
+    } catch (e) { console.warn(`[${RES}] play ${ev}: ${e.message}`); }
+    if (id) { const r = runOf(player); r.snds = (r.snds || []).concat(id).slice(-30); }
+  });
 }
 const EPS = 0.001;
 /** ท่าและของในมือ: ท่าต่อกันตามเวลา · ของขึ้นมือ/หายตามเวลา · คืนเวลาที่จบ (วิ) */
@@ -547,9 +626,10 @@ function play(player, refs, opts) {
   return playParts(player, sets.flatMap((s) => s.parts), (opts && opts.at) || null);
 }
 /** หยุดทุกอย่างที่กำลังเล่นของผู้เล่นคนนี้ (เช่น ปล่อยปุ่มเก็บก่อนเสร็จ) */
+function stopGame(r) { const a = audioApi(); for (const id of r.snds || []) { try { a && a.stopSound(id); } catch { /* จบไปแล้ว */ } } r.snds = []; }
 function stop(player) {
   const r = running.get(player.id);
-  if (r) { r.timers.forEach(clearTimeout); r.timers = []; [...r.objs].forEach((j) => endObj(player, j)); [...r.fx].forEach((k) => dropFx(player, k)); if (r.prop) clearProp(player); }
+  if (r) { r.timers.forEach(clearTimeout); r.timers = []; [...r.objs].forEach((j) => endObj(player, j)); [...r.fx].forEach((k) => dropFx(player, k)); if (r.prop) clearProp(player); stopGame(r); }
   send(player, "pkfx:stop", {});
 }
 /** ส่วนสถานะของชุด (เล่นหลังงานจบ): สุ่มตามโอกาส · มีของกันในกระเป๋า = ไม่โดน · คืน true ถ้าโดน */
@@ -586,10 +666,10 @@ const err = (e) => ({ error: e });
 const need = (player) => (can(player, "fxLib") ? null : err("คุณไม่มีสิทธิ์"));
 function extState(player) {
   if (!can(player, "fxLib")) return null;
-  addFxStarters();
+  addFxStarters(); addGameStarters();
   return {
     version: VERSION, sets: data.sets, woOn: woOk(), used: usageOf(),
-    anims: libList("anims"), props: libList("props").map((x) => ({ ...x, pose: savedPose(x.path) })), fx: fxCatalog(), fxOn: fxOk(), sounds: soundList(),
+    anims: libList("anims"), props: libList("props").map((x) => ({ ...x, pose: savedPose(x.path) })), fx: fxCatalog(), fxOn: fxOk(), sounds: soundList(), gameTotal: gameList().length, audioOn: !!audioApi(),
     items: bag() ? bag().items() : [], bagOn: !!bag(),
   };
 }
@@ -651,6 +731,36 @@ const extActions = {
     return null;
   },
   editStop(actor) { closeEdit(actor); miniOff(actor, true); return null; },
+  // v3.3.0 🎮 เสียงของเกม
+  gsndFind(actor, p) { const e = need(actor); if (e) return e; try { admin().sendToAdminUI(actor, "fx.gsnd", gameFind(str(p.q, 80), str(p.top, 60))); } catch { /* ไม่เป็นไร */ } return null; },
+  gsndHear(actor, p) {
+    const e = need(actor); if (e) return e;
+    const ev = gameEv(p.ev), a = audioApi(); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
+    if (!a) return err("เซิร์ฟยังไม่มีระบบเสียง (Audio)");
+    const r = runOf(actor); stopGame(r);
+    const row = gameRow(ev), o = { duration: 8 }; if (row && row.stop) o.stopEvent = row.stop;
+    try { const id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return err(`เล่นเสียงไม่ได้: ${x.message}`); }
+    return null;
+  },
+  gsndAdd(actor, p) {
+    const e = need(actor); if (e) return e;
+    const ev = gameEv(p.ev); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
+    data.gsnd = Array.isArray(data.gsnd) ? data.gsnd : [];
+    const name = str(p.name, 40), had = data.gsnd.find((g) => g.ev.toLowerCase() === ev.toLowerCase());
+    if (had) { had.name = name; save(); log("fxLib", actor, null, { soundName: ev, name }); return `ตั้งชื่อ "${name || ev}" แล้ว`; }
+    if (data.gsnd.length >= GAME_MAX) return err(`คลังมีเสียงของเกมได้สูงสุด ${GAME_MAX} เสียง`);
+    data.gsnd.push({ ev, name }); save();
+    log("fxLib", actor, null, { soundAdd: ev });
+    return `เอา "${name || ev}" เข้าคลังเสียงแล้ว`;
+  },
+  gsndDel(actor, p) {
+    const e = need(actor); if (e) return e;
+    const ev = String(p.ev || "").toLowerCase(), had = (data.gsnd || []).find((g) => g.ev.toLowerCase() === ev); if (!had) return err("ไม่มีเสียงนี้ในคลัง");
+    data.gsnd = data.gsnd.filter((g) => g !== had); save();
+    log("fxLib", actor, null, { soundDel: had.ev });
+    const n = data.sets.filter((s) => s.parts.some((x) => x.file === GPRE + had.ev || (x.att || []).some((y) => y.file === GPRE + had.ev))).length;
+    return `เอา "${had.name || had.ev}" ออกจากคลังแล้ว${n ? ` · มี ${n} ชุดที่ใช้เสียงนี้อยู่ ยังเล่นได้เหมือนเดิม` : ""}`;
+  },
 };
 const editing = new Map();   // player.id -> { set, i, part, pv, anchor }
 function sendEdit(player, s) {
@@ -754,7 +864,7 @@ const api = {
   length(kind, id) { return setLength(setById(kind, id)); },
   play, stop, status,
   /** รายชื่อไฟล์ใน 🔊 คลังเสียง [{ file, name }] */
-  sounds() { return soundList().map((x) => ({ file: x.file, name: x.name })); },
+  sounds(o) { return soundList().filter((x) => !x.game || (o && o.game)).map((x) => ({ file: x.file, name: x.name, ...(x.game ? { game: true } : {}) })); },
   /** v3.1.0 เล่นไฟล์เสียงจากคลังเสียงเลย (ไม่ต้องสร้างชุด) · near = คนรอบๆ ได้ยินด้วย (range เมตร) */
   playSound(player, file, o = {}) { file = String(file || ""); if (!player || !isSound(file) || !soundList().some((x) => x.file === file)) return false; playSnd(player, { items: [{ file, vol: Math.max(0, Math.min(100, Number(o.vol) || 100)), d: 0 }], hear: o.near ? "near" : "me", range: Number(o.range) || 15 }, o.spot || null); return true; },
   /** ชุดนี้มีส่วนสถานะไหม (เลขชุด หรือ "") */
@@ -818,6 +928,7 @@ Events.on("chatCommand", (p, message, command) => {
   say(`Old sets converted: ${old ? `OK - ${n} (backup sets-before-v3.json)` : "none"}`);
   say(`Choices pointing to a missing set: ${lost.length ? lost.length : "OK - none"}`);
   say(`Page (ADMIN > Bag > Items): ${host() && bag() ? (typeof bag().savedPose === "function" ? "OK" : "Portkey_Bag too old, need 2.32.0+") : "MISSING sixski-admin or Portkey_Bag"}`);
+  say(`Game sounds: list ${gameList().length}${gameList().length ? "" : " (gamedata/sounds.tsv MISSING)"}, in library ${(data.gsnd || []).length}, Audio ${audioApi() ? "OK" : "MISSING"}`);
   say(`Libraries: sounds ${soundList().length}, game effects ${fxCatalog().length}${fxOk() ? "" : " (Fx MISSING)"}, poses ${libList("anims").length}, held items ${libList("props").length}`);
 });
 Events.on("playerDisconnect", (player) => { const ed = editing.get(player.id); if (ed) dropPreview(ed); editing.delete(player.id); const r = running.get(player.id); if (r) { r.timers.forEach(clearTimeout); [...r.objs].forEach((j) => endObj(player, j)); r.fx.forEach((k) => { try { Fx.destroy(k); } catch { /* ไม่เป็นไร */ } }); } running.delete(player.id); });
@@ -827,10 +938,11 @@ function startUp() {
   if (started) return;
   started = true;
   addStarters();
+  addGameStarters();
   flush();
   registerWithAdmin();
   registerBagEffect();
-  console.log(`[${RES}] v${VERSION} ready · ชุด ${data.sets.length}${migrated ? ` (แปลงจากแบบเก่า ${migrated.from} ชุด)` : ""}`);
+  console.log(`[${RES}] v${VERSION} ready · ชุด ${data.sets.length} · เสียงของเกม ${gameList().length}${migrated ? ` (แปลงจากแบบเก่า ${migrated.from} ชุด)` : ""}`);
 }
 Events.on("resourceStart", (name) => {
   if (name === RES) startUp();
