@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์) — สวนโนม (v0.5.0)
+// Portkey_Gnome (ฝั่งเซิร์ฟเวอร์) — สวนโนม (v0.8.0)
 // - แอดมินเดินปักมุมเขต (กลับมาบรรจบที่มุม 1) แล้วปักรูโนมในเขต
 // - โนมโผล่จากรู เดินเล่น เห็นคนใกล้ก็วิ่งลงรู · กด F จับ · โดนจับแล้วตัวใหม่โผล่จากรูแบบสุ่ม
 // - คลิกซ้ายขว้าง: ตกนอกเขต = นับ + มีโอกาสได้ของ · ตกในเขต = วิ่งกลับลงรู · กด G = เก็บเข้ากระเป๋า
@@ -13,7 +13,8 @@ const MAX_GARDENS = 20, MAX_CORNERS = 24, MAX_HOLES = 12, MAX_SPAN = 8000, MAX_I
 const CLOSE_CM = 150, GAP_CM = 100;
 const SEE_CM = 350, LAG_CM = 150;   // LAG_CM = เผื่อโนมขยับระหว่างที่กดกับที่เซิร์ฟได้รับ
 // v0.5.0 กันกด F รัว: คว้าพลาด = จับไม่ได้ missSec วินาที · กดซ้ำระหว่างนั้น = นับใหม่ ถ้ากำลังวิ่ง = ล้ม · ระยะจับ grabM เมตร
-const RULES = { grabM: [0.8, 3, 1.5], missSec: [0, 10, 1.5] };
+const RULES = { grabM: [0.8, 3, 1.5], missSec: [0, 10, 1.5], spaceM: [0, 6, 2] };   // v0.8.0 spaceM = โนมสองตัวห่างกันอย่างน้อยกี่เมตร (0 = ไม่เลี่ยงกัน)
+const FAR_CM = 1200;   // v0.8.0 เดินไกลสุดต่อรอบ
 const MISS_CM = 500, RUN_CM = 250, FALL_MS = 2000, FRESH_MS = 1500, CAMP_CM = 300;   // กดห่างโนมเกิน MISS_CM ไม่นับ · เร็วเกิน RUN_CM ต่อวินาที = วิ่ง · โผล่ใหม่ FRESH_MS แรกจับไม่ได้ · คนยืนใกล้รู CAMP_CM = เฝ้ารู
 const WALK = 45, RUN = 360;                      // ซม. ต่อวินาทีของตัวเต็มขนาด (คูณขนาดตัว)
 const GRID = 24, STEP_CM = 40, CLIMB_CM = 45;    // ตารางพื้น · ก้าวละ 40 ซม. สูงต่างเกิน 45 = เดินไม่ผ่าน
@@ -175,19 +176,34 @@ module.exports = function createGarden(o) {
     n.st = st; n.hole = hole || null; n.heading = headingOf(a, b); n.leg = { a, b: { x: b.x, y: b.y }, t0: now, ms: (d / speed) * 1000 };
     show(g, n, st === "run" ? ANIM.run : ANIM.walk, speed); return true;
   }
+  const spaceCm = () => data.rules.spaceM * 100;
+  /** v0.8.0 โนมตัวอื่นที่อยู่ใกล้จุด b ที่สุด (ใช้ที่หมายของตัวที่กำลังเดิน) */
+  const others = (g, n) => ((runs.get(g.id) || { list: [] }).list).filter((x) => x !== n && !x.gone).map((x) => (x.leg ? x.leg.b : x));
+  const gap = (list, b) => list.reduce((m, x) => Math.min(m, dist(x, b)), Infinity);
+  /** v0.8.0 เดินเล่น: สุ่มจุดทั่วสวน (ไกลสุด FAR_CM) เลือกจุดที่ห่างโนมตัวอื่นที่สุด */
   function wander(g, n, now) {
-    for (let i = 0; i < 12; i++) {
-      const a = rand(0, Math.PI * 2), r = rand(150, 500), b = { x: n.x + Math.cos(a) * r, y: n.y + Math.sin(a) * r };
-      if (walkable(g, n, b)) return go(g, n, now, b, "walk");
+    const list = others(g, n), want = spaceCm(), box = g.pts.reduce((m, p) => ({ x0: Math.min(m.x0, p.x), x1: Math.max(m.x1, p.x), y0: Math.min(m.y0, p.y), y1: Math.max(m.y1, p.y) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity });
+    let best = null, bestGap = -1;
+    for (let i = 0; i < 16; i++) {
+      let b;
+      if (i % 2) b = { x: rand(box.x0, box.x1), y: rand(box.y0, box.y1) };   // จุดไหนก็ได้ในสวน
+      else { const a = rand(0, Math.PI * 2), r = rand(150, 500); b = { x: n.x + Math.cos(a) * r, y: n.y + Math.sin(a) * r }; }
+      const d = dist(n, b); if (d > FAR_CM) b = { x: n.x + ((b.x - n.x) * FAR_CM) / d, y: n.y + ((b.y - n.y) * FAR_CM) / d };
+      if (dist(n, b) < 150 || !walkable(g, n, b)) continue;
+      const k = want > 0 ? Math.min(gap(list, b), want) : 0;
+      if (k > bestGap) { best = b; bestGap = k; if (want <= 0 || k >= want) break; }
     }
+    if (best) return go(g, n, now, best, "walk");
     n.until = now + 3000; return false;   // ไม่มีทางเดิน ยืนต่อ
   }
+  /** v0.8.0 จำนวนโนมที่อยู่ใกล้รู (ในระยะ spaceM หรืออย่างน้อย 2 ม.) หรือกำลังวิ่งไปรูนั้น */
+  const crowd = (g, h, n) => ((runs.get(g.id) || { list: [] }).list).filter((x) => x !== n && !x.gone && (x.hole === h || dist(x, h) < Math.max(200, spaceCm()))).length;
   /** มีคนเฝ้ารูนี้ไหม: ยืนใกล้รูและถึงรูก่อนโนม (d = ระยะจากโนมถึงรู) */
   const camped = (h, d, people) => people.some((p) => { const k = dist(p.at, h); return k < CAMP_CM && k <= d; });
   /** หนีคน: ลงรูที่ใกล้และไม่ต้องวิ่งเข้าหาคน · ไม่มีรูแบบนั้น = วิ่งไปทางที่ห่างคนที่สุด */
   function flee(g, n, now, from, people) {
     const away = (b) => { const d = dist(n, b) || 1, f = dist(n, from) || 1; return ((b.x - n.x) * (n.x - from.x) + (b.y - n.y) * (n.y - from.y)) / (d * f); };
-    const hole = g.holes.filter((h) => dist(n, h) < 30 || (!camped(h, dist(n, h), people) && away(h) > -0.3 && walkable(g, n, h))).sort((a, b) => dist(n, a) - dist(n, b))[0];
+    const hole = g.holes.filter((h) => dist(n, h) < 30 || (!camped(h, dist(n, h), people) && away(h) > -0.3 && walkable(g, n, h))).sort((a, b) => dist(n, a) + 300 * crowd(g, a, n) - (dist(n, b) + 300 * crowd(g, b, n)))[0];   // v0.8.0 รูที่มีโนมแออัด = เหมือนไกลขึ้น 3 ม. ต่อตัว
     n.scared = now;
     if (hole) { if (!go(g, n, now, hole, "run", hole)) hide(g, n, now); return; }
     let best = null;
@@ -198,7 +214,7 @@ module.exports = function createGarden(o) {
   /** ลงรู: เดี๋ยวโผล่ใหม่จากรูไหนก็ได้ (gone = ตัวที่โดนขว้างกลับมา มีตัวแทนไปแล้ว) */
   function hide(g, n, now) { remove(g, n); const r = runs.get(g.id); if (r && !n.gone) r.next.push(now + rand(3000, 8000)); }
   function spawn(g, r, now, people) {
-    const free = g.holes.filter((h) => !camped(h, Infinity, people)), h = pick(free);
+    const free = g.holes.filter((h) => !camped(h, Infinity, people)), few = Math.min(...free.map((x) => crowd(g, x))), h = pick(free.filter((x) => crowd(g, x) === few));   // v0.8.0 โผล่จากรูที่โนมน้อยที่สุด
     if (!h) { r.next.push(now + 1000); return; }   // v0.5.0 ทุกรูมีคนเฝ้า = รอ
     const n = { id: ++seq, x: h.x, y: h.y, z: h.z, heading: rand(0, 360), obj: null, scared: 0, talk: 0, born: now };
     idle(g, n, now, rand(500, 1500));
@@ -516,6 +532,7 @@ module.exports = function createGarden(o) {
       const r = runs.get(g.id), c = middle(g), d = at && at.areaId === g.area ? Math.max(0, Math.round((dist(at, c) - c.r) / 100)) : -1, m = g.map ? `${Math.round((100 * g.map.h.filter((v) => v !== null).length) / g.map.h.length)}%` : "none";
       out.push(`#${i + 1} ${g.on ? "ON" : "OFF"} - corners ${g.pts.length}, holes ${g.holes.length}, ground map ${m} - ${d < 0 ? "other map" : inside(g.pts, at.x, at.y) ? "you are INSIDE" : `about ${d} m away`} - gnomes ${r ? `${r.list.length} out, ${r.next.length} waiting, target ${r.target}` : "asleep (nobody near)"}`);
     });
+    data.list.forEach((g, i) => { if (runs.get(g.id)) out.push(`#${i + 1} gnomes near each hole: ${g.holes.map((h, j) => `${j + 1}:${crowd(g, h)}`).join(" ")} - keep apart ${data.rules.spaceM} m`); });   // v0.8.0
     out.push(`Catch range ${data.rules.grabM} m - a miss locks catching for ${data.rules.missSec} s - spam while running = fall`);   // v0.5.0
     out.push(`Farm raids: ${raids.size} gnome(s) at pots${[...raids.values()].some((r) => r.held) ? " (one is held)" : ""}`);   // v0.4.0
     if (lastErr()) out.push(`Last error: ${lastErr()}`);
