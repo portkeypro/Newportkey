@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.11.0";
+const VERSION = "1.12.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง

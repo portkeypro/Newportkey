@@ -324,7 +324,7 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     assert.ok(Math.abs((await fs())[0] / a[0] - 2) < 0.05);
     await emit("v:conf", { version: "3.0.0", hud: { ...hud, showLabel: false } });
     assert.ok(await page.$$eval(".vlb", (n) => n.every((x) => getComputedStyle(x).display === "none")));
-    assert.ok(await page.evaluate(() => document.fonts.check('600 20px SxThai', 'พลัง')), "Thai font loaded");
+    assert.ok(await page.evaluate(() => document.fonts.check('600 20px Portkey', 'พลัง')), "Thai font loaded");
     await emit("v:conf", { version: "3.0.0", hud });
   });
   await check("v2.5.0 hotbar: hidden without bag data, 5 round slots with key, count, icon fallback, cooldown", async () => {

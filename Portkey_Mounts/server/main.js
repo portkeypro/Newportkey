@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mounts";
-const VERSION = "1.5.1";
+const VERSION = "1.6.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const PAGE_ID = "mounts";

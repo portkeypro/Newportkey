@@ -588,11 +588,6 @@ PK.on("pk:data", (d) => {
   if (dlgState && dlgState.kind === "item" && !data.items.some((x) => x.id === dlgState.itemId)) closeDlg();
   if (dlgState && dlgState.kind === "store" && (!data.subBag || data.subBag.id !== dlgState.bag)) closeDlg();
   if (firstOpen) pos = startPos();
-  // v1.7.3: เลือกแบบตัวอักษร (หัวข้อ/เนื้อหา) ของกรอบรายละเอียดและเมนู
-  const L = data.look || {}, F = (v) => (v === "sarabun" ? "var(--sans)" : "var(--serif)");
-  const R = document.documentElement.style;
-  R.setProperty("--dhead", F(L.dHead)); R.setProperty("--dbody", F(L.dBody || "sarabun"));
-  R.setProperty("--mhead", F(L.mHead)); R.setProperty("--mbody", F(L.mBody));
   layout();
   if (firstOpen) {
     firstOpen = false;

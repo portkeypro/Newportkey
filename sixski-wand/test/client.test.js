@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น sixski-wand v1.0.1: node sixski-wand/test/client.test.js
+// เทสฝั่งผู้เล่น sixski-wand v1.1.0: node sixski-wand/test/client.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 let pass = 0, fail = 0;

@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <title>คัดสรรบ้าน: ป้ายลอย</title>
 <!-- Portkey_Dormitory v0.3.21: ป้ายลงทะเบียน (ม้วนกระดาษ + ปุ่ม F) ที่จุดลงทะเบียน และป้ายคิวม้วนกระดาษเหนือหัว (หน้าเว็บใส ไม่รับเมาส์) -->
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
 html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
-body{color:#f3ecd9;font:15px/1.4 'Leelawadee UI','Segoe UI',Tahoma,sans-serif}
+body{color:#f3ecd9;font:15px/1.4 Portkey, Leelawadee UI, serif}
 .tag{position:fixed;display:none;transform:translate(-50%,-100%);white-space:nowrap;background:rgba(15,20,36,.9);border:1px solid #5a4a22;border-radius:10px;padding:4px 10px}
 .tag.me{border-color:#e0b04f;color:#e0b04f;font-weight:700}
 /* ป้ายคิว: ม้วนกระดาษ (คำว่า "คิว" อยู่ในรูป) + เลขคิว 2 หลัก เอียงตามป้าย */
 .qtag{position:fixed;display:block;transform:translate(-50%,-100%);width:calc(128px * var(--s,1));aspect-ratio:406/194;background:url("img/queue-tag.png") center/100% 100% no-repeat}
 .qtag.me{filter:drop-shadow(0 0 6px rgba(255,214,120,.85))}
-.qtag b{position:absolute;left:49.3%;top:24.3%;font:700 calc(28px * var(--s,1))/1 'Times New Roman',Times,serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
+.qtag b{position:absolute;left:49.3%;top:24.3%;font:700 calc(28px * var(--s,1))/1 Portkey, Leelawadee UI, serif;color:#D4A237;transform:rotate(-8deg);transform-origin:0 82%}
 /* ป้ายลงทะเบียน: ม้วนกระดาษ + ปุ่ม F แบบเดียวกับปุ่มในเกม */
 #prompt{--w:40vh;position:fixed;display:none;transform:translate(-50%,-100%);flex-direction:column;align-items:center;gap:calc(var(--w)*.014)}
 #prompt img{width:var(--w);display:block}
-.k{width:calc(var(--w)*.093);height:calc(var(--w)*.093);box-sizing:border-box;border-radius:calc(var(--w)*.01);background:rgba(36,36,38,.92);border:max(1px,calc(var(--w)*.003)) solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 calc(var(--w)*.046)/1 'Segoe UI',Tahoma,sans-serif;color:#ececec}
+.k{width:calc(var(--w)*.093);height:calc(var(--w)*.093);box-sizing:border-box;border-radius:calc(var(--w)*.01);background:rgba(36,36,38,.92);border:max(1px,calc(var(--w)*.003)) solid #a9a9a9;display:flex;align-items:center;justify-content:center;font:600 calc(var(--w)*.046)/1 Portkey, Leelawadee UI, serif;color:#ececec}
 </style>
 </head>
 <body>

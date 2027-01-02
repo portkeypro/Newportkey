@@ -3,10 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>คัดสรรบ้าน: คิวและประกาศ</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:transparent;overflow:hidden;pointer-events:none;user-select:none}
-body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,sans-serif}
+body{color:#f3ecd9;font:17px/1.6 Portkey, Leelawadee UI, serif}
 #queue{position:fixed;right:24px;top:16px;display:none;flex-direction:column;gap:2px;padding:12px 18px;border:1px solid #5a4a22;border-radius:14px;background:rgba(15,20,36,.88)}
 #queue.on{display:flex}
 #queue small{font-size:14px;color:#b9b29d}
@@ -16,18 +17,16 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #center.bare{background:none;border:0;box-shadow:none}
 #center.bare #house{text-shadow:0 2px 6px rgba(0,0,0,.85),0 0 18px rgba(0,0,0,.6)}
 #who{font-size:15px;font-weight:600;color:#e0b04f}
-#speech{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-size:22px;line-height:1.6;color:#d6cfba}
-#house{font-family:'Noto Serif Thai','Leelawadee UI',Tahoma,serif;font-weight:700;font-size:56px;line-height:1.2;display:none}
+#speech{font-family:Portkey, Leelawadee UI, serif;font-size:22px;line-height:1.6;color:#d6cfba}
+#house{font-family:Portkey, Leelawadee UI, serif;font-weight:700;font-size:56px;line-height:1.2;display:none}
 #house.on{display:block}
 /* v0.3.37 ประกาศบ้าน: ม้วนกระดาษคลี่กลางจอ (เห็นเฉพาะคนที่ได้บ้าน) */
-@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:500}
-@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600}
 #scroll{position:fixed;left:50%;top:44%;width:1400px;height:887px;display:none;transform:translate(-50%,-50%) scale(var(--k,.5))}
 #scroll.on{display:block}
 #scroll img{position:absolute;top:0;height:887px;display:block}
 #scroll .paper{left:140px}
 #scroll .l,#scroll .r{z-index:2;filter:drop-shadow(0 8px 10px rgba(0,0,0,.45))}
-#s-txt{position:absolute;left:140px;width:1150px;top:250px;height:400px;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Pridi,serif;text-align:center;opacity:0}
+#s-txt{position:absolute;left:140px;width:1150px;top:250px;height:400px;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:Portkey, Leelawadee UI, serif;text-align:center;opacity:0}
 #s-top{font-size:54px;font-weight:500;color:#5a3a1e}
 #s-house{font-size:150px;font-weight:600;line-height:1.25;text-shadow:0 2px 0 rgba(255,240,200,.5)}
 #s-name{font-size:40px;font-weight:500;color:#7a5a3a;margin-top:6px}
@@ -38,7 +37,7 @@ body{color:#f3ecd9;font:17px/1.6 'IBM Plex Sans Thai','Noto Sans Thai','Leelawad
 #rib .l{left:0;z-index:2}#rib .r{left:444px;z-index:2}
 #r-band{position:absolute;left:100px;top:0;width:348px;height:118px;overflow:hidden;z-index:1}
 #r-band img{left:0}
-#r-txt{position:absolute;left:100px;top:0;width:348px;height:56px;z-index:1;overflow:hidden;display:flex;align-items:center;justify-content:center;font:600 19px Pridi,serif;color:#4a2e16;white-space:nowrap;opacity:0}
+#r-txt{position:absolute;left:100px;top:0;width:348px;height:56px;z-index:1;overflow:hidden;display:flex;align-items:center;justify-content:center;font:600 19px Portkey, Leelawadee UI, serif;color:#4a2e16;white-space:nowrap;opacity:0}
 #r-txt span{display:inline-block;transform-origin:50% 50%}
 </style>
 </head>

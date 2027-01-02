@@ -3,20 +3,20 @@
 <head>
   <meta charset="utf-8">
   <title>signs</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
   <style>
     html, body { margin: 0; width: 100%; height: 100%; background: transparent; overflow: hidden; pointer-events: none; }
     /* v2.0.1 แผงเล็กตอนสร้าง/ย้ายร้าน */
     #build { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 250px; display: none; flex-direction: column; gap: 6px; padding: 12px 14px;
-      background: rgba(18, 18, 21, .9); border: 1px solid #2c2c31; border-radius: 14px; color: #ececee; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
+      background: rgba(18, 18, 21, .9); border: 1px solid #2c2c31; border-radius: 14px; color: #ececee; font: 13px Portkey, Leelawadee UI, serif; }
     #build.on { display: flex; }
     #build .t { font-weight: 700; color: #7bb6ff; font-size: 14px; }
     #build .n { font-size: 16px; font-weight: 700; word-break: break-word; }
     #build .i { color: #9a9aa2; font-size: 12px; }
     #build .k { display: flex; flex-direction: column; gap: 4px; }
     /* v1.4.0 ป้ายกดเปิดร้าน: กระดาษกลางล่างจอ ปุ่ม E + ชื่อร้าน (แบบเดียวกับป้ายลงทะเบียนเรียน) */
-    @font-face { font-family: Pridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
     #prompt { position: fixed; left: 50%; bottom: 18vh; transform: translateX(-50%); display: none; align-items: center; gap: 12px; white-space: nowrap;
-      background: url("img/parchment.webp") center/100% 100% no-repeat; padding: 14px 30px; font: 600 20px Pridi, "Leelawadee UI", Tahoma, serif; color: #3a2412;
+      background: url("img/parchment.webp") center/100% 100% no-repeat; padding: 14px 30px; font: 600 20px Portkey, Leelawadee UI, serif; color: #3a2412;
       filter: drop-shadow(0 8px 18px rgba(0, 0, 0, .55)); }
     #prompt.on { display: flex; }
     #prompt .k { min-width: 34px; height: 34px; border-radius: 8px; background: #8a2a1c; color: #fbecd0; display: grid; place-items: center; font-size: 18px; }

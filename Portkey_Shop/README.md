@@ -1,4 +1,4 @@
-# Portkey_Shop v1.15.0
+# Portkey_Shop v1.16.0
 
 ร้านค้า NPC + ซื้อ / ขาย (ร้านรับซื้อ จำกัดต่อวัน) · แยกออกมาจาก Portkey_Bag
 ต้องมี **Portkey_Bag 2.1.0+** (เงิน ไอเท็ม) และ **sixski-admin v1.9.1+** (เมนู ADMIN)

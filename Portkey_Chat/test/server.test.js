@@ -39,7 +39,7 @@ online = [A, B, C, D, E, W];
 
 test("เปิด: ลงหน้าแอดมิน + ส่งค่าให้ผู้เล่น (พูด · 10 ม.)", () => {
   run(); assert.ok(pages.has("chat")); assert.strictEqual(perms[0][0], "manage");
-  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, staff: true, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.7.0" });
+  assert.deepStrictEqual(A.sent.find((s) => s[0] === "pkchat:config")[1], { mode: "say", range: 1, staff: true, ranges: [1.5, 10, 20], pos: { x: 20, y: 42 }, version: "1.8.0" });
 });
 const LOG = path.join(DATA, "log"), logs = () => { try { return fs.readdirSync(LOG).sort(); } catch { return []; } }, rows = (d) => fs.readFileSync(path.join(LOG, `${d}.txt`), "utf8").split("\n").slice(0, -1).map((l) => l.split("\t"));
 test("ประวัติแชท: เก็บทุกแบบพร้อมชื่อ ระยะ คนได้ยิน · รวมเขียนทีเดียว · วันตามเวลาไทย · เก็บ 7 วัน", () => {

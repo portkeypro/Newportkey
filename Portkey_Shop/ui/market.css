@@ -1,7 +1,7 @@
 /* ตลาดกลาง (v1.11.0): แผงตลาดมีร่ม ชั้นวางของ ป้ายไม้ · โทนเดียวกับเมนูแอดมิน ทั้งโหมดสว่างและมืด */
 [hidden] { display: none !important; }
 html, body { background: transparent; }
-body { font-family: Pridi, "Leelawadee UI", serif; font-size: 15px;
+body { font-family: Portkey, Leelawadee UI, serif; font-size: 15px;
   --win: #f2f0e7; --frame: #4b3730; --line: #c79c5b; --line2: #e0cfa8; --foot: #6b564c; --ink: #3f2a22; --chip: #e9e3d5; --chipbd: #cdbda2; --caton: #e4d3b3; --catfg: #80591f;
   --inp: #fefdf9; --inpfg: #3f2a22; --shelfbg: #e4dccd; --shelf: radial-gradient(ellipse at 50% 30%, #fefdf9 0%, #efeadd 65%, #e0d8c7 100%); --plank: linear-gradient(#8a6e60, #634b40 45%, #46332c); --in: rgba(96,73,64,.22); --drop: rgba(60,40,30,.4);
   --panel: linear-gradient(135deg, #604a41, #4b3730); --edge: #9a8070; --txt: #f2f0e7; --mut: #dccbb5; --gold: #f0d596; --neg: #ffb9a6; --good: #b5e3bd; --alt: #e9e3d5; --altfg: #33241d; --niche: radial-gradient(circle, #fefdf9, #e0d5bf 90%);

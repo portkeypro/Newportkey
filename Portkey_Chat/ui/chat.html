@@ -3,16 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Portkey_Chat</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
-@font-face{font-family:ChatThai;font-weight:400;src:url(fonts/sarabun-400-thai.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:ChatThai;font-weight:400;src:url(fonts/sarabun-400-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
-@font-face{font-family:ChatThai;font-weight:600;src:url(fonts/sarabun-600-thai.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
-@font-face{font-family:ChatThai;font-weight:600;src:url(fonts/sarabun-600-latin.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F}
 /* 1rem = 10 พิกเซลของแบบ (หน้าสูง 276) ขยายตามจอเอง */
 html{font-size:calc(100vh / 27.6)}
 *{box-sizing:border-box;margin:0}
 html,body{width:100%;height:100%;overflow:hidden;background:transparent;user-select:none}
-body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-serif;color:#f2f0e7}
+body{font:400 1.5rem/1.5 Portkey, Leelawadee UI, serif;color:#f2f0e7}
 /* ช่องพิมพ์อยู่ขอบล่างเสมอ ข้อความอยู่เหนือช่องพิมพ์ เปิด/ปิดแล้วไม่ขยับ */
 #chat{position:relative;display:flex;flex-direction:column;justify-content:flex-end;height:100vh;padding-bottom:7.5rem;transition:opacity .5s}
 #chat.idle{opacity:0}
@@ -58,7 +55,7 @@ body{font:400 1.5rem/1.5 ChatThai,"Leelawadee UI","Segoe UI Emoji",Tahoma,sans-s
   </div>
 </div>
 <script>
-// Portkey_Chat v1.7.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
+// Portkey_Chat v1.8.0: กล่องแชทซ้ายบน · ข้อความทั้งหมดใส่ด้วย textContent (ผู้เล่นพิมพ์ HTML มาไม่มีผล)
 (() => {
   const send = (n, p) => { try { if (typeof callEvent === "function") callEvent(n, p == null ? null : JSON.stringify(p)); } catch (e) { console.error("[Portkey_Chat]", n, e); } };
   window.addEventListener("error", (e) => send("c:error", { msg: String(e.message || "page error") }));

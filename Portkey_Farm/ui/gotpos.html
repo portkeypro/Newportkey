@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <title>ตำแหน่งการ์ดแจ้งเตือน</title>
-<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <link rel="stylesheet" href="labels.css">
 <style>
   /* v2.6.3 หน้าต่างในเกม: ลากการ์ด "ได้รับ" และแถบถูกขโมยไปวางบนจอ · ล้อเมาส์ = ขนาด */
-  html, body { margin: 0; overflow: hidden; background: rgba(0, 0, 0, .18); font-family: Sarabun, "Leelawadee UI", sans-serif; color: #e9e2cf; }
+  html, body { margin: 0; overflow: hidden; background: rgba(0, 0, 0, .18); font-family: Portkey, Leelawadee UI, serif; color: #e9e2cf; }
   #got, #steal { cursor: grab; outline: 2px dashed rgba(217, 180, 106, .75); outline-offset: 6px; border-radius: 4px; }
   #got.on, #steal.on { outline-color: #f3d58e; outline-style: solid; }
   #got.drag, #steal.drag { cursor: grabbing; }
@@ -16,7 +16,7 @@
   #steal .tag { left: 50%; transform: translateX(-50%); }
   .bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 10px 14px; z-index: 5;
     background: linear-gradient(#173a57, #0f2539); border: 2px solid #d9b46a; border-radius: 4px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
-  .bar h2 { margin: 0 6px 0 0; font-family: Taviraj, serif; font-weight: 600; font-size: 18px; color: #f3d58e; white-space: nowrap; }
+  .bar h2 { margin: 0 6px 0 0; font-family: Portkey, Leelawadee UI, serif; font-weight: 600; font-size: 18px; color: #f3d58e; white-space: nowrap; }
   .bar .m { color: #8fa3ad; font-size: 12px; line-height: 1.5; max-width: 330px; }
   .bar .v { font-size: 12.5px; color: #c8d3d9; white-space: nowrap; }
   .bar button { font-family: inherit; font-size: 13.5px; padding: 7px 14px; border-radius: 4px; border: 1px solid #2c4658; background: #132636; color: #e9e2cf; cursor: pointer; white-space: nowrap; }

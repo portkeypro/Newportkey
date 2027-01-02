@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>จุดนั่ง</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
   /* Portkey_Props v1.9.2 — เพชรบนที่นั่งว่าง + แถบท่านั่ง · ใสทั้งจอ ไม่รับเมาส์ */
-  @font-face { font-family: "Pridi"; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
   .pt { position: fixed; left: 0; top: 0; width: 0; height: 0; display: none; }
   .pt i { position: absolute; left: -8px; top: -8px; width: 12px; height: 12px; border: 2px solid #e8c68a; transform: rotate(45deg); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .8)); }
   .pt.on i { left: -10px; top: -10px; width: 16px; height: 16px; background: #e8c68a; box-shadow: 0 0 8px rgba(232, 198, 138, .6); }
-  .pt b { position: absolute; left: 20px; top: -20px; height: 40px; line-height: 40px; font: 600 20px/40px "Pridi", "Segoe UI", Tahoma, sans-serif; color: #e8c68a; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+  .pt b { position: absolute; left: 20px; top: -20px; height: 40px; line-height: 40px; font: 600 20px/40px Portkey, Leelawadee UI, serif; color: #e8c68a; white-space: nowrap; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
   .pt i, .pt b { pointer-events: none; }
-  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: "Segoe UI", Tahoma, sans-serif; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none; font-family: Portkey, Leelawadee UI, serif; }
   .tag { position: fixed; left: 50%; bottom: 23%; transform: translateX(-50%); display: none; align-items: center; gap: 10px;
     background: rgba(16, 16, 18, .88); border: 1px solid #34343a; border-radius: 14px; padding: 9px 16px; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
   .tag.show { display: flex; }

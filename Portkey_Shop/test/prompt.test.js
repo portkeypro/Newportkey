@@ -28,5 +28,5 @@ h["portkey:adminOpen"](false); frame();
 ok("back again", prompts().pop().name === "ร้านขนม");
 const html = fs.readFileSync(path.join(SHOP, "ui", "signs.html"), "utf8");
 ok("signs.html has the paper prompt", /id="prompt"/.test(html) && /parchment\.webp/.test(html) && !/signs:defs/.test(html));
-ok("paper + font files shipped", fs.existsSync(path.join(SHOP, "ui", "img", "parchment.webp")) && fs.existsSync(path.join(SHOP, "ui", "fonts", "Pridi-SemiBold.ttf")));
+ok("paper + font files shipped", fs.existsSync(path.join(SHOP, "ui", "img", "parchment.webp")) && fs.existsSync(path.join(SHOP, "..", "sixski-hud", "ui", "font", "font.css")));
 console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

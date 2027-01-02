@@ -1,7 +1,7 @@
 /* SIXSKI_Admin v1.35.0: แดชบอร์ด + หน้าผู้เล่น + หน้าต่างกระเป๋า / ให้ไอเท็ม */
 :root { --ap-bd: #cdbb97; --ap-bg: #faf7ef; --ap-tx: #4B3730; --ap-mu: #72665E; --ap-on: #4B3730; --ap-ont: #F2F0E7; --ap-line: rgba(209,170,108,.35); --ap-soft: rgba(209,170,108,.16); --ap-cell: #faf7ef; --ap-sel: #f0e2c4; --ap-selb: #b8863b; --ap-red: #a3322a; }
 :root[data-dark="1"] { --ap-bd: #3a3822; --ap-bg: #232216; --ap-tx: #F2F0E7; --ap-mu: #a89c86; --ap-on: #D1AA6C; --ap-ont: #2D2A11; --ap-cell: #1c1b11; --ap-sel: #3a3019; --ap-selb: #D1AA6C; --ap-red: #ff9a8d; }
-.adm-pl-top button, .adm-pl-in button, .adm-pl-fl button, .adm-pl-ft button, .adm-dash-go button { font: 600 12px/1 Pridi, serif; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
+.adm-pl-top button, .adm-pl-in button, .adm-pl-fl button, .adm-pl-ft button, .adm-dash-go button { font: 600 12px/1 Portkey, Leelawadee UI, serif; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
 .adm-pl-top button:disabled, .adm-pl-in button:disabled { opacity: .4; cursor: default; }
 .adm-pl-top button:hover:not(:disabled), .adm-pl-in button:hover:not(:disabled), .adm-pl-fl button:hover, .adm-pl-ft button:hover, .adm-dash-go button:hover { border-color: var(--ap-selb); }
 .adm-pl-top { margin-left: auto; display: flex; gap: 5px; }
@@ -63,7 +63,7 @@
 .adm-dash-n i { font-style: normal; font-size: 14px; font-weight: 500; opacity: .65; }
 .adm-dash-n span { font-size: 12.5px; white-space: nowrap; }
 .adm-dash-h { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 6px 0 12px; }
-.adm-dash-h button { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 7px; text-align: left; border: 0; border-radius: 6px; background: var(--h); color: #F2F0E7; font-family: Pridi, serif; cursor: pointer; }
+.adm-dash-h button { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 8px 7px; text-align: left; border: 0; border-radius: 6px; background: var(--h); color: #F2F0E7; font-family: Portkey, Leelawadee UI, serif; cursor: pointer; }
 .adm-dash-h button:hover { filter: brightness(1.12); }
 .adm-dash-h img { flex: none; width: 46px; height: 54px; object-fit: cover; }
 .adm-dash-h b { display: block; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
@@ -99,11 +99,11 @@
 .adm-pl-cell.fix { opacity: .55; cursor: default; }
 .adm-pl-cell img, .adm-pl-big img { width: 76%; height: 76%; object-fit: contain; pointer-events: none; }
 .adm-pl-cell .gi-ic { font-size: 24px; }
-.adm-pl-cell i, .adm-pl-gh i { position: absolute; right: 4px; bottom: 3px; font: 600 11px/1 Pridi, serif; color: var(--ap-tx); text-shadow: 0 0 3px var(--ap-cell), 0 0 3px var(--ap-cell); }
+.adm-pl-cell i, .adm-pl-gh i { position: absolute; right: 4px; bottom: 3px; font: 600 11px/1 Portkey, Leelawadee UI, serif; color: var(--ap-tx); text-shadow: 0 0 3px var(--ap-cell), 0 0 3px var(--ap-cell); }
 .adm-pl-cell.sel { border: 2px solid var(--ap-selb); background: var(--ap-sel); }
 .adm-pl-cell.new { border: 2px solid #3a7d4b; background: #e3eedd; }
 [data-dark="1"] .adm-pl-cell.new { background: #1d2e20; }
-.adm-pl-cell em { position: absolute; top: 2px; right: 2px; padding: 2px 5px; border-radius: 8px; font: 700 11px/1 Pridi, serif; background: #3a7d4b; color: #fff; }
+.adm-pl-cell em { position: absolute; top: 2px; right: 2px; padding: 2px 5px; border-radius: 8px; font: 700 11px/1 Portkey, Leelawadee UI, serif; background: #3a7d4b; color: #fff; }
 .adm-pl-gh { position: fixed; z-index: 9999; display: flex; align-items: center; justify-content: center; width: 54px; height: 54px; border: 2px solid var(--ap-selb); border-radius: 5px; background: var(--ap-sel); font-size: 27px; box-shadow: 0 8px 18px rgba(0,0,0,.4); pointer-events: none; }
 .adm-pl-gh img { width: 76%; height: 76%; object-fit: contain; }
 .adm-pl-ft { display: flex; align-items: center; gap: 9px; min-height: 40px; margin-top: 11px; padding: 9px 12px; border-radius: 5px; background: var(--ap-soft); }
@@ -117,7 +117,7 @@
 .adm-pl-tip { margin-top: 8px; text-align: center; font-size: 12px; color: var(--ap-mu); }
 .adm-pl-gv { display: grid; grid-template-columns: 128px 1fr; gap: 12px; }
 .adm-pl-gc { display: flex; flex-direction: column; gap: 3px; max-height: 330px; overflow-y: auto; }
-.adm-pl-gc button { display: flex; justify-content: space-between; gap: 6px; padding: 9px 10px; border: 0; border-radius: 4px; background: none; color: var(--ap-tx); font: 600 12.5px/1.1 Pridi, serif; text-align: left; cursor: pointer; }
+.adm-pl-gc button { display: flex; justify-content: space-between; gap: 6px; padding: 9px 10px; border: 0; border-radius: 4px; background: none; color: var(--ap-tx); font: 600 12.5px/1.1 Portkey, Leelawadee UI, serif; text-align: left; cursor: pointer; }
 .adm-pl-gc button i { font-style: normal; opacity: .6; }
 .adm-pl-gc button.on { background: var(--ap-on); color: var(--ap-ont); }
 #adm-pl-gq { box-sizing: border-box; width: 100%; height: 30px; margin-bottom: 8px; font-size: 13px; }
@@ -125,7 +125,7 @@
 .adm-pl-it { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; padding: 8px 2px 6px; border: 1px solid var(--ap-bd); border-radius: 5px; background: var(--ap-cell); cursor: pointer; }
 .adm-pl-it img { width: 42px; height: 42px; object-fit: contain; }
 .adm-pl-it .gi-ic { font-size: 30px; line-height: 42px; }
-.adm-pl-it small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1.25 Pridi, serif; color: var(--ap-tx); }
+.adm-pl-it small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 11px/1.25 Portkey, Leelawadee UI, serif; color: var(--ap-tx); }
 .adm-pl-it.sel { border-color: var(--ap-selb); box-shadow: inset 0 0 0 1px var(--ap-selb); background: var(--ap-sel); }
 .adm-pl-wide { grid-column: 1 / -1; text-align: center; }
 :root[data-look="1"] #adm-pl-win2 { box-sizing: border-box; flex: none; align-self: center; width: 296px; max-width: none; margin-left: 10px; padding: 20px; border: 1px solid transparent; border-image: var(--fr-line) 40 / 40px stretch; border-radius: 3px; background: linear-gradient(135deg, rgba(255,255,255,.55), rgba(255,255,255,0) 50%, rgba(120,90,60,.10)), var(--emb) 0 0 / 210px, #F2F0E7; outline: 1px solid #a8997f; box-shadow: 6px 8px 14px rgba(20,10,5,.35), 18px 26px 54px rgba(20,10,5,.5); }
@@ -144,7 +144,7 @@
 .adm-wh-i b { color: var(--ap-tx); }
 .adm-wh-h { display: flex; align-items: center; gap: 7px; margin: 12px 0 6px; font-size: 13.5px; font-weight: 600; }
 .adm-wh-h > span { flex: 1; }
-.adm-wh-b button { font: 600 12.5px/1 Pridi, serif; padding: 8px 12px; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
+.adm-wh-b button { font: 600 12.5px/1 Portkey, Leelawadee UI, serif; padding: 8px 12px; border: 1px solid var(--ap-bd); border-radius: 4px; background: var(--ap-bg); color: var(--ap-tx); cursor: pointer; white-space: nowrap; }
 .adm-wh-b button:hover:not(:disabled) { border-color: var(--ap-selb); }
 .adm-wh-b button:disabled { opacity: .4; cursor: default; }
 .adm-wh-b button.on { background: var(--ap-on); border-color: var(--ap-on); color: var(--ap-ont); }

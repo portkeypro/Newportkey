@@ -3,21 +3,20 @@
 <head>
 <meta charset="utf-8">
 <title>ร่ายมนต์ปลูกพืช</title>
-<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
   /* v3.26.0 🪄 มินิเกมร่ายมนต์ก่อนปลูก: ไม่มีหน้าต่างบังจอ มีแค่เส้นเรืองแสง ไม้กายสิทธิ์ และป้ายกระดาษ
      กด Space ที่ดาวเพื่อเริ่มวาด · ไม้วาดเส้นเอง · ปลายไม้ถึงวงกลม กด Space · 3 รูป x 3 จุด · Esc = ยกเลิกการปลูก (ของไม่หาย) */
-  @font-face { font-family: PKFPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
-  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; font-family: Sarabun, "Leelawadee UI", sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; user-select: none; font-family: Portkey, Leelawadee UI, serif; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
   #wand { position: fixed; left: 0; top: 0; width: 8vw; pointer-events: none; transform-origin: 0 0; display: none; filter: drop-shadow(0 3px 4px #0008); }
   #ban { position: fixed; left: 50%; top: 7vh; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 1.1vw 3.6vw 1.3vw;
-    background: url(img/parchment.webp) center/100% 100% no-repeat; color: #3a2412; font: 600 clamp(11px, 1.15vw, 17px)/1.35 PKFPridi, Sarabun, sans-serif; white-space: nowrap;
+    background: url(img/parchment.webp) center/100% 100% no-repeat; color: #3a2412; font: 600 clamp(11px, 1.15vw, 17px)/1.35 Portkey, Leelawadee UI, serif; white-space: nowrap;
     filter: drop-shadow(0 6px 14px rgba(0,0,0,.55)); pointer-events: none; transition: opacity .3s; }
-  #ban b { font: 600 clamp(15px, 1.75vw, 26px)/1.2 Taviraj, PKFPridi, serif; color: #7d5208; }
+  #ban b { font: 600 clamp(15px, 1.75vw, 26px)/1.2 Portkey, Leelawadee UI, serif; color: #7d5208; }
   #ban i { font-style: normal; color: #5b4331; }
   #ban span { margin-top: 4px; display: flex; align-items: center; gap: 6px; }
-  .k { display: inline-flex; align-items: center; height: 1.6em; padding: 0 .55em; border-radius: 6px; background: #1f7a3a; color: #eafff0; box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 .95em PKFPridi, sans-serif; }
+  .k { display: inline-flex; align-items: center; height: 1.6em; padding: 0 .55em; border-radius: 6px; background: #1f7a3a; color: #eafff0; box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 .95em Portkey, Leelawadee UI, serif; }
   #esc { position: fixed; left: 0; right: 0; bottom: 5vh; text-align: center; color: #e8e2d2; font-size: 1.7vh; text-shadow: 0 1px 3px #000; pointer-events: none; }
 </style>
 </head>
@@ -146,7 +145,7 @@ function frame(n) {
     if (t0 === Infinity) {
       const q = s.path[0]; star(q[0], q[1], 24 + Math.sin(n / 180) * 4, pulse + .25);
       cx.save(); cx.translate(X(q[0]), Y(q[1] + 44)); cx.fillStyle = "#1f7a3a"; cx.shadowColor = "rgba(47,168,86,.7)"; cx.shadowBlur = 10 * k; cx.beginPath(); cx.roundRect(-40 * k, -14 * k, 80 * k, 28 * k, 7 * k); cx.fill(); cx.shadowBlur = 0;
-      cx.fillStyle = "#eafff0"; cx.font = `600 ${15 * k}px PKFPridi, Sarabun`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("Space", 0, 1 * k); cx.restore();
+      cx.fillStyle = "#eafff0"; cx.font = `600 ${15 * k}px Portkey, Leelawadee UI, serif`; cx.textAlign = "center"; cx.textBaseline = "middle"; cx.fillText("Space", 0, 1 * k); cx.restore();
     }
     ban.style.display = ""; ban.style.opacity = t0 === Infinity ? 1 : Math.max(.7, 1 - (n - t0) / 1500);
     const want = t0 === Infinity ? "0" : "1";
@@ -164,7 +163,7 @@ function frame(n) {
   parts = parts.filter((p) => { p.x += p.vx; p.y += p.vy; p.vy += p.g; p.l -= .018; cx.fillStyle = `rgba(${p.c[0]},${p.c[1]},${p.c[2]},${Math.max(0, p.l)})`; cx.beginPath(); cx.arc(X(p.x), Y(p.y), p.r * k, 0, 7); cx.fill(); return p.l > 0; });
   if (res && n - res[0] < 2600) {
     const a = Math.min(1, (n - res[0]) / 300) * Math.min(1, (2600 - (n - res[0])) / 500);
-    cx.save(); cx.globalAlpha = a; cx.textAlign = "center"; cx.font = `600 ${24 * k}px Sarabun`; cx.shadowColor = "#000"; cx.shadowBlur = 8 * k;
+    cx.save(); cx.globalAlpha = a; cx.textAlign = "center"; cx.font = `600 ${24 * k}px Portkey, Leelawadee UI, serif`; cx.shadowColor = "#000"; cx.shadowBlur = 8 * k;
     cx.fillStyle = res[1] ? "#ffe39a" : "#e8e2d2";
     cx.fillText(res[1] ? `เพอร์เฟกต์ทุกจุด · โตเร็วขึ้น ${res[4]} นาที` : `ตรงจังหวะ ${res[2]}/${res[3]} จุด`, X(800), Y(460)); cx.restore();
   }

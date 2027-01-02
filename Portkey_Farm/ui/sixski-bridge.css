@@ -2,7 +2,7 @@
 .pkf, #pkf-shrink, .pkf-dd, .pkf-modal {
   --bg: var(--c0c0c0e, #0c0c0e); --panel: var(--c18181b, #18181b); --panel-2: var(--c1f1f23, #1f1f23); --line: var(--c2c2c31, #2c2c31);
   --gold: var(--t7bb6ff, #7bb6ff); --text: var(--tececee, #ececee); --muted: var(--t9a9aa2, #9a9aa2); --ok: var(--c34c759, #34c759); --bad: var(--cff8a7a, #ff8a7a); --accent: var(--c2f6fde, #2f6fde); --radius: 12px;
-  --font: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; --good: var(--c34c759, #34c759); --title-font: Taviraj, serif;
+  --font: Portkey, Leelawadee UI, serif; --good: var(--c34c759, #34c759); --title-font: Portkey, Leelawadee UI, serif;
 }
 .pkf { display: flex; flex-direction: column; gap: 12px; padding: 8px 4px 12px; color: var(--text); font-size: 13px; }
 .pkf .btn { padding: 6px 12px; border-radius: 9px; border: 1px solid transparent; background: var(--c2a2a2f, #2a2a2f); color: var(--tececee, #ececee); cursor: pointer; font-size: 12px; font-weight: 700; }
@@ -52,7 +52,7 @@
 
 /* v2.0.0 ไล่ดูในจอเกม: ซ่อนเมนูทั้งหมด เหลือแผงเล็กด้านขวา + ภาพตัวอย่างรูป */
 html.pkf-shrunk #app, html.pkf-shrunk .sheet, html.pkf-shrunk #sheet { visibility: hidden !important; }
-#pkf-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; display: flex; flex-direction: column; gap: 6px; }
+#pkf-shrink { position: fixed; right: 24px; top: 50%; transform: translateY(-50%); width: 230px; z-index: 200; background: var(--c121215eb, rgba(18,18,21,.92)); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 14px; padding: 12px; color: var(--tececee, #ececee); font: 13px Portkey, Leelawadee UI, serif; display: flex; flex-direction: column; gap: 6px; }
 #pkf-shrink .t { font-weight: 700; color: var(--t7bb6ff, #7bb6ff); }
 #pkf-shrink .l { font-size: 15px; font-weight: 700; word-break: break-word; }
 #pkf-shrink .i { color: var(--t9a9aa2, #9a9aa2); font-size: 12px; }
@@ -74,7 +74,7 @@ html.pkf-shrunk #app, html.pkf-shrunk .sheet, html.pkf-shrunk #sheet { visibilit
 .pkf h2, .pkf h3, .pkf h4 { color: var(--tfff, #fff); margin: 0; }
 .pkf .empty, .pkf + .empty { color: var(--muted); padding: 20px; }
 /* ช่องเลือกแบบวาดเอง */
-.pkf-dd { position: fixed; z-index: 210; display: flex; flex-direction: column; background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c3a3a3f, #3a3a3f); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow: hidden; font: 13px "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; }
+.pkf-dd { position: fixed; z-index: 210; display: flex; flex-direction: column; background: var(--c1d1d21, #1d1d21); border: 1px solid var(--c3a3a3f, #3a3a3f); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6); overflow: hidden; font: 13px Portkey, Leelawadee UI, serif; }
 .pkf-ddq { margin: 6px; flex: none; background: var(--c0f0f11, #0f0f11); color: var(--tececee, #ececee); border: 1px solid var(--c2c2c31, #2c2c31); border-radius: 8px; padding: 5px 8px; outline: none; }
 .pkf-ddl { overflow: auto; padding: 4px 0; }
 .pkf-ddg { padding: 6px 10px 3px; border-top: 1px solid var(--c2c2c31, #2c2c31); font-size: 11px; color: var(--t7bb6ff, #7bb6ff); }

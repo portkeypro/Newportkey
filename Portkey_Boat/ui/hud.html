@@ -1,21 +1,18 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>Portkey_Boat</title>
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
 /* Cinzel · Trirong · Sarabun: SIL Open Font License 1.1 */
-@font-face { font-family: Cinzel; src: url(fonts/cinzel-400.ttf); }
-@font-face { font-family: Trirong; font-weight: 300; src: url(fonts/trirong-300.ttf); }
-@font-face { font-family: Trirong; font-weight: 400; src: url(fonts/trirong-400.ttf); }
-@font-face { font-family: Sarabun; src: url(fonts/Sarabun-SemiBold.ttf); }
 html { font-size: min(1.4815vh, .8333vw); } /* 16px ที่ 1920x1080 */
-body { margin: 0; overflow: hidden; background: transparent; color: #f3ead6; font-family: Sarabun, sans-serif; user-select: none; }
+body { margin: 0; overflow: hidden; background: transparent; color: #f3ead6; font-family: Portkey, Leelawadee UI, serif; user-select: none; }
 .p { position: fixed; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity .35s; pointer-events: none; text-align: center; }
 .p.on { opacity: 1; }
 kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem; border-radius: .3rem; background: #f3ead6; color: #1a1508; text-shadow: none; }
-#hint { bottom: 8rem; font: 400 1.5rem Trirong; color: #f2d58c; text-shadow: 0 .1rem .5rem #000, 0 0 .2rem #000; }
+#hint { bottom: 8rem; font: 400 1.5rem Portkey, Leelawadee UI, serif; color: #f2d58c; text-shadow: 0 .1rem .5rem #000, 0 0 .2rem #000; }
 #prompt { bottom: 17rem; padding: .5rem 1rem; border-radius: .6rem; background: rgba(12, 13, 20, .78); font-size: 1.2rem; }
 #list { position: fixed; font-size: 1.4815vh; /* 16px บนจอสูง 1080 เท่าช่องแชท */ width: 25.75em; box-sizing: content-box; padding: 1em 1.5em .75em; color: #efe6d0; background: linear-gradient(90deg, rgba(9,10,15,.8), rgba(9,10,15,.58) 72%, rgba(9,10,15,0)); border-left: .125em solid #c9a35f; opacity: 0; transform: translateX(-1.5em); transition: opacity .5s, transform .5s; pointer-events: none; }
 #list.on { opacity: 1; transform: none; } #list.end { transition: opacity .9s, transform .9s; }
-#list h2 { margin: 0; font: 400 1.44em Trirong; color: #ead3a0; } #ln { float: right; font-size: 1.06em; color: #bfb397; margin: .3em 1.6em 0 0; }
+#list h2 { margin: 0; font: 400 1.44em Portkey, Leelawadee UI, serif; color: #ead3a0; } #ln { float: right; font-size: 1.06em; color: #bfb397; margin: .3em 1.6em 0 0; }
 #lb { height: .125em; width: 22.6em; background: rgba(234,211,160,.18); margin: .65em 0 .7em; } #lb i { display: block; height: 100%; width: 0; background: #ddb96f; transition: width .6s; }
 .it { display: flex; align-items: center; height: 2.375em; text-shadow: 0 .06em .2em #000; } .it .t { flex: 1; font-size: 1.19em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.7; }
 .it .k { box-sizing: border-box; min-width: 1.85em; padding: 0 .45em; height: 1.8em; line-height: 1.7em; text-align: center; border: 1px solid rgba(234,211,160,.55); border-radius: .33em; font-size: .94em; color: #f3e6c6; margin-right: .4em; } .it .ks { display: flex; min-width: 4em; margin-right: .2em; } .it .ks.n { min-width: 0; margin-right: .5em; } .it .n .k { border-radius: 50%; padding: 0; }
@@ -24,11 +21,11 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
 #ls { font-size: .88em; color: #bfb397; padding: .45em 0 .2em; display: none; } #ls.on { display: block; } #ls.sure { color: #f2d58c; }
 #title { position: fixed; top: 15.74vh; left: 0; right: 0; text-align: center; opacity: 0; transition: opacity 1.2s; pointer-events: none; } #title.on { opacity: 1; transition: none; }
 #title:before { content: ""; position: absolute; left: 50%; top: 50%; width: 87rem; height: 29rem; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(4, 7, 16, .62), transparent); } #title.on:before { animation: fade 1.6s both; }
-#title > * { position: relative; } #t1 { font: 400 4.25rem Cinzel, Trirong; white-space: nowrap; } #t1 span { display: inline-block; padding: 0 .1em; background: linear-gradient(#fbf3dc, #e3c88d 55%, #b8935a); -webkit-background-clip: text; background-clip: text; color: transparent; } #t1 span.sp { width: .5em; }
+#title > * { position: relative; } #t1 { font: 400 4.25rem Portkey, Leelawadee UI, serif; white-space: nowrap; } #t1 span { display: inline-block; padding: 0 .1em; background: linear-gradient(#fbf3dc, #e3c88d 55%, #b8935a); -webkit-background-clip: text; background-clip: text; color: transparent; } #t1 span.sp { width: .5em; }
 #title.on #t1 span { animation: rise 1.5s cubic-bezier(.16, 1, .3, 1) both; } #title.on #t2 { animation: rise 1.4s 2s cubic-bezier(.16, 1, .3, 1) both; } #title.on .ln u { animation: grow 1.3s 1.5s cubic-bezier(.16, 1, .3, 1) both; } #title.on .ln s { animation: fade 1.3s 1.5s both; }
 @keyframes rise { from { opacity: 0; transform: translateY(2.9rem); filter: blur(.4rem); } to { opacity: 1; transform: none; filter: none; } } @keyframes fade { from { opacity: 0; } } @keyframes grow { from { transform: scaleX(0); } }
 .ln { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: .75rem 0 .9rem; } .ln u { width: 15.6rem; height: 1px; background: linear-gradient(90deg, transparent, #dcc08a); transform-origin: right; } .ln u:last-child { background: linear-gradient(270deg, transparent, #dcc08a); transform-origin: left; } .ln s { width: .45rem; height: .45rem; rotate: 45deg; border: 1px solid #e6cd99; }
-#t2 { font: 300 1.75rem Trirong; letter-spacing: .06em; color: #eee6d2; text-shadow: 0 .06rem .5rem #000; }
+#t2 { font: 300 1.75rem Portkey, Leelawadee UI, serif; letter-spacing: .06em; color: #eee6d2; text-shadow: 0 .06rem .5rem #000; }
 #rec { position: fixed; top: 3rem; left: 50%; transform: translateX(-50%); padding: .5rem 1.1rem; border-radius: 2rem; background: rgba(12, 13, 20, .82); font-size: 1.25rem; display: none; } #rec.on { display: block; } #rec i { display: inline-block; width: .8rem; height: .8rem; margin-right: .55rem; border-radius: 50%; background: #e5484d; animation: rec 1.2s infinite; } @keyframes rec { 50% { opacity: .25; } }
 #black { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity .6s; } #black.on { opacity: 1; transition: none; }
 </style></head><body>

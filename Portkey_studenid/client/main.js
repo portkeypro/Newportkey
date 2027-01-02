@@ -8,7 +8,7 @@
 // ไม่แย่งปุ่มของแชท (Portkey_Chat): ตอนเปิดช่องแชทอยู่ Backspace จะลบตัวอักษรตามปกติ ไม่ปิดบัตร
 // =====================================================================
 const RES = "Portkey_studenid";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 const UI = `fw://resources/${RES}/ui/card.html`;
 const SEEN_MS = 60000;   // บัตรของคนอื่นปิดเองหลัง 60 วินาที
 

@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.35.0";
+const VERSION = "2.36.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -567,19 +567,17 @@ function houseKey(player) {
 }
 // v1.7.3: ค่าหน้าตากระเป๋า (เติมค่าเริ่มต้นให้ครบเสมอ)
 const LOOK_SHOW = ["pic", "name", "desc", "cat", "count", "weight", "cmds", "hint"];
-const FONTS = ["taviraj", "sarabun"];
 function lookOf() {
   const l = settings.look && typeof settings.look === "object" ? settings.look : {};
   const show = {};
   for (const k of LOOK_SHOW) show[k] = !(l.show && l.show[k] === false);
-  const font = (v, d) => (FONTS.includes(v) ? v : d);
   const pct = (v) => { const n = Math.trunc(Number(v)); return Number.isFinite(n) ? Math.max(60, Math.min(200, n)) : 100; };
   return {
     posMode: ["center", "session", "save"].includes(l.posMode) ? l.posMode : "center",
     itemDrag: l.itemDrag !== false,
     show,
-    dSize: pct(l.dSize), dHead: font(l.dHead, "taviraj"), dBody: font(l.dBody, "sarabun"),
-    mSize: pct(l.mSize), mHead: font(l.mHead, "taviraj"), mBody: font(l.mBody, "taviraj"),
+    dSize: pct(l.dSize),
+    mSize: pct(l.mSize),
   };
 }
 // v1.7.3: ลำดับช่องไอเท็มที่ผู้เล่นลากจัดไว้ (a.slots = [itemId|null...]) · ไม่มี = เรียงอัตโนมัติ
