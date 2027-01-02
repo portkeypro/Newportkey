@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat v0.6.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
+// Portkey_Boat v0.7.0: หน้า ⛵ รับเด็กใหม่ ในเมนู ADMIN (sixski-admin v1.9.0+)
 // แท็บตามลำดับที่ต้องทำ: สถานี → เรือ → ขึ้นฝั่ง → รายการแนะนำ → รถไฟ → ผู้เล่น
 // =====================================================================
 (() => {
@@ -22,22 +22,27 @@
   }
   const steps = () => chips(...[1, 5, 10, 50].map((n) => chip("step", `ทีละ ${n}`, n === step ? "on" : "", `data-n="${n}"`)));
   /** บันทึกจากการเดินหรือบินจริง · ปักเองเหลือไว้แก้เล็กน้อย */
-  const recBar = (list, how) => (X.rec ? chips(chip("recStop", "⏹ จบ บันทึกเส้นทางนี้", "g"), chip("recCancel", "ยกเลิก", "r")) : chips(chip("rec", "⏺ เริ่มบันทึก", "r", `data-l="${list}"`))) + `<div class="bo-tip">${how}</div>`;
+  const recBar = (list, how) => (X.rec && X.rec !== list ? `<div class="bo-tip">กำลังบันทึกอีกทางอยู่ กดจบอันนั้นก่อน</div>` : X.rec ? chips(chip("recStop", "⏹ จบ บันทึกเส้นทางนี้", "g"), chip("recCancel", "ยกเลิก", "r")) : chips(chip("rec", "⏺ เริ่มบันทึก", "r", `data-l="${list}"`))) + `<div class="bo-tip">${how}</div>`;
   function points(list, arr) {
     return SX.row("", "", `ปักแล้ว ${arr.length} จุด`, arr.length ? `จุดล่าสุดห่างคุณ ${arr[arr.length - 1] == null ? "-" : arr[arr.length - 1]} ม.` : "ยังไม่มีจุด", "", false)
       + chips(chip("add", "📍 ปักจุดตรงนี้", "g", `data-l="${list}"`), chip("undo", "↶ ลบจุดล่าสุด", "", `data-l="${list}"`), chip("clear", "ล้างทั้งหมด", "r", `data-l="${list}"`));
   }
   const nameIn = (l, id) => esc((l.find(([k]) => k === id) || ["", "?"])[1]);
 
+  /** ทางเดินของหิ่งห้อย: เดินบันทึกครั้งเดียว · ยังไม่มี = แสงของเกม (ปักจุดบังคับทางได้) */
+  const walk = (id, from, to, via) => { const w = X.walks[id];
+    return SX.row("", "", "ทางหิ่งห้อย", !w ? "ยังไม่บันทึก · ใช้แสงของเกมไปก่อน" : w.ok ? `บันทึกแล้ว · ยาว ${w.m} ม.` : "ปลายทางย้ายไปแล้ว กรุณาบันทึกใหม่", w ? `<button class="btn sm" data-bo="walkClear" data-l="${id}">ลบ</button>` : "", false)
+      + recBar(id, `กดเริ่มที่${from} ปิดเมนู เดินไป${to} แล้วเปิดเมนูกดจบ · เดินบนพื้น อย่าขี่ไม้กวาด`) + (w && w.ok ? "" : points(via, X[via])); };
   /** ปลายทางของแสงทอง: ใช้ของระบบอื่น หรือตั้งเอง */
-  const goal = (k, title, auto, autoText, to, via) => sec(title) + SX.row("", "", "ปลายทาง", X[k] === "set" ? "ตั้งเอง" : X[k] === "auto" ? auto : "ไม่พบ กรุณาตั้งเอง", `<span class="v">${X.d[k] == null ? "" : `${X.d[k]} ม.`}</span>`, false)
-    + chips(chip(k, "📍 ตั้งตรงที่ยืน", "g"), chip("auto", autoText, "", `data-k="${k}"`), chip("goto", "วาร์ปไปดู", "", `data-to="${k}"`), chip("testTrail", "✨ ลองแสงทอง", "y", `data-to="${to}"`)) + points(via, X[via]);
+  const goal = (k, title, auto, autoText, to, via, from, name) => sec(title) + SX.row("", "", "ปลายทาง", X[k] === "set" ? "ตั้งเอง" : X[k] === "auto" ? auto : "ไม่พบ กรุณาตั้งเอง", `<span class="v">${X.d[k] == null ? "" : `${X.d[k]} ม.`}</span>`, false)
+    + chips(chip(k, "📍 ตั้งตรงที่ยืน", "g"), chip("auto", autoText, "", `data-k="${k}"`), chip("goto", "วาร์ปไปดู", "", `data-to="${k}"`), chip("testTrail", "✨ ลองแสง", "y", `data-to="${to}"`)) + walk(to, from, name, via);
 
   const PAGE = {
     start() {
       return sec("จุดเริ่ม") + SX.row("", "", "เด็กใหม่เกิดตรงนี้", far(X.d.stand), "", false) + chips(chip("stand", "📍 ตั้งตรงที่ยืน", "g"), chip("goto", "วาร์ปไปดู", "", 'data-to="stand"'))
         + `<div class="bo-tip">เด็กใหม่มาถึงในระยะ 60 ม. รายการแนะนำขึ้นเอง ทำหน้า 1 ครบแล้วแสงทองพาไปท่าเรือ (ท่าเรือตั้งที่แท็บ 2)</div>`
-        + sec("แสงทองไปท่าเรือ") + chips(chip("testTrail", "✨ ลองแสงทองจากตรงที่ยืน", "y", 'data-to="dock"'), chip("stop", "⏹ หยุดทดสอบ")) + `<div class="bo-tip">ไม่ต้องปักอะไรเพิ่ม เกมหาทางเอง · ถ้าแสงพาไปผิดทาง ปักจุดที่อยากให้ผ่านตามลำดับ</div>` + points("viaDock", X.viaDock);
+        + sec("แสงทองไปท่าเรือ") + chips(chip("testTrail", "✨ ลองแสงจากตรงที่ยืน", "y", 'data-to="dock"'), chip("stop", "⏹ หยุดทดสอบ")) + walk("dock", "จุดเริ่มที่สถานี", "ท่าเรือ", "viaDock")
+        + sec("หน้าตาหิ่งห้อย") + R("fly", "แบบหิ่งห้อย", "ใช้กับทั้ง 3 ทาง · เห็นเฉพาะเจ้าตัว", nameIn(X.flies, X.cfg.fly)) + chips(chip("flyShow", "👁 ดูตัวอย่างข้างหน้าฉัน", "y"));
     },
     boat() {
       const c = X.cfg; seat = Math.min(seat, c.seats.length - 1);
@@ -59,7 +64,7 @@
       return sec("จุดขึ้นฝั่ง") + SX.row("", "", "เด็กใหม่ลงตรงนี้", far(X.d.land), "", false) + chips(chip("land", "📍 ตั้งตรงที่ยืน", "g"), chip("goto", "วาร์ปไปดู", "", 'data-to="land"'))
         + sec("ข้อความตอนเห็นปราสาท") + R("title", "บรรทัดใหญ่", "", esc(c.title)) + R("sub", "บรรทัดเล็ก", "", esc(c.sub) || "-") + SX.row("", "", "ขึ้นตอนไหน", "ไปอยู่ตรงที่เห็นปราสาทชัด แล้วกดปุ่ม", `<span class="v">${Math.round((c.titleS == null ? 0.55 : c.titleS) * 100)}% ของทาง</span>`, false) + chips(chip("titleHere", "📍 ขึ้นตรงนี้", "g"))
         + sw("titleBoat", "ขึ้นข้อความบนเรือ", "ปิด = ขึ้นเฉพาะตอนทำครบทุกข้อ")
-        + goal("target", "แสงทองไปคัดสรรบ้าน", "จุดลงทะเบียนของระบบคัดสรรบ้าน", "ใช้ของระบบคัดสรรบ้าน", "sort", "via") + goal("shop", "แสงทองไปร้านไม้กายสิทธิ์", "ร้านไม้กายสิทธิ์ของระบบร้านค้า", "ใช้ของระบบร้านค้า", "wand", "viaShop")
+        + goal("target", "แสงทองไปคัดสรรบ้าน", "จุดลงทะเบียนของระบบคัดสรรบ้าน", "ใช้ของระบบคัดสรรบ้าน", "sort", "via", "จุดขึ้นฝั่ง", "จุดคัดสรรบ้าน") + goal("shop", "แสงทองไปร้านไม้กายสิทธิ์", "ร้านไม้กายสิทธิ์ของระบบร้านค้า", "ใช้ของระบบร้านค้า", "wand", "viaShop", "จุดคัดสรรบ้าน", "ร้านไม้กายสิทธิ์")
         + `<div class="bo-tip">ถ้าเกมหาทางไม่เจอ จะขึ้นป้ายบอกระยะแทน · ปักจุดระหว่างทางตามลำดับ เพื่อบังคับทางที่ผ่านได้</div>`;
     },
     list() {
@@ -92,6 +97,7 @@
   function edit(k) {
     const c = X.cfg, pick = (t, l, cur) => SX.pickList(t, l.map(([id, n]) => [id, n, ""]), cur, (v) => { act("set", { [k]: v }); });
     if (k === "boat") return pick("แบบเรือ", X.boats, c.boat);
+    if (k === "fly") return pick("แบบหิ่งห้อย", X.flies, c.fly);
     if (k === "pose") return pick("ท่านั่ง", X.poses, c.pose);
     const T = { boatSpeed: ["ความเร็วเรือ", "100–1500 ซม. ต่อวินาที"], tickVol: ["เสียงติ๊กถูก", "0–100 %"], reward: ["ให้เงินตอนทำครบ", "0–100000 ซิกเกิ้ล"], trainFrom: ["รถไฟมาถึง", "ชั่วโมงในเกม 0–23"], trainTo: ["รถไฟออกไป", "ชั่วโมงในเกม 0–23"], trainShift: ["เลื่อนขบวน", "-300 ถึง 300 เมตร"], title: ["บรรทัดใหญ่", "ไม่เกิน 30 ตัว"], sub: ["บรรทัดเล็ก", "ไม่เกิน 60 ตัว"] }[k];
     if (T) ask(T[0], T[1], c[k], (v) => { act("set", { [k]: v }); });
@@ -104,9 +110,10 @@
     else if (a === "edit") edit(d.k);
     else if (a === "toggle") act("set", { [d.k]: !X.cfg[d.k] });
     else if (a === "nudge") act("nudge", { what: d.w, k: d.k, v: Number(d.v), ...(d.i == null ? {} : { i: Number(d.i) }) });
-    else if (a === "rec") { if (X.route.length) SX.askText("บันทึกเส้นทางใหม่", "กดจบแล้วจะแทนที่เส้นทางเดิม เริ่มเลยไหม", null, () => { act("rec"); }, { ok: "เริ่ม" }); else act("rec"); }
+    else if (a === "rec") { const go = () => { act("rec", { list: d.l }); }; if (d.l === "route" ? X.route.length : X.walks[d.l]) SX.askText("บันทึกเส้นทางใหม่", "กดจบแล้วจะแทนที่เส้นทางเดิม เริ่มเลยไหม", null, go, { ok: "เริ่ม" }); else go(); }
     else if (a === "add" || a === "undo") act(a, { list: d.l });
     else if (a === "clear") SX.askText("ล้างจุดทั้งหมด", "ต้องปักใหม่ทั้งหมด ล้างเลยไหม", null, () => { act("clear", { list: d.l }); }, { ok: "ล้าง", danger: true });
+    else if (a === "walkClear") SX.askText("ลบทางหิ่งห้อย", "ลบแล้วจะกลับไปใช้แสงของเกม ลบเลยไหม", null, () => { act("walkClear", { list: d.l }); }, { ok: "ลบ", danger: true });
     else if (a === "drag") act("drag", { tab: d.t });
     else if (a === "seats") act("seats", { n: Number(d.n) });
     else if (a === "goto") act("goto", { to: d.to });

@@ -40,6 +40,11 @@ function nearestS(path, p) { let best = 0, bd = Infinity; path.pts.forEach((q, i
 const wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 /** หมุนเข้าหาทิศเป้าหมายไม่เกิน max องศา */
 const turnTo = (from, to, max) => { const d = wrap(to - from); return wrap(from + Math.max(-max, Math.min(max, d))); };
+/** เลี้ยวแบบค่อย ๆ เริ่มและค่อย ๆ หยุด · turn = ความเร็วหมุนตอนนี้ (องศาต่อวินาที) */
+function steer(yaw, turn, to, dt) {
+  const want = Math.max(-25, Math.min(25, wrap(to - yaw) * 1.2)), t = turn + Math.max(-30 * dt, Math.min(30 * dt, want - turn));
+  return { yaw: wrap(yaw + t * dt), turn: t };
+}
 /** มุมแบบเกม (pitch, yaw, roll องศา) เป็น Quaternion { w, x, y, z } */
 function quat(yaw, pitch = 0, roll = 0) {
   const R = Math.PI / 360, sp = Math.sin(pitch * R), cp = Math.cos(pitch * R), sy = Math.sin(yaw * R), cy = Math.cos(yaw * R), sr = Math.sin(roll * R), cr = Math.cos(roll * R);
@@ -71,4 +76,4 @@ function trimStart(pts, r) {
   return [o, ...pts.slice(k)];
 }
 
-module.exports = { simplify, trimStart, dist3, measure, smooth, along, nearestS, wrap, turnTo, quat, toMesh };
+module.exports = { simplify, trimStart, dist3, measure, smooth, along, nearestS, wrap, turnTo, steer, quat, toMesh };
