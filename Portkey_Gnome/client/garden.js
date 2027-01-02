@@ -17,7 +17,7 @@
   let near = { id: 0, bag: false }, held = null, pin = null, dark = false, otherUi = false, view = null, ready = false, last = "", drawn = new Set(), timer = null, scanning = null;
 
   // ---------------- หน้าจอ ----------------
-  function open() { if (view !== null) return; view = Web.createView(`fw://resources/${RES}/ui/garden.html`, { focus: false, zIndex: 9 }); const id = view; Web.on(id, "gn:ready", () => { if (view === id) { ready = true; last = ""; paint(); if (cry && Date.now() - cry.t < 3000) Web.emit(view, "gn:cry", cry.q); cry = null; } }); }
+  function open() { if (view !== null) return; view = Web.createView(`fw://resources/${RES}/ui/garden.html`, { focus: false, zIndex: 9 }); const id = view; Web.on(id, "gn:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } }); Web.on(id, "gn:ready", () => { if (view === id) { ready = true; last = ""; paint(); if (snds) Web.emit(view, "gn:snds", snds); else toServer("pkgn:sndask", {}); if (cry && Date.now() - cry.t < 3000) Web.emit(view, "gn:cry", cry.q); cry = null; } }); }
   const CRY_STEP = 60;
   let cry = null;   // เสียงที่รอหน้าจอเปิดเสร็จ
   function paint() {
@@ -76,6 +76,8 @@
   }));
 
   // โนมร้อง: ยิ่งไกลยิ่งเบา และตามระดับเสียงเอฟเฟกต์ที่ผู้เล่นตั้งในเกม
+  let snds = null;   // v0.7.0 📍 เสียงที่แอดมินเลือก
+  Events.on("pkgn:snds", safe("snds", (raw) => { snds = parse(raw) || {}; if (ready) Web.emit(view, "gn:snds", snds); }));
   Events.on("pkgn:cry", safe("cry", (raw) => {
     const d = parse(raw), p = me(); if (!p) return;
     if (d.off) { if (cry && cry.q.who === d.who) cry = null; if (ready) Web.emit(view, "gn:cry", { who: d.who, off: true }); return; }

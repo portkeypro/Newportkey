@@ -42,7 +42,7 @@ function makeClient(opts = {}) {
     Game: { setToolWheelEnabled: (v) => { lock.wheel = v; }, notify: (t) => notes.push(t) },
     Key: { bind: (k, st, fn) => { keys[k] = fn; }, isDown: (k) => held.has(k) },
     Camera: { capture: () => ({ rotation: { yaw: 0, pitch: 0 } }) },
-    LocalPlayer: { getPosition: () => ({ ...me.at }), setPosition: (x, y, z) => { me.at = { x, y, z }; }, clearVelocity: () => true, stopPlayerInput: () => { me.input = false; }, restorePlayerInput: () => { me.input = true; },
+    LocalPlayer: { setVisible: (v) => { me.body = v; return true; }, getPosition: () => ({ ...me.at }), setPosition: (x, y, z) => { me.at = { x, y, z }; }, clearVelocity: () => true, stopPlayerInput: () => { me.input = false; }, restorePlayerInput: () => { me.input = true; },
       suspendGravity: () => { me.grav = false; }, restoreGravity: () => { me.grav = true; }, setCollision: (v) => { me.col = v; }, resetFall: () => { me.falls++; }, setDodgeEnabled: (v) => dodge.push(v), setCastingEnabled: (v) => { lock.cast = v; }, setAimEnabled: (v) => { lock.aim = v; }, setSprintEnabled: (v) => { lock.sprint = v; }, gait: { get: () => lock.gait, set: (g) => { lock.gait = g; return true; } } },
     ...(W ? { World: W } : {}),
     ...(opts.noMinimap ? {} : { Minimap: { state: () => ({ ...mini }) } }),
@@ -231,6 +231,14 @@ test("หยุด resource: ปิดคนที่เราเปิด · �
   c.handlers.resourceStop("Portkey_NPC");
   assert.strictEqual(c.W.ambient, false); assert.strictEqual(c.W.density, 1);
   eq(c.W.ex.types, ["T3Student"]);
+});
+
+test("v1.10.0 โนม: ซ่อนตัวคนบนจอตัวเอง · กลับเป็นคน / เปลี่ยนเป็นสัตว์อื่น / หยุด resource = เห็นตัวเหมือนเดิม · ส่ง stay ให้ป้าย", () => {
+  const c = makeClient(), g = { on: true, th: "โนม", left: 0, stay: true, hide: true };
+  c.fire("pknpc:form", g); assert.strictEqual(c.me.body, false); c.webOn["form:ready"](); assert.strictEqual(c.web[1][1].stay, true);
+  c.fire("pknpc:form", { on: true, th: "วัว", left: 5000 }); assert.strictEqual(c.me.body, true);
+  c.fire("pknpc:form", g); c.fire("pknpc:form", { on: false }); assert.strictEqual(c.me.body, true);
+  c.fire("pknpc:form", g); c.handlers.resourceStop("Portkey_NPC"); assert.strictEqual(c.me.body, true);
 });
 
 test("v1.5.0 กบแปลงร่าง: ป้ายขึ้นพร้อมเวลา ปิดกลิ้งหลบ · กลับเป็นคนปิดป้าย · กด H ซ่อน", () => {

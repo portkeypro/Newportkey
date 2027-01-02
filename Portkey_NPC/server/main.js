@@ -9,6 +9,7 @@
 // - หน้า 🧑‍🎓 คนในเกม ในเมนู ADMIN (sixski-admin v1.9.0+) · /npccheck เช็กสถานะ
 // - v1.1.0 หน้า 🎭 แปลงร่าง (เฉพาะ Head_Admin) · /morphcheck
 // - v1.5.0 🐸 กบแปลงร่าง: กินช็อกโกแลตกบแล้วสุ่มเป็นสัตว์ (server/forms.js) · /human
+// - v1.10.0 หน้าแปลงร่างแบบใหม่: ใช้บ่อยของแต่ละแอดมิน · แปลงใครเป็นสัตว์หรือโนมก็ได้ · log บอกว่าใครแปลงแบบไหน
 // - v1.6.0 ร่างสัตว์: บิน (สัตว์ที่บินได้) · ท่าโจมตี (มอนสเตอร์) · เสียงร้องอัตโนมัติ · เปิดปิดได้ในตั้งค่ากบ
 // ข้อมูลอยู่ที่ data/Portkey_NPC/config.json + morphs.json + forms.json
 // =====================================================================
@@ -17,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_NPC";
-const VERSION = "1.9.0";
+const VERSION = "1.10.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "npc";
 
@@ -354,6 +355,11 @@ const MORPH_ID_RE = /^[A-Za-z][A-Za-z0-9_]{1,59}$/;
 const morphStore = readJson(MORPH_FILE, {});
 if (!morphStore.found || typeof morphStore.found !== "object") morphStore.found = {};   // id -> ชนิดที่เกมบอก (ชื่อที่ผู้เล่นเจอ)
 for (const k of Object.keys(morphStore.found)) if (!MORPH_ID_RE.test(k)) delete morphStore.found[k];
+if (!morphStore.fav || typeof morphStore.fav !== "object" || Array.isArray(morphStore.fav)) morphStore.fav = {};   // v1.10.0 บัญชีแอดมิน -> [id] · สัตว์ขึ้นต้นด้วย a:
+const FAV_RE = /^(a:)?[A-Za-z][A-Za-z0-9_]{1,59}$/, FAV_MAX = 60, FAV_START = ["EleazarFig", "PhineasBlack", "MatildaWeasley", "NearlyHeadlessNick", "Deek", "Ranrok", "a:Owl", "a:GreyCat"];
+const favKey = (p) => String(p.accountId || p.nickname || "");
+const favOf = (p) => { const k = favKey(p), l = Object.prototype.hasOwnProperty.call(morphStore.fav, k) ? morphStore.fav[k] : null; return Array.isArray(l) ? l.filter((x) => FAV_RE.test(x)) : FAV_START.slice(); };
+const morphBy = new Map();   // player.id -> "self" | "admin" ใครแปลงให้ (หลังเข้าเกมใหม่ไม่รู้แล้ว)
 let morphSaveTimer = null;
 function saveMorphsNow() { if (morphSaveTimer) { clearTimeout(morphSaveTimer); morphSaveTimer = null; } try { writeJson(MORPH_FILE, morphStore); } catch (e) { console.error(`[${RES}] save morphs: ${e.message}`); } }
 function saveMorphs() { if (morphSaveTimer) return; morphSaveTimer = setTimeout(() => { morphSaveTimer = null; saveMorphsNow(); }, 2000); }
@@ -390,7 +396,9 @@ function morph(actor, target, id) {
     if (!saved) tell(`${nameOf(target)} → ${label} แล้ว แต่ไม่ได้บันทึกกับตัวละคร (ไม่พบ hmp-core / ตัวละคร) ออกเกมแล้วร่างจะหาย`, false);
     try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ }
   }).catch((e) => { console.warn(`[${RES}] save transmog ${nameOf(target)}: ${e && e.message}`); tell(`บันทึกร่างของ ${nameOf(target)} ไม่ได้: ${e && e.message}`, false); });
-  log("morph", actor, target, { transmog: id || "(คืนร่าง)" });
+  morphBy.delete(target.id);
+  const how = target === actor ? "self" : "admin"; if (id) morphBy.set(target.id, how);
+  log("morph", actor, target === actor ? null : target, id ? { transmog: id, name: label === id ? "" : label, how } : { back: true, how });
   if (target !== actor) { try { host() && host().notify(target, id ? `แอดมินแปลงร่างคุณเป็น ${label}` : "แอดมินคืนร่างเดิมให้คุณแล้ว"); } catch { /* ไม่เป็นไร */ } }
   return id ? `แปลง ${nameOf(target)} เป็น ${label} แล้ว` : `คืนร่างเดิมให้ ${nameOf(target)} แล้ว`;
 }
@@ -398,6 +406,9 @@ function morph(actor, target, id) {
 const forms = require(path.join(findResDir(), "server", "forms.js"))({
   RES, readJson, writeJson, file: path.join(DATA_DIR, "forms.json"), num, all, send, chat, log, err, posOf, host, apiOf, nameOf, subOf,
   refresh: () => { try { host() && host().refreshPage(MORPH_PAGE); } catch { /* ไม่เป็นไร */ } },
+  WorldObject: typeof WorldObject !== "undefined" ? WorldObject : null,
+  vec: (x, y, z) => (typeof Vector3 === "function" ? new Vector3(x, y, z) : { x, y, z }),
+  turn: (yaw) => { const h = (yaw * Math.PI) / 360; return typeof Quaternion === "function" ? new Quaternion(Math.cos(h), 0, 0, Math.sin(h)) : { w: Math.cos(h), x: 0, y: 0, z: Math.sin(h) }; },
   PlayerClass: typeof Player !== "undefined" ? Player : null, Fx: typeof Fx !== "undefined" ? Fx : null, Audio: typeof Audio !== "undefined" ? Audio : null,
   setTimeout: (fn, ms) => setTimeout(fn, ms), now: () => Date.now(),
 });
@@ -413,8 +424,8 @@ function morphState(p) {
     frog: forms.state(),
     version: VERSION, core: !!core(), api: typeof p.setTransmog === "function",
     cats: MORPH_CATS.map(([k, label, icon]) => ({ k, label, icon, n: morphList.filter((m) => m.cat === k).length })),
-    list: morphList, found: Object.keys(morphStore.found).length,
-    players: all().map((x) => ({ id: x.id, name: nameOf(x), sub: subOf(x), me: x === p, transmog: transmogOf(x) })),
+    list: morphList, fav: favOf(p),
+    players: all().map((x) => ({ id: x.id, name: nameOf(x), sub: subOf(x), me: x === p, transmog: transmogOf(x), by: morphBy.get(x.id) || "", form: forms.formOf(x) })),
   };
 }
 const MORPH_ACTS = {
@@ -422,14 +433,24 @@ const MORPH_ACTS = {
     const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
     const id = String(d.id || "");
     if (!MORPH_ID_RE.test(id) || !morphList.some((m) => m.id === id)) return err("ไม่รู้จักตัวละครนี้");
+    forms.back(t, "");   // เป็นสัตว์อยู่ = กลับเป็นคนก่อน
     return morph(a, t, id);
   },
   clear(a, d) {
     const t = all().find((x) => String(x.id) === String(d.target)); if (!t) return err("ไม่พบผู้เล่นนี้ (อาจออกไปแล้ว)");
-    return morph(a, t, "");
+    const was = forms.back(t, "");
+    if (!was || transmogOf(t)) return morph(a, t, "");
+    log("morph", a, t === a ? null : t, { back: true, how: t === a ? "self" : "admin" });
+    if (t !== a) { try { host() && host().notify(t, "แอดมินคืนร่างเดิมให้คุณแล้ว"); } catch { /* ไม่เป็นไร */ } }
+    return `คืนร่างเดิมให้ ${nameOf(t)} แล้ว`;
   },
   ...forms.acts,
-  rescan() { buildMorphs(); return `รายชื่อตัวละคร ${morphList.length} ตัว`; },
+  // v1.10.0 ดาว = เก็บไว้ใน "ใช้บ่อย" ของแอดมินคนนี้
+  fav(a, d) {
+    const id = String(d.id || ""), k = favKey(a); if (!FAV_RE.test(id) || !k) return err("ไม่รู้จักตัวนี้");
+    const l = favOf(a), on = !l.includes(id); if (on && l.length >= FAV_MAX) return err(`เก็บได้สูงสุด ${FAV_MAX} ตัว`);
+    morphStore.fav[k] = on ? [...l, id] : l.filter((x) => x !== id); saveMorphs(); return null;
+  },
 };
 // ฝั่งผู้เล่นส่งชื่อ NPC ที่เจอรอบตัวมา: ชื่อใหม่ที่เกมยอม = เพิ่มในรายชื่อ
 Events.onClient("pknpc:seen", (p, raw) => {
@@ -456,8 +477,8 @@ Events.on("chatCommand", (p, message, command) => {
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { forms.left(p); quiets.delete(p.id); inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
-let started = false, zoneTimer = null, formTimer = null;
+Events.on("playerDisconnected", (p) => { forms.left(p); morphBy.delete(p.id); quiets.delete(p.id); inZone.delete(p.id); areaSent.delete(p.id); where.delete(p.id); clearTimeout(checks.get(p.id)); checks.delete(p.id); });
+let started = false, zoneTimer = null, formTimer = null, stepTimer = null;
 function startUp() {
   if (started) return; started = true;
   if (!registerWithHost()) { let k = 0; const t = setInterval(() => { if (registerWithHost() || ++k > 30) clearInterval(t); }, 2000); }
@@ -465,6 +486,7 @@ function startUp() {
   buildMorphs();
   forms.start();
   formTimer = setInterval(forms.tick, 1000);
+  stepTimer = setInterval(forms.step, forms.STEP_MS);   // โนมเดินตามผู้เล่น
   if (!forms.bagReady()) { let k = 0; const t = setInterval(() => { if (forms.registerBag() || ++k > 30) clearInterval(t); }, 2000); }
   pushAll();   // restart ตอนมีคนอยู่: ส่งค่าใหม่ให้เลย
   const on = AREAS.filter(([k]) => cfg.areas[k].on).map(([k]) => `${k} ${cfg.areas[k].d}%`).join(", ") || "none";
@@ -480,7 +502,7 @@ setTimeout(startUp, 2000);
 Events.on("resourceStop", (name) => {
   if (name === "Portkey_Bag") forms.bagGone();
   if (name !== RES) return;
-  clearInterval(zoneTimer); clearInterval(formTimer);
+  clearInterval(zoneTimer); clearInterval(formTimer); clearInterval(stepTimer);
   forms.stop();
   saveNow(); saveMorphsNow();
   try { host() && host().unregisterPage(PAGE_ID); } catch { /* ไม่เป็นไร */ }

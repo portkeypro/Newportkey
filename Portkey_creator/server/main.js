@@ -18,7 +18,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_creator";
-const VERSION = "1.23.0";
+const VERSION = "1.24.0";
 const FEET = 95;                    // ตำแหน่งตัวละคร (กลางตัว) สูงกว่าพื้น ~95 ซม.
 const WORLD_BASE = 5000000;         // มิติส่วนตัวตอนแต่งตัว = WORLD_BASE + player.id
 const SESSION_MAX_MS = 30 * 60 * 1000;
@@ -985,10 +985,25 @@ const canSet = (p) => { const a = sx(); try { return !!(a && a.can(p, `${RES}.se
 const canOpen = (p) => { const a = sx(); try { return !!(a && (a.can(p, `${RES}.open`) || a.can(p, `${RES}.settings`))); } catch { return false; } };
 const pendingSpot = new Map(); // admin player.id -> name ที่รอ client ส่งตำแหน่งมา
 
+/** v1.24.0 ชื่อสถานที่ของจุดนี้ จากสถานที่และแผนที่ของ sixski-warp · อยู่ในเขต / ห่างไม่เกิน 25 เมตร = ชื่อตรงๆ · ไม่เกิน 150 เมตร = "ใกล้..." · ไม่มี = พิกัด */
+const AT_CM = 2500, NEAR_CM = 15000;
+function placeOf(s) {
+  if (!s) return "";
+  const xyz = `พิกัด ${s.x}, ${s.y}, ${s.z}`;
+  if (s.areaId && !OVERLAND(s.areaId)) return `แผนที่ ${s.areaId}`;
+  let list = [];
+  try {
+    const w = Exports.get("sixski-warp", "api");
+    list = [...w.areas().map((a) => ({ ...a, in: Number(a.r) * 100 })), ...w.pins().map((a) => ({ ...a, in: AT_CM }))];
+  } catch { return xyz; }   // ไม่ได้เปิด sixski-warp
+  const best = list.map((a) => ({ n: String(a.name || ""), d: Math.hypot(a.x - s.x, a.y - s.y, a.z - s.z), in: a.in })).filter((a) => a.n && a.d <= Math.max(a.in, NEAR_CM))
+    .sort((a, b) => (b.d <= b.in) - (a.d <= a.in) || a.d - b.d)[0];
+  return !best ? xyz : best.d <= best.in ? best.n : `ใกล้${best.n}`;
+}
 function pageState(p) {
   return {
     version: VERSION, canSet: canSet(p), canOpen: canOpen(p), form: canOpen(p) ? formState(p) : null,
-    points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null })), join: joinState,
+    points: POINTS.map((k) => ({ key: k, spot: settings.points[k] || null, place: placeOf(settings.points[k]) })), spotPlace: placeOf(settings.spot), join: joinState,
     foundations: { selectorOff: foundationsSelectorOff(), spawnSelectorOff: spawnSelectorOff() },
     s: { login: settings.login, letter: settings.letter, presets: settings.presets, heightLater: settings.heightLater, enabled: settings.enabled, spot: settings.spot, camera: settings.camera, hour: settings.hour, selfTime: settings.selfTime, isolate: settings.isolate, clearWeather: settings.clearWeather, hidden: settings.hidden, thai: settings.thai, thaiRequired: settings.thaiRequired },
     groups: GROUP_IDS, cameras: Object.keys(CAMERAS), open: sessions.size, done: Object.keys(chars).length,

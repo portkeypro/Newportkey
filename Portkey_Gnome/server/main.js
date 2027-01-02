@@ -270,6 +270,17 @@ function flushNow(name) { const s = stores[name]; if (s) flush(s, true); }
 function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็เล่นได้ */ } }
 const garden = createGarden({ work: workFor, RES, VERSION, store, save, flush: flushNow, put, drop, posOf, send, parse, can, host, bag, toast, online, carry, busy: (p) => demos.has(p.id), stow: stop, sizeOf: () => size, ANIM, lastErr: () => lastErr });
 const guard = (name, fn) => (p, raw) => { try { fn(p, raw); } catch (e) { console.error(`[${RES}] ${name} failed: ${e && e.message}`); } };
+// v0.7.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนไฟล์เสียงเดิมได้
+const SND_SLOTS = [{ k: "walk", name: "โนมเดินพึมพำ", def: `/${RES}/ui/snd/walk.mp3` }, { k: "cry", name: "โนมร้องตอนโดนจับ (ตัวเลือก \"เสียงที่ส่งมา\")", def: `/${RES}/ui/snd/cry.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of online()) send(p, "pkgn:snds", sndMap);
+}
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
+Events.onClient("pkgn:sndask", guard("sndask", (p) => send(p, "pkgn:snds", sndMap)));
 Events.onClient("pkgn:grab", guard("grab", garden.grab));
 Events.onClient("pkgn:miss", guard("miss", garden.miss));   // v0.5.0 กด F แต่เอื้อมไม่ถึงโนม
 Events.onClient("pkgn:keep", guard("keep", (p) => { const d = demos.get(p.id); if (d && d.wild && d.held && d.mode === "hold") garden.keep(p, d.wild); }));
@@ -338,6 +349,6 @@ function linkBag() { const b = bag(); if (b && !bagSeen) { try { garden.ensureIt
 const linkTimer = setInterval(() => { link(); linkBag(); }, 5000);
 // v0.7.1 ลงทะเบียนครั้งเดียวต่อการเปิดเมนูแอดมิน / กระเป๋า (เดิมทำซ้ำทุก 5 วินาที เพราะ Exports.get ให้ตัวใหม่ทุกครั้ง)
 Events.on("resourceStart", (name) => { if (name === "sixski-admin") hostSeen = null; else if (name === "Portkey_Bag") bagSeen = null; });
-Events.on("resourceStop", (name) => { if (name !== RES) return; econ.stop(); clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
+Events.on("resourceStop", (name) => { if (name !== RES) return; econ.stop(); clearInterval(sndTimer); clearTimeout(sndFirst); clearInterval(linkTimer); clearInterval(gardenTimer); for (const d of [...demos.values()]) stop(d.p); garden.stop(); for (const s of Object.values(stores)) if (s.timer) flush(s); });
 link(); linkBag(); econ.start();
 console.log(`[${RES}] v${VERSION} ready`);

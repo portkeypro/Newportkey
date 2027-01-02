@@ -156,7 +156,9 @@ function byDetail(type, d, c) {
     return set("ตั้งค่าการเดินทาง", c.rest(d));
   }
   if (type === "morph") {
-    if (d.frog || d.transmog) { const id = d.frog || d.transmog, back = /คืนร่าง/.test(id); return { k: "play.morph", x: `${back ? "คืนร่าง" : `แปลงร่าง${c.t ? ` ${c.t}` : ""}เป็น ${d.frog ? "กบ" : c.name("morph", id)}`}${back && c.t ? `ให้ ${c.t}` : ""}` }; }
+    // v1.40.0 บอกแยกว่าแปลงแบบไหน: แอดมินแปลงให้ / แปลงตัวเอง / กินช็อกโกแลตกบ / คืนร่าง
+    if (d.back) return { k: "play.morph", x: `[คืนร่าง] คืนร่างเดิมให้${c.t ? ` ${c.t}` : "ตัวเอง"}` };
+    if (d.how) { const to = d.name || (d.transmog && c.name("morph", d.transmog)) || d.form || d.transmog; return { k: "play.morph", x: d.how === "frog" ? `[กินช็อกโกแลตกบ] เป็น ${to}` : d.how === "admin" ? `[แอดมินแปลงให้] แปลง ${c.t} เป็น ${to}` : `[แปลงตัวเอง] เป็น ${to}` }; }
     return set("ตั้งค่าแปลงร่าง", c.rest(d));
   }
   if (type === "clothesFly" && d.on != null) return { k: "play.clothes", x: d.on ? "ใส่ชุดบิน" : "ถอดชุดบิน", s: d.why };

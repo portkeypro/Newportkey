@@ -335,6 +335,17 @@ tests.push(["v1.13.1 หน้าแอดมินและไอเท็ม�
   Object.defineProperty(w.apis, "sixski-admin", { get: () => (w.off ? null : { ...real }) }); w.fire("resourceStart", "sixski-admin"); w.wait(1); assert.strictEqual(n, 1);
   for (let i = 0; i < 5; i++) w.link(); assert.strictEqual(n, 1); w.off = true; w.link(); w.off = false; w.link(); assert.strictEqual(n, 2); w.fire("resourceStart", "sixski-admin"); w.wait(1); assert.strictEqual(n, 3); 
 }]);
+test("v1.13.0 📍 จุดเล่นเสียง: ลงทะเบียน 7 จุดกับ Portkey_Effects · ส่งเสียงที่เลือกให้ผู้เล่น · เข้าเกมใหม่ได้ด้วย", () => {
+  const regs = [], fx = { soundSlots: (res, list) => { regs.push([res, list]); return { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" }; } };
+  const W = makeWorld({}, { apis: { Portkey_Effects: fx } }), p = W.player(1, "a", "Harry");
+  W.wait(2);
+  assert.strictEqual(regs[0][0], "Portkey_Treasure");
+  assert.strictEqual(regs[0][1].map((x) => x.k).join(), "near,alarm,wrong,bite,coins,tick,tock");
+  assert.ok(regs[0][1].every((x) => /^\/Portkey_Treasure\/ui\/sounds\/\w+\.mp3$/.test(x.def) && x.name));
+  assert.deepStrictEqual(p.last("pktr:snds"), { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" });
+  p.sent.length = 0; W.client(p, "pktr:hello");
+  assert.deepStrictEqual(p.last("pktr:snds"), { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" });
+});
 let bad = 0;
 console.log("Portkey_Treasure server");
 for (const [name, fn] of tests) { try { fn(); console.log(`  ✓ ${name}`); } catch (e) { bad++; console.log(`  ✗ ${name}\n    ${String(e.stack).split("\n").slice(0, 14).join("\n    ")}`); } }

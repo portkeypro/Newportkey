@@ -125,6 +125,7 @@
 <script>
   const $ = (i) => document.getElementById(i);
   const parse = (d) => { if (typeof d !== "string") return d; try { return JSON.parse(d); } catch { return null; } };
+  let SM = {};   // v1.23.0 📍
   const on = (n, f) => window.addEventListener(n, (e) => f(parse(e.detail)));
   const send = (n, d) => { if (typeof callEvent === "function") callEvent(n, JSON.stringify(d || {})); };
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -285,14 +286,18 @@
         src.buffer = b; src.connect(f); f.connect(a); a.connect(c.destination); src.start(t);
       } catch (e) {}
     };
+    // v1.23.0 📍 เสียงที่แอดมินเลือก: true = เล่นแทนแล้ว
+    const slot = (k, g) => { const u = SM[k]; if (!u) return false; const v = vol(); if (!v) return true;
+      if (/^wwise:/.test(u)) { if (typeof window.callEvent === "function") window.callEvent("pot:gsnd", JSON.stringify({ ev: u, k, sec: 4 })); return true; }
+      try { const a = new Audio(u); a.volume = Math.min(1, g * v); const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} return true; };
     const file = (name, g) => { const v = vol(); if (!v) return; try { const a = new Audio(`sfx/${name}.mp3`); a.volume = Math.min(1, g * v); const pr = a.play(); if (pr && pr.catch) pr.catch(() => {}); } catch (e) {} };
     const blub = () => { const f = 180 + Math.random() * 260; tone("sine", f, f * 2.2, 0.09 + Math.random() * 0.06, 0.05); };
     return {
       open() { tone("sine", 320, 1400, 0.45, 0.12); tone("triangle", 660, 2200, 0.35, 0.05, 0.08); noise(0.35, 0.05, 2400); this.loopOn(); },
       close() { this.loopOff(); tone("sine", 900, 260, 0.3, 0.09); },
       tick() { tone("triangle", 1500, 1100, 0.05, 0.06); },
-      brew() { file("drip", 0.9); noise(0.6, 0.08, 1200, 0.12); for (let i = 0; i < 4; i++) setTimeout(blub, 150 + i * 110); },
-      collect() { file("chime", 0.8); file("sparkle", 0.5); },
+      brew() { if (!slot("brew", 0.9)) file("drip", 0.9); noise(0.6, 0.08, 1200, 0.12); for (let i = 0; i < 4; i++) setTimeout(blub, 150 + i * 110); },
+      collect() { if (slot("collect", 0.8)) return; file("chime", 0.8); file("sparkle", 0.5); },
       cancel() { tone("sawtooth", 500, 140, 0.35, 0.05); },
       loopOn() { if (loop || !vol()) return; loop = setInterval(() => { if (!vol()) return this.loopOff(); if (Math.random() < 0.7) blub(); }, 260); },
       loopOff() { if (loop) clearInterval(loop); loop = null; },
@@ -332,6 +337,7 @@
   on("pot:ui", (d) => { if (!d) return; D = d; sentBrew = 0; shownAt = Date.now(); if (!open) Sfx.open(); if (!open) pos = d.pos && Number.isFinite(d.pos.x) ? { x: d.pos.x, y: d.pos.y, z: Number.isFinite(d.pos.z) ? d.pos.z : Z_DEF } : null; open = true; $("panel").classList.add("show"); place(); drawHint(); draw(); Sfx.apply(); });
   on("pot:hide", () => hide(false));
   on("pot:quiet", () => { quiet = true; });
+  on("pot:snds", (d) => { SM = d || {}; });   // v1.23.0 📍
   // v1.8.0 ป้ายเหนือหม้อ: client ส่งตำแหน่งบนจอ (0–1) + ยาในหม้อ · นับถอยหลังเองทุกวินาทีระหว่างรอตำแหน่งใหม่
   let tagData = [], tagAt = 0;
   const tagEls = new Map(); // station id -> { el, html } · เปลี่ยนแค่ตำแหน่ง ไม่สร้างรูปใหม่ทุกรอบ (ไม่กระพริบ)
