@@ -40,6 +40,7 @@
     if (id === null || id === undefined || (typeof id === "number" && id < 0)) return;
     view = id;
     try { Web.on(id, "tr:ready", () => flush(id)); } catch (e) { warn("Web.on", e); }
+    try { Web.on(id, "tr:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } }); } catch (e) { warn("Web.on gsnd", e); }
     setTimeout(() => flush(id), 2000); // สำรอง: สัญญาณ ready มาไม่ถึง
   }
   // แจ้งเตือนกลาง (sixski-hud 3.2.0 ขึ้นไป) · ไม่มี = ใช้แบบเดิม
@@ -420,6 +421,9 @@
   on("pktr:notify", (raw) => tell("tr:toast", parse(raw)));
   on("pktr:got", (raw) => tell("tr:got", parse(raw)));
   on("pktr:sound", (raw) => emit("tr:sound", parse(raw)));
+  // v1.13.0 📍 เสียงที่แอดมินเลือก · เสียงของเกม = ให้ Portkey_Effects เล่น
+  let snds = {};
+  on("pktr:snds", (raw) => { snds = parse(raw) || {}; emit("tr:snds", snds); });
   on("pktr:bite", () => emit("tr:bite", {}));
   on("pktr:poison", (raw) => both("tr:poison", parse(raw)));
   on("pktr:watch", (raw) => {

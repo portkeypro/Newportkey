@@ -123,7 +123,7 @@ test("เปิดแล้วสร้างไอเท็มวัตถุ�
   assert.deepStrictEqual(B.cats.map((c) => c.id), ["potioning", "potion"]);
   assert.ok(fs.existsSync(path.join(dir, "config.json")), "config written");
   assert.strictEqual(W.errors.length, 0, W.errors.join("\n"));
-  assert.ok(W.logs.some((l) => l.includes("v1.22.0 ready")));
+  assert.ok(W.logs.some((l) => l.includes("v1.23.0 ready")));
 });
 
 test("เหยื่อตกปลาที่มีอยู่แล้ว ไม่ถูกเขียนทับชื่อ/หมวด", () => {
@@ -1454,6 +1454,15 @@ test("v1.19.0 สูตรที่ยังปรุงไม่ได้: ว�
 });
 
 let pass = 0;
+test("v1.23.0 📍 จุดเล่นเสียง 2 จุด ลงทะเบียนกับ Portkey_Effects · ส่งเสียงที่เลือกให้ทุกคน · เข้าใหม่ก็ได้", () => {
+  const regs = [], M = { brew: "wwise:potion_bubble", collect: "/Portkey_Effects/ui/sounds/pop.mp3" };
+  const W = makeWorld(tmp(), { apis: { Portkey_Effects: { soundSlots: (res, list) => { regs.push([res, list]); return M; } } } }), p = W.player(1, "a", "A");
+  W.flush();
+  assert.strictEqual(regs[0][0], "Portkey_Potion"); assert.strictEqual(regs[0][1].map((x) => x.k).join(), "brew,collect");
+  assert.ok(regs[0][1].every((x) => /^\/Portkey_Potion\/ui\/sfx\/\w+\.mp3$/.test(x.def) && x.name));
+  assert.strictEqual(JSON.stringify(W.last(p, "pkpot:snds")), JSON.stringify(M));
+  p.sent.length = 0; W.client(p, "pkpot:hello"); assert.strictEqual(JSON.stringify(W.last(p, "pkpot:snds")), JSON.stringify(M));
+});
 for (const [name, fn] of tests) {
   try { fn(); pass++; console.log(`  ✓ ${name}`); }
   catch (e) { console.log(`  ✗ ${name}\n    ${e && e.stack ? e.stack.split("\n").slice(0, 14).join("\n    ") : e}`); }

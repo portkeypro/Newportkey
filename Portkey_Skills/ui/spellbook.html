@@ -19,7 +19,7 @@
   .hr { height: 2px; background: linear-gradient(90deg, transparent, #a5824c 12%, #a5824c 88%, transparent); margin: 10px 0 14px; position: relative; flex: none; } .hr::after { content: ""; position: absolute; left: 50%; top: -4px; width: 10px; height: 10px; margin-left: -5px; background: #a5824c; transform: rotate(45deg); }
   .xp { display: flex; align-items: center; gap: 12px; margin: -4px 0 12px; flex: none; } .xp b { font-size: 19px; font-weight: 600; white-space: nowrap; } .xp div { flex: 1; height: 14px; background: #d9cbb2; border: 2px solid #a5824c; padding: 1px; } .xp i { display: block; height: 100%; background: #604940; }
   /* แถบข้าง = ป้ายหนังสอดใต้ขอบกระดาษ · หน้าที่เปิดอยู่ = แผ่นกระดาษที่ยื่นออกมาจากหน้านั้นเอง */
-  .tabs { position: absolute; left: 1318px; top: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .tabs.end { top: auto; bottom: 92px; }
+  .tabs { position: absolute; left: 1318px; top: 96px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; } .tabs.end { top: auto; bottom: 92px; } .tabs.look { top: 372px; } .tabs.look span { width: 122px; text-align: center; font-size: 15px; font-weight: 600; color: #e3c485; text-shadow: 0 1px 2px #000; }
   .tab { position: relative; width: 122px; height: 62px; padding: 0 0 0 10px; text-align: center; font-size: 20px; font-weight: 600; color: #e3c485; text-shadow: 0 1px 1px #000, 0 -1px 0 #0008; border-radius: 0 9px 9px 0;
     background: linear-gradient(90deg, #000c 0, #0005 9px, #0000 26px), linear-gradient(#fff2, #0000 18%, #0000 78%, #0006), url(img/leather.jpg) center / 220px; box-shadow: 4px 6px 10px #0008, inset 0 0 0 1px #1a0f0a; transition: width .18s; }
   .tab::after { content: ""; position: absolute; inset: 6px 6px 6px -2px; border: 1.5px solid #c9a24e; border-left: 0; border-radius: 0 5px 5px 0; opacity: .75; }
@@ -84,12 +84,24 @@
   };
   const LOCK = '<svg class="pad" viewBox="0 0 24 24"><path d="M7 11V8a5 5 0 0 1 10 0v3" fill="none" stroke="#604940" stroke-width="3"/><rect x="4" y="10" width="16" height="12" fill="#D1AA6C" stroke="#604940" stroke-width="2"/></svg>';
   const short = (en) => { const w = String(en).split(/[ -]/).filter(Boolean); return (w.length > 1 ? w[0][0] + w[1][0] : (w[0] || "?").slice(0, 2)).toUpperCase(); };
-  let S = null, L = null, tab = "spell", sel = null, modal = null, images = [], drag = null;   // sel = { kind, key }
+  let S = null, L = null, R0 = null, L0 = null, look = "", tab = "spell", sel = null, modal = null, images = [], drag = null;   // sel = { kind, key }
+  // v1.24.0 แอดมินดูแบบนักเรียน: "" = แอดมิน · "y1" = ปี 1 · "y2" = ปี 2-7 · แค่เปลี่ยนสิ่งที่แสดง ไม่ส่งอะไรไปเซิร์ฟ
+  // นักเรียนที่เพิ่งเริ่ม: มีแค่คาถาเริ่มต้น ที่เหลือรอคัมภีร์
+  function see() {
+    if (!R0 || !R0.look || !R0.staff) look = "";
+    if (!look) { S = R0; L = L0; return; }
+    const first = look === "y1", start = R0.look.start, pick = (l) => l.filter((x) => !first || x.y1 || (x.game && start.includes(x.key)));
+    S = { ...R0, staff: false, head: false, canScroll: false, players: [], blocked: null, first, year: first ? 1 : 2, lv: null, sets: 1,
+      spells: pick(R0.spells).map((x) => ({ ...x, own: start.includes(x.key), scroll: false })),
+      talents: R0.talents.filter((t) => !first || t.y1).map((t) => ({ ...t, own: false, scroll: false, why: `เรียนได้ตอนเลเวล ${t.lv}${first && R0.look.cap && t.lv > R0.look.cap ? ` (ปี 1 ตันที่เลเวล ${R0.look.cap})` : ""}` })) };
+    L = null;
+    if (sel && !selected()) sel = null;
+  }
   const spell = (k) => (S ? S.spells.find((x) => x.key === k) : null);
   const selected = () => (sel && S ? (sel.kind === "talent" ? S.talents : S.spells).find((x) => x.key === sel.key) || null : null);
   const tile = (x) => (x ? `<div class="f c"><div class="i c c-${esc(x.cat)}"${x.img ? ` style="background-image:url('${esc(x.img)}')"` : ""}>${x.img ? "" : GLYPH[x.key] ? `<svg viewBox="0 0 64 64">${GLYPH[x.key]}</svg>` : esc(short(x.en))}</div></div>` : `<div class="f c"><div class="i e c"></div></div>`);
   const frame = (body) => `<div class="fr c"><div class="gd c"><div class="pp c">${body}</div></div></div>`;
-  const yearText = () => (S.staff ? "แอดมิน" : S.year > 7 ? "จบการศึกษา" : S.year ? `ปี ${S.year}` : "");
+  const yearText = () => (look ? (look === "y1" ? "ดูแบบปี 1" : "ดูแบบปี 2-7") : S.staff ? "แอดมิน" : S.year > 7 ? "จบการศึกษา" : S.year ? `ปี ${S.year}` : "");
   // ข้อความสถานะของคาถา
   const spellNote = (x) => (x.own ? "ใช้ได้" : x.scroll ? "มีคัมภีร์แล้ว กดเรียนในกระเป๋า" : "รอคัมภีร์จากอาจารย์");
   const spellTag = (x) => (x.own ? "ใช้ได้" : x.scroll ? "มีคัมภีร์แล้ว" : "รอคัมภีร์");   // แบบสั้น ใต้รูป
@@ -116,7 +128,7 @@
   const byYear = (list) => [list.filter((x) => x.y1), list.filter((x) => !x.y1)];
   function spellPage() {
     const base = S.spells.filter((x) => x.cat === "essential"), [y1, rest] = byYear(S.spells.filter((x) => x.cat !== "essential")), cls = S.first ? "g big" : "g";
-    const left = `${setsHtml()}${sub("คาถาพื้นฐาน", "ไม่ต้องวางช่อง")}<div class="g base">${base.map(cell).join("")}</div>${S.sets < 3 ? `<div class="n" style="margin-top:auto;line-height:1.5;font-size:15px">ลากคาถาไปใส่ช่อง หรือคลิกคาถาแล้วคลิกช่อง<br>คลิกขวาที่ช่องเพื่อเอาออก${S.sets > 1 ? " · หมุนลูกกลิ้งเพื่อสลับชุด" : ""}</div>` : ""}`;
+    const left = `${setsHtml()}${sub("คาถาพื้นฐาน", "ไม่ต้องวางช่อง")}<div class="g base">${base.map(cell).join("")}</div>${S.sets < 3 ? `<div class="n" style="margin-top:auto;line-height:1.5;font-size:15px">${look ? "ดูอย่างเดียว เหมือนนักเรียนที่เพิ่งเริ่ม<br>สกิลของคุณยังเป็นแบบแอดมิน" : `ลากคาถาไปใส่ช่อง หรือคลิกคาถาแล้วคลิกช่อง<br>คลิกขวาที่ช่องเพื่อเอาออก${S.sets > 1 ? " · หมุนลูกกลิ้งเพื่อสลับชุด" : ""}`}</div>` : ""}`;
     const other = rest.length ? `${sub(S.first ? "คาถาอื่นที่มีแล้ว" : "ปี 2 ถึงปี 7", S.first ? "" : learned(rest, "คาถา"))}<div class="${cls}">${rest.map(cell).join("")}</div>` : "";
     const right = `${head("คาถาปี 1", learned(y1, "คาถา"))}${S.blocked ? `<div class="warn c">ตอนนี้ร่ายเวทไม่ได้: ${esc(S.blocked)}</div>` : ""}<div class="sc" id="sc"><div class="${cls}">${y1.map(cell).join("")}</div>${other}${S.first ? `<div class="note">คาถาปี 2 ขึ้นไป จะแสดงเมื่อเลื่อนชั้น</div>` : ""}</div>${editor()}`;
     return pages(left, right);
@@ -162,7 +174,7 @@
     const tops = ["sc", "sc2"].map((id) => ($(id) ? $(id).scrollTop : 0));
     if (!S) { $("bk").innerHTML = wrap(`<div class="pg L"><div class="hd"><h1>สมุดคาถา</h1><span class="n">กำลังโหลด…</span></div><div class="hr"></div></div>`); return; }
     const mark = (k, l) => `<button class="tab${tab === k ? " on" : ""}" data-tab="${k}">${l}</button>`;
-    $("bk").innerHTML = `${wrap(`${tab === "talent" ? talentPage() : spellPage()}<div class="tabs">${mark("spell", "คาถา")}${mark("talent", "Talent")}</div>`)}${modalHtml()}`;
+    $("bk").innerHTML = `${wrap(`${tab === "talent" ? talentPage() : spellPage()}<div class="tabs">${mark("spell", "คาถา")}${mark("talent", "Talent")}</div>${R0.look ? `<div class="tabs look"><span>ดูแบบ</span>${[["", "แอดมิน"], ["y1", "ปี 1"], ["y2", "ปี 2-7"]].map(([k, l]) => `<button class="tab${look === k ? " on" : ""}" data-look="${k}">${l}</button>`).join("")}</div>` : ""}`)}${modalHtml()}`;
     ["sc", "sc2"].forEach((id, i) => { if ($(id)) $(id).scrollTop = tops[i]; });
   }
   // ---------- เปิดปก + พลิกหน้า ----------
@@ -230,19 +242,20 @@
     }
     if ((b = q("[data-to-player]"))) { act("scroll", { sid: b.dataset.toPlayer, kind: sel.kind, key: sel.key === "basic_cast" ? "stupefy" : sel.key, count: 1 }); modal = null; return render(); }
     if (modal) return;
+    if ((b = q("[data-look]"))) { look = b.dataset.look; see(); for (const id of ["sc", "sc2"]) if ($(id)) $(id).scrollTop = 0; return render(); }
     if ((b = q("[data-tab]"))) return flip(b.dataset.tab);
-    if ((b = q("[data-slot]"))) { const x = sel && sel.kind === "spell" ? selected() : null; if (x && x.own && x.slot) place(Number(b.dataset.set), Number(b.dataset.slot), x.key); return; }
+    if ((b = q("[data-slot]"))) { const x = sel && sel.kind === "spell" ? selected() : null; if (x && x.own && x.slot && !look) place(Number(b.dataset.set), Number(b.dataset.slot), x.key); return; }
     if ((b = q("[data-spell]"))) { sel = { kind: "spell", key: b.dataset.spell }; return render(); }
     if ((b = q("[data-talent]"))) { sel = { kind: "talent", key: b.dataset.talent }; return render(); }
   });
-  document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = e.target.closest("[data-slot]"); if (b && !modal && !closed && !busy) place(Number(b.dataset.set), Number(b.dataset.slot), null); });
+  document.addEventListener("contextmenu", (e) => { e.preventDefault(); const b = e.target.closest("[data-slot]"); if (b && !modal && !closed && !busy && !look) place(Number(b.dataset.set), Number(b.dataset.slot), null); });
   document.addEventListener("input", (e) => { if (e.target.id === "q" && modal) { modal.q = e.target.value; $("im").innerHTML = imagesHtml(); } });
   // ลากวาง (ทำเอง ไม่ใช้ drag ของเบราว์เซอร์)
   document.addEventListener("mousedown", (e) => {
     drag = null; if (e.button !== 0 || modal || !S || closed || busy) return;
     const a = e.target.closest("[data-spell]"), b = e.target.closest("[data-slot]");
     const key = a ? a.dataset.spell : b && L ? L.sets[Number(b.dataset.set)][Number(b.dataset.slot)] : null, x = key ? spell(key) : null;
-    if (x && x.own && x.slot) drag = { x, sx: e.clientX, sy: e.clientY, moved: false };
+    if (x && x.own && x.slot && !look) drag = { x, sx: e.clientX, sy: e.clientY, moved: false };
   });
   const over = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY); return el ? el.closest("[data-slot]") : null; };
   document.addEventListener("mousemove", (e) => {
@@ -271,8 +284,8 @@
   const listen = (ev, fn) => window.addEventListener(ev, (e) => { let d = e.detail; if (typeof d === "string") { try { d = JSON.parse(d); } catch { d = null; } } if (d) fn(d); });
   let got = false;
   const paint = () => { if (drag && drag.moved && !drag.done) return; const q = document.activeElement && document.activeElement.id === "q"; render(); if (q && $("q")) { $("q").focus(); $("q").setSelectionRange(99, 99); } };
-  listen("bk:state", (d) => { got = true; S = d; paint(); });
-  listen("bk:slots", (d) => { L = d; paint(); });
+  listen("bk:state", (d) => { got = true; R0 = d; see(); paint(); });
+  listen("bk:slots", (d) => { L0 = d; see(); paint(); });
   listen("bk:images", (d) => { images = d.first ? d.list : images.concat(d.list); if (modal && modal.type === "img") $("im").innerHTML = imagesHtml(); });
   const fit = () => { $("stage").style.transform = `scale(${0.86 * Math.min(window.innerWidth / 1920, window.innerHeight / 1080)})`; };
   fit(); window.addEventListener("resize", fit); render(); shut();

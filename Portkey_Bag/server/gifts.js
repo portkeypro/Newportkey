@@ -185,7 +185,7 @@ module.exports = function createGifts(D) {
     save("players"); keep();
     noteTo(player, "gift", itemNote(id, 1), `ได้รับ ${p.name}`);
     log("giftUse", player, null, { code, name: p.name }); refreshBag(player);
-    return [`ใช้โค้ดสำเร็จ ได้ ${p.name} · กด ${String(settings.keys.bag || "F5").toUpperCase()} แล้วเปิดกล่องในกระเป๋า`, true];
+    return [`ใช้โค้ดสำเร็จ ได้ ${p.name} · กด ${String(settings.keys.bag || "F5").toUpperCase()} แล้วเปิดกล่องในกระเป๋า`, true, p.name];
   }
 
   // ---------------- หน้าแอดมิน ----------------

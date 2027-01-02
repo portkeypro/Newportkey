@@ -47,7 +47,9 @@
       f.type = "lowpass"; f.frequency.value = 1400; h.gain.value = 0.18; s.buffer = b; s.connect(f).connect(h).connect(ac.destination); s.start(t);
     } catch (e) { /* เครื่องนี้เล่นเสียงไม่ได้ */ }
   }
+  let stay = false;   // แอดมินแปลงให้: ไม่มีเวลาหมด
   function tick() {
+    if (stay) { $("sec").textContent = ""; $("unit").textContent = ""; $("box").style.setProperty("--p", "100%"); $("box").classList.remove("low"); return; }
     const left = Math.max(0, until - Date.now()), s = Math.ceil(left / 1000);
     $("sec").textContent = s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : s;
     $("unit").textContent = s >= 60 ? "นาที" : "วินาที";
@@ -64,6 +66,7 @@
     $("em").textContent = d.em || "🐸"; $("nm").textContent = d.th || ""; $("nm").className = String(d.th || "").length > 12 ? "long" : "";
     const im = $("pic"); im.onload = () => { im.hidden = false; $("em").hidden = true; }; im.onerror = () => { im.hidden = true; $("em").hidden = false; };
     if (d.img) im.src = d.img; else im.onerror();
+    stay = d.stay === true;
     const left = Math.max(1, Number(d.left) || 1); until = Date.now() + left; full = again ? Math.max(full, left) : left;
     $("box").classList.add("on"); tick(); if (!again) poof();
   });

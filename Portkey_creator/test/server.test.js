@@ -21,8 +21,9 @@ const emitted = [];
 global.Events = { on: (n, f) => handlers.set(n, f), onClient: (n, f) => client.set(n, f), emit(n, d) { emitted.push([n, d]); } };
 global.Exports = {
   register: (n, v) => exportsMap.set(n, v),
-  get: (res, n) => (n !== "api" ? null : res === "sixski-admin" ? sixski : res === "Portkey_Bag" ? bagFake : null),
+  get: (res, n) => (n !== "api" ? null : res === "sixski-admin" ? sixski : res === "Portkey_Bag" ? bagFake : res === "sixski-warp" ? warpFake : null),
 };
+let warpFake = null;
 // กระเป๋าจำลอง
 const cards = new Map(), bagMenus = new Map(), bagItems = {}, bagMsgs = [];
 const bagFake = {
@@ -92,7 +93,7 @@ test("เริ่มทำงาน: สร้างไฟล์ตั้งค
   assert.ok(s.installedAt >= before);
   assert.ok(pages.has("pkcreator"));
   assert.deepStrictEqual(sixski.permList.list.map((x) => x[0]), ["settings", "open"]);
-  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.23.0");
+  assert.ok(exportsMap.get("api") && exportsMap.get("api").version === "1.24.0");
 });
 
 test("แอดมินไม่มีสิทธิ์ ตั้งค่าไม่ได้ · มีสิทธิ์ตั้งจุดได้", () => {
@@ -794,6 +795,13 @@ test("v1.4.0 จุดเข้าเซิร์ฟ: ตั้งตรงท�
   assert.strictEqual(S.settings().points.join, undefined);
   assert.deepStrictEqual(World.spawn, before, "คืนจุดเดิมของเกม / hmp-spawn");
   assert.ok(page.act(admin, "pointHere", { key: "nope" }).error);
+});
+test("v1.24.0 ชื่อสถานที่ของจุด: อยู่ในเขต · ใกล้ · ไกล = พิกัด · แมปอื่น · ไม่มี sixski-warp", () => {
+  const admin = players.find((x) => x.id === 1), page = pages.get("pkcreator"), at = (x, areaId = "Overland") => { admin.location = () => ({ areaId }); page.act(admin, "pointHere", { key: "newChar" }); client.get("pkcreator:where")(admin, JSON.stringify({ x, y: 0, z: 0, yaw: 0 })); return page.state(admin).points[1].place; };
+  assert.strictEqual(at(0), "พิกัด 0, 0, 0");
+  warpFake = { areas: () => [{ id: "h", name: "ห้องโถงใหญ่", x: 0, y: 0, z: 0, r: 30 }], pins: () => [{ id: "s", name: "สถานีรถไฟ", x: 20000, y: 0, z: 0 }] };
+  assert.strictEqual(at(2900), "ห้องโถงใหญ่"); assert.strictEqual(at(9000), "ใกล้ห้องโถงใหญ่"); assert.strictEqual(at(18000), "สถานีรถไฟ"); assert.strictEqual(at(90000), "พิกัด 90000, 0, 0"); assert.strictEqual(at(0, "Dungeon9"), "แผนที่ Dungeon9");
+  warpFake = null; page.act(admin, "pointClear", { key: "newChar" }); assert.strictEqual(page.state(admin).points[1].place, "");
 });
 test("v1.16.0 ไม่ตั้งจุดฟื้นเองแล้ว (sixski-hud ทำที่เดียว) · ตัวละครใหม่ = จุดเกิดตัวละครใหม่", async () => {
   const admin = players.find((x) => x.id === 1);

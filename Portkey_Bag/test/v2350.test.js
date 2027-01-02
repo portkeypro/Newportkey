@@ -24,7 +24,15 @@ ok("pack in use by code can't be deleted", /โค้ด/.test(act("packDel", { 
 const had = acc().items[gid] || 0;
 ok("/code in chat works, any case", /สำเร็จ/.test(S.say("code", "NewYear27")) && acc().items[gid] === had + 1, S.says);
 ok("second use refused", /ใช้โค้ดนี้ไปแล้ว/.test(S.say("code", "newyear27")));
-ok("no argument = how to", /พิมพ์ \/code/.test(S.say("code")));
+{ // v2.39.0 หน้าต่างกรอกโค้ด
+  const got = [], real = S.p.emit; S.p.emit = (e, d) => got.push([e, JSON.parse(d)]);
+  S.says.length = 0; const t = S.say("code"); ok("/code alone opens the window, says nothing", !t && got.some(([e, d]) => e === "pkbag:ui" && d.view === "code"), got);
+  const win = (c) => { got.length = 0; S.handlers["pkbag:code"](S.p, { code: c }); return (got.find(([e]) => e === "pkbag:codeDone") || [])[1]; };
+  act("codeSave", { code: "WINDOW1", pack: p.id, once: false }); const n = acc().items[gid]; const a = win(" window1 ");
+  ok("window: box received, name shown", a.ok === true && a.text === "ได้รับ ของbขวัญ แล้ว" && acc().items[gid] === n + 1, a);
+  ok("window: wrong / empty / odd input", win("NOPE99").text === "ไม่มีโค้ดนี้ ตรวจตัวสะกดอีกครั้ง" && win("").ok === false && win({ x: 1 }).ok === false);
+  S.p.emit = real; acc().items[gid] = n;
+}
 let H = S.R("host()"); H.charId = () => "77";
 ok("another character: limit reached", /ครบจำนวน/.test(S.say("code", "NEWYEAR27")));
 H.charId = () => ""; ok("character not ready", /รอตัวละคร/.test(S.say("code", "NEWYEAR27"))); H.charId = () => "77";

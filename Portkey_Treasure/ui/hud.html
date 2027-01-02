@@ -54,7 +54,11 @@
   const text = (id, t) => { const e = $(id); if (e.textContent === (t || "") && e.hidden === !t) return; e.textContent = t || ""; e.hidden = !t; if (t && e.classList.contains("bar")) fit(e); };
   const clock = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`; };
   function hint() { text("hint", hunt && hunt.phase === "hunt" && close ? hunt.hint : ""); }
-  function play(name) { if (!SND[name]) return; try { const a = new Audio(`sounds/${SND[name]}.mp3`); a.volume = 0.5; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ } }
+  // v1.13.0 📍 เสียงที่แอดมินเลือกจากคลังเสียง: ไฟล์ = เล่นจากคลัง · wwise: = ให้เกมเล่น
+  let SM = {};
+  const gsnd = (ev, k, sec) => { if (typeof window.callEvent === "function") window.callEvent("tr:gsnd", JSON.stringify({ ev, k, sec: sec || 4 })); };
+  const src = (k, def) => (SM[k] && !/^wwise:/.test(SM[k]) ? SM[k] : def);
+  function play(name) { if (!SND[name]) return; if (/^wwise:/.test(SM[name] || "")) return gsnd(SM[name], name); try { const a = new Audio(src(name, `sounds/${SND[name]}.mp3`)); a.volume = 0.5; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ } }
   function second() {
     const n = Date.now();
     text("left", leftAt && hunt && leftAt > n ? `เหลือเวลาเคอร์ฟิว ${clock(leftAt - n)}` : "");
@@ -69,7 +73,9 @@
   const beat = { d: -1, vol: 0, n: 0, last: 0, timer: 0, pool: null };
   function tick() {
     if (beat.d < 0) return;
-    if (!beat.pool) beat.pool = Array.from({ length: 6 }, (_, i) => new Audio(`sounds/${i % 2 ? "tock" : "tick"}.mp3`)); // สลับใช้ เสียงถี่ ๆ ไม่ตัดกัน
+    if (!beat.pool) beat.pool = Array.from({ length: 6 }, (_, i) => new Audio(src(i % 2 ? "tock" : "tick", `sounds/${i % 2 ? "tock" : "tick"}.mp3`))); // สลับใช้ เสียงถี่ ๆ ไม่ตัดกัน
+    const gk = beat.n % 2 ? "tock" : "tick";
+    if (/^wwise:/.test(SM[gk] || "")) { beat.n++; beat.last = Date.now(); gsnd(SM[gk], "clock", 2); beat.timer = setTimeout(tick, gapOf(beat.d)); return; }
     const a = beat.pool[beat.n++ % 6]; beat.last = Date.now();
     try { a.volume = Math.max(0, Math.min(1, (beat.vol / 100) * (0.55 + 0.45 * (1 - Math.min(1, beat.d / 200))))); a.currentTime = 0; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ }
     beat.timer = setTimeout(tick, gapOf(beat.d));
@@ -137,6 +143,7 @@
     "tr:got"(d) { const G = $("got"); G.replaceChildren(...(d.list || []).slice(0, 8).map((t) => { const e = document.createElement("div"); e.className = "bar good"; e.textContent = `+ ${t}`; return e; })); G.hidden = false; [...G.children].forEach(fit); clearTimeout(gotT); gotT = setTimeout(() => { G.hidden = true; }, 5000); },
     "tr:clock"(d) { clockSet(d); },
     "tr:sound"(d) { play(d.name); },
+    "tr:snds"(d) { SM = d || {}; beat.pool = null; },   // v1.13.0 📍
     "tr:bite"() { const V = $("veil"); V.classList.add("bite"); clearTimeout(biteT); biteT = setTimeout(() => V.classList.remove("bite"), 450); },
     "tr:poison"(d) { poisonAt = d.sec > 0 ? Date.now() + d.sec * 1000 : 0; second(); },
   };

@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.4.0", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.5.0", PAGE_ID = "boat";
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
   ["moor", "เรือที่ผูกอยู่ท่าเรือ", "/Game/Gameplay/Blueprints/Universal/BP_Boat.BP_Boat_C"],   // ลำเดียวกับที่เกมผูกไว้ริมท่า (Blueprint) ม้านั่ง 2 ตัว + ที่นั่งท้าย หัวเรือ = ปลายแหลม
@@ -468,7 +468,17 @@ function showSample() {
 // ---------------------------------------------------------------------
 // จากเครื่องผู้เล่น
 // ---------------------------------------------------------------------
-Events.onClient("pkboat:hello", (p) => { for (const m of [spotSent, listSent, goalSent]) m.delete(p.id); const b = boatOfPlayer(p.id); if (b && b.phase === "sail") send(p, "pkboat:ride", { on: true, night: cfg.night }); });
+// v0.5.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเดิมได้
+const SND_SLOTS = [{ k: "water", name: "เสียงน้ำตอนพายเรือ (วน)", def: `/${RES}/ui/voice/water.mp3` }, { k: "done", name: "ทำครบทุกข้อ", def: `/${RES}/ui/voice/all-done.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  const e = apiOf("Portkey_Effects"); if (!e || typeof e.soundSlots !== "function") return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of all()) send(p, "pkboat:snds", sndMap);
+}
+setInterval(sndSlots, 5000); setTimeout(sndSlots, 1500);
+Events.onClient("pkboat:hello", (p) => { for (const m of [spotSent, listSent, goalSent]) m.delete(p.id); send(p, "pkboat:snds", sndMap); const b = boatOfPlayer(p.id); if (b && b.phase === "sail") send(p, "pkboat:ride", { on: true, night: cfg.night }); });
 Events.onClient("pkboat:press", (p, raw) => { if (parseD(raw).what === "boat") board(p); });
 Events.onClient("pkboat:key", (p, raw) => pressed(p, String(parseD(raw).id || "")));
 Events.onClient("pkboat:skipList", (p) => skipList(p));

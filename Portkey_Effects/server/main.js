@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.6.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.7.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.6.0";
+const VERSION = "3.7.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -305,6 +305,24 @@ function fxCatalog() {
   } catch (e) { console.warn(`[${RES}] Fx.catalog failed: ${e.message}`); }
   fxCache = out;
   return out;
+}
+// ---------------------------------------------------------------------
+// v3.7.0 📍 จุดเล่นเสียง: resource อื่นลงทะเบียนจุดที่เล่นเสียงของตัวเอง → แอดมินเลือกเสียงจากคลังแทนได้
+// api.soundSlots(res, [{ k, name, def }]) คืนค่าที่เลือก { k: "/Portkey_Effects/ui/sounds/x.mp3" | "wwise:ev" } ("" = เสียงเดิม)
+// ---------------------------------------------------------------------
+const SLOT_RES = /^[A-Za-z0-9_-]{1,40}$/, SLOT_K = /^[A-Za-z0-9_-]{1,40}$/;
+const slotDefs = new Map();   // res -> [{ k, name, def }] (ลงทะเบียนตอนรัน)
+function slotVal(v) { v = String(v || ""); return isGameSnd(v) ? v : isFileSnd(v) ? `/${RES}/ui/sounds/${v}` : ""; }
+function slotMap(res) {
+  const own = (data.slots || {})[res] || {}, out = {};
+  for (const x of slotDefs.get(res) || []) { const v = own[x.k]; if (v && soundList().some((y) => y.file === v)) out[x.k] = slotVal(v); }
+  return out;
+}
+function slotRegister(res, list) {
+  res = String(res || ""); if (!SLOT_RES.test(res) || !Array.isArray(list)) return {};
+  const clean = list.slice(0, 40).map((x) => ({ k: String((x && x.k) || ""), name: str(x && x.name, 60), def: str(x && x.def, 80) })).filter((x) => SLOT_K.test(x.k) && x.name);
+  slotDefs.set(res, clean);
+  return slotMap(res);
 }
 function soundList() {
   const out = [];
@@ -728,7 +746,7 @@ function extState(player) {
   addFxStarters(); addGameStarters();
   return {
     version: VERSION, sets: data.sets, woOn: woOk(), used: usageOf(),
-    anims: libList("anims"), props: libList("props").map((x) => ({ ...x, pose: savedPose(x.path) })), fx: fxCatalog(), fxOn: fxOk(), sounds: soundList(), gameTotal: gameList().length, audioOn: !!audioApi(),
+    anims: libList("anims"), props: libList("props").map((x) => ({ ...x, pose: savedPose(x.path) })), fx: fxCatalog(), fxOn: fxOk(), sounds: soundList(), slots: [...slotDefs].map(([res, list]) => ({ res, list: list.map((x) => ({ ...x, v: ((data.slots || {})[res] || {})[x.k] || "" })) })), gameTotal: gameList().length, audioOn: !!audioApi(),
     items: bag() ? bag().items() : [], bagOn: !!bag(),
   };
 }
@@ -827,6 +845,17 @@ const extActions = {
     if (!id) { tell(ev, false, "เกมไม่ยอมเล่นเสียงนี้", bank); return err(`เกมไม่ยอมเล่น ${ev}`); }
     tell(ev, true, "", bank);
     return `▶ ${ev}${bank ? ` · ชุดเสียง ${bank}` : " · เกมไม่รู้จักชุดเสียงของชื่อนี้ อาจเงียบ"} · ถ้าเงียบ ลองกดอีกครั้ง หรือปิดเมนูแล้วพิมพ์ /soundtest ${ev}`;
+  },
+  // v3.7.0 📍 จุดเล่นเสียง
+  slotSet(actor, p) {
+    const e = need(actor); if (e) return e;
+    const res = String(p.res || ""), k = String(p.k || ""), v = String(p.v || "");
+    const def = (slotDefs.get(res) || []).find((x) => x.k === k); if (!def) return err("ไม่มีจุดนี้ (resource นั้นยังไม่เปิด?)");
+    if (v && !soundList().some((x) => x.file === v)) return err("ไม่มีเสียงนี้ในคลัง");
+    data.slots = data.slots || {}; data.slots[res] = data.slots[res] || {};
+    if (v) data.slots[res][k] = v; else delete data.slots[res][k];
+    save(); log("fxLib", actor, null, { slot: `${res}.${k}`, sound: v || "(เดิม)" });
+    return v ? `${def.name}: ใช้เสียงใหม่แล้ว (ผู้เล่นได้ยินภายใน ~5 วินาที)` : `${def.name}: กลับเป็นเสียงเดิมแล้ว`;
   },
   // v3.4.0 ⏹ หยุดเสียงที่ลองฟัง · 🚫 ซ่อนเสียงที่ใช้ไม่ได้ออกจากรายชื่อ
   gsndStop(actor) { const e = need(actor); if (e) return e; stopGame(runOf(actor)); return null; },
@@ -968,6 +997,7 @@ const api = {
   // v3.6.0 ให้ resource อื่น (ฟาร์ม) ใช้ชุด ✂️ เก็บแบบ Diffindo / สร้างชุดจากค่าเดิมของตัวเอง
   diffSet() { addDiffSet(); return data.sets.some((x) => x.id === DIFF_SET) ? DIFF_SET : ""; },
   saveSet(p) { const set = cleanSet(p || {}); if (!set.parts.length) return ""; data.sets.push(set); save(); return set.id; },
+  soundSlots: (res, list) => slotRegister(res, list),   // v3.7.0 📍 เรียกซ้ำได้ (ทุกไม่กี่วินาที) = ได้ค่าล่าสุด
   comboStatus(id) { const s = setById("combo", id); return s && s.parts.some(HAS.st) ? s.id : ""; },
   /** ใครเห็นหน้าจัดชุดในหน้า กระเป๋า ได้ */
   canEdit: (player) => can(player, "fxLib"),

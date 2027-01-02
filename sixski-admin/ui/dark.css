@@ -24,7 +24,7 @@
 :root[data-look="1"][data-dark="1"] .toast { background: #212014; color: #f2e9da; }
 :root[data-look="1"][data-dark="1"] .viewbar { background: #222116; color: #f3dcae; }
 :root[data-look="1"][data-dark="1"] .content::-webkit-scrollbar-thumb { background: #5b5941; }
-:root[data-look="1"][data-dark="1"] .mic-off { color: #f0907f !important; } :root[data-look="1"][data-dark="1"] .mp-cat small { color: #b9a995; }
+:root[data-look="1"][data-dark="1"] .mic-off { color: #f0907f !important; }
 :root[data-look="1"][data-dark="1"] .pl-lock { background: #201f13; border-color: #28271c; color: #ece2d2; } :root[data-look="1"][data-dark="1"] .pl-lock.open { background: #222116; }
 :root[data-look="1"][data-dark="1"] .pl-chg div { border-bottom-color: #232218; } :root[data-look="1"][data-dark="1"] .pl-chg em { color: #f0907f; }
 #btn-dark svg { display: block; margin: auto; } #btn-dark .su, :root[data-dark="1"] #btn-dark .mo { display: none; } :root[data-dark="1"] #btn-dark .su { display: inline; }

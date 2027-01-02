@@ -764,5 +764,12 @@ test("v1.23.0 ใช้ค่าที่แนะนำ: เฉพาะที�
   if (process.argv[2]) fs.writeFileSync(process.argv[2], JSON.stringify((w.admin(a, "num", { key: "healPct1", value: 90 }), h.costs.crucio = 5, w.state(a))));
 });
 
+test("v1.24.0 สมุดคาถา: แอดมินได้ข้อมูลไว้ดูแบบปี 1 / ปี 2-7 · นักเรียนไม่ได้ · สกิลของแอดมินไม่เปลี่ยน", () => {
+  const w = makeWorld({ perms: { acc1: ADMIN } }); school(w, {}); const a = w.player(1, 1), p = w.player(2, 2, 1);
+  const b = book(w, a); assert.ok(b.staff && b.spells.every((s) => s.own)); assert.strictEqual(JSON.stringify(b.look), '{"start":["ancient_magic","am_throw"],"cap":20}'); assert.strictEqual(book(w, p).look, null);
+  w.admin(a, "starter", { key: "lumos", on: true }); assert.strictEqual(book(w, a).look.start.join(), "ancient_magic,am_throw,lumos");
+  if (process.argv[3]) fs.writeFileSync(process.argv[3], JSON.stringify(book(w, a)));
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exit(1);
