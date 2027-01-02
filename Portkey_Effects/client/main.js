@@ -21,6 +21,16 @@ function toView(name, d) { ensureView(); if (view === null) return; if (ready) W
 setTimeout(ensureView, 1500);
 
 Events.on("pkfx:snd", (raw) => { const d = parse(raw); if (d) toView("fx:snd", d); });
+// v3.7.0 📍 ระบบอื่นเล่นเสียงของเกมที่เลือกไว้ในจุดเล่นเสียง: Events.emit("portkey:gsnd", { ev, sec, k }) · { stop: k } หยุด
+const gsndIds = new Map();
+Events.on("portkey:gsnd", (raw) => {
+  const d = parse(raw); if (!d) return;
+  const k = String(d.k || ""), stop = () => { const id = gsndIds.get(k); if (id) { try { Audio.stopSound(id); } catch { /* จบไปแล้ว */ } gsndIds.delete(k); } };
+  if (d.stop) { stop(); return; }
+  const ev = String(d.ev || "").replace(/^wwise:/, ""); if (!/^[A-Za-z0-9_]{1,120}$/.test(ev)) return;
+  if (k) stop();
+  try { const id = Audio.playSound(ev, { duration: Math.max(0.2, Math.min(60, Number(d.sec) || 10)) }); if (k && id) gsndIds.set(k, id); } catch { /* ไม่มีระบบเสียง */ }
+});
 Events.on("pkfx:screen", (raw) => { const d = parse(raw); if (d) toView("fx:screen", d); });
 
 // ---------------- ชุดท่าทาง: เล่นต่อกันทีละท่า ----------------

@@ -200,6 +200,14 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
     const nid = A.saveSet({ name: "ของฟาร์ม", parts: [{ t: "snd", file: "pop.mp3", hear: "near" }] });
     ok("saveSet makes a new set, empty refused", !!nid && G.R(`data.sets.some((s) => s.id === "${nid}")`) && A.saveSet({ parts: [] }) === "");
     G.act("setDelete", { id: nid }); }
+  { const A = G.R("api");
+    const m0 = A.soundSlots("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ", def: "/Portkey_Treasure/ui/sounds/sparkle.mp3" }, { k: "bad key!", name: "x" }]);
+    ok("v3.7.0 📍 register slots: bad keys dropped, nothing chosen = {}", JSON.stringify(m0) === "{}" && J(G.pages[0].state(G.p).ext).slots[0].list.length === 1);
+    ok("slotSet: pick a file / a game sound / unknown refused / reset", /ใช้เสียงใหม่/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "pop.mp3" })) && A.soundSlots("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ" }]).near === "/Portkey_Effects/ui/sounds/pop.mp3"
+      && /ใช้เสียงใหม่/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "wwise:diffindo_cast" })) && A.soundSlots("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ" }]).near === "wwise:diffindo_cast"
+      && /ไม่มีเสียง/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "zz.mp3" }).error) && /ไม่มีจุด/.test(G.act("slotSet", { res: "Nope", k: "near", v: "pop.mp3" }).error)
+      && /เดิม/.test(G.act("slotSet", { res: "Portkey_Treasure", k: "near", v: "" })) && JSON.stringify(A.soundSlots("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ" }])) === "{}");
+  }
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
@@ -240,7 +248,7 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("delete only uploaded files", /ลบได้เฉพาะ/.test(U.act("sndDel", { file: "pop.mp3" }).error) && fs.existsSync(path.join(dir, "pop.mp3")) && /ลบไฟล์/.test(U.act("sndDel", { file: "My-Sound-2.mp3" })) && !fs.existsSync(path.join(dir, "My-Sound-2.mp3")));
   ok("uploaded file plays like any library file", (U.sent.length = 0, U.R("api").playSound(U.p, "My-Sound.mp3")) === true);
   const S3 = boot({ can: () => false });
-  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
+  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "slotSet", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
 }
 
 // ---- /fxcheck ----

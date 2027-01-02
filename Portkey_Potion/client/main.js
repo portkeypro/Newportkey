@@ -39,6 +39,7 @@
     hook("pot:brew", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:brew", { recipe: String(d.recipe || "") }); });
     hook("pot:collect", () => { if (isOpen) toServer("pkpot:collect", {}); });
     hook("pot:close", () => close(true));
+    hook("pot:gsnd", (raw) => { try { Events.emit("portkey:gsnd", typeof raw === "string" ? raw : JSON.stringify(raw || {})); } catch { /* ไม่มี Portkey_Effects */ } });   // v1.23.0 📍
     hook("pot:cancel", (raw) => { const d = parse(raw) || {}; if (isOpen) toServer("pkpot:cancel", { i: Number(d.i) }); });
     hook("pot:pos", (raw) => { const d = parse(raw) || {}; toServer("pkpot:pos", d.reset ? { reset: true } : { x: Number(d.x), y: Number(d.y), z: Number(d.z) }); });
     // สำรอง: ถ้าสัญญาณ ready มาไม่ถึงใน 2 วินาที ก็ส่งไปเลย
@@ -197,6 +198,7 @@
     on("pkpot:fgask", (raw) => measure(parse(raw) || {}));
     on("portkey:uiOpen", (v) => { if (isOpen) return; otherUi = !!v && v !== "false"; otherUiAt = Date.now(); emit("pot:hidehud", { hide: otherUi }); });
     on("portkey:fPress", (id) => { if (id === "Portkey_Potion.table") onKey(); });
+    on("pkpot:snds", (raw) => emit("pot:snds", parse(raw) || {}));   // v1.23.0 📍 เสียงที่แอดมินเลือก
     on("pkpot:stations", (raw) => {
       const d = parse(raw) || {};
       stations = Array.isArray(d.list) ? d.list : [];

@@ -43,7 +43,11 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
 
   // เสียงสั้น: ติ๊กถูก / ทำครบ
   let told = false; const audio = (ok) => { if (!told || !ok) { told = true; send("bo:audio", { ok }); } };
-  function play(file, v) { if (!(v > 0)) return; const a = new Audio(`voice/${file}.mp3`); a.volume = Math.min(1, v); a.onplaying = () => audio(true); a.onerror = () => audio(false); const r = a.play(); if (r && r.catch) r.catch((e) => { if (e && e.name !== "AbortError") audio(false); }); }
+  // v0.5.0 📍 เสียงที่แอดมินเลือก (ไฟล์จากคลัง หรือ wwise: = ให้เกมเล่น)
+  let SM = {}; on("bo:snds", (d) => { SM = d || {}; if (water.src && want) { const u = SM.water && !/^wwise:/.test(SM.water) ? SM.water : "voice/water.mp3"; if (!water.src.endsWith(u)) { water.src = u; const r = water.play(); if (r && r.catch) r.catch(() => {}); } } });
+  const SLOT = { "all-done": "done" };
+  function play(file, v) { if (!(v > 0)) return; const u = SM[SLOT[file]]; if (u && /^wwise:/.test(u)) { send("bo:gsnd", { ev: u, k: SLOT[file], sec: 5 }); return; }
+    const a = new Audio(u || `voice/${file}.mp3`); a.volume = Math.min(1, v); a.onplaying = () => audio(true); a.onerror = () => audio(false); const r = a.play(); if (r && r.catch) r.catch((e) => { if (e && e.name !== "AbortError") audio(false); }); }
 
   // รายการแนะนำ: ข้อที่เพิ่งครบค่อย ๆ ติ๊ก · เปลี่ยนหน้า = ติ๊กให้ครบก่อน รอแป๊บ แล้วค่อยเปลี่ยน
   const TICK = '<svg viewBox="0 0 20 20"><path d="M3 10.5l5 5L17.5 4.5" fill="none" stroke="#9ccb86" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -82,7 +86,9 @@ kbd { font: inherit; display: inline-block; min-width: 1.5rem; padding: 0 .3rem;
   // เสียงน้ำ: วนต่อกัน ค่อย ๆ ดังขึ้นและเบาลง
   const water = new Audio(); let want = 0, fade = null; water.loop = true; water.volume = 0;
   on("bo:water", (d) => {
-    want = d.on ? .45 : 0; if (d.on) { if (!water.src) water.src = "voice/water.mp3"; const r = water.play(); if (r && r.catch) r.catch(() => {}); }
+    const gw = SM.water && /^wwise:/.test(SM.water);   // v0.5.0 📍 เสียงของเกม: ให้เกมเล่นแทน (หยุดตอนเลิกพาย)
+    if (gw) { send("bo:gsnd", d.on ? { ev: SM.water, k: "water", sec: 60 } : { stop: "water" }); if (d.on) return; }
+    want = d.on ? .45 : 0; if (d.on) { if (!water.src) water.src = SM.water || "voice/water.mp3"; const r = water.play(); if (r && r.catch) r.catch(() => {}); }
     clearInterval(fade); fade = setInterval(() => { const v = water.volume + Math.sign(want - water.volume) * .03; if (Math.abs(want - v) < .03) { water.volume = want; clearInterval(fade); if (!want) water.pause(); } else water.volume = Math.max(0, Math.min(1, v)); }, 80);
   });
   send("bo:ready");
