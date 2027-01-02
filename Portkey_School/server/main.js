@@ -24,7 +24,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_School";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -811,8 +811,13 @@ function shopView(player) {
 function quizView(player, page) {
   const s = stu(player, false), r = s && s.wandResult;
   return { mode: "quiz", page, shop: shopName(), price: quizPriceText(), canPay: canPayQuiz(player), draw: Math.min(cfg.wandQuiz.draw, cfg.wandQuiz.questions.length),
-    msg: page === "muggle" ? MUGGLE_MSG : "", result: r ? { wood: r.wood, core: r.core, len: r.len, flex: r.flex, top: r.top || [] } : null };
+    msg: page === "muggle" ? MUGGLE_MSG : "", result: r ? { wood: r.wood, core: r.core, len: r.len, flex: r.flex, top: r.top || [] } : null, snds: sndMap };
 }
+// v1.13.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงตัวหนังสือปรากฏได้ · ส่งไปกับหน้าไม้เลือกเจ้าของ
+const SND_SLOTS = [{ k: "appear", name: "ตัวหนังสือปรากฏ (หน้าไม้เลือกเจ้าของ)", def: `/${RES}/ui/snd/appear.mp3` }];
+let sndMap = {};
+function sndSlots() { let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return; try { sndMap = e.soundSlots(RES, SND_SLOTS) || {}; } catch { /* ไว้รอบหน้า */ } }
+const sndTimer = setInterval(sndSlots, 5000), sndFirst = setTimeout(sndSlots, 1500);
 const balSig = (v) => (v.mode === "quiz" ? `q${v.page}${v.canPay}` : `w${v.balance} ${v.worn.t} ${v.worn.h} ${v.owned.join()}`);
 function sendShop(player) { const v = shopView(player); shopBalance.set(player.id, balSig(v)); send(player, "pkschool:open", v); }
 function bagChanged(player) {
@@ -1672,6 +1677,7 @@ Events.on("resourceStart", (name) => {
 setTimeout(startUp, 1500);
 Events.on("resourceStop", (name) => {
   if (name === HOST) adminOk = false;
+  if (name === RES) { clearInterval(sndTimer); clearTimeout(sndFirst); }
   if (name === "Portkey_Bag") bagOk = false;
   if (name === "Portkey_Dormitory") dormOk = false;
   if (name === "Portkey_Book") bookOk = false;

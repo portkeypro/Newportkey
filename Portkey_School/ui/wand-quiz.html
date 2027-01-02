@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ร้านไม้กายสิทธิ์ – ไม้เลือกเจ้าของ</title>
-<!-- Portkey_School v1.12.0: กระดาษขยายตามจอ (สูงราว 60% ของจอ) · v1.3.0: ไม้เลือกเจ้าของ · intro 3 หน้า › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้กำลังเลือกคุณ › เฉลย › รับไม้ · หน้ามักเกิ้ล / มีไม้แล้ว -->
+<!-- Portkey_School v1.13.0: กระดาษขยายตามจอ (สูงราว 60% ของจอ) · v1.3.0: ไม้เลือกเจ้าของ · intro 3 หน้า › แบบทดสอบ (คำถามจากเซิร์ฟ) › ไม้กำลังเลือกคุณ › เฉลย › รับไม้ · หน้ามักเกิ้ล / มีไม้แล้ว -->
 <link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
 
@@ -226,7 +226,9 @@ h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-al
 
   // ---- เสียงตอนตัวหนังสือปรากฏ (ดัง 10% · ความเร็ว 0.9) ไม่เล่นในหน้าคำถาม ----
   function ding() {
-    try { const a = new Audio("snd/appear.mp3"); a.volume = 0.1; a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false; a.playbackRate = 0.9; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ }
+    const u = D && D.snds && D.snds.appear;   // v1.13.0 📍 เสียงที่แอดมินเลือก
+    if (u && /^wwise:/.test(u)) { send("sc:gsnd", { ev: u, k: "appear", sec: 3 }); return; }
+    try { const a = new Audio(u || "snd/appear.mp3"); a.volume = u ? 0.6 : 0.1; a.preservesPitch = false; a.mozPreservesPitch = false; a.webkitPreservesPitch = false; a.playbackRate = 0.9; const r = a.play(); if (r && r.catch) r.catch(() => {}); } catch { /* ไม่มีเสียง */ }
   }
   // ---- เอฟเฟกต์: ตัวหนังสือปรากฏจากกลางกระดาษเป็นวงกลม 3 วิ · ปุ่มขึ้นตอนตัวหนังสือชัดครบ ----
   function magic() {
