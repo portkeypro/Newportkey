@@ -136,7 +136,7 @@
     const x = selected();
     if (!x || (sel.kind === "talent") !== (tab === "talent")) return `<div class="ed"><span class="n">${tab === "talent" ? "กดที่ Talent" : "กดที่คาถา"}เพื่อดูรายละเอียด</span></div>`;
     const note = sel.kind === "talent" ? `${x.th}${x.mana > 0 ? ` · ใช้มานา ${x.mana}` : ""}` : `${x.th} · ${spellNote(x)}`;
-    const btn = S.staff ? `${S.head ? `<button class="t c on" data-a="img">เปลี่ยนรูป</button><button class="t c on" data-a="year" title="มีผลกับทุกคน">ย้ายไป${x.y1 ? "ปี 2-7" : "ปี 1"}</button>` : ""}${S.canScroll && (sel.kind === "talent" || x.game || x.key === "basic_cast") ? `<button class="t c on" data-a="give">แจกคัมภีร์</button>` : ""}` : "";
+    const btn = S.staff ? `${S.head ? `<button class="t c on" data-a="img">เปลี่ยนรูป</button>` : ""}${S.canScroll && (sel.kind === "talent" || x.game || x.key === "basic_cast") ? `<button class="t c on" data-a="give">แจกคัมภีร์</button>` : ""}` : "";
     return `<div class="ed"><div><h2>${esc(x.en)}</h2><span class="n">${x.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"} · ${esc(note)}</span></div><span class="sp"></span>${btn}</div>`;
   }
   function modalHtml() {
@@ -221,7 +221,6 @@
       if (a === "mclose") { modal = null; return render(); }
       if (a === "img") { modal = { type: "img", to: "skill", q: "" }; images = []; emit("bk:images"); return render(); }
       if (a === "give") { modal = { type: "give" }; return render(); }
-      if (a === "year") { const x = selected(); if (x) act("year", { kind: sel.kind, key: x.key, y1: !x.y1 }); }
       return;
     }
     if ((b = q("[data-to]"))) { modal.to = b.dataset.to; return render(); }

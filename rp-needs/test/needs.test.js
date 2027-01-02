@@ -55,14 +55,14 @@ function sim(extra = {}) {
   return { bridge, handlers, sent, chats, api, storage, advance: (min) => (clock += min * 60000), file };
 }
 
-test('เซิร์ฟเวอร์จำลอง: เข้า → ลด → เตือน → กิน → ออกแล้วบันทึก', () => {
+test('เซิร์ฟเวอร์จำลอง: เข้า → ลด → กิน → ออกแล้วบันทึก', () => {
   const s = sim();
   const p = { accountId: 'acc-1', nickname: 'Luna' };
   s.handlers.join(p);
   assert.deepStrictEqual(s.sent.at(-1).d, { food: 100, water: 100, energy: 100 });
 
   s.advance(55); s.api._tickAll();
-  assert.ok(s.chats.some((m) => m.includes('คอแห้ง')), 'ควรเตือนน้ำ');
+  assert.strictEqual(s.chats.length, 0, 'v1.13.0 ไม่แจ้งเตือนเองแล้ว (sixski-hud เตือนที่เดียว)');
   assert.strictEqual(s.sent.at(-1).d.water, 23);
 
   // v1.11.0 ไม่มี /eat /drink /use แล้ว: พิมพ์แล้วค่าไม่เปลี่ยน ไม่มีข้อความ
