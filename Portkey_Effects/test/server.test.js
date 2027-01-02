@@ -173,17 +173,22 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("7 game sounds in library with Thai names", gs.length === 7 && gs.some((x) => x.file === "wwise:diffindo_cast" && /ร่าย Diffindo/.test(x.name)) && gs.some((x) => x.file === "wwise:Nurturing_Herbology_Grow_Play" && x.folder === "Nurturing/Nurturing_Herbology/Herbology"), gs);
   ok("file sounds still there", st0.sounds.some((x) => x.file === "wand-perfect.mp3" && !x.game));
   ok("api.sounds() = files only (farm/fishing/fishlab play in a web page) · {game:true} = all", G.R("api").sounds().every((x) => !/^wwise:/.test(x.file)) && G.R("api").sounds({ game: true }).filter((x) => x.game).length === 7);
-  G.host.pageEvent = (p, id, ev, d) => (G.ev = [ev, d]);
+  G.evs = []; G.host.pageEvent = (p, id, ev, d) => { G.ev = [ev, d]; G.evs.push([ev, d]); };
   G.act("gsndFind", { q: "diffindo cast", top: "" });
   ok("search: words must all match, tells library state", G.ev[0] === "fx.gsnd" && G.ev[1].rows.every((r) => /diffindo/i.test(r.e) && /cast/i.test(r.e)) && G.ev[1].rows.length === 4 && G.ev[1].rows.find((r) => r.e === "diffindo_cast").in === true && G.ev[1].rows.find((r) => r.e === "diffindo_cast_motion").in === false, G.ev[1].rows);
   G.act("gsndFind", { q: "", top: "Music" });
   ok("search by top folder + folder counts + max 200 rows", G.ev[1].found > 250 && G.ev[1].rows.length === 200 && G.ev[1].rows.every((r) => /^Music/.test(r.f)) && G.ev[1].tops[0][0] === "MagicalCreatures", [G.ev[1].found, G.ev[1].tops[0]]);
   G.played.length = 0;
   const hr = G.act("gsndHear", { ev: "diffindo_cast" });
-  ok("hear a game sound: only for me, loads its bank first, says so", /ชุดเสียง Diffindo_Bank/.test(hr) && G.played.length === 1 && G.played[0][1] === "me" && G.played[0][2] === "diffindo_cast" && G.played[0][3].duration === 8 && G.played[0][3].bank === "Diffindo_Bank", [hr, G.played]);
+  ok("hear a game sound: only for me, loads its bank first, says so", /ชุดเสียง Diffindo_Bank/.test(hr) && G.played.length === 1 && G.played[0][1] === "me" && G.played[0][2] === "diffindo_cast" && G.played[0][3].duration === 30 && G.played[0][3].bank === "Diffindo_Bank", [hr, G.played]);
   const mc = G.R("gameList()").find((x) => x.stop);
   G.played.length = 0; G.act("gsndHear", { ev: mc.ev });
   ok("hear a _Play sound: posts its _Stop when it ends", G.played[0][3].stopEvent === mc.stop && G.stopped.length === 1, [mc, G.played[0]]);
+  G.evs.length = 0; G.act("gsndHear", { ev: "diffindo_cast" });
+  ok("v3.4.0 hear tells the page it started (for the play bar)", G.evs.some(([n, d]) => n === "fx.gplay" && d.ev === "diffindo_cast" && d.ok === true && d.max === 30), G.evs);
+  const ns = G.stopped.length; ok("v3.4.0 ⏹ stops what I'm hearing", G.act("gsndStop", {}) === null && G.stopped.length === ns + 1);
+  ok("v3.4.0 🚫 hide: gone from search, counted, kept", /ซ่อน/.test(G.act("gsndHide", { ev: "diffindo_cast" })) && (G.act("gsndFind", { q: "diffindo cast" }), !G.ev[1].rows.some((r) => r.e === "diffindo_cast") && G.ev[1].hidden === 1) && G.R("data.gsHide.length") === 1);
+  ok("hide twice = once · unknown refused · unhide all", (G.act("gsndHide", { ev: "DIFFINDO_CAST" }), G.R("data.gsHide.length") === 1) && /ไม่มีเสียง/.test(G.act("gsndHide", { ev: "zz_unknown" }).error) && /คืน/.test(G.act("gsndHide", { all: true })) && G.R("data.gsHide.length") === 0);
   ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
   ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
   ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
@@ -224,7 +229,7 @@ M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.he
   ok("delete only uploaded files", /ลบได้เฉพาะ/.test(U.act("sndDel", { file: "pop.mp3" }).error) && fs.existsSync(path.join(dir, "pop.mp3")) && /ลบไฟล์/.test(U.act("sndDel", { file: "My-Sound-2.mp3" })) && !fs.existsSync(path.join(dir, "My-Sound-2.mp3")));
   ok("uploaded file plays like any library file", (U.sent.length = 0, U.R("api").playSound(U.p, "My-Sound.mp3")) === true);
   const S3 = boot({ can: () => false });
-  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
+  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel", "gsndStop", "gsndHide", "sndUp", "sndName", "sndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
 }
 
 // ---- /fxcheck ----

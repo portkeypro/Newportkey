@@ -403,13 +403,15 @@ function addGameStarters() {
   save();
 }
 /** ค้นรายชื่อเสียงของเกม · q = คำค้น (หลายคำ = ต้องมีครบ) · top = หมวดบนสุด */
+const HEAR_MAX = 30; // v3.4.0 ลองฟังนานสุด 30 วินาที (กด ⏹ หยุดก่อนได้)
 function gameFind(q, top) {
   const words = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6), inLib = new Set((data.gsnd || []).map((g) => g.ev.toLowerCase()));
   const tops = new Map();
   for (const x of gameList()) tops.set(x.top, (tops.get(x.top) || 0) + 1);
-  const hit = gameList().filter((x) => (!top || x.top === top) && words.every((w) => `${x.folder}/${x.ev}`.toLowerCase().includes(w)));
+  const hid = new Set((data.gsHide || []).map((e) => e.toLowerCase()));
+  const hit = gameList().filter((x) => !hid.has(x.ev.toLowerCase()) && (!top || x.top === top) && words.every((w) => `${x.folder}/${x.ev}`.toLowerCase().includes(w)));
   return {
-    q: String(q || ""), top: top || "", total: gameList().length, found: hit.length,
+    q: String(q || ""), top: top || "", total: gameList().length, found: hit.length, hidden: hid.size,
     tops: [...tops].sort((a, b) => b[1] - a[1]),
     rows: hit.slice(0, GAME_ROWS).map((x) => ({ f: x.folder, e: x.ev, in: inLib.has(x.ev.toLowerCase()) })),
   };
@@ -803,11 +805,24 @@ const extActions = {
     const ev = gameEv(p.ev), a = audioApi(); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
     if (!a) return err("เซิร์ฟยังไม่มีระบบเสียง (Audio)");
     const r = runOf(actor); stopGame(r);
-    const row = gameRow(ev), o = { duration: 8 }, bank = bankOf(a, ev); if (row && row.stop) o.stopEvent = row.stop; if (bank) o.bank = bank;
+    const row = gameRow(ev), o = { duration: HEAR_MAX }, bank = bankOf(a, ev); if (row && row.stop) o.stopEvent = row.stop; if (bank) o.bank = bank;
     let id = 0;
     try { id = a.playSoundForPlayer(actor, ev, o); if (id) r.snds = [id]; } catch (x) { return err(`เล่นเสียงไม่ได้: ${x.message}`); }
+    const tell = (ok) => { try { admin().sendToAdminUI(actor, "fx.gplay", { ev, ok, max: HEAR_MAX, bank: bank || "" }); } catch { /* ไม่เป็นไร */ } };
+    tell(!!id);
     if (!id) return err(`เกมไม่ยอมเล่น ${ev}`);
     return `▶ ${ev}${bank ? ` · ชุดเสียง ${bank}` : " · เกมไม่รู้จักชุดเสียงของชื่อนี้ อาจเงียบ"} · ถ้าเงียบ ลองกดอีกครั้ง หรือปิดเมนูแล้วพิมพ์ /soundtest ${ev}`;
+  },
+  // v3.4.0 ⏹ หยุดเสียงที่ลองฟัง · 🚫 ซ่อนเสียงที่ใช้ไม่ได้ออกจากรายชื่อ
+  gsndStop(actor) { const e = need(actor); if (e) return e; stopGame(runOf(actor)); return null; },
+  gsndHide(actor, p) {
+    const e = need(actor); if (e) return e;
+    data.gsHide = Array.isArray(data.gsHide) ? data.gsHide : [];
+    if (p.all) { const n = data.gsHide.length; data.gsHide = []; save(); log("fxLib", actor, null, { soundUnhideAll: n }); return `คืนเสียงที่ซ่อนไว้ ${n} เสียงแล้ว`; }
+    const ev = gameEv(p.ev); if (!ev) return err("ไม่มีเสียงชื่อนี้ในเกม");
+    if (!data.gsHide.some((x) => x.toLowerCase() === ev.toLowerCase())) { if (data.gsHide.length >= 7000) return err("ซ่อนได้สูงสุด 7000 เสียง"); data.gsHide.push(ev); }
+    save(); log("fxLib", actor, null, { soundHide: ev });
+    return `ซ่อน ${ev} ออกจากรายชื่อแล้ว`;
   },
   gsndAdd(actor, p) {
     const e = need(actor); if (e) return e;

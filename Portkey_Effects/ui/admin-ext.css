@@ -49,3 +49,14 @@
 .fxl-add { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .fxl-add input:not([type=file]) { flex: 1; min-width: 160px; }
 .fxl-name input { width: 100%; }
+
+/* v3.4.0 แถบเล่นเสียง */
+.fx-player { position: sticky; bottom: 8px; margin-top: 10px; z-index: 5; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+.fx-player.bad { border-color: #c0504d; }
+.fxp-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.fxp-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fxp-t { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fxp-bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.fxp-bar i { display: block; height: 100%; background: var(--accent, #c9a227); }
+.fx-player.bad .fxp-bar i { background: #c0504d; }
+.fxp-st { font-size: 12px; opacity: .85; }

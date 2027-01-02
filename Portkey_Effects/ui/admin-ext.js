@@ -58,7 +58,50 @@
   }
   const usedAt = (id) => [...new Set(((X() && X().used) || {})[id] || [])];
   const isGame = (f) => /^wwise:/.test(String(f || ""));
-  function hear(file, vol, from) { if (isGame(file)) { FX.act("gsndHear", { ev: file.slice(6) }); return; } try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + file); audio.volume = Math.max(0, Math.min(1, vol / 100)); if (from) audio.currentTime = from; const p = audio.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่เป็นไร */ } }
+  // v3.4.0 แถบเล่นเสียง: ไฟล์ = เห็นความยาวจริง ⏸ หยุดชั่วคราวได้ · เสียงของเกม = นับเวลาที่เล่น (เกมไม่บอกความยาว) ⏹ หยุดได้ และบอกถ้าเกมไม่ยอมเล่น
+  let pl = null, plT = null;
+  const mmss = (t) => { t = Math.max(0, Math.floor(t || 0)); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`; };
+  function plBox() {
+    let el = document.getElementById("fx-player");
+    const host = document.getElementById("content") || document.body;
+    if (!el || el.parentNode !== host) { if (el) el.remove(); el = document.createElement("div"); el.id = "fx-player"; el.className = "fx-player"; host.appendChild(el); }
+    return el;
+  }
+  function plDraw() {
+    const el = plBox(); if (!pl) { el.style.display = "none"; el.innerHTML = ""; return; }
+    el.style.display = "";
+    let t = 0, len = 0, st = "", cls = "";
+    if (pl.game) {
+      t = pl.start ? (Date.now() - pl.start) / 1000 : 0; len = pl.max || 30;
+      if (pl.ok === null) st = "กำลังสั่งเกม…";
+      else if (pl.ok === false) { st = "❌ เกมไม่เล่นเสียงนี้"; cls = " bad"; }
+      else if (pl.done) st = "จบแล้ว (ถ้าไม่ได้ยิน อาจเป็นเสียงที่ใช้ไม่ได้)";
+      else st = `🔴 กำลังเล่นในเกม · เกมไม่บอกความยาว หยุดเองที่ ${mmss(len)}`;
+    } else if (pl.a) {
+      t = pl.a.currentTime || 0; len = isFinite(pl.a.duration) ? pl.a.duration : 0;
+      st = pl.err ? "❌ เล่นไฟล์นี้ไม่ได้" : pl.a.ended ? "จบแล้ว" : pl.a.paused ? "⏸ หยุดชั่วคราว" : "🔴 กำลังเล่น"; if (pl.err) cls = " bad";
+    }
+    const pct = len ? Math.min(100, (t / len) * 100) : 0, live = pl.game ? pl.ok && !pl.done : pl.a && !pl.a.ended && !pl.err;
+    el.className = "fx-player" + cls;
+    el.innerHTML = `<div class="fxp-top"><b title="${esc(pl.name)}">${esc(pl.name)}</b><span class="fxp-t">${mmss(t)}${len && !pl.game ? ` / ${mmss(len)}` : ""}</span></div>
+      <div class="fxp-bar"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="fxp-st">${esc(st)}</div>
+      <div class="fxs-line">${!pl.game && pl.a && !pl.err ? `<button class="btn alt mini" data-fxp-pause="1">${pl.a.paused || pl.a.ended ? "▶" : "⏸"}</button>` : ""}
+        ${live ? `<button class="btn alt mini" data-fxp-stop="1" title="หยุด">⏹ หยุด</button>` : ""}
+        ${pl.game && (pl.ok === false || pl.done) ? `<button class="btn alt mini" data-fxp-again="1">▶ อีกครั้ง</button><button class="btn alt mini" data-fxp-hide="1" title="ซ่อนจากรายชื่อเสียงของเกม">🚫 ซ่อนเสียงนี้</button>` : ""}
+        <button class="btn alt mini" data-fxp-close="1" title="ปิดแถบ">✕</button></div>`;
+  }
+  function plTick() { clearInterval(plT); plT = setInterval(() => { if (!pl) { clearInterval(plT); return; } if (pl.game && pl.ok && !pl.done && (Date.now() - pl.start) / 1000 >= (pl.max || 30)) pl.done = true; plDraw(); if (pl.game ? pl.ok === false || pl.done : !pl.a || pl.a.ended || pl.err) clearInterval(plT); }, 250); }
+  function plStop(send) { if (!pl) return; if (pl.a) { try { pl.a.pause(); } catch { /* ไม่เป็นไร */ } } if (pl.game && send && pl.ok && !pl.done) FX.act("gsndStop", {}); }
+  function hearGame(ev) { plStop(false); if (audio) { try { audio.pause(); } catch { /* ไม่เป็นไร */ } } pl = { game: true, ev, name: ev, ok: null, start: 0, max: 30 }; plDraw(); FX.act("gsndHear", { ev }); }
+  function hear(file, vol, from) {
+    if (isGame(file)) { hearGame(file.slice(6)); return; }
+    plStop(true);
+    try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + file); audio.volume = Math.max(0, Math.min(1, vol / 100)); if (from) audio.currentTime = from;
+      pl = { game: false, name: file, a: audio, err: false }; audio.onerror = () => { if (pl && pl.a === audio) { pl.err = true; plDraw(); } };
+      const p = audio.play(); if (p && p.catch) p.catch(() => { if (pl && pl.a === audio) { pl.err = true; plDraw(); } }); } catch { /* ไม่เป็นไร */ }
+    plDraw(); plTick();
+  }
   function ensureDraft() {
     const list = sets();
     if (want && list.some((s) => s.id === want)) { openSet(want); want = ""; }
@@ -186,6 +229,12 @@
   const leave = async () => !dirty || (await A.a.confirm(`ทิ้งที่แก้ไว้ของชุด "${draft ? draft.name : ""}"?`));
   const openSet = (id) => { sel = id; draft = null; isNew = false; dirty = false; pick = null; };
   async function onClick(e, b, d) {
+    if (d.fxpStop) { plStop(true); if (pl && pl.game) pl.done = true; plDraw(); return true; }
+    if (d.fxpPause) { if (pl && pl.a) { if (pl.a.paused || pl.a.ended) { const p = pl.a.play(); if (p && p.catch) p.catch(() => {}); plTick(); } else pl.a.pause(); } plDraw(); return true; }
+    if (d.fxpClose) { plStop(true); pl = null; plDraw(); return true; }
+    if (d.fxpAgain) { if (pl && pl.game) hearGame(pl.ev); return true; }
+    if (d.fxpHide) { if (pl && pl.game) { FX.act("gsndHide", { ev: pl.ev }); const ev = pl.ev; pl = null; plDraw(); if (gres) { gres.rows = gres.rows.filter((r) => r.e !== ev); gres.found = Math.max(0, gres.found - 1); gres.hidden = (gres.hidden || 0) + 1; const box = document.getElementById("fxg-res"); if (box) box.innerHTML = gResults(); } } return true; }
+    if (d.fxgUnhide) { if (await A.a.confirm(`คืนเสียงที่ซ่อนไว้ทั้งหมด ${gres ? gres.hidden : ""} เสียง?`)) { FX.act("gsndHide", { all: true }); setTimeout(gFind, 300); } return true; }
     if (d.fxlCat !== undefined) { libCat = d.fxlCat; render(); return true; }
     if (d.fxlHear) { hear(d.fxlHear, 70); return true; }
     if (d.fxlMode) { sndMode = d.fxlMode; if (sndMode === "game" && !gres) gFind(); render(); return true; }
@@ -193,12 +242,12 @@
     if (d.fxlGtry || d.fxlGadd) {
       const ev = (document.getElementById("fxl-gev") || {}).value || "", th = (document.getElementById("fxl-gth") || {}).value || "";
       if (!/^[A-Za-z0-9_]{1,120}$/.test(ev.trim())) { A.a.toast("พิมพ์ชื่อเสียงของเกม (ตัวอังกฤษ ตัวเลข _)", false); return true; }
-      FX.act(d.fxlGtry ? "gsndHear" : "gsndAdd", { ev: ev.trim(), name: th }); return true;
+      if (d.fxlGtry) hearGame(ev.trim()); else FX.act("gsndAdd", { ev: ev.trim(), name: th }); return true;
     }
     if (d.fxlFdel) { if (await A.a.confirm(`ลบไฟล์เสียง "${d.fxlFdel}" ออกจากเซิร์ฟ?`)) FX.act("sndDel", { file: d.fxlFdel }); return true; }
     if (d.fxlGdel) { if (await A.a.confirm(`เอา "${d.fxlGdel}" ออกจากคลังเสียง?`)) FX.act("gsndDel", { ev: d.fxlGdel }); return true; }
     if (d.fxgTop !== undefined) { gq.top = d.fxgTop; gFind(); return true; }
-    if (d.fxgHear) { FX.act("gsndHear", { ev: d.fxgHear }); return true; }
+    if (d.fxgHear) { hearGame(d.fxgHear); return true; }
     if (d.fxgAdd) {
       const el = document.querySelector(`[data-fxg-name="${d.fxgAdd}"]`);
       FX.act("gsndAdd", { ev: d.fxgAdd, name: el ? el.value : "" });
@@ -284,6 +333,7 @@
   }
   FX.onEvent((name, d) => {
     if (name === "fx.saved" && d) { dirty = false; isNew = false; want = d.id; }
+    if (name === "fx.gplay" && d && pl && pl.game && String(pl.ev).toLowerCase() === String(d.ev).toLowerCase()) { pl.ev = d.ev; pl.name = d.ev; pl.ok = !!d.ok; pl.max = d.max || 30; pl.start = Date.now(); plDraw(); plTick(); }
     if (name === "fx.gsnd" && d) { gres = d; const box = document.getElementById("fxg-res"); if (box) box.innerHTML = gResults(); else render(); }
   });
 
@@ -304,7 +354,7 @@
   }
   function gResults() {
     if (!gres) return `<div class="muted">กำลังโหลด…</div>`;
-    return `<div class="muted">พบ ${gres.found}${gres.found > gres.rows.length ? ` · แสดง ${gres.rows.length} อันแรก พิมพ์ค้นเพื่อแคบลง` : ""}</div>
+    return `<div class="muted">พบ ${gres.found}${gres.found > gres.rows.length ? ` · แสดง ${gres.rows.length} อันแรก พิมพ์ค้นเพื่อแคบลง` : ""}${gres.hidden ? ` · ซ่อนไว้ ${gres.hidden} เสียง <button class="btn alt mini" data-fxg-unhide="1">คืนทั้งหมด</button>` : ""}</div>
       <div class="fxl-list fxg-list">${gres.rows.map((r) => `<div class="fxl-row fxg-row"><div class="fxl-name"><b title="${esc(r.e)}">${esc(r.e)}</b><small>${esc(r.f)}</small></div>
         ${r.in ? `<span class="muted">✓ ในคลัง</span>` : `<button class="btn alt mini" data-fxg-add="${esc(r.e)}" title="เอาเข้าคลัง">➕</button><input data-fxg-name="${esc(r.e)}" placeholder="ชื่อไทย (เว้นได้)" maxlength="40">`}
         <button class="btn alt mini" data-fxg-hear="${esc(r.e)}" title="เล่นในเกม">▶</button></div>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
@@ -370,6 +420,7 @@
       [TAB_LIB]: [{ id: "fxsnd", label: "🔊 เสียง", show: on, render: () => libPage("snd"), before: "img" }, { id: "fxfx", label: "✨ เอฟเฟกต์", show: on, render: () => libPage("fx"), before: "img" }],
     },
     onClick, onInput, onChange,
+    afterRender() { if (pl) plDraw(); },   // v3.4.0 แถบเล่นเสียงอยู่ต่อหลังหน้าวาดใหม่
   };
   (function join() { const a = A.a; if (a && typeof a.registerExt === "function") a.registerExt(ext); else setTimeout(join, 200); })();
   // ปุ่มจากหน้าอื่น (เช่น ฟาร์ม): data-fxset-go="<เลขชุด>" = เปิดหน้าจัดชุดที่ชุดนั้น
