@@ -22,7 +22,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Fishing";
-const VERSION = "1.18.0";
+const VERSION = "1.19.0";
 // v1.10.0 ส่งสัญญาณภารกิจให้สมุดเวทมนตร์ (Portkey_Book) · ไม่มีสมุด = ไม่ทำอะไร
 /** บอก rp-needs 1.9.0 ว่ากำลังทำงาน (หิวเร็วขึ้นตามกิจกรรม) */
 function workFor(p, sec) { try { const n = Exports.get("rp-needs", "api"); if (n && typeof n.work === "function") n.work(p, sec); } catch { /* ไม่มี rp-needs ก็ตกปลาได้ */ } }

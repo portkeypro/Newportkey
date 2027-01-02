@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <title>เลือกพาหนะ</title>
   <!-- v1.2.1 แก้แท็บกดไม่ติด · v1.2.0 หน้าเลือกไม้กวาด / สัตว์ขี่ ชิดขวาจอ (แบบเมนูท่าทาง) · ชี้ค้าง = รูปใหญ่ · คลิก = ตั้งช่อง Tab แล้วขี่ · ☆ โปรด · Esc ปิด -->
-  <link rel="stylesheet" href="fw://resources/Portkey_Bag/ui/fonts/fonts.css">
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
   <style>
-    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: Pridi, "Leelawadee UI", "Noto Sans Thai", sans-serif; user-select: none; }
+    html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: Portkey, Leelawadee UI, serif; user-select: none; }
     #p { position: fixed; right: 24px; top: 6vh; bottom: 6vh; width: 360px; display: flex; flex-direction: column; color: #f0e2bf;
       background: linear-gradient(rgba(29, 24, 16, .94), rgba(18, 14, 9, .94)); border: 1px solid #8a6d36; border-radius: 10px; box-shadow: 0 8px 30px rgba(0, 0, 0, .65); }
     #p::before { content: ""; position: absolute; inset: 5px; border: 1px solid rgba(201, 162, 79, .33); border-radius: 7px; pointer-events: none; }
@@ -37,7 +37,7 @@
     .row .st.f { color: #f1c75b; }
     .empty { padding: 24px 8px; text-align: center; color: #a99670; font-size: 14px; line-height: 1.6; }
     .ft { padding: 9px 16px 13px; font-size: 11.5px; color: #a99670; border-top: 1px solid #3b311f; }
-    .ft kbd { font: 700 11px sans-serif; background: #3e3a33; border: 1px solid #8d887c; border-radius: 3px; padding: 0 5px; color: #fff; }
+    .ft kbd { font: 700 11px Portkey, Leelawadee UI, serif; background: #3e3a33; border: 1px solid #8d887c; border-radius: 3px; padding: 0 5px; color: #fff; }
     /* v1.5.0 หน้าตาเดียวกับร้านค้า: สว่าง / มืด (/ondark ใน sixski-hud) */
     :root { --win: #4b3730; --win2: #604a41; --bd: #d1aa6c; --ed: #7d6455; --tx: #f2f0e7; --mu: #d6c4ad; --cd: url(img/grain.webp),#f2f0e7; --cdh: #fbf9f2; --cdb: transparent; --ink: #3f2a22; --ink2: #72594b; --pr: #80602c; --sel: #faefd9; --btn: #d1aa6c; --bti: #3a2820; --bar: #5a443b; --st: #a08d78; }
     :root.dark { --win: #15150c; --win2: #212014; --bd: #b98f4e; --ed: #37351d; --tx: #f0e6d4; --mu: #b9a995; --cd: #212014; --cdh: #2a2918; --cdb: #37351d; --ink: #ece2d2; --ink2: #b9a995; --pr: #dcb87c; --sel: #2f2b18; --btn: linear-gradient(135deg,#dcb87c,#c79c5b 60%,#b2874a); --bti: #1a190e; --bar: #0d0d08; --st: #6d6650; }

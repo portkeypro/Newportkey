@@ -87,7 +87,7 @@ const data = (lead) => ({
   await t("head tags drawn with gold-bordered bar + fade", async () => {
     eq(await hp.locator(".tag").count(), 2);
     const op = await hp.evaluate(() => [...document.querySelectorAll(".tag")].map((e) => e.style.opacity)); eq(op, ["1", "0.4"]);
-    const ff = await hp.evaluate(() => getComputedStyle(document.querySelector(".tag .t")).fontFamily); if (!/SxThai/.test(ff)) throw new Error(ff);
+    const ff = await hp.evaluate(() => getComputedStyle(document.querySelector(".tag .t")).fontFamily); if (!/^Portkey/.test(ff)) throw new Error(ff);
   });
   if (SHOT) await hp.screenshot({ path: path.join(SHOT, "party-tags.png") });
   await t("no page errors", async () => eq(errs, []));

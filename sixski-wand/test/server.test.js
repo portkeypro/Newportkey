@@ -25,7 +25,7 @@ function world(opt = {}) {
   const last = (p, e) => p.out.filter((x) => x[0] === e).map((x) => x[1]).pop();
   return { ctx, client, handlers, logs, chat, mkP, flush, last, tmp };
 }
-t("starts: ready log, admin page registered under id wandstow", () => { const w = world(); ok(w.logs.some((l) => /v1\.1\.0 ready · ON · stow after 20s · key mouse2/.test(l)), w.logs.join("\n")); eq(w.ctx.page.id, "wandstow"); });
+t("starts: ready log, admin page registered under id wandstow", () => { const w = world(); ok(w.logs.some((l) => /v1\.2\.0 ready · ON · stow after 20s · key mouse2/.test(l)), w.logs.join("\n")); eq(w.ctx.page.id, "wandstow"); });
 t("hello → cfg with defaults", () => { const w = world(); const p = w.mkP(1); w.client["pkwand:hello"](p); eq(w.last(p, "pkwand:cfg"), { enabled: true, idleSec: 20, key: "mouse2", lockAim: true, mode: "lock", hint: true }); });
 t("admin set saves, clamps, pushes to everyone", () => {
   const w = world(); const a = w.mkP(1), b = w.mkP(2);
@@ -44,7 +44,7 @@ t("v1.1.0: old default mouse3 migrates to mouse2 once; anim dropped; custom key 
 });
 t("/checkwand reports server then asks client; report printed in English", () => {
   const w = world(); const p = w.mkP(1); w.handlers.chatCommand.forEach((f) => f(p, "/checkwand", "checkwand"));
-  ok(w.chat.some(([, m]) => /\[WAND\] sixski-wand v1\.1\.0 - ON - stow after 20s - key mouse2/.test(m))); ok(w.last(p, "pkwand:check"));
+  ok(w.chat.some(([, m]) => /\[WAND\] sixski-wand v1\.2\.0 - ON - stow after 20s - key mouse2/.test(m))); ok(w.last(p, "pkwand:check"));
   w.client["pkwand:report"](p, JSON.stringify({ stowed: true, mode: "lock", idle: 25, keyOk: true, cast: true, aim: true, block: true, busy: "", holders: "sixski-wand" }));
   ok(w.chat.some(([, m]) => /wand STOWED \(casting locked\) - idle 25s \/ 20s - key mouse2 \(bound\)/.test(m)), w.chat.map((c) => c[1]).join("\n"));
   ok(w.chat.some(([, m]) => /setCastingEnabled OK - blockCasts OK - setAimEnabled OK - busy no - casting held off by: sixski-wand/.test(m)));

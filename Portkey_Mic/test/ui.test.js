@@ -60,7 +60,7 @@ test("ป้ายเด้งตอนเปลี่ยนระยะ", () =>
   assert.strictEqual(els.toast.className, "out show");
 });
 test("ฟอนต์ไทยอยู่ในโฟลเดอร์ ui", () => {
-  for (const f of ["sarabun-600-thai.woff2", "sarabun-600-latin.woff2"]) assert.ok(fs.existsSync(path.join(__dirname, "..", "ui", "fonts", f)));
+  assert.ok(fs.existsSync(path.join(__dirname, "..", "..", "sixski-hud", "ui", "font", "font.css")));
 });
 test("ตำแหน่งที่จัดไว้ (จากเซิร์ฟ) ใช้กับไอคอน: ซ้ายบน + ขนาด", () => {
   emit("m:state", { tier: 1, meters: 10, key: "PgUp", hidden: false, layout: { x: 0.1, y: 0.2, s: 1.5 } });

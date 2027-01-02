@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.2.0
+// Portkey_Effects (ฝั่งเซิร์ฟเวอร์)  v3.3.0
 // ชุดเอฟเฟกต์: สร้าง "ชุด" ไว้ที่เดียว แล้วระบบอื่น (ไอเท็ม ฟาร์ม แล็บตกปลา) เลือกชื่อชุดไปใช้
 // v3.0.0 ชุดแบบเดียว: 1 ชุดมีหลายส่วน (✋ ท่าและของในมือ · 🔊 เสียง · ✨ เอฟเฟกต์ · 📦 ของโผล่ · 🩸 สถานะ) แต่ละส่วนตั้งเวลาเริ่มเอง
 //        ชุดแบบเก่า 7 แบบแปลงให้เองตอนเปิด (เลขชุดเดิม ที่ที่เลือกไว้ใช้ต่อได้) · ไฟล์เดิมเก็บไว้ที่ sets-before-v3.json
@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Effects";
-const VERSION = "3.2.0";
+const VERSION = "3.3.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับ resource อื่น
@@ -105,7 +105,7 @@ const shortPath = (p) => String(p || "").split("/").pop().split(".")[0];
 let idSeq = 0;
 const newId = (k) => `${k}${Date.now().toString(36)}${(idSeq++ % 1296).toString(36)}`;
 const isFileSnd = (f) => /^[A-Za-z0-9_\-]{1,60}\.(mp3|ogg|wav)$/i.test(String(f || ""));
-// v3.2.0 เสียงของเกม (Wwise event) เก็บในชุดเป็น "wwise:<ชื่อเสียง>" · เล่นจากชื่อในเกม ไม่มีไฟล์
+// v3.3.0 เสียงของเกม (Wwise event) เก็บในชุดเป็น "wwise:<ชื่อเสียง>" · เล่นจากชื่อในเกม ไม่มีไฟล์
 const GPRE = "wwise:";
 const isGameSnd = (f) => /^wwise:[A-Za-z0-9_]{1,120}$/.test(String(f || ""));
 const isSound = (f) => isFileSnd(f) || isGameSnd(f);
@@ -317,7 +317,7 @@ function soundList() {
 }
 
 // ---------------------------------------------------------------------
-// v3.2.0 🎮 เสียงของเกม: รายชื่อจาก FModel (gamedata/sounds.tsv) · เอาเข้าคลังทีละเสียง
+// v3.3.0 🎮 เสียงของเกม: รายชื่อจาก FModel (gamedata/sounds.tsv) · เอาเข้าคลังทีละเสียง
 // ---------------------------------------------------------------------
 const GAME_FILE = path.join(RES_DIR, "gamedata", "sounds.tsv");
 const GAME_MAX = 500, GAME_ROWS = 200;
@@ -548,7 +548,7 @@ function playSnd(player, s, spot) {
     if (dist <= range) send(pl, "pkfx:snd", payload(Math.max(10, Math.round(100 * (1 - dist / range)))));
   }
 }
-/** v3.2.0 เสียงของเกม: เล่นจากชื่อในเกม (ปรับดัง/ตัดหัวไม่ได้ · จบที่ = ตัดเสียงตอนนั้น) */
+/** v3.3.0 เสียงของเกม: เล่นจากชื่อในเกม (ปรับดัง/ตัดหัวไม่ได้ · จบที่ = ตัดเสียงตอนนั้น) */
 function playGame(player, x, s, spot) {
   const a = audioApi(); if (!a) return;
   const ev = x.file.slice(GPRE.length), row = gameRow(ev), o = {};
@@ -731,7 +731,7 @@ const extActions = {
     return null;
   },
   editStop(actor) { closeEdit(actor); miniOff(actor, true); return null; },
-  // v3.2.0 🎮 เสียงของเกม
+  // v3.3.0 🎮 เสียงของเกม
   gsndFind(actor, p) { const e = need(actor); if (e) return e; try { admin().sendToAdminUI(actor, "fx.gsnd", gameFind(str(p.q, 80), str(p.top, 60))); } catch { /* ไม่เป็นไร */ } return null; },
   gsndHear(actor, p) {
     const e = need(actor); if (e) return e;

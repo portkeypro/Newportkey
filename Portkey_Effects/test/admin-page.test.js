@@ -121,7 +121,7 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   let tb = await page.$$eval(".tabs button", (x) => x.map((e) => e.textContent.trim()));
   await page.click('.tabs button:has-text("ค้นหาคลัง")'); ok("sound + effect libraries next to the others", JSON.stringify(await subs(page)).includes("เสียง") && JSON.stringify(await subs(page)).includes("เอฟเฟกต์"), [tb, await subs(page)]);
   ok("sound library lists files", (await page.$$("[data-fxl-hear]")).length >= 7);
-  ok("v3.2.0 library shows the 7 game sounds with a Thai name box", (await page.$$("[data-fxl-gname]")).length === 7 && (await page.inputValue('[data-fxl-gname="diffindo_cast"]')) === "✂️ ร่าย Diffindo");
+  ok("v3.3.0 library shows the 7 game sounds with a Thai name box", (await page.$$("[data-fxl-gname]")).length === 7 && (await page.inputValue('[data-fxl-gname="diffindo_cast"]')) === "✂️ ร่าย Diffindo");
   await page.click('[data-fxl-hear="wwise:diffindo_cast"]'); await page.waitForTimeout(100);
   ok("▶ on a game sound plays it in game", S.played.includes("diffindo_cast"), S.played);
   await page.fill('[data-fxl-gname="diffindo_whoosh"]', "วืด"); await page.press('[data-fxl-gname="diffindo_whoosh"]', "Tab"); await page.waitForTimeout(150);

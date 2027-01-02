@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <title>sixski-dungeon</title>
 <!-- sixski-dungeon v1.10.0 — หลอด EXP · สถานะดันเจียน · ป้ายบอส/ทางเข้า · หลอดเลือดมอน (หน้าโปร่งใส ไม่รับเมาส์) -->
-<link rel="stylesheet" href="fw://resources/sixski-hud/ui/note/pridi.css">
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
   * { box-sizing: border-box; }
-  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; color: #ececee; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; pointer-events: none; user-select: none; font-family: Portkey, Leelawadee UI, serif; color: #ececee; }
   body.hide .bar, body.hide .st, body.hide .lb { display: none !important; }
   /* หลอด EXP */
   .bar { position: fixed; left: 50%; transform: translateX(-50%); display: none; }
@@ -19,7 +19,7 @@
   .txt b { color: #CECBF6; } .max .txt b { color: #FAC775; }
   .pick { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); font-weight: 800; font-size: 18px; color: #f2d27a; text-shadow: 0 1px 3px #000, 0 0 10px rgba(0,0,0,.6); animation: pk 1.6s ease-out forwards; white-space: nowrap; pointer-events: none; }
   @keyframes pk { from { opacity: 0; transform: translate(-50%, 10px) scale(.9); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 25% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -30px); } }
-  .gain { font-family: Pridi, "Leelawadee UI", sans-serif; position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-weight: 800; font-size: 15px; color: #CECBF6; text-shadow: 0 1px 3px #000; animation: up 1.4s ease-out forwards; white-space: nowrap; }
+  .gain { font-family: Portkey, Leelawadee UI, serif; position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); font-weight: 800; font-size: 15px; color: #CECBF6; text-shadow: 0 1px 3px #000; animation: up 1.4s ease-out forwards; white-space: nowrap; }
   @keyframes up { from { opacity: 0; transform: translate(-50%, 8px); } 15% { opacity: 1; } to { opacity: 0; transform: translate(-50%, -26px); } }
   .lvup { position: fixed; left: 50%; top: 22%; transform: translateX(-50%); font-size: 34px; font-weight: 900; color: #FAC775; text-shadow: 0 2px 8px #000, 0 0 18px rgba(250, 199, 117, .6); animation: lv 2.6s ease-out forwards; white-space: nowrap; }
   @keyframes lv { from { opacity: 0; transform: translate(-50%, 10px) scale(.7); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 20% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } to { opacity: 0; } }

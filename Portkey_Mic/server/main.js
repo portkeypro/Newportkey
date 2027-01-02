@@ -27,7 +27,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Mic";
-const VERSION = "1.13.1";
+const VERSION = "1.14.0";
 const HOST = "sixski-admin";
 const PAGE_ID = "mic";
 const PERM = "manage";

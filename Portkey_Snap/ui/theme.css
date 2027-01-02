@@ -6,11 +6,11 @@
   --bg: #0c1a26; --panel: #132636; --panel-2: #1b3446; --tile: #0f2130; --line: #2c4658;
   --gold: #f3d58e; --gold-frame: #d9b46a; --gold-dark: #6d5a34; --cyan: #5fd4e8;
   --text: #e9e2cf; --muted: #8fa3ad; --bad: #e06b6b; --ok: #4ade80; --input: #0a1520;
-  --title-font: "Palatino Linotype", "Book Antiqua", Georgia, "Leelawadee UI", sans-serif;
+  --title-font: Portkey, Leelawadee UI, serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; color: var(--text); overflow: hidden; user-select: none;
-  font-family: "Segoe UI", Tahoma, "Leelawadee UI", sans-serif; font-size: 14px; }
+  font-family: Portkey, Leelawadee UI, serif; font-size: 14px; }
 button { font: inherit; cursor: pointer; }
 .hide { display: none !important; }
 .muted { color: var(--muted); font-size: 12.5px; }

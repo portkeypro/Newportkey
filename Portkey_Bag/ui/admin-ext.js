@@ -1125,7 +1125,6 @@
   const LOOK_SHOW = [["pic", "รูป"], ["name", "ชื่อ"], ["desc", "คำอธิบาย"], ["cat", "หมวด"], ["count", "จำนวน"], ["weight", "น้ำหนัก"], ["cmds", "คำสั่งคลิกขวา"], ["hint", "บรรทัดคำแนะนำ"]];
   function lookBox(l) {
     const sel = (id, label, v, opts) => `<div class="col"><label>${label}</label><select id="bag-look-${id}">${opts.map(([k, t]) => `<option value="${k}" ${v === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>`;
-    const fonts = [["taviraj", "Taviraj (ตัวมีหัว)"], ["sarabun", "Sarabun (ตัวกลม)"]];
     const num = (id, label, v) => `<div class="col"><label>${label}</label><input id="bag-look-${id}" type="number" min="60" max="200" value="${esc(v ?? 100)}"></div>`;
     const show = l.show || {};
     return `<div class="box"><h3>หน้าตากระเป๋า</h3>
@@ -1135,9 +1134,9 @@
       </div>
       <h4 style="margin:10px 0 4px">กรอบรายละเอียดด้านขวา</h4>
       <div class="perms">${LOOK_SHOW.map(([k, t]) => `<label class="perm"><input type="checkbox" data-bag-look-show="${k}" ${show[k] !== false ? "checked" : ""}> ${t}</label>`).join("")}</div>
-      <div class="perms">${num("dSize", "ขนาดตัวหนังสือ (%)", l.dSize)}${sel("dHead", "ตัวหัวข้อ", l.dHead || "taviraj", fonts)}${sel("dBody", "ตัวเนื้อหา", l.dBody || "sarabun", fonts)}</div>
+      <div class="perms">${num("dSize", "ขนาดตัวหนังสือ (%)", l.dSize)}</div>
       <h4 style="margin:10px 0 4px">เมนูคลิกขวาและหน้าต่างให้/ทิ้ง</h4>
-      <div class="perms">${num("mSize", "ขนาดตัวหนังสือ (%)", l.mSize)}${sel("mHead", "ตัวหัวข้อ", l.mHead || "taviraj", fonts)}${sel("mBody", "ตัวเนื้อหา", l.mBody || "taviraj", fonts)}</div>
+      <div class="perms">${num("mSize", "ขนาดตัวหนังสือ (%)", l.mSize)}</div>
       <div class="muted">ขนาด 100% = ขนาดปกติ (ใส่ได้ 60-200) · กดบันทึกด้านบนเพื่อบันทึกทั้งหมด</div></div>`;
   }
 
@@ -1349,8 +1348,8 @@
           look: {
             posMode: val("bag-look-posMode"), itemDrag: $("bag-look-itemDrag").checked,
             show: Object.fromEntries([...document.querySelectorAll("[data-bag-look-show]")].map((x) => [x.dataset.bagLookShow, x.checked])),
-            dSize: val("bag-look-dSize"), dHead: val("bag-look-dHead"), dBody: val("bag-look-dBody"),
-            mSize: val("bag-look-mSize"), mHead: val("bag-look-mHead"), mBody: val("bag-look-mBody"),
+            dSize: val("bag-look-dSize"),
+            mSize: val("bag-look-mSize"),
           },
           keys: { bag: val("bag-set-key-bag"), hot: s.keys.hot.map((_, i) => val(`bag-set-key-hot${i}`)) },
         });

@@ -1,4 +1,4 @@
-# Portkey_Letter v1.5.0
+# Portkey_Letter v1.6.0
 
 ✉️ จดหมายส่งหากันระหว่างผู้เล่น (ผูกกับตัวละคร ไม่ใช่ player id) · ต้องมี **Portkey_Bag 2.7.0+**
 
@@ -35,7 +35,7 @@
 `data\Portkey_Letter\` · letters.json (จดหมาย) · book.json (รายชื่อตัวละคร) · settings.json (`maxInBag` 20, `maxPending` 30, `maxLen` 800, `cooldownSec` 5)
 
 ## ฟอนต์
-Noto Serif Thai (Noto Project, ใช้ฟรีรวมถึงเชิงพาณิชย์ ตามสัญญา SIL OFL ใน `ui/fonts/NotoSerifThai-OFL.txt`) · ชื่อ/หัวข้อ = SemiBold · เนื้อความ = Regular
+Noto Serif Thai (Noto Project, ใช้ฟรีรวมถึงเชิงพาณิชย์ ตามสัญญา SIL OFL ใน `sixski-hud/ui/font/OFL.txt`) · ชื่อ/หัวข้อ = SemiBold · เนื้อความ = Regular
 
 ## รูปกระดาษ
 `ui/img/paper.webp` (1970×1630) กระดาษงาช้าง ซอง ตราครั่ง ช่อดอกไม้แห้ง สร้างด้วย AI ของ Figma · โลโก้และลายตราจางๆ ใส่จากแบบเดิม · ตำแหน่งตัวหนังสือใน `ui/letter.html` อิงรูปนี้ ถ้าเปลี่ยนรูปต้องขยับตาม

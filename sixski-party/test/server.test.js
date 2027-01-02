@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-party v1.1.0: node sixski-party/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-party v1.2.0: node sixski-party/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;

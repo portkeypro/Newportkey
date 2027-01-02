@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Snap";
-const VERSION = "1.3.0";
+const VERSION = "1.4.0";
 const HOST = "sixski-admin";
 const PAGE = "snap", PERM = "snap", OWNER = "pksnap";
 const FEET = 95;                          // จุดกลางตัวละครสูงจากพื้น (ซม.)

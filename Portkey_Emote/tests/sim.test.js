@@ -772,8 +772,7 @@ test("v1.4.1 โหมดกลางคืน: ทุกหมวดของ�
   for (const id of [...ids, "search", "eye", "eyeOff"]) assert.match(ctx.I[id] || "", /^<svg [^>]*stroke="currentColor"/, "ไอคอน " + id);
   assert.ok(/class="si"/.test(ui("menu.html")) && /icons\.js[\s\S]*menu\.js/.test(ui("menu.html")), "โหลด icons.js ก่อน menu.js");
   for (const f of ["theme.css", "menu.css", "hint.html"]) assert.doesNotMatch(ui(f), /cyan|95, 212, 232|#5fd4e8|#0c1a26/, f + " ยังมีสีเดิม");
-  assert.match(ui("theme.css"), /^@import url\("pridi\.css"\);/);
-  assert.match(ui("pridi.css"), /font-family: 'Pridi'[\s\S]*url\(data:font\/woff2;base64,/);
+  for (const f of ["menu.html", "hint.html"]) assert.match(ui(f), /sixski-hud\/ui\/font\/font\.css/, f + " ใช้ฟอนต์กลาง");
 });
 
 test("v1.4.1 แท็บหมวด: ใช้ไอคอนเส้นทอง · หมวดที่ไม่มีไอคอนใช้อีโมจิ (กันชื่อแปลกอย่าง __proto__)", () => {

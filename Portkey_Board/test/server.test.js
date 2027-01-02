@@ -140,7 +140,7 @@ ok("หน้าแอดมิน: มีชื่อคนแปะ · คน�
   open(c); post(c, { title: "หาเพื่อน" }); const s = pages.get("board").state(adm); assert.equal(s.notes[0].name, "ชื่อ 500"); assert(s.log.length > 5);
   assert(pages.get("board").act(c, "del", { id: B.id }).error); assert.equal(pages.get("board").show(c), false); assert.equal(act("toString", {}), null);
 });
-ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.3\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
+ok("/checkboard", () => { from("pkboard:close", a); skew += 31000; open(c); post(c, { title: "แผ่นสอง" }); fire("chatCommand", a, "/checkboard", "checkboard"); const t = chat.map((x) => x[1]).join("\n"); assert.match(t, /v1\.4\.0/); assert.match(t, /ใกล้สุด: สลิธีริน/); assert.match(t, /เห็น \? ใน 4 ม\. ✅/); });
 ok("สลับตัวละคร = ปิดบอร์ดเดิม", () => { open(a); fire("hmp:character:loaded", { player: a, character: { id: 201 } }); assert(last(a, "pkboard:shut")); assert.equal(post(a, { title: "x" }).ok, false); });
 ok("sixski-admin เปิดใหม่ = ลงทะเบียนหน้าใหม่ · ปิดแล้วข้อมูลอยู่ในไฟล์", () => {
   const r = regs; fire("resourceStop", "sixski-admin"); fire("resourceStart", "sixski-admin"); flush(); assert.equal(regs, r + 1);

@@ -1,4 +1,4 @@
-// เทสฝั่งเซิร์ฟ sixski-dance v1.4.1: node sixski-dance/test/server.test.js
+// เทสฝั่งเซิร์ฟ sixski-dance v1.5.0: node sixski-dance/test/server.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path"), os = require("os");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8");
 let pass = 0, fail = 0;
@@ -164,7 +164,7 @@ t("admin: clear one player's score and all", () => {
 });
 t("/checkdance reports in English", () => {
   const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "checkdance");
-  ok(w.chat.some(([, m]) => /sixski-dance v1\.4\.1/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
+  ok(w.chat.some(([, m]) => /sixski-dance v1\.5\.0/.test(m)) && w.chat.some(([, m]) => /OK - ร่ายมนตร์เลกาซู/.test(m)), w.chat.map((x) => x[1]).join("\n"));
 });
 t("/dance opens the room window", () => { const w = world(); const a = w.mkP(1, "A"); w.chatCmd(a, "dance"); ok(w.last(a, "pkdance:win")); });
 
@@ -214,7 +214,7 @@ t("bundled songs: fresh server has 3 songs, legasu still first, right rounds", (
   const w = world({ march: true }); const a = w.mkP(1, "A"); w.act(a, { type: "create" });
   const s = w.last(a, "pkdance:win"); eq(s.room.song, "legasu"); eq(s.songs.map((x) => x.name), ["ร่ายมนตร์เลกาซู", "มาร์ชเลกาซู (หญิง)", "มาร์ชเลกาซู (ชาย)"]);
   eq(w.pageState(a).songs.map((x) => x.rounds), [19, 58, 54]); eq(w.pageState(a).files, []);
-  ok(w.logs.some((l) => /v1\.4\.1 ready · 3 songs/.test(l)), w.logs.join("\n"));
+  ok(w.logs.some((l) => /v1\.5\.0 ready · 3 songs/.test(l)), w.logs.join("\n"));
 });
 t("bundled songs: existing settings keep edits, songs added once and saved", () => {
   const w = world({ march: true, settings: { songs: [LEG], maxRoom: 5 }, scores: { a1: { name: "A", total: 70, plays: 1, best: { legasu: 70 } } } }); w.advance(2000);

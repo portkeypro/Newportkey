@@ -1,4 +1,4 @@
-# Portkey_Boat v0.3.1 — ⛵ พาเด็กใหม่ไปโรงเรียน
+# Portkey_Boat v0.4.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
 
 สถานีฮอกส์มี้ด → ลองกดปุ่ม (หน้า 1) → แสงทองไปท่าเรือ → เรือข้ามทะเลสาบ → แสงทองไปคัดสรรบ้าน → ดูบัตรนักเรียน → แสงทองไปร้านไม้กายสิทธิ์
 
@@ -24,4 +24,4 @@
 ## เทส
 `node Portkey_Boat/test/server.test.js` · `client.test.js` · `ui.test.js`
 
-ฟอนต์ Cinzel, Trirong, Sarabun: SIL Open Font License 1.1
+ฟอนต์ Noto Serif Thai: SIL Open Font License 1.1 (ui/fonts/OFL.txt)

@@ -282,7 +282,7 @@
   const LIB_MAX = 300, libQ = { snd: "", fx: "" };
   let libCat = "";
   const libAll = (k) => (!X() ? [] : k === "snd" ? X().sounds.map((s) => ({ name: s.name, path: s.file, cat: "", game: !!s.game, folder: s.folder || "" })) : X().fx || []);
-  // v3.2.0 🎮 เสียงของเกม: ค้นในเซิร์ฟ (รายชื่อจาก FModel) · ▶ ฟังในเกม (ได้ยินคนเดียว) · ➕ เอาเข้าคลัง
+  // v3.3.0 🎮 เสียงของเกม: ค้นในเซิร์ฟ (รายชื่อจาก FModel) · ▶ ฟังในเกม (ได้ยินคนเดียว) · ➕ เอาเข้าคลัง
   let sndMode = "lib", gres = null, gT = null;
   const gq = { q: "", top: "" };
   const gFind = () => FX.act("gsndFind", { q: gq.q, top: gq.top });

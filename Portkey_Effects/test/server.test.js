@@ -165,7 +165,7 @@ M.act("editStart", { id: "", set: { name: "ใหม่", parts: [] } }); const 
 ok("new set can be saved from the panel", M.R("data.sets.length") === c0 + 1);
 M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.held.onMenuKey(M.p); ok("menu key = cancel, page comes back", M.host.released === "bag" && M.R("editing.size") === 0);
 
-// ---- v3.2.0 🎮 เสียงของเกม ----
+// ---- v3.3.0 🎮 เสียงของเกม ----
 {
   const G = boot(), pe = () => G.pageEvents || [];
   const st0 = J(G.pages[0].state(G.p).ext), gs = st0.sounds.filter((x) => x.game);

@@ -1,4 +1,4 @@
-// เทสฝั่งผู้เล่น sixski-party v1.1.0 (ปุ่ม L · เปลี่ยนปุ่ม · รูปหน้า): node sixski-party/test/client.test.js
+// เทสฝั่งผู้เล่น sixski-party v1.2.0 (ปุ่ม L · เปลี่ยนปุ่ม · รูปหน้า): node sixski-party/test/client.test.js
 const vm = require("vm"), fs = require("fs"), path = require("path");
 const SRC = fs.readFileSync(path.join(__dirname, "..", "client", "main.js"), "utf8");
 let pass = 0, fail = 0;

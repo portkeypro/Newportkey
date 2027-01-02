@@ -9,7 +9,7 @@ const UI = path.join(__dirname, "..", "ui");
   const page = await b.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = []; page.on("pageerror", (e) => errs.push(e.message));
   await page.route("http://ui.test/**", (route) => {
-    const f = path.join(UI, new URL(route.request().url()).pathname.slice(1));
+    const u = new URL(route.request().url()).pathname.slice(1), f = u.startsWith("sixski-hud/") ? path.join(UI, "..", "..", u) : path.join(UI, u);
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: "" });
     return route.fulfill({ body: fs.readFileSync(f), contentType: f.endsWith(".css") ? "text/css" : f.endsWith(".js") ? "application/javascript" : f.endsWith(".webp") ? "image/webp" : f.endsWith(".ttf") ? "font/ttf" : "text/html" });
   });
@@ -44,9 +44,9 @@ const UI = path.join(__dirname, "..", "ui");
   await page.waitForTimeout(300);
   const st = await page.$$eval(".fprompt", (els) => els.map((e) => { const k = e.querySelector(".key"), l = e.querySelector(".lbl"), fg = e.querySelector(".kr .fg");
     return { bg: getComputedStyle(e).backgroundImage, key: getComputedStyle(k).backgroundColor, font: getComputedStyle(l).fontFamily, col: getComputedStyle(l).color, txt: l.textContent, ring: fg ? getComputedStyle(fg).stroke : "" }; }));
-  ok("ป้ายปลูก: พื้นกระดาษ + ปุ่ม F เขียว + Pridi สีน้ำตาล", st[0] && /parchment\.webp/.test(st[0].bg) && st[0].key === "rgb(31, 122, 58)" && /PKFPridi/.test(st[0].font) && st[0].col === "rgb(58, 36, 18)", JSON.stringify(st[0]));
+  ok("ป้ายปลูก: พื้นกระดาษ + ปุ่ม F เขียว + ฟอนต์กลาง สีน้ำตาล", st[0] && /parchment\.webp/.test(st[0].bg) && st[0].key === "rgb(31, 122, 58)" && /^Portkey/.test(st[0].font) && st[0].col === "rgb(58, 36, 18)", JSON.stringify(st[0]));
   ok("ป้ายเก็บ: กระดาษ + ปุ่มเขียว + วงกดค้างสีเขียว + ชื่อพืช", st[1] && /parchment\.webp/.test(st[1].bg) && st[1].key === "rgb(31, 122, 58)" && st[1].ring === "rgb(47, 168, 86)" && /แมนเดรก/.test(st[1].txt), JSON.stringify(st[1]));
-  ok("ฟอนต์ Pridi โหลดได้", await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family.includes("PKFPridi") && f.status === "loaded"); }));
+  ok("ฟอนต์กลางโหลดได้", await page.evaluate(async () => { await document.fonts.ready; return [...document.fonts].some((f) => f.family === "Portkey" && f.status === "loaded"); }));
   await page.screenshot({ path: process.env.SHOT || "/tmp/farm-prompt.png", clip: { x: 340, y: 240, width: 600, height: 160 } });
   // v3.22.0 กดทีเดียว: ป้ายเก็บไม่มีวงกดค้าง
   await ev("labels:defs", { offset: 0, styles: {}, plants: [], imageBase: "/Portkey_Bag/ui/", hv: { mode: "tap", style: "ring", color: "gold", bg: "game", text: "เก็บ {ชื่อ}" } });

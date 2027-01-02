@@ -1,14 +1,13 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8"><title>ลงทะเบียนเรียน</title>
-<!-- Portkey_School v1.11.0: กระดาษเก่า ฟอนต์ Pridi เคอร์เซอร์ขนนก (แบบหน้าคัดสรรบ้าน) · ลงทะเบียนวิชา / เลื่อนชั้น (ร้านไม้อยู่ที่ wand-shop.html) -->
+<!-- Portkey_School v1.12.0: กระดาษเก่า ฟอนต์ Pridi เคอร์เซอร์ขนนก (แบบหน้าคัดสรรบ้าน) · ลงทะเบียนวิชา / เลื่อนชั้น (ร้านไม้อยู่ที่ wand-shop.html) -->
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
-@font-face{font-family:Pridi;src:url("fonts/Pridi-Medium.ttf");font-weight:400 500}
-@font-face{font-family:Pridi;src:url("fonts/Pridi-SemiBold.ttf");font-weight:600 700}
 :root{--ink:#3a2412;--mut:#7a5a3a;--soft:#4f3420;--red:#8a2a1c;--green:#2f6b2a;--line:rgba(110,70,30,.28);--card:rgba(255,246,222,.45)}
 *{box-sizing:border-box;cursor:none!important}
 html,body{height:100%;margin:0}
-body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.55 Pridi,'Leelawadee UI',Tahoma,serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
-button{font:inherit;font-family:Pridi,serif}
+body{background:rgba(8,9,16,.55);color:var(--ink);font:17px/1.55 Portkey, Leelawadee UI, serif;display:flex;align-items:center;justify-content:center;overflow:hidden;user-select:none}
+button{font:inherit;font-family:Portkey, Leelawadee UI, serif}
 .panel{width:720px;max-width:calc(100vw - 32px);max-height:calc(100vh - 40px);background:url("img/parchment.webp") center/100% 100% no-repeat;filter:drop-shadow(0 18px 40px rgba(0,0,0,.6));padding:60px 80px 90px;display:flex;flex-direction:column;gap:14px;animation:op .5s cubic-bezier(.2,.8,.2,1) both;transform-origin:50% 0}
 @keyframes op{from{opacity:0;transform:translateY(-20px) scaleY(.6)}to{opacity:1;transform:none}}
 h1{margin:0;font-weight:700;font-size:28px;line-height:1.2;color:#2e1a0c;text-align:center}

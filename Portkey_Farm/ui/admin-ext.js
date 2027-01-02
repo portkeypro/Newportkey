@@ -1582,10 +1582,9 @@
     if (name === "farm.open" && data && data.kind === "tpl") { tplSel = data.id; A.render(); }
   }
 
-  // v2.1.0 ฟอนต์ Sarabun/Taviraj + หน้าต่างกว้าง 1,280 เฉพาะตอนเปิดแท็บฟาร์ม
+  // v2.1.0 หน้าต่างกว้าง 1,280 เฉพาะตอนเปิดแท็บฟาร์ม
   const root = (fn) => (...a) => `<div class="fp-root">${fn(...a)}</div>`;
   (() => {
-    const l = document.createElement("link"); l.rel = "stylesheet"; l.href = BASE + "fonts/fonts.css"; document.head.appendChild(l);
     let wide = false, saved = null;
     const fit = () => {
       const panel = document.querySelector("section.panel"); if (!panel) return;

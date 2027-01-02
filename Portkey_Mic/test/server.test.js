@@ -197,7 +197,7 @@ test("/miccheck: เซิร์ฟตอบทันที + ขอค่าจ
   chat.length = 0;
   S.onChat(B3, "/miccheck", "miccheck");
   const text = chat.map((c) => c[1]).join("\n");
-  assert.match(text, /Portkey_Mic v1\.13\.1/);
+  assert.match(text, /Portkey_Mic v1\.14\.0/);
   assert.match(text, /โหมดตอนนี้: ตะโกน 20 ม\./);
   assert.match(text, /เกมตั้งไว้ 150 \/ 1000 \/ 2000 ซม\./);
   assert.ok(!/แอดมิน\]/.test(text), "คนธรรมดาไม่เห็นบรรทัดแอดมิน");
@@ -310,7 +310,7 @@ test("v1.4.0 ค่าเริ่มต้นวงไมค์ = ม่าน�
   const p = players.find((x) => x.id === 22);
   S.applyPlayer(p);
   assert.strictEqual(last(p, "pkmic:state").look.smoke, "soft");
-  assert.strictEqual(last(p, "pkmic:state").version, "1.13.1");
+  assert.strictEqual(last(p, "pkmic:state").version, "1.14.0");
 });
 test("v1.4.0 ตรวจค่าหน้าตา: ตัดค่าเกิน · แบบควันมั่ว/path มั่ว ใช้ค่าเดิม", () => {
   const l = S.cleanLook({ line: false, alpha: 9, seconds: 0, color: "pink", smoke: "lava", fx: "C:/evil.exe", size: 0.01, lift: 999 }, S.LOOK_DEFAULTS);
@@ -373,7 +373,7 @@ test("v1.7.0 เซิร์ฟอ่านคลังเอฟเฟกต์�
   global.Fx.catalog = realCat; S.resetFxCache();
 });
 test("v1.10.0 /miccheck บอกฐานควันลงพื้น + เตือนเครื่องยังใช้รุ่นเก่า", () => {
-  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.13.1" }).join("\n");
+  const t = S.clientLines({ smoke: "soft", fxOk: true, ground: "trace", cv: "1.14.0" }).join("\n");
   assert.match(t, /ฐานควันลงพื้น ✅/); assert.doesNotMatch(t, /รุ่นเก่า|ยังใช้ v/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, ground: "guess" }).join("\n"), /หาพื้นไม่เจอ ใช้ค่าประมาณ/);
   assert.match(S.clientLines({ smoke: "soft", fxOk: true, cv: "1.9.0" }).join("\n"), /เครื่องคุณยังใช้ v1\.9\.0 \(ออกเกมแล้วเข้าใหม่\)/);

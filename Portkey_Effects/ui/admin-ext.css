@@ -39,7 +39,7 @@
 .fxl-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fxl-name b { font-weight: 600; } .fxl-name small { color: var(--muted); font-size: 11.5px; }
 .fxl-name b, .fxl-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* v3.2.0 🎮 เสียงของเกม: ชื่อเต็มบรรทัดบน ปุ่มอยู่บรรทัดล่าง */
+/* v3.3.0 🎮 เสียงของเกม: ชื่อเต็มบรรทัดบน ปุ่มอยู่บรรทัดล่าง */
 .fxg-list { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); }
 .pkb .fxg-row { flex-wrap: wrap; }
 .fxg-row .fxl-name { flex: 1 1 100%; }

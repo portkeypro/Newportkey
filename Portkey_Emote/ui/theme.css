@@ -1,4 +1,3 @@
-@import url("pridi.css");
 /* =========================================================
    ธีมเมนูท่าทาง v1.4.1: โหมดกลางคืนแบบเมนูแอดมิน (มะกอกเข้ม กรอบทอง อัญมณีทอง ฟอนต์ Pridi)
    อยากเปลี่ยนสี แก้ที่ตัวแปรด้านล่างนี้ได้เลย
@@ -14,8 +13,8 @@
   --muted: #b9a995;
   --bad: #f0907f;
   --foil: linear-gradient(135deg, #dcb87c, #c79c5b 60%, #b2874a);
-  --font: Pridi, "Leelawadee UI", Tahoma, sans-serif;
-  --title-font: Pridi, Georgia, serif;
+  --font: Portkey, Leelawadee UI, serif;
+  --title-font: Portkey, Leelawadee UI, serif;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: transparent; color: var(--text); font-family: var(--font); font-size: 14px; user-select: none; overflow: hidden; }

@@ -1,6 +1,6 @@
 /* ป้ายเหนือกระถางของฟาร์ม v2.2.0 (หน้าเว็บใสทั้งจอ ไม่รับเมาส์) */
 html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; pointer-events: none;
-  font-family: Sarabun, "Leelawadee UI", Tahoma, "Segoe UI", sans-serif; color: #f1e6c8; user-select: none; }
+  font-family: Portkey, Leelawadee UI, serif; color: #f1e6c8; user-select: none; }
 #layer { position: fixed; inset: 0; }
 .pl { position: absolute; transform-origin: 50% 100%; box-sizing: border-box; text-align: center; }
 .pl.target { filter: drop-shadow(0 0 6px rgba(95,212,232,.9)); }
@@ -25,7 +25,7 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .pl .bar i { display: block; height: 100%; background: #e8c66a; }
 .pl .s { display: flex; justify-content: space-between; font-size: 11px; margin-top: 4px; gap: 6px; white-space: nowrap; color: #c9b48a; }
 .pl.gold { background: rgba(12,9,6,.8); border: 1px solid #c9a24c; outline: 1px solid rgba(201,162,76,.35); outline-offset: 3px; }
-.pl.gold .n { font-family: Taviraj, Georgia, "Leelawadee UI", serif; letter-spacing: .5px; }
+.pl.gold .n { font-family: Portkey, Leelawadee UI, serif; letter-spacing: .5px; }
 .pl.gold .d { position: absolute; width: 7px; height: 7px; background: #c9a24c; transform: rotate(45deg); }
 .pl.image { background-size: 100% 100%; background-repeat: no-repeat; border-radius: 6px; padding: 14px 18px; }
 .pl.image .n, .pl.image .s { text-shadow: 0 1px 2px rgba(0,0,0,.8); }
@@ -85,8 +85,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .fprompt .row { display: inline-flex; align-items: center; gap: 11px; }
 .fprompt .key { display: inline-flex; align-items: center; justify-content: center; min-width: 38px; height: 38px; padding: 0 9px; box-sizing: border-box; border-radius: 6px;
   background: rgba(38,38,40,.88); border: 1.5px solid rgba(210,210,210,.75); box-shadow: 0 2px 8px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.5);
-  color: #fff; font: 600 20px "Segoe UI", Tahoma, sans-serif; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
-.fprompt .lbl { font-family: Taviraj, "Leelawadee UI", serif; font-size: 25px; font-weight: 600; letter-spacing: 1.5px; line-height: 1; padding-top: 3px; color: #fff;
+  color: #fff; font: 600 20px Portkey, Leelawadee UI, serif; text-shadow: 0 1px 2px rgba(0,0,0,.8); }
+.fprompt .lbl { font-family: Portkey, Leelawadee UI, serif; font-size: 25px; font-weight: 600; letter-spacing: 1.5px; line-height: 1; padding-top: 3px; color: #fff;
   text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 12px rgba(0,0,0,.85); }
 .fprompt.hb-game, .fprompt.plant { background: none; border: none; box-shadow: none; padding: 0; }
 .fprompt .kr svg { width: 50px; height: 50px; }
@@ -102,12 +102,12 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
   border: 1.5px solid #d7b465; box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 4px 12px rgba(0,0,0,.6); display: block; }
 .pl.game .pic { position: absolute; left: 50%; top: 18px; width: 46px; height: 46px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; }
 .pl.game .pic img { width: 100%; height: 100%; object-fit: contain; transform: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
-.pl.game .pic b { transform: none; color: #f3d58e; font-size: 22px; font-family: Taviraj, serif; }
-.pl.game .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Taviraj, Georgia, serif; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; }
+.pl.game .pic b { transform: none; color: #f3d58e; font-size: 22px; font-family: Portkey, Leelawadee UI, serif; }
+.pl.game .t { position: absolute; left: 0; right: 0; top: 62px; text-align: center; font-family: Portkey, Leelawadee UI, serif; font-size: 13px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px #000; }
 .pl.game .orn { position: absolute; left: 50%; top: 80px; transform: translateX(-50%); display: flex; align-items: center; gap: 3px; }
 .pl.game .orn i { width: 3px; height: 3px; background: #d7b465; transform: rotate(45deg); }
 .pl.game .orn b { width: 22px; height: 1px; background: #d7b465; }
-.pl.game .nm { font-family: Taviraj, "Leelawadee UI", serif; font-size: 16px; font-weight: 600; color: #fff; opacity: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }
+.pl.game .nm { font-family: Portkey, Leelawadee UI, serif; font-size: 16px; font-weight: 600; color: #fff; opacity: 1; text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }
 .pl.game.ripe .in { box-shadow: 0 0 0 1.5px rgba(10,10,10,.85), 0 0 0 3px rgba(215,180,101,.35), 0 0 18px 4px rgba(168,85,247,.75), 0 0 34px 8px rgba(168,85,247,.35); }
 .pl.game.ripe .t { color: #e9d5ff; font-size: 11.5px; }
 .pl.game .dia { width: 112px; height: 112px; }
@@ -141,13 +141,12 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 #mini kbd { background: #2a2a2f; border: 1px solid #3a3a3f; border-radius: 5px; padding: 0 5px; color: #fff; font-family: inherit; }
 
 /* v3.2.0 ป้าย F แบบจุดลงทะเบียนเรียน: กระดาษ parchment + ฟอนต์ Pridi + ปุ่ม F สีเขียว (พื้นหลัง "game" = ค่าเริ่มต้น) */
-@font-face { font-family: PKFPridi; src: url("fonts/Pridi-SemiBold.ttf"); font-weight: 600; }
 .fprompt.hb-game, .fprompt.plant { background: url("img/parchment.webp") center/100% 100% no-repeat; border: none; border-radius: 0; box-shadow: none;
   padding: 14px 30px; filter: drop-shadow(0 8px 18px rgba(0,0,0,.55)); }
 .fprompt.hb-game .row, .fprompt.plant .row { gap: 12px; }
-.fprompt.hb-game .lbl, .fprompt.plant .lbl { font-family: PKFPridi, "Leelawadee UI", Tahoma, serif; font-size: 20px; font-weight: 600; letter-spacing: 0; color: #3a2412; text-shadow: none; padding-top: 0; }
+.fprompt.hb-game .lbl, .fprompt.plant .lbl { font-family: Portkey, Leelawadee UI, serif; font-size: 20px; font-weight: 600; letter-spacing: 0; color: #3a2412; text-shadow: none; padding-top: 0; }
 .fprompt.hb-game .key, .fprompt.plant .key { min-width: 34px; height: 34px; padding: 0 8px; border-radius: 8px; border: none; background: #1f7a3a; color: #eafff0;
-  box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 18px PKFPridi, "Segoe UI", Tahoma, sans-serif; text-shadow: none; }
+  box-shadow: 0 0 8px rgba(47,168,86,.55); font: 600 18px Portkey, Leelawadee UI, serif; text-shadow: none; }
 .fprompt.harvest.hb-game { --hc: #2fa856; }
 .fprompt.hb-game .kr .bg { stroke: rgba(58,36,18,.25); }
 .fprompt.hb-game .hold { background: rgba(58,36,18,.2); }
@@ -160,8 +159,8 @@ html, body { margin: 0; height: 100%; background: transparent; overflow: hidden;
 .pl.magic .mgr { position: absolute; left: 0; top: 1px; width: 124px; height: 124px; z-index: 1; }
 .pl.magic .mgp { position: absolute; left: 50%; top: 50%; width: 56%; height: 56%; transform: translate(-50%, -50%); z-index: 2; display: flex; align-items: center; justify-content: center; }
 .pl.magic .mgp img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 2px 3px rgba(0,0,0,.6)); }
-.pl.magic .mgp b { color: #f3d58e; font: 600 30px PKFPridi, Taviraj, serif; }
-.pl.magic .mgt, .pl.magic .nm { font-family: PKFPridi, "Leelawadee UI", Tahoma, serif; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1.25;
+.pl.magic .mgp b { color: #f3d58e; font: 600 30px Portkey, Leelawadee UI, serif; }
+.pl.magic .mgt, .pl.magic .nm { font-family: Portkey, Leelawadee UI, serif; font-weight: 600; color: #fff; white-space: nowrap; line-height: 1.25;
   text-shadow: 0 0 3px #000, 0 1px 3px #000, 0 0 10px rgba(0,0,0,.8); }
 .pl.magic .mgt { font-size: 19px; }
 .pl.magic .nm { font-size: 15px; opacity: 1; }

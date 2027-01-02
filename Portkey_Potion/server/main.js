@@ -25,7 +25,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.21.0";
+const VERSION = "1.22.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1165,7 +1165,7 @@ function checkLines(p) {
   if (at) for (const s of config.stations) { const d = dist(at, s); if (!nearest || d < nearest.d) nearest = { s, d }; }
   const out = [`Portkey_Potion v${VERSION} - character: ${nameOf(p)}`];
   out.push(`Bag (Portkey_Bag): ${B ? `OK v${B.version || "?"}` : "FAIL - Portkey_Bag not running"} - items: ${itemsReady ? "OK" : "FAIL"}, item commands API: ${hasCmdApi(B) ? "OK" : "FAIL - Portkey_Bag older than 2.18.0 (run update-all, restart Portkey_Bag)"}`);
-  { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")) && fs.existsSync(path.join(findResDir(), "ui", "fonts", "sarabun-600-thai.woff2")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp or ui/fonts missing (run update-all)"}`); }
+  { let ok = false; try { ok = fs.existsSync(path.join(findResDir(), "ui", "img", "station_frame.webp")); } catch { ok = false; } out.push(`Station card: ${ok ? "OK new frame (drag header to move, Esc close, F brew)" : "FAIL - ui/img/station_frame.webp missing (run update-all)"}`); }
   { let n = 0; try { n = ["drip", "chime", "sparkle"].filter((f) => fs.existsSync(path.join(findResDir(), "ui", "sfx", `${f}.mp3`))).length; } catch { n = 0; } out.push(`Sounds: ${config.sfx.on ? `on ${config.sfx.vol}%` : "off"} · files ${n}/3${n < 3 ? " (run update-all)" : ""}`); }
   out.push(`Cauldrons: ${config.stations.reduce((n, s) => n + potsOf(s).length, 0)} on ${config.stations.length} station(s) (max ${POTS_MAX} per station)`);
   { const T = tagList(); out.push(`Brewing tags: ${T.list.reduce((n, x) => n + x.items.length + x.more, 0)} pots over ${T.list.length} station(s) - seen within ${T.range / 100} m by everyone`); }

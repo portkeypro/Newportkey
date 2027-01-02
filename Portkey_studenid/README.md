@@ -46,4 +46,4 @@
 `node test/server.test.js` (จำลองเซิร์ฟ ไม่ต้องเข้าเกม)
 
 ## ฟอนต์
-EB Garamond และ Great Vibes (SIL Open Font License ดู `ui/fonts/OFL-*.txt`)
+Noto Serif Thai ฟอนต์กลางของเซิร์ฟ (`sixski-hud/ui/font`) และ Great Vibes สำหรับลายเซ็น (SIL Open Font License ดู `ui/fonts/OFL-GreatVibes.txt`)

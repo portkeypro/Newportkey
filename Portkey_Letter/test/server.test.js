@@ -74,8 +74,8 @@ bi(A).paper1 = 3;
 flush();
 
 test("version 1.1.0 matches package.json", () => {
-  assert.equal(L.VERSION, "1.5.0");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.5.0");
+  assert.equal(L.VERSION, "1.6.0");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(__dirname, "..", "package.json"), "utf8")).version, "1.6.0");
 });
 test("links to bag: blank menu + letters in bag", () => {
   assert.ok(menus.has("letter") && virt.has("letter"));
@@ -227,7 +227,7 @@ test("body cleaning keeps line breaks, strips control chars", () => {
 test("/lettercheck lines", () => {
   chat.length = 0; L.onChat(B, "/lettercheck", "lettercheck");
   const t = chat.filter(([id]) => id === 2).map(([, s]) => s).join("\n");
-  assert.ok(t.includes("Portkey_Letter v1.5.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
+  assert.ok(t.includes("Portkey_Letter v1.6.0")); assert.ok(t.includes("เลข 202")); assert.ok(t.includes("ในกระเป๋า 1/20"));
   assert.ok(t.includes("โชว์จดหมายฉบับละช่อง ✅"));
 });
 test("data saved and reloaded (letters + name book)", () => {

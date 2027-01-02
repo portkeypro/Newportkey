@@ -6,7 +6,7 @@
   --accent: #2f6fde;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif; font-size: 13px; color: var(--text); }
+html, body { margin: 0; font-family: Portkey, Leelawadee UI, serif; font-size: 13px; color: var(--text); }
 button, input, select, textarea { font-family: inherit; font-size: inherit; color: inherit; }
 input, select { background: #0f0f11; border: 1px solid #2c2c31; border-radius: 8px; padding: 4px 8px; color: var(--text); outline: none; }
 input:focus, select:focus { border-color: var(--accent); }

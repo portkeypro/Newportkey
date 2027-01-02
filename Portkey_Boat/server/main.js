@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.3.1", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.4.0", PAGE_ID = "boat";
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
   ["moor", "เรือที่ผูกอยู่ท่าเรือ", "/Game/Gameplay/Blueprints/Universal/BP_Boat.BP_Boat_C"],   // ลำเดียวกับที่เกมผูกไว้ริมท่า (Blueprint) ม้านั่ง 2 ตัว + ที่นั่งท้าย หัวเรือ = ปลายแหลม

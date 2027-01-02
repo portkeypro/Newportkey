@@ -23,7 +23,7 @@ const path = require("path");
   await pts("b"); ok("aimed seat filled with the word, the other is an outline", (await text()) === "|นั่ง" && (await page.$$(".pt.on")).length === 1);
   ok("word has no background, page takes no mouse", await page.evaluate(() => getComputedStyle(document.querySelector(".pt.on b")).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(document.body).pointerEvents === "none"));
   await pts("a"); ok("turn the view: the word moves", (await text()) === "นั่ง|");
-  const f = await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 18px "Pridi"', "นั่ง"); }); ok("Pridi loaded", f);
+  const f = await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('600 18px "Portkey"', "นั่ง"); }); ok("central font loaded", f);
   if (process.env.SHOT) { await page.evaluate(() => { document.body.style.background = "#3a2c22"; }); await page.screenshot({ path: process.env.SHOT }); }
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("seat:pts", { detail: { on: null, pts: [] } }))); ok("no seats = nothing left", (await page.$$(".pt")).length === 0);
   await set({ show: true, mode: "sit", pose: "นั่งตรง", idx: 7, total: 8, fade: 0 });

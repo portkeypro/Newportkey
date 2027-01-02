@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <!-- Portkey_studenid v1.10.0 : หน้าบัตรนักเรียน (โชว์ / แก้ไขรูป) · v1.0.2 บัตรตอนใช้อยู่มุมขวาบน · v1.6.0 รูปสั้นลง + STUDENT ID
      v1.10.0 บัตรอาจารย์ (สีน้ำตาล ช่อง SUBJECT ไม่มี STUDENT ID / YEAR) · มุมบัตรโค้ง (รูป .webp โปร่งใส) · เตือนลิงก์รูปที่จะหาย -->
+<link rel="stylesheet" href="../../sixski-hud/ui/font/font.css">
 <style>
-  @font-face { font-family: "PKGaramond"; src: url("fonts/EBGaramond.ttf") format("truetype"); font-weight: 400 800; }
   @font-face { font-family: "PKSign"; src: url("fonts/GreatVibes-Regular.ttf") format("truetype"); }
   * { box-sizing: border-box; margin: 0; }
-  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: "Leelawadee UI", "Segoe UI", Tahoma, sans-serif; user-select: none; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; font-family: Portkey, Leelawadee UI, serif; user-select: none; }
   #root { position: fixed; inset: 0; display: none; }
   #root.on { display: block; }
   #root.edit { background: rgba(0,0,0,.45); }
@@ -24,12 +24,12 @@
   /* v1.6.0 กรอบรูปสั้นลง (เดิมสูง 486) รูปชิดด้านบน โชว์ถึงใต้แขน · ที่ว่างข้างล่างเป็น STUDENT ID */
   #photoBox { position: absolute; left: 70px; top: 178px; width: 336px; height: 400px; border-radius: 4px; overflow: hidden; background: rgba(120,100,80,.12); }
   #photo { width: 100%; height: 100%; object-fit: cover; object-position: center top; display: none; }
-  #sidBox { position: absolute; left: 70px; top: 584px; width: 336px; text-align: center; color: #2a1a10; font-family: "PKGaramond", Georgia, serif; }
+  #sidBox { position: absolute; left: 70px; top: 584px; width: 336px; text-align: center; color: #2a1a10; font-family: Portkey, Leelawadee UI, serif; }
   #sidBox .ln { height: 2px; background: #1f4a35; opacity: .55; margin: 0 26px 6px; }
   #sidBox .lb { font-size: 19px; font-weight: 600; letter-spacing: 4px; }
   #sidNo { font-size: 38px; font-weight: 600; letter-spacing: 6px; line-height: 1.05; font-variant-numeric: lining-nums tabular-nums; }
-  #noPhoto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: rgba(60,40,20,.45); font: 600 26px/1.5 "Leelawadee UI", Tahoma, sans-serif; }
-  .f { position: absolute; font-family: "PKGaramond", Georgia, serif; font-weight: 500; font-size: 31px; color: #2a1a10; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
+  #noPhoto { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: rgba(60,40,20,.45); font: 600 26px/1.5 Portkey, Leelawadee UI, serif; }
+  .f { position: absolute; font-family: Portkey, Leelawadee UI, serif; font-weight: 500; font-size: 31px; color: #2a1a10; white-space: nowrap; font-variant-numeric: lining-nums tabular-nums; }
   #sig { position: absolute; left: 530px; top: 608px; width: 350px; text-align: center; font-family: "PKSign", cursive; font-size: 46px; color: #1e2a5a; white-space: nowrap; }
   .hint { position: fixed; left: 0; top: 0; color: #fff; font-size: 15px; background: rgba(0,0,0,.6); padding: 5px 16px; border-radius: 30px; white-space: nowrap; }
   .hint b { background: #eee; color: #222; border-radius: 6px; padding: 1px 10px; margin: 0 4px; font-size: 16px; }
