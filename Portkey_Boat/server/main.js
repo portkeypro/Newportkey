@@ -1,5 +1,5 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.6.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
+// Portkey_Boat (ฝั่งเซิร์ฟเวอร์)  v0.7.0 — ⛵ พาเด็กใหม่จากสถานีฮอกส์มี้ดไปโรงเรียน
 // 1) มาถึงสถานี: รายการหน้า 1 "เริ่มต้นใช้งาน" (ลองกดปุ่ม) ครบแล้วหรือข้าม = หน้า 2 "แนะนำการเล่น"
 // 2) แสงทองของเกมนำไปท่าเรือ → เรือแล่นมารับ กด F ขึ้น → ขึ้นฝั่ง → แสงทองไปคัดสรรบ้าน → ดูบัตรนักเรียน → แสงทองไปร้านไม้กายสิทธิ์
 // 3) ครบทุกข้อ: รายการจางหาย ข้อความต้อนรับไล่ขึ้น (ให้รางวัลได้)
@@ -10,7 +10,7 @@ const fs = require("fs");
 const path = require("path");
 const P = require("./plan.js");
 
-const RES = "Portkey_Boat", VERSION = "0.6.0", PAGE_ID = "boat";
+const RES = "Portkey_Boat", VERSION = "0.7.0", PAGE_ID = "boat";
 const env = (d, n) => `/Game/Environment/${d}/${n}.${n}`;
 const BOATS = [
   ["moor", "เรือที่ผูกอยู่ท่าเรือ", "/Game/Cinematics/Props/Meshes/SM_HW_Rowboat.SM_HW_Rowboat"],   // โมเดลเปล่าของ BP_Boat (ตัว Blueprint ลอยด้วยแรงน้ำของเกม คนเกาะไม่ติด) · ลำเดียวกับที่เกมผูกไว้ริมท่า ม้านั่ง 2 ตัว + ที่นั่งท้าย หัวเรือ = ปลายแหลม
@@ -36,7 +36,7 @@ const LIST = {
 const HEAD = { 1: "เริ่มต้นใช้งาน", 2: "แนะนำการเล่น" }, MUST = new Set(["dock", "boat"]);
 
 const START_M = 60, PIER_M = 10, DOCK_M = 20, AWAY_M = 60, BOARD_M = 8, ARRIVE_MS = 5000, IDLE_MS = 60000, LAST_CALL_MS = 30000, GAP_CM = 5000, RESTORE_MS = 12000;
-const MAX_POINTS = 64, STEP = 100;
+const MAX_POINTS = 64, STEP = 33;
 
 // ---------------------------------------------------------------------
 // ไฟล์ข้อมูล
@@ -64,7 +64,7 @@ const layoutOf = (id) => JSON.parse(JSON.stringify(id === "moor"
   ? { fwd: 0, hull: { x: 0, y: 0, z: 0 }, seats: [[120, 0], [-10, 0], [-170, 0]].map(([x, y]) => ({ x, y, z: 68, yaw: 0 })), lantern: { on: true, x: 325, y: 0, z: 190, yaw: 0, scale: 1, power: 1 } }
   : { fwd: 0, hull: { x: 0, y: 0, z: 0 }, seats: SEATS, lantern: { on: true, x: 190, y: 0, z: 60, yaw: 0, scale: 1, power: 1 } }));
 const DEFAULTS = {
-  on: true, train: true, night: true, boatSpeed: 450, stand: null, pier: null, dock: null, route: [], land: null, titleS: null, titleBoat: true, target: null, shop: null, viaDock: [], via: [], viaShop: [],
+  on: true, train: true, night: true, boatSpeed: 450, stand: null, pier: null, dock: null, route: [], land: null, titleS: null, titleBoat: true, target: null, shop: null, viaDock: [], via: [], viaShop: [], walks: {}, fly: "gold",
   boat: "moor", ...layoutOf("moor"), boatSets: {}, pose: "bench",
   trainAlways: false, trainFrom: 17, trainTo: 20, trainShift: 0, trainMute: true,
   todo: {}, tickVol: 20, reward: 0, title: "HOGWHAT LEGAZU", sub: "ยินดีต้อนรับ",
@@ -79,6 +79,8 @@ const cfg = (() => {
   o.boatV = 2;
   const base = layoutOf(o.boat); o.lantern = { ...base.lantern, ...(o.lantern || {}) }; o.hull = { ...base.hull, ...(o.hull || {}) };
   for (const k of ["route", "viaDock", "via", "viaShop"]) if (!Array.isArray(o[k])) o[k] = [];
+  if (!o.walks || typeof o.walks !== "object" || Array.isArray(o.walks)) o.walks = {};
+  for (const [k, w] of Object.entries(o.walks)) if (!w || !Array.isArray(w.pts) || w.pts.length < 2 || !w.pts.every((q) => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite))) delete o.walks[k];
   if (!o.todo || typeof o.todo !== "object" || Array.isArray(o.todo)) o.todo = {};
   if (!Array.isArray(o.seats) || !o.seats.length) o.seats = base.seats;
   // รุ่นก่อน 0.3.0 มีพี่พรีเฟ็คเดินนำ: จุดยืนรอเรือเดิม = ปลายทางเดิน
@@ -191,9 +193,19 @@ const GOALS = {
   sort: [targetOf, "via", "คัดสรรบ้าน", "ตามแสงสีทองไปคัดสรรบ้าน"],
   wand: [shopOf, "viaShop", "ร้านไม้กายสิทธิ์", "ตามแสงสีทองไปร้านไม้กายสิทธิ์"],
 };
+/** แบบหิ่งห้อย: gold = ดวงกลมเรืองแสงที่วาดเอง (ขึ้นแน่นอน) · ที่เหลือ = เอฟเฟกต์ในไฟล์เกม */
+const FLIES = [["gold", "ดวงทองลอย"], ["fire", "หิ่งห้อยในเกม 1", "/Game/VFX/Niagara/AmbientFX/VFX_NS_Fireflies.VFX_NS_Fireflies"], ["grotto", "หิ่งห้อยในเกม 2 (ในถ้ำ)", "/Game/VFX/Niagara/SanctumFX/VFX_NS_Grotto_Fireflies.VFX_NS_Grotto_Fireflies"], ["swarm", "หิ่งห้อยในเกม 3 (ฝูงเล็ก)", "/Game/VFX/Niagara/AmbientFX/SwarmingEffects/VFX_NS_Lacewing_Fireflies_Captured.VFX_NS_Lacewing_Fireflies_Captured"], ["old", "หิ่งห้อยในเกม 4", "/Game/VFX/Particles/Ambient/Outdoor/P_fireflies.P_fireflies"]];
+const flyFx = () => (FLIES.find(([id]) => id === cfg.fly) || [])[2] || "";
+const WALK_END_M = 30, WALK_MAX = 300;
+/** ทางเดินที่บันทึกไว้ ใช้ได้เมื่อปลายทางยังอยู่ที่เดิม */
+function walkOf(id) {
+  const w = cfg.walks[id], q = GOALS[id][0](); if (!w || !q) return null; const e = w.pts[w.pts.length - 1];
+  return distM({ x: e[0], y: e[1], z: e[2], areaId: w.areaId }, q) <= WALK_END_M ? w : null;
+}
+const walkMsg = (id) => { const w = walkOf(id); return w ? { walk: w.pts, fx: flyFx() } : {}; };
 function goalMsg(id) {
   const [at, via, label, hint] = GOALS[id], q = at(); if (!q) return null;
-  return { id, x: r1(q.x), y: r1(q.y), z: r1(q.z), area: areaOf(q), via: cfg[via].filter((v) => areaOf(v) === areaOf(q)).map((v) => ({ x: v.x, y: v.y, z: v.z })), label, hint };
+  return { id, x: r1(q.x), y: r1(q.y), z: r1(q.z), area: areaOf(q), via: cfg[via].filter((v) => areaOf(v) === areaOf(q)).map((v) => ({ x: v.x, y: v.y, z: v.z })), label, hint, ...walkMsg(id) };
 }
 function sendOnce(map, p, ev, data) { const s = JSON.stringify(data); if (map.get(p.id) === s) return; const first = !map.has(p.id); map.set(p.id, s); if (!(first && (data.off || data.on === false))) send(p, ev, data); }
 /** ความคืบหน้าของผู้เล่นหนึ่งคน · เรียกทุกครึ่งวินาที */
@@ -277,6 +289,7 @@ function killBoat(b) {
 }
 /** ขยับเรือ: แล่นนิ่ง ไม่โยก · คนและโคมเกาะตัวเรือ เลี้ยวไปด้วยกัน */
 function place(b) {
+  const k = [b.x, b.y, b.z, b.yaw, cfg.fwd, cfg.hull.x, cfg.hull.y, cfg.hull.z].join(); if (b.placed === k) return; b.placed = k;   // จอดนิ่ง = ไม่ต้องส่งซ้ำ
   tryDo("move boat", () => { b.obj.position = vec(hullAt(b, b.yaw)); b.obj.rotation = quat(b.yaw + cfg.fwd); });
 }
 const waiting = (m = DOCK_M) => { const d = dockSpot(); return d ? all().filter((p) => stageOf(charKey(p)) === "dock" && !boatOfPlayer(p.id) && isNew(p) && distM(posOf(p), d) < m) : []; };
@@ -334,7 +347,7 @@ function tickBoat(b, dt) {
     if (!aboard(b).length) return killBoat(b);
     const left = b.path.total - b.s, want = Math.min(cfg.boatSpeed, Math.max(60, Math.sqrt(2 * 60 * left))); b.v = Math.min(want, b.v + 90 * dt); b.s += b.v * dt;
     const q = P.along(b.path, b.s), ahead = P.along(b.path, b.s + 250);
-    b.x = q.x; b.y = q.y; b.z = d.z; if (left > 260) b.yaw = P.turnTo(b.yaw, yawTo(q, ahead), 30 * dt);
+    b.x = q.x; b.y = q.y; b.z = d.z; if (left > 260) Object.assign(b, P.steer(b.yaw, b.turn || 0, yawTo(q, ahead), dt));
     const ts = cfg.titleS == null ? 0.55 : cfg.titleS;
     if (cfg.titleBoat && !b.titled && b.s >= ts * b.path.total) { b.titled = true; for (const s of aboard(b)) { const p = byId(s.id); if (p) send(p, "pkboat:title", { title: cfg.title, sub: cfg.sub }); } }
     if (b.s >= b.path.total - 5) return land(b);
@@ -398,10 +411,11 @@ let lastStep = now();
 function fastTick() { const t = now(), dt = Math.min(0.5, (t - lastStep) / 1000); lastStep = t; for (const b of [...boats]) tickBoat(b, dt); tickRecs(t); }
 
 // ---------------------------------------------------------------------
-// บันทึกเส้นทางเรือจากการบินจริงของแอดมิน
+// บันทึกเส้นทางเรือ และทางเดินของหิ่งห้อย จากการเดินหรือบินจริงของแอดมิน
 // ---------------------------------------------------------------------
 const recs = new Map(), REC_MAX = 20000, REC_SEC = 900;                          // รหัสผู้เล่น → { pts, m, mark, t0 }
 const spotOf = (q) => ({ x: r1(q.x), y: r1(q.y), z: r1(q.z), areaId: q.areaId });
+const recName = (l) => (l === "route" ? "เส้นทางเรือ" : `ทางไป${GOALS[l][2]}`);
 function recEnd(id, text, ok) { const p = byId(id); recs.delete(id); if (p) { send(p, "pkboat:rec", { on: false }); if (text) notify(p, text, ok); } refreshAdmin(); }
 function tickRecs(t) {
   for (const [id, r] of [...recs]) {
@@ -412,7 +426,7 @@ function tickRecs(t) {
     if (far >= 0.4) r.pts.push(spotOf(q));
     const gone = distM(q, r.mark); if (gone >= 0.4) { r.m += gone; r.mark = q; }
     { if (r.pts.length > REC_MAX || t - r.t0 > REC_SEC * 1000) { recEnd(id, "บันทึกนานเกินไป หยุดแล้ว · ของเดิมยังอยู่", false); continue; } }
-    if (t - r.sent >= 500) { r.sent = t; send(p, "pkboat:rec", { on: true, name: "เส้นทางเรือ", m: Math.round(r.m), sec: Math.round((t - r.t0) / 1000) }); }
+    if (t - r.sent >= 500) { r.sent = t; send(p, "pkboat:rec", { on: true, name: recName(r.list), m: Math.round(r.m), sec: Math.round((t - r.t0) / 1000) }); }
   }
 }
 
@@ -545,7 +559,7 @@ Events.onClient("pkboat:press", (p, raw) => { if (parseD(raw).what === "boat") b
 Events.onClient("pkboat:key", (p, raw) => pressed(p, String(parseD(raw).id || "")));
 Events.onClient("pkboat:skipList", (p) => skipList(p));
 Events.onClient("pkboat:card", (p) => sawCard(p));
-Events.onClient("pkboat:trail", (p, raw) => { const m = clip(parseD(raw).mode, 12); trail = { mode: m, to: clip(parseD(raw).id, 12), at: now(), name: nameOf(p) }; console.log(`[${RES}] guide trail for ${nameOf(p)}: ${m}`); });
+Events.onClient("pkboat:trail", (p, raw) => { const m = clip(parseD(raw).mode, 12); trail = { mode: m, bad: !!parseD(raw).bad, to: clip(parseD(raw).id, 12), at: now(), name: nameOf(p) }; console.log(`[${RES}] guide trail for ${nameOf(p)}: ${m}`); });
 Events.on("playerDetached", (p, obj, reason) => {
   if (reason === "script" || reason === "disconnect" || !p) return;
   const b = boatOfPlayer(p.id); if (!b) return;
@@ -563,7 +577,8 @@ Events.on("chatCommand", (p, message, command) => {
   say(p, `คุณ: ${isNew(p, key) ? "เด็กใหม่ นั่งเรือได้" : people.done[key] ? "เคยนั่งเรือแล้ว" : `มีบ้านแล้ว (${houseOf(p)})`}${stageOf(key) ? ` · ${{ dock: "รอเรือ", ride: "อยู่บนเรือ" }[stageOf(key)] || ""}` : ""}${cfg.stand ? ` · ห่างจุดเริ่ม ${m(cfg.stand)}` : ""}${dockSpot() ? ` · ห่างท่าเรือ ${m(dockSpot())}` : ""}`);
   say(p, `รายการแนะนำ: ${!t ? "ยังไม่เริ่ม" : t.done ? "ทำครบแล้ว" : `หน้า ${t.page} · ${itemsOf(t.page).filter((x) => t.hit.includes(x.id)).length}/${itemsOf(t.page).length} ข้อ`} · เรือ ${boats.size} ลำ${dockBoat ? ` (ที่ท่า: ${dockBoat.phase})` : ""}`);
   say(p, `รถไฟ: ${trainText()} · เสียงรถไฟ: ${muteState} · เวลาเกม ${clockNow() === null ? "?" : hhmm(clockNow())}`);
-  say(p, `จุดคัดสรร: ${targetOf() ? (cfg.target ? "ตั้งเอง" : "จากระบบคัดสรรบ้าน") : "ไม่พบ"} · ร้านไม้: ${shopOf() ? (cfg.shop ? "ตั้งเอง" : "จากระบบร้านค้า") : "ไม่พบ"} · นำทางล่าสุด: ${trail.mode ? `${trail.mode === "gold" ? "แสงทอง" : "ป้ายบอกระยะ"} ไป${(GOALS[trail.to] || [])[2] || "?"} (${trail.name})` : "ยังไม่มี"}`);
+  say(p, `ทางหิ่งห้อย: ${Object.keys(GOALS).map((id) => `${GOALS[id][2]} ${walkOf(id) ? `${cfg.walks[id].m} ม.` : cfg.walks[id] ? "ปลายทางย้าย" : "ยังไม่บันทึก"}`).join(" · ")}`);
+  say(p, `จุดคัดสรร: ${targetOf() ? (cfg.target ? "ตั้งเอง" : "จากระบบคัดสรรบ้าน") : "ไม่พบ"} · ร้านไม้: ${shopOf() ? (cfg.shop ? "ตั้งเอง" : "จากระบบร้านค้า") : "ไม่พบ"} · นำทางล่าสุด: ${trail.mode ? `${({ gold: "แสงของเกม", fly: trail.bad ? "ดวงทอง (แบบที่เลือกขึ้นไม่ได้)" : "หิ่งห้อย" })[trail.mode] || "ป้ายบอกระยะ"} ไป${(GOALS[trail.to] || [])[2] || "?"} (${trail.name})` : "ยังไม่มี"}`);
   send(p, "pkboat:check", {}); clearTimeout(checks.get(p.id));
   checks.set(p.id, setTimeout(() => { checks.delete(p.id); say(p, "เครื่องคุณ: ไม่ตอบ (ออกเกมแล้วเข้าใหม่)"); }, 4000));
 });
@@ -581,8 +596,8 @@ function pageState(p) {
   if (!can(p)) return null;
   const at = posOf(p), d = (q) => { const m = distM(at, q); return q && Number.isFinite(m) ? Math.round(m) : null; }, from = (own, q) => (q ? (own ? "set" : "auto") : "");
   return {
-    version: VERSION, missing: missing(), ready: ready(), sample: !!sample, trainText: trainText(), rec: recs.has(p.id), target: from(cfg.target, targetOf()), shop: from(cfg.shop, shopOf()),
-    cfg: Object.fromEntries(["on", "train", "night", "boatSpeed", "boat", "fwd", "hull", "pose", "seats", "lantern", "trainAlways", "trainFrom", "trainTo", "trainShift", "trainMute", "title", "sub", "titleS", "titleBoat", "tickVol", "reward"].map((k) => [k, cfg[k]])),
+    version: VERSION, missing: missing(), ready: ready(), sample: !!sample, trainText: trainText(), rec: (recs.get(p.id) || {}).list || "", flies: FLIES.map(([id, n]) => [id, n]), walks: Object.fromEntries(Object.keys(GOALS).map((id) => [id, cfg.walks[id] ? { m: cfg.walks[id].m, ok: !!walkOf(id) } : null])), target: from(cfg.target, targetOf()), shop: from(cfg.shop, shopOf()),
+    cfg: Object.fromEntries(["on", "train", "night", "boatSpeed", "boat", "fwd", "hull", "pose", "seats", "lantern", "trainAlways", "trainFrom", "trainTo", "trainShift", "trainMute", "title", "sub", "titleS", "titleBoat", "tickVol", "reward", "fly"].map((k) => [k, cfg[k]])),
     d: { stand: d(cfg.stand), pier: d(dockSpot()), dock: d(cfg.dock), land: d(cfg.land), target: d(targetOf()), shop: d(shopOf()) }, route: cfg.route.map(d), viaDock: cfg.viaDock.map(d), via: cfg.via.map(d), viaShop: cfg.viaShop.map(d),
     ride: boatOk() ? { m: Math.round(routePath().total / 100), sec: Math.round(routePath().total / cfg.boatSpeed) } : null,
     list: [1, 2].map((page) => ({ page, head: HEAD[page], items: LIST[page].map(([id, text, key]) => ({ id, text: itemCfg(id).text || text, key: key ? itemCfg(id).key || key : "", on: itemOn(id), must: MUST.has(id) })) })),
@@ -602,12 +617,26 @@ function changed(what) {
   if (what === "boat" && sample) showSample();
   spotSent.clear();
 }
+/** เริ่มบันทึกทางเดินของหิ่งห้อย: ต้องเริ่มใกล้จุดที่เด็กใหม่เริ่มเดินจริง */
+function recWalk(a, id) {
+  if (!Object.hasOwn(GOALS, id)) return err("ไม่รู้จักทางนี้"); const q = posOf(a); if (!q) return err(NOPOS); if (boatOfPlayer(a.id)) return err("หยุดทดสอบก่อน");
+  const [from, name, max] = { dock: [cfg.stand, "จุดเริ่มที่สถานี", START_M], sort: [cfg.land, "จุดขึ้นฝั่ง", 60], wand: [targetOf(), "จุดคัดสรรบ้าน", 100] }[id];
+  if (!from) return err(`ตั้ง${name}ก่อน`); if (!GOALS[id][0]()) return err(`ตั้ง${GOALS[id][2]}ก่อน`); if (distM(q, from) > max) return err(`ไปที่${name}ก่อน (ไม่เกิน ${max} ม.)`);
+  send(a, "pkboat:guide", { off: true }); goalSent.delete(a.id);
+  recs.set(a.id, { list: id, pts: [spotOf(q)], m: 0, mark: q, t0: now(), sent: 0 }); return `⏺ กำลังบันทึก ปิดเมนูแล้วเดินไป${GOALS[id][2]} (เดินบนพื้น ไม่ขี่ไม้กวาด)`;
+}
+function saveWalk(a, r) {
+  const e = r.pts[r.pts.length - 1], d = distM(e, GOALS[r.list][0]()); if (!(d <= WALK_END_M)) return err(`ยังไม่ถึง${GOALS[r.list][2]}${Number.isFinite(d) ? ` เหลืออีก ${Math.round(d)} ม.` : ""} · เดินต่อแล้วกดจบใหม่`);
+  const pts = P.simplify(r.pts, 25, WALK_MAX); if (pts.length < 2) return err("บันทึกไม่ได้ ลองใหม่อีกครั้ง");
+  cfg.walks[r.list] = { areaId: e.areaId, m: Math.round(r.m), pts: pts.map((q) => [Math.round(q.x), Math.round(q.y), Math.round(q.z)]) }; recEnd(a.id); changed(); return `บันทึก${recName(r.list)}แล้ว ${Math.round(r.m)} ม. · กด ✨ ลองแสง เพื่อดู`;
+}
 const ADMIN = {
   set(a, d) {
     for (const [k, [lo, hi]] of Object.entries(NUMS)) if (d[k] !== undefined) { const n = Number(d[k]); if (d[k] === "" || !Number.isFinite(n) || n < lo || n > hi) return err(`ต้องเป็นตัวเลข ${lo}–${hi}`); cfg[k] = Math.round(n); }
     for (const k of ["on", "train", "night", "trainAlways", "trainMute", "titleBoat"]) if (d[k] !== undefined) cfg[k] = !!d[k];
     if (d.title !== undefined) { const v = clip(d.title, 30); if (!v) return err("ใส่ข้อความก่อน"); cfg.title = v; }
     if (d.sub !== undefined) cfg.sub = clip(d.sub, 60);
+    if (d.fly !== undefined && FLIES.some(([id]) => id === d.fly)) cfg.fly = d.fly;
     if (d.pose !== undefined && POSES.some(([id]) => id === d.pose)) cfg.pose = d.pose;
     if (d.boat !== undefined && d.boat !== cfg.boat && BOATS.some(([id]) => id === d.boat)) {
       cfg.boatSets[cfg.boat] = JSON.parse(JSON.stringify(Object.fromEntries(LAYOUT.map((k) => [k, cfg[k]]))));
@@ -618,19 +647,26 @@ const ADMIN = {
   stand(a) { const q = here(a); if (!q) return err(NOPOS); cfg.stand = q; changed(); return `ตั้งจุดเริ่มแล้ว · เด็กใหม่ที่เกิดในระยะ ${START_M} ม. จะเห็นรายการเอง`; },
   pier(a) { const q = here(a); if (!q) return err(NOPOS); if (!cfg.dock) return err("วางเรือก่อน"); if (distM(q, cfg.dock) > 30) return err("ต้องอยู่ใกล้เรือ ไม่เกิน 30 ม."); cfg.pier = q; changed(); return "ตั้งจุดยืนรอเรือแล้ว · แสงทองจะพามาตรงนี้"; },
   drag(a, d) { return startDrag(a, String(d.tab || "")); },
-  rec(a) {
+  rec(a, d) {
+    if (d.list && d.list !== "route") return recWalk(a, String(d.list));
     const q = posOf(a); if (!q) return err(NOPOS); if (!cfg.dock) return err("วางเรือก่อน"); if (boatOfPlayer(a.id)) return err("หยุดทดสอบก่อน");
     if (distM(q, cfg.dock) > 60) return err("ไปที่เรือก่อน (ไม่เกิน 60 ม.)");
-    recs.set(a.id, { pts: [spotOf(cfg.dock), spotOf(q)], m: 0, mark: q, t0: now(), sent: 0 });
+    recs.set(a.id, { list: "route", pts: [spotOf(cfg.dock), spotOf(q)], m: 0, mark: q, t0: now(), sent: 0 });
     return "⏺ กำลังบันทึก ปิดเมนูแล้วขี่ไม้กวาดไปโรงเรือได้เลย";
   },
   recStop(a) {
     const r = recs.get(a.id); if (!r) return err("ไม่ได้บันทึกอยู่"); if (r.m < 3) return err("ยังไปไม่ถึง 3 ม. ไปต่อก่อน หรือกดยกเลิก");
     const q = here(a); if (q && distM(q, r.pts[r.pts.length - 1]) < 40) r.pts.push(spotOf(q));
+    if (r.list !== "route") return saveWalk(a, r);
     const pts = P.simplify(P.trimStart(r.pts, 800), 100, MAX_POINTS + 1, true).slice(1); if (!pts.length) return err("บันทึกไม่ได้ ลองใหม่อีกครั้ง");
     cfg.route = pts; recEnd(a.id); changed(); return `บันทึกเส้นทางเรือแล้ว ${Math.round(r.m)} ม.`;
   },
   recCancel(a) { if (!recs.has(a.id)) return err("ไม่ได้บันทึกอยู่"); recEnd(a.id); return "ยกเลิกแล้ว · เส้นทางเดิมยังอยู่"; },
+  walkClear(a, d) { if (!Object.hasOwn(cfg.walks, d.list)) return err("ยังไม่ได้บันทึกทางนี้"); delete cfg.walks[d.list]; changed(); return "ลบทางเดินแล้ว · กลับไปใช้แสงของเกม"; },
+  flyShow(a) {
+    const q = here(a); if (!q) return err(NOPOS); const r = (q.yaw * Math.PI) / 180, at = (m) => [r1(q.x + Math.cos(r) * m * 100), r1(q.y + Math.sin(r) * m * 100), q.z], e = at(25);
+    goalSent.delete(a.id); send(a, "pkboat:guide", { id: "demo", x: e[0], y: e[1], z: e[2], area: areaOf(q), via: [], label: "ตัวอย่าง", hint: "ตัวอย่างหิ่งห้อย เดินตามไปข้างหน้า", walk: [at(2), e], fx: flyFx(), ttl: 60000 }); return "ปิดเมนูแล้วดูข้างหน้าคุณ · หายเองใน 1 นาที";
+  },
   add(a, d) {
     const l = listOf(d.list), q = here(a); if (!l) return err("ไม่รู้จักรายการนี้"); if (!q) return err(NOPOS);
     if (l.length >= MAX_POINTS) return err(`ปักได้ไม่เกิน ${MAX_POINTS} จุด`);

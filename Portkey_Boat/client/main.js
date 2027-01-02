@@ -1,11 +1,11 @@
 // =====================================================================
-// Portkey_Boat (ฝั่งผู้เล่น)  v0.6.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
-// รายการแนะนำ 2 หน้า (ฟังปุ่มที่ต้องลองกด) ใต้ช่องแชท · แสงทองของเกม (Blips.startGuide) ไม่ได้ = ป้ายบอกระยะ
+// Portkey_Boat (ฝั่งผู้เล่น)  v0.7.0 — ⛵ พาเด็กใหม่ไปโรงเรียน
+// รายการแนะนำ 2 หน้า (ฟังปุ่มที่ต้องลองกด) ใต้ช่องแชท · หิ่งห้อยตามทางที่แอดมินบันทึก (เห็นคนเดียว) ไม่มี = แสงทองของเกม ไม่ได้ = ป้ายบอกระยะ
 // ป้าย F ที่ท่าเรือ · บนเรือ: เสียงน้ำ ท้องฟ้ากลางคืน ข้อความต้อนรับ · ทำครบ: ข้อความไล่ขึ้น
 // =====================================================================
 (() => {
 try {
-  const RES = "Portkey_Boat", VERSION = "0.6.0", URL = `fw://resources/${RES}/ui/hud.html`;
+  const RES = "Portkey_Boat", VERSION = "0.7.0", URL = `fw://resources/${RES}/ui/hud.html`;
   const parse = (p) => { if (typeof p !== "string") return p || {}; try { return JSON.parse(p) || {}; } catch { return {}; } };
   const warn = (what, e) => { try { console.warn(`[${RES}] ${what}: ${e && e.message ? e.message : e}`); } catch { /* ไม่เป็นไร */ } };
   const safe = (what, fn, d) => { try { return fn(); } catch (e) { warn(what, e); return d; } };
@@ -103,7 +103,7 @@ try {
   on("pkboat:flash", () => ui("bo:flash"));
   on("pkboat:title", (d) => ui("bo:title", d));
   on("pkboat:ride", (d) => {
-    riding = !!d.on; ui("bo:water", { on: riding });
+    riding = !!d.on; if (riding) endTrail(); hint(); ui("bo:water", { on: riding });
     if (riding) { if (d.night && !dark) { dark = true; safe("night", () => World.setLocalOverride({ hour: 22, minute: 0, weather: "Clear" })); } }
     else if (dark) { dark = false; safe("day", () => World.clearLocalOverride()); }
   });
@@ -111,29 +111,86 @@ try {
   // ---------------- แสงทองนำทาง ----------------
   const GOAL = "pkboat-goal", NEAR_CM = 500, LEG_CM = 900, BACK_CM = 2000;
   let trail = null;
-  const hint = () => ui("bo:hint", trail && !trail.rest ? { on: true, text: trail.mode === "sign" ? `ตามป้ายไป${trail.label}` : trail.hint } : { on: false });
+  const hint = () => ui("bo:hint", trail && !trail.rest && !riding ? { on: true, text: trail.mode === "sign" ? `ตามป้ายไป${trail.label}` : trail.hint } : { on: false });
   function dim() { quiet(() => Blips.stopGuide()); quiet(() => Blips.clearRoute()); quiet(() => Blips.remove(GOAL)); }
-  function endTrail() { if (!trail) return; trail = null; dim(); hint(); }
+  function endTrail() { if (!trail) return; trail = null; flyFade(); dim(); hint(); }
   const mark = (q, sign) => Blips.setMarker(GOAL, q.x, q.y, q.z, undefined, trail.label, !!sign, !!sign);
   function light() { trail.askAt = Date.now(); trail.seen = false; safe("guide", () => Blips.startGuide({ duration: 30 }), false); }
   function toSign() { trail.mode = "sign"; dim(); safe("sign", () => mark(trail.pts[trail.i], true)); hint(); toServer("pkboat:trail", { mode: "sign", id: trail.id }); }
   /** เริ่มนำไปจุดที่ trail.i */
   function leg() {
-    trail.rest = false; trail.fail = 0;
+    trail.rest = false; trail.fail = 0; if (flyStart()) return hint();
     if (trail.mode === "sign") { safe("sign", () => mark(trail.pts[trail.i], true)); return hint(); }
     if (safe("route", () => { mark(trail.pts[trail.i], false); return Blips.setRoute(GOAL, trail.label); }, false) !== true || typeof Blips.startGuide !== "function") return toSign();
     light(); return hint();
   }
   on("pkboat:guide", (d) => {
     endTrail(); if (d.off) return; const goal = { x: d.x, y: d.y, z: d.z };
-    const t = trail = { id: d.id, goal, label: String(d.label || ""), hint: String(d.hint || ""), pts: [...(d.via || []), goal], i: 0, mode: "gold", until: d.ttl ? Date.now() + d.ttl : 0, askAt: 0, seen: false, fail: 0, told: false, rest: false };
+    const t = trail = { id: d.id, goal, label: String(d.label || ""), hint: String(d.hint || ""), pts: [...(d.via || []), goal], i: 0, mode: "gold", walk: Array.isArray(d.walk) && d.walk.length > 1 ? d.walk.map(([x, y, z]) => ({ x, y, z })) : null, fx: String(d.fx || ""), until: d.ttl ? Date.now() + d.ttl : 0, askAt: 0, seen: false, fail: 0, told: false, rest: false };
     setTimeout(() => {   // รอวาร์ปขึ้นฝั่งเสร็จก่อน · เริ่มจากจุดระหว่างทางที่ใกล้ตัวที่สุด (เข้าเกมใหม่กลางทาง)
       if (trail !== t) return; const me = myPos(); if (me) t.pts.forEach((q, i) => { if (d3(me, q) < d3(me, t.pts[t.i])) t.i = i; }); leg();
     }, 2500);
   });
+
+  // ---------------- หิ่งห้อย: ขึ้นทั้งเส้น เดินผ่านดวงไหนดวงนั้นหาย (Shapes / Fx.spawn = เห็นเฉพาะเครื่องนี้) ----------------
+  const FLY_FAR = 15000, FLY_LOST = 4000, FLY_END = 250;
+  const CORE = { r: 9, g: 5.2, b: 0.9 }, HALO = { r: 3, g: 1.6, b: 0.25 };
+  let fly = null, old = [];
+  /** จุดบนเส้นที่ใกล้ p ที่สุด · ช่วง lo..hi ซม. */
+  function lineAt(pts, p, cum, lo = 0, hi = Infinity) {
+    const out = { d: Infinity, s: 0, i: 0, q: pts[0] }; let s = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1], L = cum ? cum[i + 1] - cum[i] : d3(a, b), s0 = s; s += L; if (s < lo || s0 > hi) continue;
+      const f = L ? Math.max(0, Math.min(1, ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y) + (p.z - a.z) * (b.z - a.z)) / (L * L))) : 0, q = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, z: a.z + (b.z - a.z) * f }, d = d3(p, q);
+      if (d < out.d) Object.assign(out, { d, s: s0 + L * f, i, q });
+    }
+    return out;
+  }
+  const dotKey = (x, h) => `pkboat-fly:${x.id}${h ? ":h" : ""}`;
+  const spot = (x, t) => ({ x: x.x + Math.sin(t * 0.9 + x.p) * 12, y: x.y + Math.cos(t * 0.7 + x.p * 2) * 12, z: x.z + Math.sin(t * 1.3 + x.p * 3) * 14 });
+  let flyId = 0;
+  function lightUp(x) {
+    if (fly.fx) { const h = quiet(() => Fx.spawn(fly.fx, x.x, x.y, x.z, { scale: 1 }), 0); if (h) { x.h = h; return; } fly.fx = ""; fly.bad = true; }   // เอฟเฟกต์โหลดไม่ได้ = ดวงทองแทน
+    x.h = 0; const center = spot(x, Date.now() / 1000), o = { type: "sphere", center, color: null, segments: 12 };
+    x.lit = safe("fly", () => { Shapes.create(dotKey(x), { ...o, radius: 2.6, fill: { ...CORE, a: 1 } }); Shapes.create(dotKey(x, true), { ...o, radius: 8, fill: { ...HALO, a: 0.16 } }); return true; }, false);
+  }
+  function putOut(x) { if (x.h) quiet(() => Fx.destroy(x.h)); if (x.lit) { quiet(() => Shapes.destroy(dotKey(x))); quiet(() => Shapes.destroy(dotKey(x, true))); } x.h = 0; x.lit = false; }
+  function flyStop() { if (fly) for (const x of fly.dots) putOut(x); for (const x of old) putOut(x); fly = null; old = []; }
+  /** ปิดนุ่ม ๆ: ดวงที่เหลือดับไล่กันภายใน 1 วินาที */
+  function flyFade() { if (!fly) return; const l = fly.dots.slice(0, fly.next), t = Date.now(), step = Math.min(60, 1000 / Math.max(1, l.length)); l.forEach((x, i) => { x.off = t + i * step; old.push(x); }); fly = null; }
+  function flyStart() {
+    flyStop(); const me = myPos(), t = trail; if (!t || !t.walk || !me) return false;
+    if (typeof Shapes === "undefined") { t.walk = null; return false; }
+    const n = lineAt(t.walk, me); if (n.d > FLY_FAR) { if (t.mode === "fly") t.mode = "gold"; return false; }
+    const pts = [...(n.d > 300 ? [me] : []), n.q, ...t.walk.slice(n.i + 1)], cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + d3(pts[i - 1], pts[i]));
+    const total = cum[cum.length - 1], gap = Math.max(t.fx ? 500 : 250, total / (t.fx ? 120 : 200)), dots = [];
+    for (let s = Math.min(200, total), i = 0; s <= total + 1; s += gap) {
+      while (i < pts.length - 2 && cum[i + 1] < s) i++; const a = pts[i], b = pts[i + 1], L = cum[i + 1] - cum[i], f = L ? Math.min(1, (s - cum[i]) / L) : 0, p = (dots.length * 2.399) % 6.283;
+      dots.push({ id: ++flyId, s, p, x: a.x + (b.x - a.x) * f + Math.sin(p) * 20, y: a.y + (b.y - a.y) * f + Math.cos(p) * 20, z: a.z + (b.z - a.z) * f + 20 + Math.sin(p * 2) * 20 });
+    }
+    fly = { pts, cum, total, dots, next: 0, s: 0, fx: t.fx, bad: false, lost: 0 }; t.mode = "fly"; t.told = false; return true;
+  }
+  function flyTick() {
+    const t = Date.now();
+    for (const x of [...old]) { if (t < x.off) continue; const f = 1 - (t - x.off) / 700; if (f <= 0 || !x.lit) { putOut(x); old.splice(old.indexOf(x), 1); } else { quiet(() => Shapes.update(dotKey(x), { fill: { ...CORE, a: f } })); quiet(() => Shapes.update(dotKey(x, true), { fill: { ...HALO, a: 0.16 * f } })); } }
+    const me = myPos(); if (!fly || !trail || trail.rest || !me) { if (fly && trail && trail.rest && fly.dots.length) drop(t); return; }
+    for (let i = 0; i < 20 && fly.next < fly.dots.length; i++) lightUp(fly.dots[fly.next++]);                  // ทั้งเส้นขึ้นครบใน ครึ่งวินาที
+    if (fly.next >= fly.dots.length && !trail.told) { trail.told = true; toServer("pkboat:trail", { mode: "fly", id: trail.id, bad: fly.bad }); }
+    let n = lineAt(fly.pts, me, fly.cum, fly.s - 500, fly.s + 4000); if (n.d > 1200) { const far = lineAt(fly.pts, me, fly.cum, fly.s); if (far.d < 600) n = far; }   // ลัดทางไปโผล่ข้างหน้า
+    if (n.d <= 1200 && n.s > fly.s) fly.s = n.s;
+    if (n.d > FLY_LOST) { if (!fly.lost) fly.lost = t; if (t - fly.lost > 3000) return leg(); } else fly.lost = 0;        // หลงหรือวาร์ป = วางเส้นใหม่จากตรงที่อยู่
+    if (d3(me, fly.pts[fly.pts.length - 1]) < FLY_END) { fly.s = fly.total + 1; if (trail.until) { trail.until = Math.min(trail.until, t + 1500); } else trail.rest = true; hint(); }
+    drop(t); const sec = t / 1000;
+    for (let i = 0, k = 0; i < fly.dots.length && k < 24; i++, k++) { const x = fly.dots[i]; if (x.lit) { const center = spot(x, sec); quiet(() => Shapes.update(dotKey(x), { center })); quiet(() => Shapes.update(dotKey(x, true), { center })); } }
+  }
+  /** ดวงที่เดินผ่านแล้วหายทีละดวง */
+  function drop(t) { const x = fly.dots[0]; if (!x || fly.next < 1 || x.s > fly.s + 60 || t - (fly.dropAt || 0) < 90) return; fly.dropAt = t; fly.dots.shift(); fly.next--; x.off = t; old.push(x); }
+
   function trailTick() {
     const me = myPos(); if (!trail || !me || (!trail.askAt && trail.mode === "gold")) return;
+    if (trail.walk && trail.mode !== "fly" && !trail.rest && lineAt(trail.walk, me).d < 10000) { dim(); trail.mode = "gold"; return leg(); }   // เดินเข้ามาใกล้ทางที่บันทึกไว้แล้ว
     if (trail.until && Date.now() > trail.until) return endTrail();
+    if (trail.mode === "fly") { if (trail.rest && Math.min(d3(me, trail.goal), d3(me, trail.walk[trail.walk.length - 1])) > BACK_CM) leg(); return; }
     const far = d3(me, trail.goal);
     if (trail.rest) { if (far > BACK_CM) { trail.i = trail.pts.length - 1; leg(); } return; }                        // เดินออกไปไกล = นำกลับมาใหม่
     if (far < NEAR_CM) { if (trail.until) return endTrail(); trail.rest = true; dim(); return hint(); }
@@ -159,8 +216,9 @@ try {
   on("pkboat:notify", (d) => notify(String(d.text || ""), d.ok !== false));
   on("pkboat:check", () => toServer("pkboat:checked", { v: VERSION, hud: hud !== null && ready, audio: audioOk, guide: typeof Blips !== "undefined" && typeof Blips.startGuide === "function" }));
   setInterval(() => { safe("spots", spotTick); }, 150);
+  setInterval(() => { if (fly || old.length) safe("flies", flyTick); }, 50);
   setInterval(() => { safe("trail", trailTick); safe("finale", finaleTick); }, 1000);
-  Events.on("resourceStop", (n) => { if (n === "Portkey_Props" && dragging) { dragging = false; toServer("pkboat:drag", { op: "cancel" }); } if (n !== RES) return; if (dragging) quiet(() => Events.emit("pkprops:ext", JSON.stringify({ on: false }))); endTrail(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
+  Events.on("resourceStop", (n) => { if (n === "Portkey_Props" && dragging) { dragging = false; toServer("pkboat:drag", { op: "cancel" }); } if (n !== RES) return; if (dragging) quiet(() => Events.emit("pkprops:ext", JSON.stringify({ on: false }))); endTrail(); flyStop(); unbind(); spread(false); if (dark) quiet(() => World.clearLocalOverride()); if (hud !== null) quiet(() => Web.destroyView(hud)); });
   safe("font", () => Fonts.register(RES, { regular: "ui/fonts/NotoSerifThai-SemiBold.ttf" }));
   open(); put(); quiet(() => Events.emit("portkey:chatPosWho", "1")); toServer("pkboat:hello");
 } catch (e) { console.error(`[Portkey_Boat] client: ${e && e.stack ? e.stack : e}`); }
