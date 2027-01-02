@@ -175,6 +175,12 @@ const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJA
     const p = (await sent()).filter((s) => s[0] === "v:sound").map((s) => s[1]);
     assert.ok(p.length === 11 && p.every((x) => x.ok) && /^male-\d$/.test(p[0].file), JSON.stringify(p));
     for (const f of ["male-1", "male-2", "male-3", "male-4", "male-5", "female-1", "female-2", "female-3"]) assert.ok(require("fs").statSync(path.join(__dirname, "..", "ui", "sounds", f + ".mp3")).size > 1000);
+    // v3.19.0 📍 เสียงที่แอดมินเลือก
+    await page.evaluate(() => { window.__sent.length = 0; });
+    await emit("v:conf", { version: "3.19.0", hud: { pos: "bc", scale: 100, showId: true }, hurt: { on: false, vol: 60 }, snds: { hurt: "wwise:emote_react_pain_grunt_short", heart: "sounds/male-2.mp3" } });
+    await emit("v:sound", { set: "male" }); await emit("v:sound", { set: "heart" }); await page.waitForTimeout(300);
+    const q = (await sent()).filter((s) => s[0] === "v:gsnd" || s[0] === "v:sound").map((s) => s[1]);
+    assert.ok(q.length === 3 && q[0].ev === "wwise:emote_react_pain_grunt_short" && q[1].ok && q[2].ok, JSON.stringify(q));
     await emit("v:conf", { version: "2.2.5", hud: { pos: "bc", scale: 100, showId: true } });
     await emit("v:state", { name: "Harry", id: 7, house: "Gryffindor", hp: { cur: 72, max: 100 }, mp: { cur: 45, max: 100 }, needs: { food: 88, water: 30 }, exp: { lv: 4, cur: 391, max: 1000 } });
   });
