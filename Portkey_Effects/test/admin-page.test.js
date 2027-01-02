@@ -164,6 +164,16 @@ ${(first === "fx" ? ["Effects", "Bag"] : ["Bag", "Effects"]).map((x) => `<script
   ok("➕ adds with the typed Thai name", S.run('JSON.stringify(data.gsnd.find((g) => g.ev === "diffindo_pulse"))') === JSON.stringify({ ev: "diffindo_pulse", name: "พัลส์" }));
   await page.fill("#fxg-q", ""); await page.waitForTimeout(400); await page.click('[data-fxg-top="Music"]'); await page.waitForTimeout(200);
   ok("folder button narrows", (await page.$$eval("#fxg-res small", (x) => x.every((e) => /^Music/.test(e.textContent)))) && (await page.$$("#fxg-res small")).length > 0);
+  // v3.7.0 📍 จุดเล่นเสียง
+  S.run('slotRegister("Portkey_Treasure", [{ k: "near", name: "ใกล้สมบัติ", def: "/Portkey_Treasure/ui/sounds/sparkle.mp3" }, { k: "coins", name: "ได้เหรียญ", def: "/Portkey_Treasure/ui/sounds/chime.mp3" }])');
+  await page.click('[data-fxg-top="Music"]'); await page.waitForTimeout(200);
+  await page.click('[data-fxl-mode="slot"]'); await page.waitForSelector('[data-fxslot="Portkey_Treasure|near"]');
+  ok("v3.7.0 📍 page lists each system's sound points with (เสียงเดิม)", /ล่าสมบัติ/.test(await page.textContent("#content")) && (await page.$$("[data-fxslot]")).length === 2 && (await page.inputValue('[data-fxslot="Portkey_Treasure|near"]')) === "");
+  await page.selectOption('[data-fxslot="Portkey_Treasure|near"]', "wwise:diffindo_pulse"); await page.waitForTimeout(250);
+  ok("v3.7.0 pick a library sound for a point: saved, shown picked", S.run('JSON.stringify(data.slots)') === '{"Portkey_Treasure":{"near":"wwise:diffindo_pulse"}}' && (await page.inputValue('[data-fxslot="Portkey_Treasure|near"]')) === "wwise:diffindo_pulse" && S.run('JSON.stringify(slotMap("Portkey_Treasure"))') === '{"near":"wwise:diffindo_pulse"}');
+  if (OUT) await page.screenshot({ path: path.join(OUT, "slots.png") });
+  await page.selectOption('[data-fxslot="Portkey_Treasure|near"]', ""); await page.waitForTimeout(250);
+  ok("v3.7.0 back to (เสียงเดิม)", S.run('JSON.stringify(slotMap("Portkey_Treasure"))') === "{}");
   await page.click('[data-fxl-mode="lib"]');
   await page.click('[data-sub]:has-text("เอฟเฟกต์")'); await page.fill("#fxl-q", "glow"); ok("effect library search", (await page.$$(".fxl-row")).length === 1);
   // โหมดมืด + แอดมินเต็มสิทธิ์ (โหลดสคริปต์สลับลำดับ)

@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Treasure";
-const VERSION = "1.12.0";
+const VERSION = "1.13.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -697,7 +697,18 @@ Events.on("playerDied", (p) => {
 const casts = new Map(); // player.id -> { t, n }
 function rateOk(p) { const t = now(), r = casts.get(p.id); if (!r || t - r.t > 5000) { casts.set(p.id, { t, n: 1 }); return true; } return ++r.n <= 40; }
 function onClient(name, fn) { Events.onClient(name, (p, raw) => { try { if (rateOk(p)) fn(p, parse(raw)); } catch (e) { console.error(`[${RES}] ${name} failed for ${nameOf(p)}: ${e && e.message}`); } }); }
-onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); const h = hunts.get(p.id); if (h) { h.lastNav = ""; h.clock = "-1"; } });
+// v1.13.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเดิมได้
+const SND_SLOTS = [["near", "ใกล้สมบัติ", "sparkle"], ["alarm", "เตือนภัย (กรี๊ด)", "scream"], ["wrong", "ผิด", "pop"], ["bite", "โดนกัด", "bite"], ["coins", "ได้เหรียญ", "chime"], ["tick", "นาฬิกาพก ติ๊ก", "tick"], ["tock", "นาฬิกาพก ต็อก", "tock"]]
+  .map(([k, name, f]) => ({ k, name, def: `/${RES}/ui/sounds/${f}.mp3` }));
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  const e = apiOf("Portkey_Effects", "soundSlots"); if (!e) return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of all()) send(p, "pktr:snds", sndMap);
+}
+setInterval(sndSlots, 5000); setTimeout(sndSlots, 1500);
+onClient("pktr:hello", (p) => { dropSent.delete(p.id); pushState(p); pushDrops(p); send(p, "pktr:snds", sndMap); const h = hunts.get(p.id); if (h) { h.lastNav = ""; h.clock = "-1"; } });
 onClient("pktr:cast", (p, d) => onCast(p, d.spell));
 onClient("pktr:pick", (p) => pick(p));
 onClient("pktr:open", (p) => onOpen(p));

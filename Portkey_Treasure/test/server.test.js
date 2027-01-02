@@ -299,7 +299,7 @@ test("แอดมิน: ลองจุดตอนกลางวันได
 });
 test("/treasurecheck อังกฤษล้วน บอกชื่อคาถาที่เห็น 60 วิ · ร่ายรัวถูกจำกัด", () => {
   const W = makeWorld(), p = W.player(1, "a", "Harry"); W.client(p, "pktr:report", { key: true }); assert.strictEqual(p.chat.length, 0); W.chat(p, "treasurecheck"); W.cast(p, "Spell_Lumos"); W.client(p, "pktr:report", { key: true, clip: true, screen: true, ground: false, line: { all: 41, seen: 38, dim: 2, page: true, route: "game" } });
-  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.12\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
+  const all = p.chat.join("\n"); assert.ok(!/[\u0E00-\u0E7F]/.test(all)); assert.ok(/v1\.13\.0/.test(all) && /V key lock OK - book anim OK - footprints OK - ground scan FAIL/.test(all) && /38 of 41 on screen, 2 behind walls - route GAME PATH .* - screen page OK/.test(all) && /12:00/.test(all) && /Spell seen: Spell_Lumos/.test(all));
   W.wait(61); const n = p.chat.length; W.cast(p, "Lumos"); assert.strictEqual(p.chat.length, n);
   assert.deepStrictEqual(W.errors, []);
 });
@@ -329,6 +329,17 @@ test("กด F: เจอมิมิคเหมือนเดิม · โห
 });
 
 
+test("v1.13.0 📍 จุดเล่นเสียง: ลงทะเบียน 7 จุดกับ Portkey_Effects · ส่งเสียงที่เลือกให้ผู้เล่น · เข้าเกมใหม่ได้ด้วย", () => {
+  const regs = [], fx = { soundSlots: (res, list) => { regs.push([res, list]); return { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" }; } };
+  const W = makeWorld({}, { apis: { Portkey_Effects: fx } }), p = W.player(1, "a", "Harry");
+  W.wait(2);
+  assert.strictEqual(regs[0][0], "Portkey_Treasure");
+  assert.strictEqual(regs[0][1].map((x) => x.k).join(), "near,alarm,wrong,bite,coins,tick,tock");
+  assert.ok(regs[0][1].every((x) => /^\/Portkey_Treasure\/ui\/sounds\/\w+\.mp3$/.test(x.def) && x.name));
+  assert.deepStrictEqual(p.last("pktr:snds"), { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" });
+  p.sent.length = 0; W.client(p, "pktr:hello");
+  assert.deepStrictEqual(p.last("pktr:snds"), { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" });
+});
 let bad = 0;
 console.log("Portkey_Treasure server");
 for (const [name, fn] of tests) { try { fn(); console.log(`  ✓ ${name}`); } catch (e) { bad++; console.log(`  ✗ ${name}\n    ${String(e.stack).split("\n").slice(0, 14).join("\n    ")}`); } }

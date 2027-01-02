@@ -25,7 +25,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Potion";
-const VERSION = "1.22.0";
+const VERSION = "1.23.0";
 
 // ---------------------------------------------------------------------
 // ป้ายกดปุ่มตัวกลาง (sixski-hud 3.14.0+ หน้า "ป้าย F"): ปุ่ม ชื่อป้าย ความสูง ระยะ มาจากตัวกลาง
@@ -1146,7 +1146,17 @@ const forageView = (imgs) => ({
 });
 const tickTimer = setInterval(() => { try { tick(); } catch (e) { warnOnce("tick", `tick failed: ${e && e.message}`); } }, TICK_MS);
 
-Events.onClient("pkpot:hello", (p) => { pushStations(p); });
+// v1.23.0 📍 จุดเล่นเสียง: แอดมินเลือกเสียงจากคลังเสียง (Portkey_Effects 3.7.0+) แทนเสียงเดิมได้
+const SND_SLOTS = [{ k: "brew", name: "ต้มยา (หยด)", def: `/${RES}/ui/sfx/drip.mp3` }, { k: "collect", name: "เก็บยา (กริ๊ง + ประกาย)", def: `/${RES}/ui/sfx/chime.mp3` }];
+let sndMap = {}, sndJ = "{}";
+function sndSlots() {
+  let e = null; try { e = Exports.get("Portkey_Effects", "api"); } catch { e = null; } if (!e || typeof e.soundSlots !== "function") return;
+  let m = {}; try { m = e.soundSlots(RES, SND_SLOTS) || {}; } catch { return; }
+  const j = JSON.stringify(m); if (j === sndJ) return;
+  sndJ = j; sndMap = m; for (const p of all()) send(p, "pkpot:snds", sndMap);
+}
+setInterval(sndSlots, 5000); setTimeout(sndSlots, 1500);
+Events.onClient("pkpot:hello", (p) => { pushStations(p); send(p, "pkpot:snds", sndMap); });
 Events.onClient("pkpot:open", (p, raw) => { const d = parse(raw); withRetry("open", p, () => open(p, String(d.id || ""))); });
 Events.onClient("pkpot:brew", (p, raw) => { const d = parse(raw); const r = withRetry("brew", p, () => brew(p, d.recipe)); if (!r || !r.ok) withRetry("ui", p, () => pushUi(p)); });
 Events.onClient("pkpot:collect", (p) => { withRetry("collect", p, () => collect(p)); });

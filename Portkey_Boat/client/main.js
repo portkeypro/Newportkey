@@ -28,6 +28,7 @@ try {
     hud = id; ready = false;
     Web.on(id, "bo:ready", () => { if (hud !== id) return; ready = true; const q = queue; queue = []; for (const [ev, d] of q) ui(ev, d); if (hudHid) quiet(() => Web.hideView(id)); });
     Web.on(id, "bo:audio", (d) => { audioOk = !!parse(d).ok; });
+    Web.on(id, "bo:gsnd", (d) => { try { Events.emit("portkey:gsnd", typeof d === "string" ? d : JSON.stringify(d || {})); } catch { /* ไม่มี Portkey_Effects */ } });   // v0.5.0 📍
   }
   function ui(ev, d) { open(); if (hud !== null && ready) safe(ev, () => Web.emit(hud, ev, d || {})); else if (queue.length < 30) queue.push([ev, d]); }
   on("portkey:hudHide", (h) => { hudHid = h === true || h === "true"; if (hud !== null) quiet(() => (hudHid ? Web.hideView(hud) : Web.showView(hud))); });
@@ -98,6 +99,7 @@ try {
 
   // ---------------- บนเรือ ----------------
   let riding = false, dark = false;
+  on("pkboat:snds", (d) => ui("bo:snds", d));   // v0.5.0 📍 เสียงที่แอดมินเลือก
   on("pkboat:flash", () => ui("bo:flash"));
   on("pkboat:title", (d) => ui("bo:title", d));
   on("pkboat:ride", (d) => {

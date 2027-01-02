@@ -25,6 +25,12 @@ const DATA = {
   const hud = (n, d) => h.evaluate(([a, x]) => window.dispatchEvent(new CustomEvent(a, { detail: x })), [n, d]);
   const vis = (id) => h.isVisible(`#${id}`);
   ok("หน้าจอพร้อมแล้วบอกฝั่งเกม · เริ่มต้นไม่มีอะไรบัง", (await h.evaluate(() => window.calls[0])) === "tr:ready" && !(await vis("clue")) && !(await vis("carry")));
+  // v1.13.0 📍 เสียงที่แอดมินเลือก
+  await h.evaluate(() => { window.srcs = []; window.gs = []; const A = window.Audio; window.A0 = A; window.Audio = function (u) { window.srcs.push(u); const a = new A(); a.play = () => Promise.resolve(); return a; }; const c = window.callEvent; window.callEvent = (n, p) => { if (n === "tr:gsnd") window.gs.push(JSON.parse(p)); c(n, p); }; });
+  await hud("tr:sound", { name: "near" }); await hud("tr:snds", { near: "wwise:diffindo_cast", coins: "/Portkey_Effects/ui/sounds/pop.mp3" }); await hud("tr:sound", { name: "near" }); await hud("tr:sound", { name: "coins" }); await hud("tr:sound", { name: "bite" });
+  const sv = await h.evaluate(() => [window.srcs, window.gs]);
+  ok("v1.13.0 เสียงเดิม · เลือกไฟล์จากคลัง · เลือกเสียงของเกม (ส่งให้เกมเล่น)", sv[0].join() === "sounds/sparkle.mp3,/Portkey_Effects/ui/sounds/pop.mp3,sounds/bite.mp3" && sv[1].length === 1 && sv[1][0].ev === "wwise:diffindo_cast", JSON.stringify(sv));
+  await hud("tr:snds", {}); await h.evaluate(() => { window.Audio = window.A0; });
   await h.addStyleTag({ content: "body{background:#4a5a48 !important}" });
   const HUNT = { type: "rare", title: "แผนที่สมบัติหายาก", clue: "จงจุดไฟใต้สะพานที่นกฮูกมองไม่เห็น ในยามที่จันทร์ขึ้นตรงศีรษะ", phase: "hunt", hint: "หีบถูกแช่แข็ง ใช้ไฟละลาย (Incendio)", left: 125 };
   await hud("tr:state", { hunt: HUNT, carry: null });
