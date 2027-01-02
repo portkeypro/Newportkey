@@ -12,6 +12,7 @@ function boot(opts) {
   fs.mkdirSync(path.join(resDir, "ui", "sounds"), { recursive: true });
   fs.writeFileSync(path.join(resDir, "package.json"), "{}");
   for (const f of fs.readdirSync(path.join(ROOT, "ui", "sounds"))) fs.copyFileSync(path.join(ROOT, "ui", "sounds", f), path.join(resDir, "ui", "sounds", f));
+  if (!opts.noGame) { fs.mkdirSync(path.join(resDir, "gamedata"), { recursive: true }); fs.copyFileSync(path.join(ROOT, "gamedata", "sounds.tsv"), path.join(resDir, "gamedata", "sounds.tsv")); }
   const dataDir = path.join(tmp, "data", "Portkey_Effects"), setsFile = path.join(dataDir, "sets.json");
   if (opts.old !== undefined) { fs.mkdirSync(dataDir, { recursive: true }); fs.writeFileSync(setsFile, typeof opts.old === "string" ? opts.old : JSON.stringify(opts.old)); }
   const handlers = {}, clientOn = {}, fxMade = [], objMade = [];
@@ -32,7 +33,9 @@ function boot(opts) {
     equip: (pl, prop, o) => equips.push([clock, prop, o.hand || ""]), items: () => [], count: () => opts.guard || 0, catalog: () => opts.catalog || {}, savedPose: (x) => (library.props.find((y) => y.path === x) || {}).pose || "", itemLabel: (x) => x,
     registerEffect: (d) => effects.set(d.type, d), unregisterEffect: (t) => effects.delete(t),
   };
-  const sent = [], chats = [];
+  const sent = [], chats = [], played = [], stopped = []; let sid = 0;
+  const Audio = { bankFor: (ev) => (/^zz_typed/i.test(ev) ? "Bank_Typed" : ""), playSoundForPlayer: (pl, ev, o) => { played.push([clock, "me", ev, o]); return ++sid; },
+    playSoundAt: (ev, x, y, z, o) => { played.push([clock, "at", ev, o, [x, y, z]]); return ++sid; }, playSoundOnPlayer: (pl, ev, o) => { played.push([clock, "on", ev, o]); return ++sid; }, stopSound: (id) => { stopped.push(id); return true; } };
   const p = { id: 3, nickname: "Admin", accountId: "a3", health: 100, location: () => ({ x: 0, y: 0, z: 0, yaw: 0, areaId: "Overland" }),
     emit: (ev, d) => sent.push([clock, ev, JSON.parse(d)]), sendChat: (m) => chats.push(m), clearProp: () => equips.push([clock, "(clear)"]), equipProp() {}, setHealth(h) { this.health = h; } };
   const ctx = { require, process: { cwd: () => tmp }, __dirname: path.join(resDir, "server"), console: { log() {}, warn() {}, error() {} },
@@ -41,10 +44,10 @@ function boot(opts) {
     Fx: { catalog: () => [], create: (k, pth, o) => { fxMade.push([clock, pth, o]); return {}; }, destroy() {} },
     WorldObject: { create: (k, m) => { objMade.push([clock, m]); return {}; }, destroy() {} },
     Exports: { get: (r) => { if (r === "sixski-admin" && !opts.noHost) return host; if (r === "Portkey_Bag" && !opts.noBag) return bag; throw new Error("no"); }, register() {} },
-    PlayerManager: { getAll: () => [p] } };
+    PlayerManager: { getAll: () => [p] }, ...(opts.noAudio ? {} : { Audio }) };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, "server", "main.js"), "utf8"), ctx);
   vm.runInContext("startUp();", ctx);
-  return { chats,  handlers, clientOn, fxMade, objMade, setsFile, dataDir, ctx, host, pages, perms, effects, equips, sent, p, run, tmp, R: (c) => vm.runInContext(c, ctx), act: (t, d) => pages[0].act(p, t, d) };
+  return { played, stopped, chats,  handlers, clientOn, fxMade, objMade, setsFile, dataDir, ctx, host, pages, perms, effects, equips, sent, p, run, tmp, R: (c) => vm.runInContext(c, ctx), act: (t, d) => pages[0].act(p, t, d) };
 }
 
 const J = (x) => JSON.parse(JSON.stringify(x));
@@ -162,9 +165,56 @@ M.act("editStart", { id: "", set: { name: "ใหม่", parts: [] } }); const 
 ok("new set can be saved from the panel", M.R("data.sets.length") === c0 + 1);
 M.act("editStart", { id: "f1", set: by("f1") }); M.host.released = ""; M.host.held.onMenuKey(M.p); ok("menu key = cancel, page comes back", M.host.released === "bag" && M.R("editing.size") === 0);
 
+// ---- v3.2.0 🎮 เสียงของเกม ----
+{
+  const G = boot(), pe = () => G.pageEvents || [];
+  const st0 = J(G.pages[0].state(G.p).ext), gs = st0.sounds.filter((x) => x.game);
+  ok("game list loaded from gamedata (no _Stop names)", st0.gameTotal > 6000 && !G.R("gameList()").some((x) => /_stop$/i.test(x.ev)), st0.gameTotal);
+  ok("7 game sounds in library with Thai names", gs.length === 7 && gs.some((x) => x.file === "wwise:diffindo_cast" && /ร่าย Diffindo/.test(x.name)) && gs.some((x) => x.file === "wwise:Nurturing_Herbology_Grow_Play" && x.folder === "Nurturing/Nurturing_Herbology/Herbology"), gs);
+  ok("file sounds still there", st0.sounds.some((x) => x.file === "wand-perfect.mp3" && !x.game));
+  ok("api.sounds() = files only (farm/fishing/fishlab play in a web page) · {game:true} = all", G.R("api").sounds().every((x) => !/^wwise:/.test(x.file)) && G.R("api").sounds({ game: true }).filter((x) => x.game).length === 7);
+  G.host.pageEvent = (p, id, ev, d) => (G.ev = [ev, d]);
+  G.act("gsndFind", { q: "diffindo cast", top: "" });
+  ok("search: words must all match, tells library state", G.ev[0] === "fx.gsnd" && G.ev[1].rows.every((r) => /diffindo/i.test(r.e) && /cast/i.test(r.e)) && G.ev[1].rows.length === 4 && G.ev[1].rows.find((r) => r.e === "diffindo_cast").in === true && G.ev[1].rows.find((r) => r.e === "diffindo_cast_motion").in === false, G.ev[1].rows);
+  G.act("gsndFind", { q: "", top: "Music" });
+  ok("search by top folder + folder counts + max 200 rows", G.ev[1].found > 250 && G.ev[1].rows.length === 200 && G.ev[1].rows.every((r) => /^Music/.test(r.f)) && G.ev[1].tops[0][0] === "MagicalCreatures", [G.ev[1].found, G.ev[1].tops[0]]);
+  G.played.length = 0;
+  ok("hear a game sound: only for me, with its stop name", G.act("gsndHear", { ev: "diffindo_cast" }) === null && G.played.length === 1 && G.played[0][1] === "me" && G.played[0][2] === "diffindo_cast" && G.played[0][3].duration === 8, G.played);
+  const mc = G.R("gameList()").find((x) => x.stop);
+  G.played.length = 0; G.act("gsndHear", { ev: mc.ev });
+  ok("hear a _Play sound: posts its _Stop when it ends", G.played[0][3].stopEvent === mc.stop && G.stopped.length === 1, [mc, G.played[0]]);
+  ok("hear refuses unknown names", /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "no_such_sound" }).error) && /ไม่มีเสียง/.test(G.act("gsndHear", { ev: "../x" }).error));
+  ok("add with Thai name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "diffindo_cast_motion", name: "ร่ายไม้ (มือ)" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_cast_motion" && x.name === "ร่ายไม้ (มือ)"));
+  ok("add without name shows English name", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "DIFFINDO_PULSE" })) && J(G.pages[0].state(G.p).ext).sounds.some((x) => x.file === "wwise:diffindo_pulse" && x.name === "🎮 diffindo_pulse"));
+  ok("rename = add again · no duplicate", /ตั้งชื่อ/.test(G.act("gsndAdd", { ev: "diffindo_pulse", name: "พัลส์" })) && G.R("data.gsnd.filter((g) => g.ev === 'diffindo_pulse').length") === 1);
+  ok("typed name the game knows but not in list", /เข้าคลัง/.test(G.act("gsndAdd", { ev: "zz_typed_one" })) && /ไม่มีเสียง/.test(G.act("gsndAdd", { ev: "zz_unknown" }).error));
+  // ชุดที่ใช้เสียงของเกม
+  G.act("setSave", { set: { name: "ฟันไม้", parts: [{ t: "snd", file: "wwise:diffindo_cast", vol: 70, d: 0.5 }, { t: "snd", file: "wwise:diffindo_impact", d: 1.2, hear: "near", range: 20, to: 2 }, { t: "snd", file: "pop.mp3", d: 0 }] } });
+  const gid = G.R("data.sets[data.sets.length-1].id");
+  ok("set keeps game sound parts", G.R(`data.sets.find((s) => s.id === "${gid}").parts.filter((x) => /^wwise:/.test(x.file)).length`) === 2);
+  G.run(700); G.played.length = 0; G.sent.length = 0; const t0 = G.R("Date.now()");
+  G.R("api").play(G.p, { combo: gid }, { at: { x: 5, y: 6, z: 7, areaId: "Overland" } }); G.run(10);
+  const pl = G.played.map(([t, k, ev, o, at]) => [(t - t0) / 1000, k, ev, o, at]);
+  ok("play: game sound for me at its time", pl.some(([t, k, ev]) => t === 0.5 && k === "me" && ev === "diffindo_cast"), pl);
+  ok("play: near game sound at the spot, range in cm, cut at 'to'", pl.some(([t, k, ev, o, at]) => t === 1.2 && k === "at" && ev === "diffindo_impact" && o.range === 2000 && o.duration === 2 && o.map === "Overland" && at.join() === "5,6,7"), pl);
+  ok("play: mp3 still goes to the screen, game names do not", G.sent.filter((x) => x[1] === "pkfx:snd").every((x) => x[2].items.every((i) => !/^wwise:/.test(i.file))) && G.sent.some((x) => x[1] === "pkfx:snd" && x[2].items[0].file === "pop.mp3"));
+  G.played.length = 0; G.stopped.length = 0; G.R("api").play(G.p, { combo: gid }); G.run(0.8); G.R("api").stop(G.p); const cut = G.R("Date.now()"); G.run(5);
+  ok("stop: stops game sounds that started, later ones never start", G.played.length === 1 && G.stopped.length >= 1 && G.played.every(([t]) => t <= cut), [G.played, G.stopped]);
+  ok("api.playSound plays a game sound in the library", G.R("api").playSound(G.p, "wwise:diffindo_cast") === true && G.R("api").playSound(G.p, "wwise:diffindo_projectile") === false);
+  G.run(1); const d1 = G.act("gsndDel", { ev: "diffindo_cast" }), d2 = G.act("gsndDel", { ev: "diffindo_impact" }); G.played.length = 0; G.R("api").play(G.p, { combo: gid }); G.run(5);
+  ok("remove from library: sets using it still play", /ออกจากคลัง/.test(d1) && /1 ชุด/.test(d2) && G.played.length === 2, [d1, d2, G.played]);
+  G.R("flush()");
+  const saved = JSON.parse(fs.readFileSync(G.setsFile, "utf8"));
+  ok("library saved · starters not added twice after restart", saved.gsStarters === true && saved.gsnd.length === 8 && !saved.gsnd.some((g) => g.ev === "diffindo_cast"), saved.gsnd);
+  const N = boot({ noAudio: true, noGame: true });
+  ok("no Audio / no gamedata: page still works, nothing added", J(N.pages[0].state(N.p).ext).gameTotal === 0 && J(N.pages[0].state(N.p).ext).audioOn === false && /ไม่มีเสียง/.test(N.act("gsndHear", { ev: "diffindo_cast" }).error));
+  const S3 = boot({ can: () => false });
+  ok("no perm: game sound actions refused", ["gsndFind", "gsndHear", "gsndAdd", "gsndDel"].every((k) => S3.act(k, { ev: "diffindo_cast" }).error));
+}
+
 // ---- /fxcheck ----
 for (const f of M.handlers.chatCommand) f(M.p, "/fxcheck", "fxcheck");
-ok("/fxcheck in plain English", M.chats.length === 5 && M.chats.every((x) => /^[\x20-\x7e]+$/.test(x)) && /converted: OK - 11/.test(M.chats[1]), M.chats);
+ok("/fxcheck in plain English", M.chats.length === 6 && M.chats.every((x) => /^[\x20-\x7e]+$/.test(x)) && /converted: OK - 11/.test(M.chats[1]), M.chats);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

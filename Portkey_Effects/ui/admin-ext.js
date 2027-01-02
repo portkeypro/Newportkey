@@ -57,7 +57,8 @@
     return out.length > 4 ? `${out.slice(0, 4).join(" · ")} +${out.length - 4}` : out.join(" · ") || "ยังไม่มีส่วน";
   }
   const usedAt = (id) => [...new Set(((X() && X().used) || {})[id] || [])];
-  function hear(file, vol, from) { try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + file); audio.volume = Math.max(0, Math.min(1, vol / 100)); if (from) audio.currentTime = from; const p = audio.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่เป็นไร */ } }
+  const isGame = (f) => /^wwise:/.test(String(f || ""));
+  function hear(file, vol, from) { if (isGame(file)) { FX.act("gsndHear", { ev: file.slice(6) }); return; } try { if (audio) audio.pause(); audio = new Audio(SOUND_BASE + file); audio.volume = Math.max(0, Math.min(1, vol / 100)); if (from) audio.currentTime = from; const p = audio.play(); if (p && p.catch) p.catch(() => {}); } catch { /* ไม่เป็นไร */ } }
   function ensureDraft() {
     const list = sets();
     if (want && list.some((s) => s.id === want)) { openSet(want); want = ""; }
@@ -83,7 +84,7 @@
     if (x.t === "snd") return `<select ${f("file")} data-search="1"><option value="">(เลือกเสียง)</option>${D.sounds.map((s) => opt(s.file, s.name, x.file)).join("")}</select>
         <span class="fxs-f">ดัง ${num(f("vol"), x.vol, 0, 100, 5)} %</span><button class="btn alt mini" data-fx-hear="${i}" title="ฟังในเมนู" ${x.file ? "" : "disabled"}>▶</button>
         ${sel1(f("hear"), [["me", "ได้ยินเฉพาะคนที่ทำ"], ["near", "คนรอบข้างได้ยินด้วย"]], x.hear)}${x.hear === "near" ? `<span class="fxs-f">ระยะ ${num(f("range"), x.range, 1, 100, 1)} ม.</span>` : ""}
-        <span class="fxs-f" title="0 ถึง 0 = ทั้งไฟล์">ตัดช่วงวินาทีที่ ${num(f("from"), x.from, 0, 60)} ถึง ${num(f("to"), x.to, 0, 60)}</span>`;
+        ${isGame(x.file) ? `<span class="fxs-f" title="0 = เล่นจนจบเอง">🎮 เสียงของเกม ปรับดังไม่ได้ · หยุดที่วินาที ${num(f("to"), x.to, 0, 60)}</span>` : `<span class="fxs-f" title="0 ถึง 0 = ทั้งไฟล์">ตัดช่วงวินาทีที่ ${num(f("from"), x.from, 0, 60)} ถึง ${num(f("to"), x.to, 0, 60)}</span>`}`;
     if (x.t === "fx") return `<select ${f("path")} data-search="1">${pathOpts(D.fx, x.path, D.fxOn ? "(เลือกเอฟเฟกต์)" : "(เกมยังไม่บอกรายการเอฟเฟกต์)")}</select>${sel1(f("where"), WHERE, x.where)}
         <span class="fxs-f">ขนาด ${num(f("scale"), x.scale, 0.1, 5)} เท่า</span><span class="fxs-f">นาน ${num(f("sec"), x.sec, 0.3, 75)} วิ</span>`;
     if (x.t === "obj") {
@@ -187,6 +188,16 @@
   async function onClick(e, b, d) {
     if (d.fxlCat !== undefined) { libCat = d.fxlCat; render(); return true; }
     if (d.fxlHear) { hear(d.fxlHear, 70); return true; }
+    if (d.fxlMode) { sndMode = d.fxlMode; if (sndMode === "game" && !gres) gFind(); render(); return true; }
+    if (d.fxlGdel) { if (await A.a.confirm(`เอา "${d.fxlGdel}" ออกจากคลังเสียง?`)) FX.act("gsndDel", { ev: d.fxlGdel }); return true; }
+    if (d.fxgTop !== undefined) { gq.top = d.fxgTop; gFind(); return true; }
+    if (d.fxgHear) { FX.act("gsndHear", { ev: d.fxgHear }); return true; }
+    if (d.fxgAdd) {
+      const el = document.querySelector(`[data-fxg-name="${d.fxgAdd}"]`);
+      FX.act("gsndAdd", { ev: d.fxgAdd, name: el ? el.value : "" });
+      const r = gres && gres.rows.find((x) => x.e === d.fxgAdd); if (r) { r.in = true; const box = document.getElementById("fxg-res"); if (box) box.innerHTML = gResults(); }
+      return true;
+    }
     if (!Object.keys(d).some((k) => k.startsWith("fx")) || !X()) return false;
     if (d.fxSel) { if (d.fxSel === sel && !isNew) return true; if (await leave()) { openSet(d.fxSel); render(); } return true; }
     if (d.fxNew) { if (await leave()) { draft = { id: "", name: "ชุดใหม่", parts: [], chance: 100, noDie: true, guard: "" }; isNew = true; dirty = true; pick = null; render(); } return true; }
@@ -250,31 +261,67 @@
   }
   function onInput(e) {
     const el = e.target;
+    if (el.id === "fxg-q") { gq.q = el.value; clearTimeout(gT); gT = setTimeout(gFind, 300); return; }
     if (el.id === "fxl-q") { libQ[el.dataset.fxlK] = el.value; const r = document.getElementById("fxl-res"); if (r) r.innerHTML = libResults(el.dataset.fxlK); return; }
     if (el.id === "fx-q") { q = el.value; const r = document.getElementById("fx-list"); if (r) r.innerHTML = listHtml(); return; }
     if (el.id === "fx-pq" && pick && draft) { pick.q = el.value; const r = document.getElementById("fx-pres"); if (r) r.innerHTML = pickResults(models[pick.src], (draft.parts[pick.i] || {}).model); return; }
     if (el.id === "fx-ppath" && pick) { pick.path = el.value; return; }
     if (el.tagName !== "SELECT") setVal(el);
   }
-  function onChange(e) { if (setVal(e.target)) render(); }
-  FX.onEvent((name, d) => { if (name === "fx.saved" && d) { dirty = false; isNew = false; want = d.id; } });
+  function onChange(e) {
+    const gn = e.target.dataset && e.target.dataset.fxlGname;
+    if (gn !== undefined) { FX.act("gsndAdd", { ev: gn, name: e.target.value }); return; }
+    if (setVal(e.target)) render();
+  }
+  FX.onEvent((name, d) => {
+    if (name === "fx.saved" && d) { dirty = false; isNew = false; want = d.id; }
+    if (name === "fx.gsnd" && d) { gres = d; const box = document.getElementById("fxg-res"); if (box) box.innerHTML = gResults(); else render(); }
+  });
 
   // ---------------- ค้นหาคลัง › เสียง / เอฟเฟกต์ ----------------
   const LIB_MAX = 300, libQ = { snd: "", fx: "" };
   let libCat = "";
-  const libAll = (k) => (!X() ? [] : k === "snd" ? X().sounds.map((s) => ({ name: s.name, path: s.file, cat: "" })) : X().fx || []);
+  const libAll = (k) => (!X() ? [] : k === "snd" ? X().sounds.map((s) => ({ name: s.name, path: s.file, cat: "", game: !!s.game, folder: s.folder || "" })) : X().fx || []);
+  // v3.2.0 🎮 เสียงของเกม: ค้นในเซิร์ฟ (รายชื่อจาก FModel) · ▶ ฟังในเกม (ได้ยินคนเดียว) · ➕ เอาเข้าคลัง
+  let sndMode = "lib", gres = null, gT = null;
+  const gq = { q: "", top: "" };
+  const gFind = () => FX.act("gsndFind", { q: gq.q, top: gq.top });
+  function gamePage() {
+    const tops = gres ? gres.tops : [];
+    return `<div class="muted">เสียงที่มีในเกม ${X().gameTotal || 0} เสียง (ชื่ออังกฤษของเกม) · ▶ เล่นในเกม ได้ยินคุณคนเดียว · ➕ เอาเข้าคลังแล้วเลือกใส่ชุดเอฟเฟกต์ได้ ชื่อไทยเว้นไว้ได้${X().audioOn === false ? " · ⚠️ เซิร์ฟยังไม่มีระบบเสียง" : ""}</div>
+      <input id="fxg-q" placeholder="ค้นชื่อเสียงหรือโฟลเดอร์ เช่น diffindo, mooncalf idle" value="${esc(gq.q)}" autocomplete="off">
+      ${tops.length ? `<div class="fxs-line fxs-wrap">${[["", gres.total], ...tops].map(([c, n]) => `<button class="btn ${c === gq.top ? "p" : "alt"} mini" data-fxg-top="${esc(c)}">${esc(c || "ทั้งหมด")} ${n}</button>`).join("")}</div>` : ""}
+      <div id="fxg-res">${gResults()}</div>`;
+  }
+  function gResults() {
+    if (!gres) return `<div class="muted">กำลังโหลด…</div>`;
+    return `<div class="muted">พบ ${gres.found}${gres.found > gres.rows.length ? ` · แสดง ${gres.rows.length} อันแรก พิมพ์ค้นเพื่อแคบลง` : ""}</div>
+      <div class="fxl-list fxg-list">${gres.rows.map((r) => `<div class="fxl-row fxg-row"><div class="fxl-name"><b title="${esc(r.e)}">${esc(r.e)}</b><small>${esc(r.f)}</small></div>
+        <button class="btn alt mini" data-fxg-hear="${esc(r.e)}" title="เล่นในเกม">▶</button>
+        ${r.in ? `<span class="muted">✓ ในคลัง</span>` : `<input data-fxg-name="${esc(r.e)}" placeholder="ชื่อไทย (เว้นได้)" maxlength="40"><button class="btn alt mini" data-fxg-add="${esc(r.e)}" title="เอาเข้าคลัง">➕</button>`}</div>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
+  }
   function libPage(k) {
     if (!X()) return `<div class="muted">กำลังโหลด…</div>`;
+    if (k === "snd") {
+      const nGame = X().sounds.filter((x) => x.game).length;
+      const tabs = `<div class="fxs-line fxs-wrap"><button class="btn ${sndMode === "lib" ? "p" : "alt"} mini" data-fxl-mode="lib">🔊 ในคลัง ${X().sounds.length}</button><button class="btn ${sndMode === "game" ? "p" : "alt"} mini" data-fxl-mode="game">🎮 เสียงของเกม ${X().gameTotal || 0}</button>${nGame ? `<span class="muted">ในคลังเป็นเสียงของเกม ${nGame}</span>` : ""}</div>`;
+      if (sndMode === "game") return `<div class="fxs"><div class="fxs-card">${tabs}${gamePage()}</div></div>`;
+      return `<div class="fxs"><div class="fxs-card">${tabs}<div class="muted">เสียงที่เลือกใส่ชุดเอฟเฟกต์ได้ · เพิ่มไฟล์ mp3 เองได้ที่โฟลเดอร์ Portkey_Effects/ui/sounds · เพิ่มเสียงของเกมได้ที่ 🎮 เสียงของเกม</div>
+        <input id="fxl-q" data-fxl-k="snd" placeholder="ค้นชื่อเสียง" value="${esc(libQ.snd)}" autocomplete="off">
+        <div id="fxl-res">${libResults("snd")}</div></div></div>`;
+    }
     const cats = k === "fx" ? [...new Set(libAll(k).map((e) => e.cat || ""))].filter(Boolean).sort() : [];
     return `<div class="fxs"><div class="fxs-card"><div class="muted">${k === "snd" ? "เสียงที่เลือกใส่ชุดเอฟเฟกต์ได้ · เพิ่มไฟล์ mp3 เองได้ที่โฟลเดอร์ Portkey_Effects/ui/sounds" : X().fxOn ? "เอฟเฟกต์ของเกมที่เลือกใส่ชุดเอฟเฟกต์ได้" : "เกมยังไม่บอกรายการเอฟเฟกต์ ลองใหม่หลังเซิร์ฟเปิดเสร็จ"}</div>
       <input id="fxl-q" data-fxl-k="${k}" placeholder="ค้นชื่อ${k === "snd" ? "เสียง" : "เอฟเฟกต์"}" value="${esc(libQ[k])}" autocomplete="off">
       ${cats.length ? `<div class="fxs-line fxs-wrap">${["", ...cats].map((c) => `<button class="btn ${c === libCat ? "p" : "alt"} mini" data-fxl-cat="${esc(c)}">${esc(c || "ทั้งหมด")}</button>`).join("")}</div>` : ""}
       <div id="fxl-res">${libResults(k)}</div></div></div>`;
   }
+  const gLibRow = (e) => { const ev = e.path.slice(6); return `<div class="fxl-row"><div class="fxl-name"><input data-fxl-gname="${esc(ev)}" value="${esc(/^🎮 /.test(e.name) && e.name.slice(3) === ev ? "" : e.name)}" placeholder="ชื่อไทย (เว้นได้)" maxlength="40"><small>🎮 ${esc(e.folder ? `${e.folder}/` : "")}${esc(ev)}</small></div>
+    <button class="btn alt mini" data-fxl-hear="${esc(e.path)}" title="เล่นในเกม">▶</button><button class="btn alt mini" data-fxl-gdel="${esc(ev)}" title="เอาออกจากคลัง">🗑</button></div>`; };
   function libResults(k) {
     const qq = norm(libQ[k]).trim(), hit = libAll(k).filter((e) => (k !== "fx" || !libCat || e.cat === libCat) && (!qq || norm(e.name).includes(qq) || norm(e.path).includes(qq)));
     return `<div class="muted">พบ ${hit.length}${hit.length > LIB_MAX ? ` · แสดง ${LIB_MAX} อันแรก พิมพ์ค้นเพื่อแคบลง` : ""}</div>
-      <div class="fxl-list">${hit.slice(0, LIB_MAX).map((e) => `<div class="fxl-row"><div class="fxl-name"><b>${esc(e.name)}</b><small>${esc(e.path)}</small></div>${k === "snd" ? `<button class="btn alt mini" data-fxl-hear="${esc(e.path)}" title="ฟังในเมนู">▶</button>` : ""}</div>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
+      <div class="fxl-list">${hit.slice(0, LIB_MAX).map((e) => e.game ? gLibRow(e) : `<div class="fxl-row"><div class="fxl-name"><b>${esc(e.name)}</b><small>${esc(e.path)}</small></div>${k === "snd" ? `<button class="btn alt mini" data-fxl-hear="${esc(e.path)}" title="ฟังในเมนู">▶</button>` : ""}</div>`).join("") || `<div class="muted">ไม่เจอที่ค้น</div>`}</div>`;
   }
 
   // ---------------- ลงทะเบียนกับหน้า กระเป๋า ----------------
