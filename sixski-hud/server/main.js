@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.19.0";
+const VERSION = "3.20.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -201,6 +201,9 @@ const notes = createNotes({ core, file: path.join(DATA_DIR, "notes.json"), readJ
 // v3.12.0 ป้าย F ตัวกลาง (หน้า "ป้าย F" ในเมนู ADMIN) · resource อื่นใช้ผ่าน api.fprompt
 const { createFPrompt } = require(path.join(findResDir(), "server", "fprompt.js"));
 const fprompt = createFPrompt({ file: path.join(DATA_DIR, "fprompt.json"), readJson, writeJson, res: RES, version: VERSION, api, nameOf, send, players: all });
+// v3.20.0 หน้า "ฟอนต์" ในเมนู ADMIN
+const { createFontPage } = require(path.join(findResDir(), "server", "fontpage.js"));
+const fontPage = createFontPage({ file: path.join(DATA_DIR, "font.json"), uiDir: path.join(findResDir(), "ui"), readJson, writeJson, res: RES, version: VERSION, api, nameOf });
 Events.onClient("sxhud:fpHello", (p) => fprompt.push(p));   // v3.14.0 เครื่องผู้เล่นขอค่าป้าย
 const isDark = (p) => rec(p).dark === true;
 function pushDark(p) { send(p, "sxhud:dark", { on: isDark(p) }); }
@@ -762,6 +765,7 @@ function checkLines(p) {
   const ok = (v) => (v ? "OK" : "FAIL");
   const out = [`sixski-hud v${VERSION} - character: ${s.name}`];
   out.push(fprompt.check());   // v3.12.0 ป้าย F ตัวกลาง
+  out.push(fontPage.check());
   out.push(`HP (game): ${ok(s.hp)}${s.hp ? ` ${s.hp.cur}/${s.hp.max}` : " - game has not reported health (Pvp.getVitals / player.health)"}`);
   out.push(`MP (sixski-hud): OK ${s.mp.cur}/${s.mp.max}${s.blocked ? " - BLOCKED (out of mana)" : ""} - regen ${config.mana.regen}/s, cast cost ${config.mana.defaultCost}`);
   { // v2.8.0 ค่าเต็มมาจากไหน
@@ -958,13 +962,14 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
 Events.on("playerDisconnected", (p) => { layoutForAll.delete(p && p.id); const ar = arriving.get(p.id); if (ar) { clearTimeout(ar.timer); arriving.delete(p.id); rec(p).down = { leftMs: 1000 }; save("players"); } /* ออกกลางทาง = เข้าใหม่แล้วไปห้องพยาบาลต่อ */ notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
-Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => { notes.register(); fprompt.registerPage(); }, 1000); });
+Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => { notes.register(); fprompt.registerPage(); fontPage.register(); }, 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; fprompt.unregisterRes(name); return; }
   clearInterval(tickTimer); clearInterval(sndTimer); clearTimeout(sndFirst);
-  saveAllNow(); notes.saveNow(); notes.unregister(); fprompt.saveNow(); fprompt.unregisterPage();
+  saveAllNow(); notes.saveNow(); notes.unregister(); fprompt.saveNow(); fprompt.unregisterPage(); fontPage.unregister();
 });
 for (const p of all()) { pushConf(p); pushLayout(p); notes.push(p); pushDark(p); pushState(p, true); }
 if (!notes.register()) setTimeout(() => notes.register(), 5000);
 if (!fprompt.registerPage()) setTimeout(() => fprompt.registerPage(), 5000);
+if (!fontPage.register()) setTimeout(() => fontPage.register(), 5000);
 console.log(`[${RES}] v${VERSION} ready`);
