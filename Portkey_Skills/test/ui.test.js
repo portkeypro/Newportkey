@@ -1,26 +1,6 @@
-// เทสหน้าแอดมิน (วาดได้ทุกแท็บ ไม่พัง) · รัน: node Portkey_Skills/test/ui.test.js
+// เทสแถบคาถาและไฟล์รูป (หน้าแอดมินอยู่ที่ page.test.js) · รัน: node Portkey_Skills/test/ui.test.js
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
-const SRC = fs.readFileSync(path.join(__dirname, "..", "ui", "admin-page.js"), "utf8");
-const esc = (s) => String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-let page = null; const acts = [];
-const SX = { esc, row: (at, ic, a, b, r) => `<div ${at}>${ic}${a}${b}${r || ""}</div>`, sw: (on, at, dis) => `<button class="sw${on ? " on" : ""}" ${at} ${dis ? "disabled" : ""}></button>`,
-  act: (id, t, d) => acts.push([t, d]), get: () => {}, renderAll: () => {}, askText: (t, m, v, fn) => fn(), toast: () => {}, registerPage: (id, def) => { page = def; } };
-vm.runInNewContext(SRC, { window: { SX }, document: {} });
-const spells = [{ key: "accio", en: "Accio", th: "ดึง", cat: "force", forbidden: false, always: false, starter: false, scroll: true, y1: false }, { key: "stupefy", en: "Stupefy", th: "สตัน", cat: "essential", always: false, starter: true, scroll: true, y1: true }];
-const talents = [{ key: "swift", en: "Swift", th: "หลบ", cat: "core", lv: 5, needs: null, y1: true, mana: 1, manaOwn: false }];
-const X = { version: "1.0.0", bag: true, perms: { skillsGrant: true, skillsScroll: true, skillsSettings: true }, spellCats: { essential: "พื้นฐาน", force: "ผลัก" }, talentCats: { core: "Core" },
-  spells, talents, nums: { y1Cap: 20, healPct1: 25, healPct2: 50, manaGain: 15, manaCd: 10 }, starter: ["stupefy"], zeroTalentPoints: true };
-page.data(X);
 let pass = 0;
-const clickOn = (attrs) => page.click({ target: { closest: () => ({ dataset: attrs, classList: { contains: () => false } }) } });
-assert.ok(page.render().length > 100 && !/data-sk="(tab|pick|set)"/.test(page.render()), "v1.21.0 หน้านี้เหลือแต่ตั้งค่า"); pass++;
-// v1.8.0 แจกคัมภีร์แยกชั้นปี + สถานะ + ตั้งค่าตัวเลข
-{
-  page.data({ ...X, head: true });
-  assert.ok(!page.render().includes('data-v="snap"'), "แท็บบันทึกค่าย้ายไป sixski-admin แล้ว"); pass++;
-  assert.ok(page.render().includes("เลเวลตันของปี 1") && page.render().includes("เลเวล 5")); pass++;
-  assert.ok(page.render().includes("💧 1 (ค่ากลาง)") && page.render().includes("Talent ใช้มานา (ค่ากลาง)")); clickOn({ sk: "tmana", k: "swift" }); assert.strictEqual(acts.pop()[0], "talentMana"); pass++;
-}
 // แถบคาถา (ui/skillbar.html)
 {
   const html = fs.readFileSync(path.join(__dirname, "..", "ui", "skillbar.html"), "utf8");

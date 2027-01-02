@@ -21,7 +21,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Skills";
-const VERSION = "1.22.0";
+const VERSION = "1.23.0";
 const HOST = "sixski-admin";
 const BAG = "Portkey_Bag";
 const LEVELS = "sixski-dungeon";
@@ -579,6 +579,14 @@ function hudApi() { try { const h = Exports.get(HUD, "api"); return h && typeof 
 const talentMana = (key) => (!TALENT_USE[key] ? 0 : config.talentManaBy[key] != null ? Number(config.talentManaBy[key]) || 0 : config.talentMana);
 const lastCast = new Map();   // player.id -> ข้อความไว้ดูใน /skillcheck
 // "/Game/.../DA_AccioSpellRecord.DA_AccioSpellRecord" -> "accio"
+// v1.23.0 💧 มานารายคาถา: ค่าจริงเก็บที่ sixski-hud ที่เดียว (ตั้งในหน้าสกิล) · ชื่อที่เกมส่งมาตอนร่าย ส่วนใหญ่ = ชื่อในเกมของคาถา ยกเว้นด้านล่าง
+const SPELL_CASTS = { basic_cast: ["Stupefy"], stupefy: STUPEFY_CASTS, petrificus: ["Petrificus", "StealthTakedown"] };
+const castsOf = (s) => (SPELL_CASTS[s.key] || (s.game ? [s.game] : [])).map(normName);
+function spellCosts() { const h = hudApi(); if (!h || typeof h.spellCosts !== "function") return null; try { return h.spellCosts(); } catch (e) { console.error(`[${RES}] ${HUD} spellCosts failed: ${e && e.message}`); return null; } }
+const costOfSpell = (c, s) => { const k = c && castsOf(s).find((n) => c.costs[n] != null); return k ? c.costs[k] : null; };   // null = ใช้ค่ากลาง
+// ค่าที่แนะนำ · ไม่อยู่ในนี้ = ค่ากลาง
+const REC_MANA = { basic_cast: 1, revelio: 1, lumos: 1, reparo: 1, alohomora: 1, wingardium: 1, aguamenti: 1, beast_brush: 1, beast_feed: 1, nab_sack: 1, conjuring: 1, altering: 1, evanesco: 1,
+  protego: 3, stupefy: 3, confringo: 8, diffindo: 8, incendio: 8, transformation: 10, bombarda: 12, crucio: 20, imperio: 20, avada: 40 };
 const castName = (path) => normName(String(path || "").split(/[./]/).pop().replace(/^DA_/, "").replace(/^Spell_/, "").replace(/SpellRecord(DH)?$/, ""));
 // มานาที่ Talent กินเพิ่มจากการร่ายครั้งนี้ (sixski-hud เรียกตอนร่าย แล้วหักรวมกับค่าคาถา) · หลาย Talent ในคาถาเดียว = คิดเฉพาะอันที่แพงสุด
 function castMana(p, spell) {
@@ -672,7 +680,7 @@ Events.onClient("pkskills:bookImages", (p) => {
   for (let i = 0; i === 0 || i < L.length; i += 120) send(p, "pkskills:images", { first: i === 0, list: L.slice(i, i + 120) });
 });
 // ปุ่มแอดมินในสมุด: ใช้คำสั่งเดียวกับเมนูแอดมิน (เช็กสิทธิ์ในแต่ละคำสั่ง)
-const BOOK_ACTS = ["image", "year", "scroll"];
+const BOOK_ACTS = ["image", "scroll"];
 Events.onClient("pkskills:bookAct", (p, raw) => {
   const d = parseD(raw), type = String(d.type || "");
   if (!BOOK_ACTS.includes(type)) return;
@@ -948,6 +956,7 @@ const anyPerm = (p) => PERMS.some(([k]) => can(p, k));
 const findOnline = (sid) => all().find((x) => String(sidOf(x)) === String(sid)) || null;
 function pageState(p, opts) {
   if (!anyPerm(p)) return null;
+  const costs = spellCosts();
   const w = opts && opts.who, sel = w && w.sid ? findOnline(w.sid) : null;   // v1.21.0 คนที่เปิดดูจากหน้าผู้เล่น (sixski-admin 1.35.0+)
   let who = w ? { gone: true } : null;
   if (sel) {
@@ -960,12 +969,42 @@ function pageState(p, opts) {
   return {
     version: VERSION, bag: itemsReady, perms: Object.fromEntries(PERMS.map(([k]) => [k, can(p, k)])),
     spellCats: SPELL_CATS, talentCats: TALENT_CATS,
-    spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s), y1: isY1("spell", s.key), img: rawImg("spell", s.key), scrollImg: rawScroll("spell", s.key) })),
+    spells: SPELLS.map((s) => ({ key: s.key, en: s.en, th: s.th, cat: s.cat, forbidden: s.forbidden, always: !s.game, starter: config.starter.includes(s.key), scroll: scrollable(s), y1: isY1("spell", s.key), canMana: !!costs && castsOf(s).length > 0, mana: costOfSpell(costs, s), img: rawImg("spell", s.key), scrollImg: rawScroll("spell", s.key) })),
     talents: TALENTS.map((t) => ({ key: t.key, en: t.en, th: talentText(t), cat: t.cat, lv: lvOf(t), mana: TALENT_USE[t.key] ? talentMana(t.key) : null, manaOwn: config.talentManaBy[t.key] != null, needs: t.needs, y1: isY1("talent", t.key), img: rawImg("talent", t.key), scrollImg: rawScroll("talent", t.key) })),
     who, starter: config.starter, zeroTalentPoints: config.zeroTalentPoints !== false,
     head: isHead(p),
     nums: Object.fromEntries(Object.keys(NUMS).map((k) => [k, config[k]])),
+    manaCentral: costs ? costs.central : null, otherMana: costs ? Object.entries(costs.costs).filter(([k]) => !OWN_CASTS.has(k)).map(([k, v]) => ({ k, v })) : [],
+    rec: can(p, "skillsSettings") ? Object.fromEntries(["set", "spell", "talent"].map((t) => { const l = recList(t, p); return [t, { rows: l.filter((r) => !r.same).map(({ k, label, from, to }) => ({ k, label, from, to })), same: l.filter((r) => r.same).length }]; })) : null,
   };
+}
+const OWN_CASTS = new Set(SPELLS.flatMap(castsOf));
+const NUM_TH = { y1Cap: ["ปี 1 เลเวลตันที่", ""], healPct1: ["Wiggenweld Potency I", "%"], healPct2: ["Wiggenweld Potency II", "%"], manaGain: ["ร่าย Protego ได้มานา", "มานา"], manaCd: ["ได้มานาอีกครั้งหลัง", "วินาที"], talentMana: ["Talent ใช้มานา ค่ากลาง", "มานา"] };
+// v1.23.0 ✨ ค่าที่แนะนำของแต่ละแท็บ: [{ k, label, from, to, same, put() }] · ชั้นปีเปลี่ยนได้เฉพาะ Head_Admin
+function recList(tab, p) {
+  const out = [], add = (k, label, now, rec, show, put) => out.push({ k, label, from: show(now), to: show(rec), same: now === rec, put });
+  const yr = (y) => (y ? "ปี 1" : "ปี 2-7");
+  const years = (kind, list, base) => { if (isHead(p)) for (const x of list) add(`y:${x.key}`, `${x.en}: ชั้นปี`, isY1(kind, x.key), base.includes(x.key), yr, () => setYear(kind, x.key, base.includes(x.key))); };
+  if (tab === "set") for (const [k, d] of Object.entries(NUMS)) add(k, NUM_TH[k][0], config[k], d[0], (v) => `${v} ${NUM_TH[k][1]}`.trim(), () => { config[k] = d[0]; });
+  if (tab === "spell") {
+    const c = spellCosts();
+    if (c) for (const s of SPELLS.filter((x) => castsOf(x).length)) { const rec = REC_MANA[s.key] != null ? REC_MANA[s.key] : null; add(`m:${s.key}`, `${s.en}: มานา`, costOfSpell(c, s), rec, (v) => (v == null ? `ค่ากลาง (${c.central})` : String(v)), (m) => { for (const n of castsOf(s)) m[n] = rec; }); }
+    years("spell", SPELLS.filter((s) => s.game), YEAR1_SPELLS);
+  }
+  if (tab === "talent") {
+    for (const t of TALENTS) add(`l:${t.key}`, `${t.en}: เลเวล`, lvOf(t), t.lv, String, () => { delete config.talentLv[t.key]; });
+    for (const t of TALENTS) if (TALENT_USE[t.key]) add(`m:${t.key}`, `${t.en}: มานา`, config.talentManaBy[t.key] != null ? config.talentManaBy[t.key] : null, null, (v) => (v == null ? `ค่ากลาง (${config.talentMana})` : String(v)), () => { delete config.talentManaBy[t.key]; });
+    years("talent", TALENTS, YEAR1_TALENTS);
+  }
+  return out;
+}
+function setYear(kind, key, y1) {
+  const keys = kind === "spell" && ["basic_cast", "stupefy"].includes(key) ? ["basic_cast", "stupefy"] : [key], f = kind === "talent" ? "talents" : "spells";
+  config.year1[f] = config.year1[f].filter((k) => !keys.includes(k)).concat(y1 ? keys : []);
+}
+function putCosts(m) {
+  const h = hudApi(); if (!h || typeof h.setSpellCosts !== "function") return "ต้องใช้ sixski-hud v3.18.0 ขึ้นไป";
+  try { const r = h.setSpellCosts(m); return r && r.ok === false ? r.error || "บันทึกไม่ได้" : ""; } catch (e) { console.error(`[${RES}] ${HUD} setSpellCosts failed: ${e && e.message}`); return "บันทึกไม่ได้"; }
 }
 const ADMIN_ACTS = {
   // ให้ / ถอน ทีละอัน: { sid, kind: spell|talent, key, on }
@@ -1050,8 +1089,7 @@ const ADMIN_ACTS = {
     if (!isHead(a)) return err("เฉพาะ Head_Admin เท่านั้น");
     const kind = d.kind === "talent" ? "talent" : "spell", key = String(d.key || ""), def = (kind === "talent" ? TALENT : SPELL).get(key);
     if (!def) return err("ไม่รู้จักสกิลนี้");
-    const keys = kind === "spell" && ["basic_cast", "stupefy"].includes(key) ? ["basic_cast", "stupefy"] : [key], f = kind === "talent" ? "talents" : "spells";
-    config.year1[f] = config.year1[f].filter((k) => !keys.includes(k)).concat(d.y1 ? keys : []);
+    setYear(kind, key, !!d.y1);
     save("config"); log("skills", a, null, { year: d.y1 ? "1" : "2-7", kind, key });
     for (const pl of all()) apply(pl);
     return `ย้าย ${def.en} ไป${d.y1 ? "ปี 1" : "ปี 2 ถึงปี 7"} แล้ว`;
@@ -1081,6 +1119,30 @@ const ADMIN_ACTS = {
     if (v === "") delete config.talentManaBy[t.key]; else config.talentManaBy[t.key] = n;
     save("config"); log("skills", a, null, { talentMana: t.key, value: v === "" ? "default" : n });
     return `${t.en}: ${talentMana(t.key) > 0 ? `ใช้มานา ${talentMana(t.key)}` : "ไม่ใช้มานา"}${v === "" ? " (ค่ากลาง)" : ""}`;
+  },
+  // v1.23.0 มานาของคาถา: { key, value } · value ว่าง = ค่ากลาง · key "other:<ชื่อ>" = คาถาอื่นที่เคยตั้งไว้ใน HUD
+  spellMana(a, d) {
+    if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
+    const key = String(d.key || ""), other = key.startsWith("other:") ? normName(key.slice(6)) : "", s = other ? null : SPELL.get(key);
+    const names = other ? [other] : s ? castsOf(s) : [], v = String(d.value == null ? "" : d.value).trim(), n = Math.round(Number(v));
+    if (!names.length) return err("คาถานี้ตั้งมานาไม่ได้");
+    if (v !== "" && (!Number.isFinite(n) || n < 0 || n > 1000)) return err("ใส่ตัวเลข 0 ถึง 1000 (เว้นว่าง = ค่ากลาง)");
+    const e = putCosts(Object.fromEntries(names.map((k) => [k, v === "" ? null : n]))); if (e) return err(e);
+    log("skills", a, null, { spellMana: key, value: v === "" ? "default" : n });
+    return `${s ? s.en : other}: ${v === "" ? "ใช้ค่ากลาง" : n ? `ใช้มานา ${n}` : "ไม่ใช้มานา"}`;
+  },
+  // v1.23.0 ✨ ใช้ค่าที่แนะนำ: { tab, keys } เฉพาะค่าที่ติ๊กไว้
+  recommend(a, d) {
+    if (!can(a, "skillsSettings")) return err("คุณไม่มีสิทธิ์");
+    const want = new Set((Array.isArray(d.keys) ? d.keys : []).map(String)), l = recList(String(d.tab || ""), a).filter((r) => !r.same && want.has(r.k));
+    if (!l.length) return err("ไม่มีค่าที่ต้องเปลี่ยน");
+    const mana = {}; for (const r of l) r.put(mana);
+    if (Object.keys(mana).length) { const e = putCosts(mana); if (e) return err(e); }
+    save("config");
+    if (d.tab === "talent") registerItems();
+    for (const pl of all()) apply(pl);
+    log("skills", a, null, { recommend: d.tab, n: l.length, keys: l.map((r) => r.k).join(" ").slice(0, 300) });
+    return `ใส่ค่าที่แนะนำแล้ว ${l.length} ค่า`;
   },
   // คาถาเริ่มต้น: { key, on }
   starter(a, d) {

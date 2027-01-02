@@ -20,7 +20,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-hud";
-const VERSION = "3.17.0";
+const VERSION = "3.18.0";
 const TICK_MS = 1000;
 
 // ---------------------------------------------------------------------
@@ -329,9 +329,13 @@ function updateBlock(r) {
   if (r.blocked) { if (r.mana >= m.unblockAt) r.blocked = false; }
   else if (r.mana <= 0) r.blocked = true;
 }
+// v3.18.0 ชื่อสั้นของคาถา: "/Game/.../DA_AccioSpellRecord.DA_AccioSpellRecord" -> "accio" (สูตรเดียวกับ Portkey_Skills) · ค่าที่เคยตั้งด้วยชื่อเต็มยังใช้ได้
+const castKey = (s) => String(s || "").split(/[./]/).pop().replace(/^DA_/, "").replace(/^Spell_/, "").replace(/SpellRecord(DH)?$/, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 function costOf(spell) {
   const m = config.mana;
-  return Object.prototype.hasOwnProperty.call(m.costs, spell) ? m.costs[spell] : m.defaultCost;
+  if (Object.prototype.hasOwnProperty.call(m.costs, spell)) return m.costs[spell];
+  const k = castKey(spell), hit = k && Object.keys(m.costs).find((x) => castKey(x) === k);
+  return hit ? m.costs[hit] : m.defaultCost;
 }
 // v2.10.0 มานาที่ Talent กินเพิ่ม (Portkey_Skills v1.10.0+) · ไม่มี / รุ่นเก่า = 0
 function talentCost(p, spell) {
@@ -694,6 +698,19 @@ function cleanLayouts(l) {
   for (const k of LOOKS) { const c = cleanLayout(l.looks[k]); if (c) looks[k] = c; }
   return Object.keys(looks).length ? { v: LAYOUT_V, looks } : null;
 }
+// v3.18.0 จัดวางจากปุ่มในเมนูแอดมิน: กด เสร็จ แล้วแบบที่แอดมินจัดใช้กับทุกคน
+const layoutForAll = new Set();   // p.id
+Events.onClient("sxhud:editDone", (p) => {
+  if (!layoutForAll.delete(p.id) || !canCfg(p)) return;
+  const own = cleanLayouts(rec(p).layout), mine = own && own.looks[config.hud.look];
+  const tell = (text, ok) => send(p, "sxhud:note", { res: RES, text, ok });
+  if (!mine) return tell("ยังไม่ได้ย้ายอะไร จัดวางเดิมยังอยู่", false);
+  config.defLayout = { v: LAYOUT_V, looks: { ...((config.defLayout && config.defLayout.looks) || {}), [config.hud.look]: mine } };
+  const err = saveConfigNow();
+  pushAllLayouts();
+  console.log(`[${RES}] default layout set from the admin menu by ${nameOf(p)}`);
+  tell(err ? "บันทึกไฟล์ไม่ได้ จัดวางนี้จะหายตอน restart" : "ใช้จัดวางนี้กับทุกคนแล้ว", !err);
+});
 Events.onClient("sxhud:layout", (p, raw) => {
   const d = parse(raw);
   const r = rec(p);
@@ -774,15 +791,21 @@ function isAdmin(p, what) {
   if (!ok) { console.error(`[${RES}] /${what} denied for ${nameOf(p)}`); say(p, a ? "No permission (needs the Mana / HUD admin permission)." : "FAIL - sixski-admin not running, cannot check permission."); }
   return ok;
 }
+// จุดที่แอดมินยืนอยู่ → จุดที่ตื่น (/sethospital และปุ่ม "ใช้จุดที่ฉันยืน" ในเมนูแอดมิน)
+function standPoint(p) {
+  let l = null;
+  try { l = p.location && p.location(); } catch (e) { console.error(`[${RES}] location() failed: ${e && e.message}`); }
+  const at = l || p.position;
+  if (!at || !Number.isFinite(Number(at.x))) { console.error(`[${RES}] wake-up point: cannot read position of ${nameOf(p)}`); return { err: "อ่านตำแหน่งของคุณไม่ได้ ลองใหม่อีกครั้ง" }; }
+  if (l && l.areaId && l.areaId !== "Overland") return { err: "จุดที่ตื่นต้องอยู่ในปราสาทหรือโลกภายนอก", area: l.areaId };
+  return { x: Number(at.x), y: Number(at.y), z: Number(at.z), yaw: Number(l && l.yaw) || 0 };
+}
 const COMMANDS = {
   sethospital: (p) => {
     if (!isAdmin(p, "sethospital")) return;
-    let l = null;
-    try { l = p.location && p.location(); } catch (e) { console.error(`[${RES}] location() failed: ${e && e.message}`); }
-    const at = l || p.position;
-    if (!at || !Number.isFinite(Number(at.x))) { console.error(`[${RES}] /sethospital: cannot read position of ${nameOf(p)}`); return say(p, "FAIL - cannot read your position."); }
-    if (l && l.areaId && l.areaId !== "Overland") return say(p, `The hospital must be in the open world / castle (Overland). You are in ${l.areaId}.`);
-    config.starve.hospital = { x: Number(at.x), y: Number(at.y), z: Number(at.z), yaw: Number(l && l.yaw) || 0 };
+    const at = standPoint(p);
+    if (at.err) return say(p, at.area ? `The hospital must be in the open world / castle (Overland). You are in ${at.area}.` : "FAIL - cannot read your position.");
+    config.starve.hospital = at;
     save("config");
     console.log(`[${RES}] hospital set by ${nameOf(p)} at ${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(at.z)}`);
     say(p, `Hospital saved: x ${Math.round(at.x)}, y ${Math.round(at.y)}, z ${Math.round(at.z)}`);
@@ -857,9 +880,17 @@ const hudApi = {
       }
       const lock = typeof patch.lockLayout === "boolean" ? patch.lockLayout : config.lockLayout;
       const layoutChanged = def !== config.defLayout || lock !== config.lockLayout;
-      // v2.3.0 จุดโรงพยาบาลตั้งได้ด้วย /sethospital เท่านั้น · เมนูแอดมินล้างได้ (hospital: null)
+      // v2.3.0 พิกัดจุดโรงพยาบาลรับจากหน้าเว็บไม่ได้ · เมนูแอดมินล้างได้ (hospital: null)
+      // v3.18.0 ปุ่ม "ใช้จุดที่ฉันยืน" (hospitalFrom: "me") · actor = แอดมินที่กด
       const sp = { ...(patch.starve || {}) };
-      sp.hospital = sp.hospital === null ? null : config.starve.hospital;
+      let point = sp.hospital === null ? null : config.starve.hospital;
+      if (sp.hospitalFrom === "me") {
+        const at = actor ? standPoint(actor) : { err: "ไม่รู้ว่าใครกด" };
+        if (at.err) return { ok: false, error: at.err };
+        point = at;
+        console.log(`[${RES}] hospital set from the admin menu by ${nameOf(actor)} at ${Math.round(at.x)}, ${Math.round(at.y)}, ${Math.round(at.z)}`);
+      }
+      delete sp.hospitalFrom; sp.hospital = point;
       const next = cleanConfig({ mana: merge(config.mana, patch.mana), hud: merge(config.hud, patch.hud), starve: { ...config.starve, ...sp }, regen: { ...config.regen, ...(patch.regen || {}) }, knownSpells: config.knownSpells, defLayout: def, lockLayout: lock });
       config = next;
       const err = saveConfigNow();
@@ -871,6 +902,18 @@ const hudApi = {
       if (err) return { ok: false, error: "บันทึกไฟล์ไม่ได้: " + err }; // ค่าใช้ได้จนถึง restart แต่ต้องแจ้งแอดมิน
       return { ok: true };
     } catch (e) { console.error(`[${RES}] setConfig failed: ${e && e.message}`); return { ok: false, error: e && e.message }; }
+  },
+  // v3.18.0 ปุ่ม "จัดวาง" ในเมนูแอดมิน: เปิดโหมดลาก แล้วแบบที่กด เสร็จ ใช้กับทุกคน
+  editForAll(p) { layoutForAll.add(p.id); send(p, "sxhud:edit", { on: true }); return true; },
+  // v3.18.0 มานารายคาถา (หน้าสกิลของ Portkey_Skills) · ชื่อสั้นเช่น "accio" · null = ใช้ค่ากลาง
+  spellCosts() { const o = {}; for (const [k, v] of Object.entries(config.mana.costs)) o[castKey(k) || k] = v; return { central: config.mana.defaultCost, costs: o }; },
+  setSpellCosts(patch) {
+    const set = new Map(Object.entries(patch || {}).map(([k, v]) => [castKey(k), v])), costs = {};
+    for (const [k, v] of Object.entries(config.mana.costs)) if (!set.has(castKey(k))) costs[k] = v;
+    for (const [k, v] of set) if (k && v !== null && Number.isFinite(Number(v)) && Number(v) >= 0) costs[k] = Number(v);
+    config = cleanConfig({ ...config, mana: { ...config.mana, costs } });
+    const err = saveConfigNow();
+    return err ? { ok: false, error: "บันทึกไฟล์ไม่ได้: " + err } : { ok: true };
   },
   // v3.1.0 ปุ่ม "ฟัง" ในเมนูแอดมิน: เล่นให้คนที่กดได้ยินคนเดียว ด้วยความดังที่ตั้งไว้
   previewSound(p, set) { if (!SND_SETS.includes(set)) return false; send(p, "sxhud:sound", { set }); return true; },
@@ -904,7 +947,7 @@ try { Exports.register("api", hudApi); } catch (e) { console.error(`[${RES}] reg
 // ---------------------------------------------------------------------
 // เริ่ม / หยุด
 // ---------------------------------------------------------------------
-Events.on("playerDisconnected", (p) => { const ar = arriving.get(p.id); if (ar) { clearTimeout(ar.timer); arriving.delete(p.id); rec(p).down = { leftMs: 1000 }; save("players"); } /* ออกกลางทาง = เข้าใหม่แล้วไปห้องพยาบาลต่อ */ notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
+Events.on("playerDisconnected", (p) => { layoutForAll.delete(p && p.id); const ar = arriving.get(p.id); if (ar) { clearTimeout(ar.timer); arriving.delete(p.id); rec(p).down = { leftMs: 1000 }; save("players"); } /* ออกกลางทาง = เข้าใหม่แล้วไปห้องพยาบาลต่อ */ notes.forgetPlayer(p.id); lastSent.delete(p.id); skipUntil.delete(p.id); recent.delete(p.id); hpMissSince.delete(p.id); starving.delete(p.id); grace.delete(p.id); recoveryOn.delete(p.id); lastHp.delete(p.id); lastHitAt.delete(p.id); regenPart.delete(p.id); wakeAfterRespawn.delete(p.id); ownSet.delete(p.id); if (rec(p).down) save("players"); });
 Events.on("resourceStart", (name) => { if (apis[name] !== undefined) apis[name] = null; if (name === "sixski-admin") setTimeout(() => { notes.register(); fprompt.registerPage(); }, 1000); });
 Events.on("resourceStop", (name) => {
   if (name !== RES) { if (apis[name]) apis[name] = null; fprompt.unregisterRes(name); return; }

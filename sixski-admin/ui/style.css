@@ -168,8 +168,6 @@ select.in { cursor: pointer; }
 .app.viewing .content { cursor: not-allowed; }
 .app.viewing .content * { cursor: not-allowed !important; }
 /* v1.6.0 อาหาร / น้ำ */
-.meter { height: 5px; border-radius: 3px; background: var(--c2a2a2f, #2a2a2f); overflow: hidden; width: 110px; margin-top: 5px; }
-.meter i { display: block; height: 100%; }
 .chip { font-size: 10px; padding: 1px 6px; border-radius: 6px; background: var(--c232327, #232327); margin-left: 4px; color: var(--tc9c9cf, #c9c9cf); }
 .r3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
 
@@ -205,27 +203,3 @@ select.dd-open { border-color: var(--c2f6fde, #2f6fde) !important; }
 .dd-item.off { opacity: 0.4; cursor: default; }
 .dd-group { padding: 6px 10px 2px; font-size: 11px; color: var(--t8d8d94, #8d8d94); font-weight: 700; }
 .dd-empty { padding: 8px 10px; color: var(--t8d8d94, #8d8d94); }
-/* v1.11.5 ตารางเลือด / มานาตามเลเวล */
-.lvt { margin: 4px 10px 10px; }
-.lvh, .lvr { display: grid; grid-template-columns: 44px 1fr 1fr; gap: 6px; align-items: center; }
-.lvh { font-size: 11px; color: var(--t8d8d94, #8d8d94); padding: 4px 0; position: sticky; top: 0; background: var(--c18181b, #18181b); z-index: 1; }
-.lvr { padding: 2px 0; }
-.lvn { font-size: 12px; color: var(--t8d8d94, #8d8d94); text-align: right; padding-right: 4px; }
-.lvc { width: 100%; text-align: right; font-weight: 700; }
-.lvc::placeholder { color: var(--t5d5d63, #5d5d63); font-weight: 400; }
-/* v1.15.0 การ์ดเลือกแบบ UI */
-.uis{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:4px 8px 10px}
-.uic{display:block;text-align:left;padding:0;font:inherit;color:inherit;border:2px solid #b98f4e66;border-radius:12px;overflow:hidden;cursor:pointer;background:var(--c232327,#232327)}
-.uic img{display:block;width:100%}
-.uic span{display:flex;align-items:center;gap:8px;padding:8px 10px;font-weight:700;font-size:14px}
-.uic small{display:block;padding:0 10px 10px;font-size:12px;opacity:.8}
-.uic i{margin-left:auto;font-style:normal;font-size:12px;padding:2px 9px;border-radius:8px;background:#2f6b3f;color:#fff;display:none}
-.uic.on{border-color:#d9a441;box-shadow:0 0 0 2px #d9a441}.uic.on i{display:block}.uic:hover{border-color:#d9a441}
-.hdr{width:180px;accent-color:#d9a441;cursor:pointer}.hdr:disabled{opacity:.4;cursor:default}.hdrv{width:46px;text-align:right}
-/* v1.17.0 เลือกเสียงเจ็บ */
-.hss{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:8px;margin:6px 0 10px}
-.hs{display:flex;border:2px solid #b98f4e66;border-radius:12px;overflow:hidden}.hs.on{border-color:#d9a441;box-shadow:0 0 0 1px #d9a441}
-.hs button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:8px 10px}.hs button:hover{background:#d9a44133}
-.hsp{flex:none;border-right:1px solid #b98f4e66!important;font-weight:700}.hsc{flex:1;display:grid;grid-template-columns:1fr auto;align-items:center;text-align:left}
-.hsc small{grid-row:2;font-size:12px;opacity:.8}.hsc i{grid-row:1/3;grid-column:2;font-style:normal;font-size:12px;padding:2px 9px;border-radius:8px}.hs.on .hsc i{background:#2f6b3f;color:#fff}
-.hsv{width:74px}

@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "sixski-admin";
-const VERSION = "1.38.0";
+const VERSION = "1.39.0";
 
 // ---------------------------------------------------------------------
 // ที่เก็บไฟล์
@@ -1779,6 +1779,15 @@ const MENU_ACTIONS = {
     notify(player, "บันทึกแล้ว");
     const cfg = h.getConfig();
     for (const p of allPlayers()) if (can(p, "needsCfg")) sendData(p, "hudCfg", { available: true, cfg });
+  }],
+  // v1.39.0 ปุ่ม "จัดวาง": ปิดเมนู เปิดโหมดลากบนจอ · กด เสร็จ = ใช้กับทุกคน (sixski-hud 3.18.0)
+  hdLayout: [false, (player) => {
+    if (!can(player, "needsCfg")) return notify(player, "คุณไม่มีสิทธิ์ใช้คำสั่งนี้", false);
+    const h = hudApi();
+    if (!h || typeof h.editForAll !== "function") return notify(player, "ต้องใช้ sixski-hud v3.18.0 ขึ้นไป", false);
+    send(player, "sixski:close", {});
+    h.editForAll(player);
+    log("needsCfg", player, null, { what: "จัดวาง HUD ของทุกคน" });
   }],
   // v1.17.0 ปุ่ม "ฟัง" เสียงเจ็บ: HUD เล่นให้แอดมินที่กดได้ยินคนเดียว
   hdSound: [false, (player, d) => {

@@ -39,7 +39,7 @@ function server() {
   const fire = (name, d) => page.evaluate(([n, x]) => window.dispatchEvent(new CustomEvent(n, { detail: x })), [name, d]);
   const txt = () => page.$eval("#content", (e) => e.textContent), last = (a) => page.evaluate((x) => window.sent.filter((s) => s.action === x).pop(), a);
   const shortcuts = { s1: [{ id: "a", k: "w", icon: "📍", name: "โถง", place: "p1", pn: "ห้องโถงใหญ่", who: "me" }, { id: "b", k: "w", icon: "📍", name: "เดิม", x: 7, y: 8, z: 9, who: "me" }, { id: "c", k: "w", icon: "📍", name: "หาย", place: "zz", pn: "", who: "me" }] };
-  const items = [{ id: "s1", kind: "short", name: "ลัด", ranks: [] }, { id: "needscfg", kind: "page", page: "needscfg", name: "สถานะตัวละคร", ranks: [] }];
+  const items = [{ id: "s1", kind: "short", name: "ลัด", ranks: [] }];
   await fire("ui:boot", { pos: null, perms: { needsCfg: true, warp: true, bagItems: true }, head: true, lv: 0, me: { name: "A", id: "1" }, state: {}, players: [{ id: "1", nickname: "A", name: "A" }], exts: [], menu: { items, shortcuts, head: true } });
   await page.evaluate(() => go("sc:s1"));
   ok("rows: place name, old coordinates, deleted warning", /📍 ห้องโถงใหญ่/.test(await txt()) && /7, 8, 9/.test(await txt()) && /ถูกลบแล้ว/.test(await txt()), await txt());
@@ -59,15 +59,6 @@ function server() {
   await page.evaluate(() => buttonForm("w", null, () => {})); ok("no places yet: offers the places page", /ยังไม่มีสถานที่/.test(await page.$eval("#sheet-box", (e) => e.textContent)));
   await page.evaluate(() => closeSheet());
   // ของซ้ำที่ตัดออก
-  await page.evaluate(() => { S.scEdit = null; go("needscfg"); });
-  await fire("ui:data", { kind: "needsCfg", data: { available: true, cfg: { decayPerMinute: { food: 2, water: 3, energy: 0 }, activity: { idle: 1, walk: 1, run: 1 }, warnAt: 30, critAt: 10, pauseWhileOffline: true } } });
-  const starve = { on: true, everySec: 10, foodPct: 2, waterPct: 2, downMin: 5, expLoss: 50, chat: true, deathDown: true, wakeHpPct: 30, reviveFood: 30, reviveWater: 30, hospital: null };
-  await fire("ui:data", { kind: "hudCfg", data: { available: true, cfg: { mana: { max: 100, regen: 1, defaultCost: 1, costs: {}, block: true, unblockAt: 10 }, hud: { pos: "bl" }, starve, knownSpells: [] } } });
-  await fire("ui:data", { kind: "lvTable", data: { available: true, maxLv: 2, max: 1000, set: { hp: {}, mp: { 1: 180 } }, rows: [{ lv: 1, hp: null, mp: 180, mpSet: true }, { lv: 2, hp: null, mp: 180 }] } });
-  const t = await txt();
-  ok("needs page: no food list, no free eating, no flat max mana", !/ของกิน \/ ของดื่ม|กิน\/ดื่มฟรี|\/eat/.test(t) && !(await page.$('[data-hd="max"]')) && /หมดใน/.test(t), t.slice(0, 300));
-  ok("mana refill time uses the table", /Lv 1 จาก 0 ถึงเต็มใน 3 นาที/.test(t), t);
-  ok("level table summary: own HP when empty", /เลือด ยังไม่ตั้ง \(ใช้เลือดเดิมของตัวละคร\)/.test(t) && !/เพิ่มต่อเลเวล ·|มานาเต็มด้านบน/.test(t), t);
   ok("no page errors", !errs.length, errs.join("|"));
   await b.close(); console.log(`${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })();
