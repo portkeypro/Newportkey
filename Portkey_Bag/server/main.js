@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.38.0";
+const VERSION = "2.38.1";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -321,6 +321,8 @@ function noteTo(player, ev, d, text, ok = true) { send(player, "pkbag:note", { e
 const itemNote = (id, qty) => ({ items: [{ label: catalog[id]?.label || id, qty, img: imgUrl(catalog[id]?.image) }] });
 const moneyNote = (name, qty) => ({ items: [{ label: name, qty, money: true }] });
 function chat(player, text, ok = true) { try { admin().say(player, text, ok); } catch { /* ไม่เป็นไร */ } }
+// v2.38.1 คำตอบของคำสั่ง: ขึ้นในแชทให้ก๊อบได้ (chat() ข้างบน = แจ้งเตือน)
+function reply(player, text, ok = true) { try { player.sendChat(text); } catch { chat(player, text, ok); } }
 function posOf(player) {
   let loc = null, p = null;
   try { loc = player.location(); } catch { /* ยังไม่พร้อม */ }
@@ -2111,19 +2113,19 @@ Events.on("chatCommand", (player, message, command, args) => {
   const c = String(command || "").replace(/^\//, "").toLowerCase();
   if (c === "code") { const [t, good] = gifts.redeem(player, Array.isArray(args) && args.length ? args[0] : String(message || "").trim().split(/\s+/)[1]); chat(player, t, good); }   // v2.35.0
   if (c === "holdcheck") send(player, "pkbag:holdcheck", {});
-  if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) chat(player, t, good); }
-  if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) chat(player, t, good);
-  if (c === "lamp" && can(player, "catalog")) for (const [t, good] of lampSet(Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) chat(player, t, good);
+  if ((c === "rosecheck" || c === "roseundo") && can(player, "catalog")) { for (const [t, good] of c === "rosecheck" ? roseCheck() : roseUndo()) reply(player, t, good); }
+  if (c === "fashioncheck" && can(player, "catalog")) for (const [t, good] of handheldCheck()) reply(player, t, good);
+  if (c === "lamp" && can(player, "catalog")) for (const [t, good] of lampSet(Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) reply(player, t, good);
   if (c === "bagstore") {   // v2.28.0 เช็กกระเป๋าแยกของตัวเอง
     const ac = acct(player), bags = Object.keys(ac.items).filter((id) => bagCap(id) > 0);
-    chat(player, `[Portkey_Bag v${VERSION}] กระเป๋าแยก: ${bags.length ? `${bags.length} ใบ` : "ยังไม่มี"} · เป้นักเดินทาง ${catalog.travel_pack ? `ความจุ ${bagCap("travel_pack")} หนัก ${itemWeight("travel_pack")}` : "ไม่มีในคลังไอเท็ม"}`, bags.length > 0 || bagCap("travel_pack") > 0);
+    reply(player, `[Portkey_Bag v${VERSION}] กระเป๋าแยก: ${bags.length ? `${bags.length} ใบ` : "ยังไม่มี"} · เป้นักเดินทาง ${catalog.travel_pack ? `ความจุ ${bagCap("travel_pack")} หนัก ${itemWeight("travel_pack")}` : "ไม่มีในคลังไอเท็ม"}`, bags.length > 0 || bagCap("travel_pack") > 0);
     for (const id of bags) {
       const st = storeOf(ac, id) || {}, list = Object.entries(st).filter(([, n]) => n > 0).map(([x, n]) => `${catalog[x]?.label || x} x${n}`);
-      chat(player, `${catalog[id].label}: ${storeWeight(st)} / ${bagCap(id)} · ${list.length ? list.join(", ") : "ว่าง"}`, true);
+      reply(player, `${catalog[id].label}: ${storeWeight(st)} / ${bagCap(id)} · ${list.length ? list.join(", ") : "ว่าง"}`, true);
     }
   }
-  if (c === "packcheck" && can(player, "catalog")) for (const [t, good] of pack.check(player)) chat(player, t, good);
-  if (c === "pack" && can(player, "library")) for (const [t, good] of pack.adjust(player, Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) chat(player, t, good);
+  if (c === "packcheck" && can(player, "catalog")) for (const [t, good] of pack.check(player)) reply(player, t, good);
+  if (c === "pack" && can(player, "library")) for (const [t, good] of pack.adjust(player, Array.isArray(args) && args.length ? args.map(String) : String(message || "").trim().split(/\s+/).slice(1))) reply(player, t, good);
 });
 onClient("pkbag:holdcheck", (player, d) => {
   d = d || {};

@@ -157,7 +157,7 @@ test("/petcheck บอก Pictures: 13/13 (ใครก็พิมพ์ได�
   assert.ok(p.chat.some((m) => m === "[pets] Pictures: 13/13"), p.chat.join("\n"));
   assert.ok(p.chat.includes("[pets] Adult pictures: 13/13 · Food/honey pictures: 2/2"), p.chat.join("\n"));
   assert.ok(p.chat.some((m) => new RegExp(String.raw`sixski-pets v${VER} · Bag OK · items OK`).test(m)), p.chat.join("\n"));
-  const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].msg, "Pictures: 13/13");
+  assert.ok(!p.events.some(([e]) => e === "pets:notify"), "v1.22.1 ไม่เด้งซ้ำกับในแชท");
 });
 
 test("/petcheck บอกชื่อตัวที่ไม่มีรูป", () => {
@@ -169,7 +169,12 @@ test("/petcheck บอกชื่อตัวที่ไม่มีรูป"
 test("/pet ยังต้องมีสิทธิ์เหมือนเดิม", () => {
   const w = makeWorld(), p = w.player(4);
   w.fire("chatCommand", p, "/pet list", "pet");
-  const n = p.events.find(([e]) => e === "pets:notify"); assert.strictEqual(n[1].ok, false);
+  assert.deepStrictEqual(p.chat, ["[pets] ไม่มีสิทธิ์ใช้คำสั่งนี้"]);
+});
+
+test("v1.22.1 คำตอบของ /pet /petsound /petgait /petcheck ขึ้นในแชท ไม่มีแจ้งเตือน", () => {
+  const w = makeWorld(), p = w.player(1), run = (t) => { p.chat = []; p.events.length = 0; w.fire("chatCommand", p, t, t.slice(1).split(" ")[0]); assert.ok(p.chat.length && p.chat.every((l) => l.startsWith("[pets] ")), t); assert.ok(!p.events.some(([e]) => e === "pets:notify"), t); return p.chat.join("\n"); };
+  for (const t of ["/petcheck", "/pet list", "/pet", "/pet spawn nothing", "/pet clear", "/pet what", "/petsound", "/petgait walk"]) run(t);
 });
 
 const ADMIN = { acc1: ["sixski-pets.petsFarm", "sixski-pets.petsManage", "sixski-pets.petsSettings"] };
@@ -564,7 +569,7 @@ test("v1.13.0 ท่าเดินตาม: ค่าเริ่มวิ่�
   w.fire("chatCommand", p, "/petgait", "petgait"); assert.ok(p.chat.some((l) => /\/petgait walk \| jog \| sprint/.test(l)));
   const w2 = makeWorld({ random: () => 0.1, host: true, perms: {} }), q = w2.player(1); hatched(w2, q);
   w2.fire("chatCommand", q, "/petgait sprint", "petgait");
-  assert.ok(w2.notes(q).some((n) => /ไม่มีสิทธิ์/.test(n.msg))); assert.strictEqual(w2.beastsMade[w2.beastsMade.length - 1].gait, "jog");
+  assert.ok(q.chat.some((l) => /ไม่มีสิทธิ์/.test(l))); assert.strictEqual(w2.beastsMade[w2.beastsMade.length - 1].gait, "jog");
 });
 test("v1.13.0 เกาะบ่า / ลงเดิน: ไม่มีตัวเดินในโลก · ดูแลได้ไม่มีท่า · วาร์ป/เดินห่างไม่เก็บ · เก็บเข้าสมุด/ออกเกม = เอาลงจากบ่า", () => {
   const w = makeWorld({ random: () => 0.1 }), p = w.player(1); hatched(w, p); w.bagApi.give(p, "pet_food", 2);

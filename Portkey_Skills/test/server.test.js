@@ -159,7 +159,7 @@ test("แถบคาถา: ส่ง barMap + รูป · /skillbar ปิด
   assert.strictEqual(a.barMap.expulso.img, "");               // ไม่มีไฟล์รูป = ว่าง (ใช้ตัวย่อแทน)
   assert.strictEqual(a.barMap.transformationoverland.key, "transformation"); assert.strictEqual(a.barMap.transformation.key, "altering");  // ชื่อในเกมชนะชื่อที่โชว์
   w.fire("chatCommand", p, "/skillbar", "skillbar");
-  assert.strictEqual(w.lastApply(p).bar, false);
+  assert.strictEqual(w.lastApply(p).bar, false); assert.match(p.chat.at(-1), /แถบคาถาเดิม/);   // v1.23.1 ตอบในแชท
   w.runTimers();
   assert.strictEqual(w.dataFile("skills").byChar["321"].bar, false);
   w.fire("chatCommand", p, "/skillbar", "skillbar");
@@ -536,7 +536,7 @@ test("แอดมิน: ใช้ได้ทุกคาถา 4 ชุด �
   w.fire("chatCommand", a, "/skillstudent", "skillstudent");
   assert.strictEqual(w.lastApply(a).lockIds.length, 0); assert.strictEqual(book(w, a).first, true);
   w.fire("chatCommand", a, "/skillstudent", "skillstudent"); assert.strictEqual(w.lastApply(a).bonusLoadouts, 3);
-  w.fire("chatCommand", p, "/skillstudent", "skillstudent"); assert.ok(!book(w, p).staff);
+  w.fire("chatCommand", p, "/skillstudent", "skillstudent"); assert.ok(!book(w, p).staff); assert.match(p.chat.at(-1), /เฉพาะแอดมิน/);
 });
 
 test("ย้ายชั้นปี / เปลี่ยนรูป: เฉพาะ Head_Admin · รูปต้องอยู่ในคลัง · รูปคัมภีร์แยกได้", () => {

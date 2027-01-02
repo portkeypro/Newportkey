@@ -57,6 +57,7 @@ const paks = path.join(ROOT, "..", "portkey_models", "paks");
 {
   const S = boot({ items: { lace_fan: { label: "ของแอดมิน", cmds: [], category: "other", weight: 1, maxStack: 1, desc: "" } } });
   ok("an item that already uses the id is left alone", S.R("catalog.lace_fan.label") === "ของแอดมิน" && S.R("catalog.lace_fan.cmds").length === 0 && S.R("catalog.moon_lantern.cmds").length === 1);
+  { const C = boot(), L = []; C.p.sendChat = (t) => L.push(t); ok("v2.38.1 answers go to the chat, not notifications", C.say("fashioncheck") === "" && L.length === 8 && C.say("lamp") === "" && L.length > 8 && C.say("bagstore") === "" && /กระเป๋าแยก/.test(L.join()), L); }
   const V = boot({ perms: false }); ok("players without the permission get nothing", V.say("fashioncheck") === "");
 }
 { // v2.25.0 เซิร์ฟที่ได้ 2.24.0 ไปแล้ว รูปชี้ไปที่ ui/img ซึ่งไม่มีไฟล์

@@ -176,3 +176,22 @@ test('v1.9.1 restart ตอนมีคนออนไลน์: ได้ค่
   const a = go(); assert.strictEqual(a.get(player).food, 100); a.add(player, 'food', -60); H.stop(); assert.ok(H.saved);
   const b = go(); assert.strictEqual(b.get(player).food, 40); H.join(player); assert.strictEqual(b.get(player).food, 40);
 });
+
+test('v1.13.1 คำสั่งผ่าน chatCommand ตอบในแชท · ออกเกม (playerDisconnected) = เลิกลดค่า · สิทธิ์และเลขบนหัวจาก sixski-admin', () => {
+  const H = {}, old = { Events: globalThis.Events, Exports: globalThis.Exports };
+  globalThis.Events = { on: (n, f) => (H[n] = f) };
+  globalThis.Exports = { get: () => ({ can: (p, k) => k === 'needs' && p.accountId === 'a', sidOf: (p) => (p.accountId === 'a' ? 1 : 2) }) };
+  try {
+    const bridge = require('../server/bridge.js'), mk = (id) => ({ accountId: id, nickname: id + ' name', chat: [], ev: [], sendChat(m) { this.chat.push(m); }, emit(e, d) { this.ev.push([e, d]); } });
+    bridge.all = () => [];
+    const api = start({ bridge, cfg: { ...cfg, admins: [], hudMode: 'hud' }, storage: { load() {}, get: () => undefined, set() {}, save() {} }, now: () => 0, setIntervalFn: () => 0 });
+    const a = mk('a'), b = mk('b'); H.playerConnect(a); H.playerConnect(b);
+    H.chatCommand(b, '/needs', 'needs'); assert.match(b.chat.at(-1), /^\[needs\] .*อาหาร/);
+    H.chatCommand(b, '/setneeds 2 5 5 5', 'setneeds'); assert.match(b.chat.at(-1), /สำหรับแอดมิน/);
+    H.chatCommand(a, '/setneeds 2 50 40 30', 'setneeds'); assert.match(a.chat.at(-1), /ตั้งค่าให้ b name/); assert.strictEqual(api.get(b).water, 40);
+    H.chatCommand(a, '/setneeds 2 x 40 30', 'setneeds'); assert.match(a.chat.at(-1), /ใช้: /); assert.strictEqual(api.get(b).water, 40);
+    H.chatCommand(a, '/rest', 'rest'); assert.match(a.chat.at(-1), /นั่งพัก/);
+    assert.ok(![...a.ev, ...b.ev].some(([e]) => e === 'rp-needs:notice'));
+    H.playerDisconnected(b); assert.strictEqual(api.get(b), null);
+  } finally { Object.assign(globalThis, old); }
+});

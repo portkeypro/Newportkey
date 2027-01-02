@@ -21,6 +21,7 @@ const bridge = {
 
   /** [ต้องตรวจ] ชื่ออีเวนต์ตอนผู้เล่นออก */
   onLeave(fn) {
+    g.Events.on('playerDisconnected', fn);   // v1.13.1 ชื่อตามคู่มือ (เดิมฟังแต่ชื่อเก่า = ออกแล้วค่ายังลดต่อ)
     g.Events.on('playerDisconnect', fn);
   },
 
@@ -71,12 +72,21 @@ const bridge = {
 
   /** [ต้องตรวจ] รับคำสั่งแชท เช่น "/needs" — fn(player, cmd, args) */
   onCommand(fn) {
-    g.Events.on('playerChat', (player, text) => {
-      if (typeof text !== 'string' || text[0] !== '/') return;
-      const [cmd, ...args] = text.slice(1).trim().split(/\s+/);
-      fn(player, (cmd || '').toLowerCase(), args);
+    // v1.13.1 คู่มือ ArcaneMP ใช้ "chatCommand" (เดิมฟัง "playerChat" ที่เกมไม่มี = พิมพ์แล้วไม่มีอะไรเกิดขึ้น)
+    g.Events.on('chatCommand', (player, message, command) => {
+      const args = String(message || '').trim().replace(/^\/?\S+\s*/, '').split(/\s+/).filter(Boolean);
+      fn(player, String(command || '').replace(/^\//, '').toLowerCase(), args);
     });
   },
+
+  /** v1.13.1 คำตอบของคำสั่ง: ขึ้นในแชทให้ก๊อบได้ */
+  reply(player, msg) {
+    try { player.sendChat('[needs] ' + msg); } catch (e) { bridge.chat(player, msg); }
+  },
+
+  /** v1.13.1 เลขบนหัว และสิทธิ์ "ฟื้นฟู" ของ sixski-admin · ไม่มีเมนูแอดมิน = null / false */
+  sid(player) { try { return String(g.Exports.get('sixski-admin', 'api').sidOf(player)); } catch (e) { return null; } },
+  isAdmin(player) { try { return g.Exports.get('sixski-admin', 'api').can(player, 'needs') === true; } catch (e) { return false; } },
 
   /** [ต้องตรวจ] ทำให้เดินช้าลงเมื่อค่าวิกฤต (ถ้ายังไม่มี API จะข้ามไปเฉย ๆ) */
   setSlow(player, on) {

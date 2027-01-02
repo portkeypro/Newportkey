@@ -8,7 +8,8 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
   storage.load();
   cfg.activity = core.cleanActivity(cfg.activity);   // v1.9.0 เซิร์ฟที่มี config.json เดิมอยู่ = ใช้ค่าเริ่มต้น 0.5 / 1 / 1.25
 
-  const isAdmin = (p) => cfg.admins.includes(bridge.key(p)) || cfg.admins.includes(bridge.name(p));
+  const isAdmin = (p) => cfg.admins.includes(bridge.key(p)) || cfg.admins.includes(bridge.name(p)) || (typeof bridge.isAdmin === 'function' && bridge.isAdmin(p));
+  const reply = (p, msg) => (typeof bridge.reply === 'function' ? bridge.reply : bridge.chat)(p, msg);   // v1.13.1 คำตอบของคำสั่ง = ในแชท
   // hudMode: "hud" = ส่งค่าไป HUD บนจอ (ต้องมี API ฝั่ง client) / "chat" = แสดงผ่านแชทอย่างเดียว
   const chatMode = cfg.hudMode === 'chat';
   // v1.4.0: resource อื่น (เช่น sixski-hud) ปิด HUD ของ rp-needs ได้ชั่วคราว กันแสดงซ้ำ (ไม่บันทึกลง config)
@@ -113,17 +114,17 @@ function start({ bridge, cfg, storage, saveCfg = null, now = () => Date.now(), s
     if (!st) return;
     switch (cmd) {
       case 'needs':
-        return sendStatus(st);
+        return reply(player, statusLine(st.needs));
       case 'rest':
         st.resting = !st.resting;
-        return bridge.chat(player, st.resting ? 'คุณนั่งพัก... พลังงานกำลังฟื้น (/rest อีกครั้งเพื่อลุก)' : 'คุณลุกขึ้นแล้ว');
+        return reply(player, st.resting ? 'คุณนั่งพัก... พลังงานกำลังฟื้น (/rest อีกครั้งเพื่อลุก)' : 'คุณลุกขึ้นแล้ว');
       case 'setneeds': {
-        if (!isAdmin(player)) return bridge.chat(player, 'คำสั่งนี้สำหรับแอดมิน');
+        if (!isAdmin(player)) return reply(player, 'คำสั่งนี้สำหรับแอดมิน');
         const [who, food, water, energy] = args;
-        const target = [...online.values()].find((s) => bridge.key(s.player) === who || bridge.name(s.player) === who);
-        if (!target || energy === undefined) return bridge.chat(player, 'ใช้: /setneeds <ชื่อหรือรหัส> <อาหาร> <น้ำ> <พลังงาน>');
+        const target = [...online.values()].find((s) => bridge.key(s.player) === who || bridge.name(s.player) === who || (typeof bridge.sid === 'function' && bridge.sid(s.player) === who));
+        if (!target || [food, water, energy].some((v) => v === undefined || !Number.isFinite(+v))) return reply(player, 'ใช้: /setneeds <เลขบนหัวหรือชื่อ> <อาหาร> <น้ำ> <พลังงาน>');
         update(target, core.createNeeds({ food: +food, water: +water, energy: +energy }));
-        return bridge.chat(player, 'ตั้งค่าให้ ' + bridge.name(target.player) + ' แล้ว');
+        return reply(player, 'ตั้งค่าให้ ' + bridge.name(target.player) + ' แล้ว');
       }
       default:
         return undefined;
