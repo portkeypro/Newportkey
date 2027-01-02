@@ -43,6 +43,12 @@ const MT = { ".css": "text/css", ".html": "text/html", ".js": "application/javas
   let a = (await acts("annTry"))[0];
   ok("ลองดูในเกมส่งรูปแบบเฉพาะคำที่คลุม", a && a.text === "คืนนี้มีงานเต้นรำ" && JSON.stringify(a.st) === JSON.stringify([[6, "b", 0, "red"], [11, "", 0, ""]]), a);
   ok("รูปแบบผ่านตัวตรวจของเซิร์ฟ", JSON.stringify(core.cleanRuns(a.st, a.text.length)) === JSON.stringify(a.st));
+  // v1.38.0 ขนาดเฉพาะคำที่คลุม ริบบิ้นสูงเท่าเดิม
+  const hBan = () => page.evaluate(() => document.querySelector("#ban .rb").offsetHeight), h0 = await hBan();
+  await page.click('.ann button:text-is("ใหญ่มาก")'); await page.waitForTimeout(80); await page.click('.ann button:has-text("ลองดูในเกม")'); a = (await acts("annTry")).pop();
+  ok("ขนาดเปลี่ยนเฉพาะคำที่คลุม", JSON.stringify(a.st) === JSON.stringify([[6, "b", 0, "red", 2], [11, "", 0, ""]]) && JSON.stringify(core.cleanRuns(a.st, a.text.length)) === JSON.stringify(a.st), a);
+  ok("ริบบิ้นสูงเท่าเดิม บรรทัดเดียว ไม่ล้น", await page.evaluate(() => { const r = document.querySelector("#ban .rt"), s = r.querySelector("span"); return r.className === "rt" && s.offsetHeight <= 43 && parseFloat(getComputedStyle(s.children[0]).fontSize) > 1.4 * parseFloat(getComputedStyle(s.children[1]).fontSize); }) && (await hBan()) === h0, [h0, await hBan(), await page.evaluate(() => [document.querySelector("#ban .rt").className, document.querySelector("#ban .rt span").offsetHeight])]);
+  await shot("big"); await page.click('.ann button:text-is("ปกติ")'); ok("ขนาดผิดรูปถูกตัดทิ้ง", core.cleanRuns([[3, "", 0, "", 9]], 3) === null);
   await fire("ui:state", {}); await page.waitForTimeout(80);
   ok("เมนูวาดใหม่แล้วข้อความที่พิมพ์ค้างไม่หาย", (await page.textContent("#tx")) === "คืนนี้มีงานเต้นรำ");
   await page.click('.ann button:has-text("ส่งประกาศ")');

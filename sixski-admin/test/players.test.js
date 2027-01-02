@@ -23,7 +23,7 @@ function world() {
   vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(__dirname, "..", "server", "main.js"), "utf8") + "\n;globalThis.__X = { can, rk, menu };", ctx, { filename: "main.js" });
   X.me.registerPage({ id: "bag", resource: "Portkey_Bag", state: () => ({}), act: (p, t, d) => { calls.push([t, d]); return "ok"; } });
   const mk = (id, name) => { const p = { id, nickname: name, accountId: "acc" + id, hp: 100, health: 400, maxHealth: 1000, got: [], isDead: () => false, emit(e, d) { p.got.push([e, JSON.parse(d)]); }, setHealth(v) { p.health = v; }, setPosition(...a) { p.pos = a; }, teleport(...a) { p.pos = a; }, kick(r) { p.kicked = r; } }; p.position = { x: id, y: 0, z: 0 }; players.push(p); return p; };
-  return { ...ctx.__X, reg: (x) => X.me.registerPage(x), calls, errors, mk, muted, act: (p, type, d = {}) => { p.got.length = 0; cl["sixski:act"](p, JSON.stringify({ type, ...d })); }, data: (p, k) => p.got.filter((g) => g[0] === "sixski:data" && g[1].kind === k).map((g) => g[1].data).pop(), notes: (p) => p.got.filter((g) => /notify/.test(g[0])).map((g) => g[1].msg).join("|") };
+  return { ...ctx.__X, ctx, api: () => X.me, reg: (x) => X.me.registerPage(x), calls, errors, mk, muted, act: (p, type, d = {}) => { p.got.length = 0; cl["sixski:act"](p, JSON.stringify({ type, ...d })); }, data: (p, k) => p.got.filter((g) => g[0] === "sixski:data" && g[1].kind === k).map((g) => g[1].data).pop(), notes: (p) => p.got.filter((g) => /notify/.test(g[0])).map((g) => g[1].msg).join("|") };
 }
 {
   const w = world(), boss = w.mk(1, "Boss"), ann = w.mk(2, "Ann"), hal = w.mk(3, "Hal"), luna = w.mk(4, "Luna");
@@ -54,6 +54,14 @@ function world() {
     ok("who: left the game", get(ann, { sid: 77 }).gone === true); ok("who: Helper gets nobody", !get(hal, { sid: 4 }), seen);
     w.act(hal, "xAct", { ext: "dorm", t: "move", data: { key: "acc4", house: "Gryffindor" } }); ok("who: Helper cannot act", !did.length, did);
     w.act(ann, "xAct", { ext: "dorm", t: "move", data: { key: "acc4", house: "Gryffindor" } }); ok("who: Admin can", did.length === 1, [did, w.notes(ann)]); }
+  // v1.38.0 ยศเท่ากันช่วยงานกันได้ ลงโทษกันไม่ได้ · เลือดจาก Pvp.getVitals
+  { const bea = w.mk(5, "Bea"); w.rk.members.acc5 = { rank: "admin", name: "Bea" }; const pos = (p) => p.pos || p.tp;
+    w.act(ann, "bring", { targetId: 5 }); ok("same rank: bring works", !/ไม่ได้/.test(w.notes(ann)), w.notes(ann));
+    for (const t of ["warn", "kick", "ban", "mute"]) { w.act(ann, t, { targetId: 5, on: true, reason: "x" }); ok(`same rank: ${t} still refused`, /จัดการคนที่ยศเท่าหรือสูงกว่า/.test(w.notes(ann)), w.notes(ann)); }
+    w.act(ann, "bring", { targetId: 1 }); ok("higher rank: bring refused", /ยศสูงกว่า/.test(w.notes(ann)), w.notes(ann));
+    ok("api.notAbove", w.api().notAbove(ann, bea) && !w.api().notAbove(ann, boss) && w.api().notAbove(boss, ann) && w.api().notAbove(ann, luna) && !w.api().notAbove(luna, ann) && !w.api().notAbove(luna, luna));
+    bea.health = undefined; bea.maxHealth = undefined; w.act(ann, "plInfo", { targetId: 5 }); ok("hp unknown = -", w.data(ann, "plInfo").hp === null);
+    w.ctx.Pvp = { getVitals: (id) => (id === 5 ? { hp: 320, max: 500 } : null) }; w.act(ann, "plInfo", { targetId: 5 }); ok("hp from the game vitals", w.data(ann, "plInfo").hp === 64, w.data(ann, "plInfo")); }
   ok("server: no errors", !w.errors.some((e) => !/WATCH/.test(e)), w.errors.join("|"));
 }
 
@@ -139,6 +147,10 @@ const DASH = { online: 23, max: 100, total: 217, noHouse: 14, banned: 2, wxAuto:
   if (!(await page.$('[data-px="more"]'))) await page.click('[data-px-row="i4"]'); if (!(await page.$(".adm-pl-in"))) await px("more"); await data("plInfo", { id: "4", hp: 64, food: 80, water: 71, warns: 1, house: "Ravenclaw" });
   const btn = await page.$$eval("#adm-pl-list [data-px]", (l) => l.map((x) => x.dataset.px).sort().join()); ok("Helper: exactly the 6", btn === "bring,goto,heal,kick,more,revive,warn", btn); await shot("helper");
   await page.click('[data-px-row="i7"]'); ok("Helper: higher rank cannot be pulled or kicked", !(await page.$('.adm-pl.sel [data-px="bring"]')) && !(await page.$('#adm-pl-list [data-px="kick"]')));
+  // ---------- v1.38.0 ยศเท่ากัน ----------
+  await fire("ui:boot", { pos: null, head: false, lv: 1, rank: { name: "Admin", color: "#7a2e1c" }, perms: { ...hp, dash: true, needs: true, ban: true, mute: true, bagMoney: true, bagView: true, bagItems: true }, me: { name: "Ann", id: "1" }, state: {}, players: [{ ...PL[0], rank: "Admin", lv: 1 }, { ...PL[1], rank: "Admin", lv: 1 }, { ...PL[2], rank: "Head_Admin", lv: 0 }], menu, exts: [] });
+  const keys = (id, lv) => page.evaluate(([id, lv]) => ["bring", "money", "bag", "give", "warn", "kick", "ban", "mute"].filter((k) => pxMay(k, { id, lv })).join(), [id, lv]);
+  ok("same rank: help yes, punish no", (await keys("4", 1)) === "bring,money,bag,give", await keys("4", 1)); ok("higher rank: nothing", (await keys("7", 0)) === ""); ok("lower rank: all", (await keys("9", 99)).split(",").length === 8);
   ok("no page errors", !errs.length, errs.join(" | "));
   await b.close(); console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);
 })().catch((e) => { console.log("FAIL", e.message.slice(0, 500)); process.exit(1); });

@@ -13,7 +13,7 @@ const fs = require("fs");
 const path = require("path");
 
 const RES = "Portkey_Bag";
-const VERSION = "2.36.0";
+const VERSION = "2.37.0";
 
 // ---------------------------------------------------------------------
 // เชื่อมกับเมนู ADMIN ของ sixski-admin (v1.4.0)
@@ -42,10 +42,11 @@ const adapter = {
   warpNames: () => [],
   warpTo: () => "จุดวาร์ปของ Portkey_Admin ไม่มีแล้ว",
   bySid(sid) { const p = host() && host().findPlayer(sid); return p ? { player: p, sid: sidOfP(p), name: String(p.nickname || ""), accountId: String(p.accountId || p.nickname || "") } : null; },
+  // ยศเท่ากันให้ของ / เงิน / ดูกระเป๋ากันได้ (sixski-admin 1.38.0) · รุ่นเก่า = ต้องยศสูงกว่า
   outranks(actor, accountId) {
     const t = allOnline().find((x) => String(x.accountId || x.nickname || "") === String(accountId));
     if (!t || samePlayer(t, actor)) return true;
-    try { return !!host().outranks(actor, t); } catch { return false; }
+    try { const h = host(); return !!(typeof h.notAbove === "function" ? h.notAbove(actor, t) : h.outranks(actor, t)); } catch { return false; }
   },
   sendToAdminUI: (p, event, data) => { try { host() && host().pageEvent(p, PAGE_ID, event, data); } catch { /* ไม่เป็นไร */ } },
   buildKeys: () => ({ ...BAG_DEFAULT_BUILD_KEYS }),
@@ -1129,7 +1130,7 @@ function target(actor, sid, perm) {
   if (!can(actor, perm)) return err("คุณไม่มีสิทธิ์ทำสิ่งนี้");
   const t = admin().bySid(sid);
   if (!t) return err(`ไม่พบผู้เล่น ID ${sid}`);
-  if (!samePlayer(t.player, actor) && !admin().outranks(actor, t.accountId)) return err("จัดการคนที่ยศเท่าหรือสูงกว่าคุณไม่ได้");
+  if (!samePlayer(t.player, actor) && !admin().outranks(actor, t.accountId)) return err("จัดการคนที่ยศสูงกว่าคุณไม่ได้");
   return t;
 }
 // ---------------------------------------------------------------------
